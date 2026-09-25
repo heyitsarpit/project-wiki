@@ -1,8 +1,3 @@
-# Example: Transaction Execution
-
-Canonical Combined-format reconstruction of one EVM, SVM, and TVM transaction slice. Read the uninterrupted compiled Spec first; annotations follow.
-
-```spec
 spec TransactionExecution
 status       proposed
 basis        inferred from existing behavior
@@ -192,16 +187,19 @@ rules
 realization effect-v4
     plain
         keep plan construction, ordering, and status projection as ordinary functions
+
     data
         use Data.TaggedEnum for TransactionStep, StepStatus,
         and ExecutionFailureReason
         use Schema only where wallet or chain data crosses a runtime boundary
+
     effects
         execute(plan, progress):
             Effect<ExecutionSuccess, ExecutionFailure, Wallet | ChainClient>
 
         executeStep(step, progress):
             Effect<StepSuccess, ExecutionFailure, Wallet | ChainClient>
+
     contextual capabilities
         Wallet
             service because authority crosses composition levels and tests replace it
@@ -211,17 +209,21 @@ realization effect-v4
 
         TransactionProgress
             direct argument because one ExecutionRun owns this progress sink
+
     time
         Schedule owns bounded confirmation attempts and spacing
         Clock remains supplied so tests can control time
+
     lifetime
         confirmation remains inside executeStep and the ExecutionRun scope
         interruption finalization publishes Failed{Interrupted} without converting
         Effect interruption into an ordinary typed failure
         no detached Fiber survives execution
+
     layers
         WalletLive + ChainClientLive satisfy the contextual requirements of
         execute; ExecutionRun and TransactionProgress stay execution-local
+
     host
         the React handler runs the composed CreateIntent program
         the UI translates ExecutionFailure into display text once
@@ -266,12 +268,3 @@ tests
     T3 a failed receipt fails with ExecutionFailure and publishes Failed
     T4 controlled time reaches both confirmation success and timeout
     T5 interruption cancels outstanding confirmation work
-```
-
-## Annotations
-
-- `realization effect-v4` is an optional target appendix, not the Spec's organizing model; requirements through `rules` remain target-neutral.
-- Stable IDs exist only where later sections refer back: requirements, transitions, invariants, attacks, and tests.
-- `invariants` state the hard truths owned by the slice. `coverage` shows how operations, algorithms, and tests enforce them without a repetitive `guarantee` vocabulary.
-- Operations describe observable contracts; the algorithm explains the mechanism. There is no `commit` keyword or implementation-order section.
-- `source`, `basis`, `realized-by`, and `open` separate evidence from proposed behavior so a brownfield Spec does not present inference as fact.

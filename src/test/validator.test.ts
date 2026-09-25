@@ -7,10 +7,10 @@ import { parseLayout } from "../parser.js";
 import { validateSpec } from "../validator.js";
 
 const fixture = fileURLToPath(
-  new URL("../../test/fixtures/transaction-execution.spec", import.meta.url),
+  new URL("../../test/fixtures/expected/transaction-execution.spec", import.meta.url),
 );
 const lineageFixture = fileURLToPath(
-  new URL("../../test/fixtures/context-lineage.spec", import.meta.url),
+  new URL("../../test/fixtures/expected/context-lineage.spec", import.meta.url),
 );
 
 async function canonicalSource() {
@@ -30,7 +30,7 @@ test("canonical Spec passes semantic validation", async () => {
 test("all four canonical Specs pass semantic validation", async (t) => {
   for (const name of ["transaction-execution", "actor-lifecycle", "context-lineage", "submission-overlap"]) {
     await t.test(name, async () => {
-      const source = await readFile(fileURLToPath(new URL(`../../test/fixtures/${name}.spec`, import.meta.url)), "utf8");
+      const source = await readFile(fileURLToPath(new URL(`../../test/fixtures/expected/${name}.spec`, import.meta.url)), "utf8");
       assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
     });
   }

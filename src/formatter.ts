@@ -118,6 +118,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     .map((section) => ({ section, root: rootByLine.get(section.line) }))
     .filter((item): item is { section: SpecModel["sections"][number]; root: SpecLineNode } => Boolean(item.root));
   separate(sections.map(({ root }) => root));
+  if (sections.length && metadata.length) separators.add(sections[0]!.root!.line);
 
   for (const { section, root } of sections) {
     setLine(root, 0);
@@ -155,7 +156,13 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             for (const transition of entry.children) generic(transition, 8);
             continue;
           }
-          const union = entry.children.some((child) => /^\|(?:\s|$)/.test(child.content.trim()));
+          const hasUnionMarker = entry.children.some((child) => /^\|(?:\s|$)/.test(child.content.trim()));
+          const assignment = /^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(entry.content.trim());
+          const allNamedVariants = entry.children.length > 0 && entry.children.every((child) => {
+            const value = child.content.trim().replace(/^\|\s*/, "");
+            return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
+          });
+          const union = allNamedVariants && (hasUnionMarker || assignment?.[2]?.trim() === "");
           if (union) {
             for (const alternative of entry.children) {
               const text = alternative.content.trim().replace(/^\|\s*/, "");
@@ -171,8 +178,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       case "owner": {
         const invariantsGroups = entries.filter((node) => node.content.trim() === "invariants");
         separate(invariantsGroups);
+        const ownerRoot = rootByLine.get(section.line);
         for (const entry of entries) {
           if (entry.content.trim() === "invariants") {
+            const index = ownerRoot?.children.findIndex((child) => child.line === entry.line) ?? -1;
+            if (index > 0) separators.add(entry.line);
             setLine(entry, 4);
             compact(entry.children);
             for (const invariant of entry.children) generic(invariant, 8);
@@ -235,8 +245,15 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         break;
       }
       case "realization": {
-        compact(entries);
-        for (const block of entries) generic(block, 4);
+        const renderRows = (rows: readonly SpecLineNode[], spaces: number) => {
+          const blockSiblings = rows.length > 1 && rows.every((node) => node.children.length > 0);
+          if (blockSiblings) separate(rows);
+          for (const row of rows) {
+            setLine(row, spaces);
+            if (row.children.length) renderRows(row.children, spaces + 4);
+          }
+        };
+        renderRows(entries, 4);
         break;
       }
       case "coverage": {

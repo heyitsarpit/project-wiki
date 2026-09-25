@@ -38,6 +38,26 @@ function lineField(node: SpecLineNode): string | undefined {
   return /^([A-Za-z][A-Za-z0-9_-]*)(?:\s|$)/.exec(node.content)?.[1];
 }
 
+function validateRecordFields(
+  node: SpecLineNode,
+  allowed: readonly string[],
+  diagnostics: Diagnostic[],
+  context: string,
+): void {
+  const names = new Set(allowed);
+  const seen = new Set<string>();
+  for (const child of node.children) {
+    const field = lineField(child);
+    if (!field || !names.has(field)) {
+      push(diagnostics, "UNKNOWN_RECORD_FIELD", child.line, `Unrecognized direct field in ${context}: ${child.content}.`);
+    } else if (seen.has(field)) {
+      push(diagnostics, "DUPLICATE_RECORD_FIELD", child.line, `Field ${field} appears more than once in ${context}.`);
+    } else {
+      seen.add(field);
+    }
+  }
+}
+
 function push(
   diagnostics: Diagnostic[],
   code: string,
@@ -130,6 +150,8 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
     }
   }
   for (const requirement of model.requirements) {
+    const node = model.roots.flatMap((root) => root.children).find((entry) => entry.line === requirement.line);
+    if (node) validateRecordFields(node, ["source", "must", "supersedes", "reason"], diagnostics, requirement.id);
     if (requirement.sourceFieldCount !== 1 || requirement.mustFieldCount !== 1 || !requirement.source.length || !requirement.must.length) {
       push(diagnostics, "REQUIREMENT_FIELDS", requirement.line, `${requirement.id} must have one non-empty source field and one non-empty must field.`);
     }
@@ -175,6 +197,8 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
     }
   }
   for (const attack of model.attacks) {
+    const node = attacks?.entries.find((entry) => entry.line === attack.line);
+    if (node) validateRecordFields(node, ["blocked-by", "outcome"], diagnostics, attack.id);
     if (attack.dispositions.length !== 1) {
       push(diagnostics, "ATTACK_DISPOSITION", attack.line, `${attack.id} must have exactly one blocked-by or outcome disposition.`);
     } else if (!attack.dispositionText[0]?.text.length) {
@@ -190,6 +214,8 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
   }
 
   for (const operation of model.operations) {
+    const node = model.sections.find((section) => section.kind === "operations")?.entries.find((entry) => entry.line === operation.line);
+    if (node) validateRecordFields(node, ["fails", "requires", "ensures", "publishes", "completes", "interruption"], diagnostics, `operation ${operation.name}`);
     if (!(operation.fields.get("ensures")?.length)) {
       push(diagnostics, "OPERATION_CONTRACT", operation.line, `Operation ${operation.name} needs an ensures clause.`);
     }
@@ -218,10 +244,44 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
     if (entry.content.trim() !== "transitions" && !/^([A-Za-z][A-Za-z0-9_]*)\s*=/.test(entry.content.trim())) {
       push(diagnostics, "MODEL_DECLARATION", entry.line, "Expected a named model declaration or `transitions` block.");
     }
+    if (entry.content.trim() === "transitions") {
+      for (const transition of entry.children) {
+        if (!/^ST\d+\b/.test(transition.content.trim())) {
+          push(diagnostics, "MODEL_TRANSITION", transition.line, "Expected a transition entry with an ST ID.");
+        }
+      }
+    }
+    const assignment = /^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(entry.content.trim());
+    const hasAlternativeMarker = entry.children.some((child) => /^\|(?:\s|$)/.test(child.content.trim()));
+    if (assignment && hasAlternativeMarker && !entry.children.every((child) => {
+      const value = child.content.trim().replace(/^\|\s*/, "");
+      return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
+    })) {
+      push(diagnostics, "MODEL_UNION_SHAPE", entry.line, `Union ${assignment[1]} contains a child that is not a named variant; refusing to infer formatter structure.`);
+    }
+  }
+
+  for (const row of model.coverage) {
+    const node = model.sections.find((section) => section.kind === "coverage")?.entries.find((entry) => entry.line === row.line);
+    if (node) validateRecordFields(node, ["enforced-by", "proven-by", "open-by"], diagnostics, `coverage row ${row.requirementId}`);
+  }
+
+  const ownerSection = model.sections.find((section) => section.kind === "owner");
+  for (const owner of ownerSection ? [ownerSection] : []) {
+    const node = model.roots.find((root) => root.line === owner.line);
+    if (node) validateRecordFields(node, ["lifetime", "state", "derived", "invariants"], diagnostics, `owner ${owner.target ?? ""}`);
   }
 
   if (model.composition) {
+    const compositionNode = model.roots.find((root) => root.content.trim() === "composition");
+    for (const group of compositionNode?.children ?? []) {
+      if (!["flow", "uses", "boundaries"].includes(group.content.trim())) {
+        push(diagnostics, "COMPOSITION_GROUP", group.line, `Unrecognized composition group: ${group.content}.`);
+      }
+    }
     for (const use of model.composition.uses) {
+      const node = compositionNode?.children.find((group) => group.content.trim() === "uses")?.children.find((entry) => entry.line === use.line);
+      if (node) validateRecordFields(node, ["kind", "found-in", "role", "reuse", "input", "returns", "fails", "needs", "policy"], diagnostics, `composition use ${use.name}`);
       for (const key of ["role", "reuse"] as const) {
         if (!(use.fields.get(key)?.length)) {
           push(diagnostics, "COMPOSITION_USE_FIELD", use.line, `Composition use ${use.name} needs a non-empty ${key} field.`);
@@ -229,6 +289,8 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
       }
     }
     for (const boundary of model.composition.boundaries) {
+      const node = compositionNode?.children.find((group) => group.content.trim() === "boundaries")?.children.find((entry) => entry.line === boundary.line);
+      if (node) validateRecordFields(node, ["protocol", "facts", "hides"], diagnostics, `boundary ${boundary.from} -> ${boundary.to}`);
       for (const key of ["protocol", "facts", "hides"] as const) {
         if (!(boundary.fields.get(key)?.length)) {
           push(diagnostics, "COMPOSITION_BOUNDARY_FIELD", boundary.line, `Boundary ${boundary.from} -> ${boundary.to} needs a non-empty ${key} field.`);

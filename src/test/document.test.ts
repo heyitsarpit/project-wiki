@@ -4,37 +4,33 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { parseDocument, validateDocument } from "../document.js";
-import { formatDocument } from "../formatter.js";
+import { formatDocument, SpecDocumentError } from "../formatter.js";
 
-const markdownFixtures = [
-  "transaction-execution",
-  "actor-lifecycle",
-  "context-lineage",
-  "submission-overlap",
-] as const;
-
-function fixture(name: string, extension: string): string {
-  return fileURLToPath(new URL(`../../test/fixtures/${name}${extension}`, import.meta.url));
+function fixture(name: string, area: "input" | "expected", extension: string): string {
+  return fileURLToPath(new URL(`../../test/fixtures/${area}/${name}.${extension}`, import.meta.url));
 }
 
-test("Markdown fixtures parse, validate, preserve outside text, and round-trip idempotently", async (t) => {
-  for (const name of markdownFixtures) {
-    await t.test(name, async () => {
-      const source = await readFile(fixture(name, ".md"), "utf8");
-      const extracted = await readFile(fixture(name, ".spec"), "utf8");
-      const document = parseDocument(source, "markdown");
-      const result = validateDocument(document);
-      const formatted = formatDocument(document);
+test("Markdown preserves surrounding CRLF bytes and formats only its Spec fence", async () => {
+  const input = await readFile(fixture("markdown-preservation", "input", "md"), "utf8");
+  const expectedMarkdown = await readFile(fixture("markdown-preservation", "expected", "md"), "utf8");
+  const source = input.replace(/\n/g, "\r\n");
+  const document = parseDocument(source, "markdown");
+  const expectedDocument = parseDocument(expectedMarkdown, "markdown");
+  const body = expectedDocument.body;
+  const result = validateDocument(document);
+  const formatted = formatDocument(document);
+  const expected = `${document.prefix}${body}${document.suffix}`;
 
-      assert.deepEqual(document.documentIssues, []);
-      assert.deepEqual(document.layout.syntaxIssues, []);
-      assert.deepEqual(result.diagnostics, []);
-      assert.equal(document.body, extracted);
-      assert.ok(formatted.startsWith(document.prefix));
-      assert.ok(formatted.endsWith(document.suffix));
-      assert.equal(formatDocument(parseDocument(formatted, "markdown")), formatted);
-    });
-  }
+  assert.deepEqual(document.documentIssues, []);
+  assert.deepEqual(document.layout.syntaxIssues, []);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(document.body, source.slice(source.indexOf("```spec\r\n") + "```spec\r\n".length, source.indexOf("```\r\ntail")));
+  assert.equal(formatted, expected);
+  assert.equal(document.prefix, expectedDocument.prefix.replace(/\n/g, "\r\n"));
+  assert.equal(document.suffix, expectedDocument.suffix.replace(/\n/g, "\r\n"));
+  assert.ok(formatted.includes("before fence punctuation: a:b -> c?\r\n\r\n"));
+  assert.ok(formatted.endsWith("tail with punctuation: done\r\n"));
+  assert.equal(formatDocument(parseDocument(formatted, "markdown")), formatted);
 });
 
 test("Markdown parser reports missing, multiple, and unclosed Spec fences", () => {
@@ -46,6 +42,17 @@ test("Markdown parser reports missing, multiple, and unclosed Spec fences", () =
   const unclosed = parseDocument("# Title\n```spec\nspec A\n", "markdown");
   assert.equal(unclosed.documentIssues[0]?.code, "SPEC_FENCE_UNCLOSED");
   assert.equal(unclosed.documentIssues[0]?.line, 2);
+});
+
+test("Markdown formatter fails closed on missing, multiple, and unclosed fences", () => {
+  const malformed = [
+    "# No fence\n",
+    "```spec\nspec A\n```\n```spec\nspec B\n```\n",
+    "# Title\n```spec\nspec A\n",
+  ];
+  for (const source of malformed) {
+    assert.throws(() => formatDocument(parseDocument(source, "markdown")), SpecDocumentError);
+  }
 });
 
 test("Markdown diagnostics use original document line numbers", () => {

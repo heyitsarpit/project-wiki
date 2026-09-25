@@ -20,36 +20,32 @@ const fixtureNames = [
 
 const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
 
-function fixture(name: string, extension: string): string {
-  return fileURLToPath(new URL(`../../test/fixtures/${name}${extension}`, import.meta.url));
+function fixture(name: string, area: "input" | "expected", extension = "spec"): string {
+  return fileURLToPath(new URL(`../../test/fixtures/${area}/${name}.${extension}`, import.meta.url));
 }
 
 function invoke(...args: string[]) {
   return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
 }
 
-test("CLI parse, check, and format commands cover every canonical .spec and .md fixture", async (t) => {
+test("CLI parse, check, and format commands cover all canonical and mangled .spec fixtures", async (t) => {
   for (const name of fixtureNames) {
     await t.test(name, async () => {
-      const specPath = fixture(name, ".spec");
-      const markdownPath = fixture(name, ".md");
+      const specPath = fixture(name, "expected");
+      const inputPath = fixture(name, "input");
       const specText = await readFile(specPath, "utf8");
-      const markdownText = await readFile(markdownPath, "utf8");
+      const inputText = await readFile(inputPath, "utf8");
       const specModel = buildSpecModel(parseLayout(specText));
-      const markdownModel = buildSpecModel(parseDocument(markdownText, "markdown").layout);
       const canonicalSpec = formatSpec(specText);
-      const canonicalMarkdown = formatDocument(parseDocument(markdownText, "markdown"));
 
-      for (const path of [specPath, markdownPath]) {
+      for (const path of [specPath, inputPath]) {
         const parsed = invoke("parse", path);
         assert.equal(parsed.status, 0, parsed.stderr);
-        const expectedModel = path === specPath ? specModel : markdownModel;
         const parsedModel = JSON.parse(parsed.stdout) as {
           name: string;
           requirements: { line: number }[];
         };
-        assert.equal(parsedModel.name, expectedModel.name);
-        assert.equal(parsedModel.requirements[0]?.line, expectedModel.requirements[0]?.line);
+        assert.equal(parsedModel.name, specModel.name);
 
         const checked = invoke("check", path);
         assert.equal(checked.status, 0, checked.stderr);
@@ -63,23 +59,34 @@ test("CLI parse, check, and format commands cover every canonical .spec and .md 
       const specFormatCheck = invoke("format", "--check", specPath);
       assert.equal(specFormatCheck.status, 0, specFormatCheck.stderr);
 
-      const markdownFormatted = invoke("format", markdownPath);
-      assert.equal(markdownFormatted.status, 0, markdownFormatted.stderr);
-      assert.equal(markdownFormatted.stdout, canonicalMarkdown);
-      assert.equal(buildSpecModel(parseDocument(markdownFormatted.stdout, "markdown").layout).name, markdownModel.name);
-      const markdownFormatCheck = invoke("format", "--", "--check", markdownPath);
-      assert.equal(markdownFormatCheck.status, 0, markdownFormatCheck.stderr);
+      const inputFormatted = invoke("format", inputPath);
+      assert.equal(inputFormatted.status, 0, inputFormatted.stderr);
+      assert.equal(inputFormatted.stdout, canonicalSpec);
+      assert.equal(buildSpecModel(parseLayout(inputFormatted.stdout)).name, specModel.name);
+      assert.equal(invoke("format", "--check", inputPath).status, 1);
+
+      const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-case-"));
+      const target = join(directory, `${name}.spec`);
+      try {
+        await writeFile(target, inputText, "utf8");
+        const written = invoke("format", "--write", target);
+        assert.equal(written.status, 0, written.stderr);
+        assert.equal(await readFile(target, "utf8"), specText);
+        assert.equal(invoke("format", "--check", target).status, 0);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
     });
   }
 });
 
 test("format --check accepts canonical output and rejects mangled input", async () => {
-  const canonicalPath = fixture("actor-lifecycle", ".expected.spec");
+  const canonicalPath = fixture("actor-lifecycle", "expected");
   const canonicalCheck = invoke("format", "--check", canonicalPath);
   assert.equal(canonicalCheck.status, 0, canonicalCheck.stderr);
   assert.match(canonicalCheck.stdout, /: formatted\n$/);
 
-  const mangledPath = fixture("actor-lifecycle", ".input.spec");
+  const mangledPath = fixture("actor-lifecycle", "input");
   const mangledCheck = invoke("format", "--check", mangledPath);
   assert.equal(mangledCheck.status, 1);
   assert.match(mangledCheck.stdout, /: formatting needed\n$/);
@@ -89,8 +96,8 @@ test("format --write updates only the explicitly named file to canonical output"
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-"));
   const target = join(directory, "lifecycle.spec");
   try {
-    const input = await readFile(fixture("actor-lifecycle", ".input.spec"), "utf8");
-    const expected = await readFile(fixture("actor-lifecycle", ".expected.spec"), "utf8");
+    const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
+    const expected = await readFile(fixture("actor-lifecycle", "expected"), "utf8");
     await writeFile(target, input, "utf8");
 
     const written = invoke("format", "--", "--write", target);
@@ -112,7 +119,7 @@ test("format --write refuses a symbolic link without changing its target", async
   const target = join(directory, "source.spec");
   const link = join(directory, "linked.spec");
   try {
-    const input = await readFile(fixture("actor-lifecycle", ".input.spec"), "utf8");
+    const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
     await writeFile(target, input, "utf8");
     await symlink(target, link);
 
@@ -120,6 +127,43 @@ test("format --write refuses a symbolic link without changing its target", async
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Refusing to replace a symbolic link/);
     assert.equal(await readFile(target, "utf8"), input);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("Markdown CLI preserves the outer document on preview, check, and write", async () => {
+  const input = fixture("markdown-preservation", "input", "md");
+  const expected = await readFile(fixture("markdown-preservation", "expected", "md"), "utf8");
+  const preview = invoke("format", input);
+  assert.equal(preview.status, 0, preview.stderr);
+  assert.equal(preview.stdout, expected);
+  assert.equal(invoke("format", "--check", input).status, 1);
+  assert.equal(invoke("format", "--check", fixture("markdown-preservation", "expected", "md")).status, 0);
+
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-md-"));
+  const target = join(directory, "preserve.md");
+  try {
+    await writeFile(target, await readFile(input, "utf8"), "utf8");
+    const written = invoke("format", "--write", target);
+    assert.equal(written.status, 0, written.stderr);
+    assert.equal(await readFile(target, "utf8"), expected);
+    assert.equal(formatDocument(parseDocument(await readFile(target, "utf8"), "markdown")), expected);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("format --write leaves invalid sources byte-identical", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-invalid-"));
+  const target = join(directory, "invalid.spec");
+  const invalid = "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    R1\n        enforced-by code\n        proven-by T99\n";
+  try {
+    await writeFile(target, invalid, "utf8");
+    const result = invoke("format", "--write", target);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /UNRESOLVED_REFERENCE/);
+    assert.equal(await readFile(target, "utf8"), invalid);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

@@ -22,7 +22,7 @@ nub --node dist/cli.js format "/Users/arpit/Developer/flow-state/.agents/skills/
 nub --node dist/cli.js format --check "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
 
 # Byte/idempotence check: the checked-in canonical golden is unchanged by formatting.
-nub --node dist/cli.js format --check test/fixtures/actor-lifecycle.expected.spec
+nub --node dist/cli.js format --check test/fixtures/expected/actor-lifecycle.spec
 nub run test  # includes format(format(input)) === format(input) for all fixture shapes
 
 # Explicitly write canonical output. Markdown outside the Spec fence is retained.

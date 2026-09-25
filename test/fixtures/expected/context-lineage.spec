@@ -1,10 +1,3 @@
-# Example: Context Lineage
-
-A context-provider DAG carries actor identity and revision cuts to every descendant.
-This Spec shows how a persistent ancestry index reconciles shared paths and retains
-edge debt without rescanning each ancestor for every consumer.
-
-```spec
 spec ContextLineage
 status       proposed
 basis        inferred from existing behavior
@@ -92,6 +85,7 @@ model
 owner ContextCoordinator
     lifetime  one registered context graph; each node's lineage and debt last until that node is unregistered
     state     RegisteredContextNode.lineage and RegisteredContextNode.debt
+
     invariants
         I1 each lineage key equals its cut identity key and each revision is a non-negative safe integer [R2]
         I2 one lineage has at most one cut per actor key; provider paths join only at an exact identity and revision [R1]
@@ -295,4 +289,3 @@ tests
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
     T8 production lineage views reject map writes and own cuts independently of caller mutation
         packages/flow-state-rewrite/src/runtime-next/test/context-debt-owner.test.ts
-```
