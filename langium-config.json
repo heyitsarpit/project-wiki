@@ -1,0 +1,11 @@
+{
+  "projectName": "CodeSpec",
+  "languages": [
+    {
+      "id": "code-spec",
+      "grammar": "src/language/code-spec.langium",
+      "fileExtensions": [".spec"]
+    }
+  ],
+  "out": "src/language/generated"
+}

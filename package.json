@@ -1,0 +1,32 @@
+{
+  "name": "flow-state-code-spec",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "nub@0.7.5",
+  "devEngines": {
+    "packageManager": {
+      "name": "nub",
+      "version": "^0.7.5",
+      "onFail": "error"
+    }
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "generate": "langium generate",
+    "build": "nub run generate && tsc -p tsconfig.json",
+    "test": "nub run build && node --test dist/test/*.test.js",
+    "parse": "nub run build && node dist/cli.js parse",
+    "check": "nub run build && node dist/cli.js check",
+    "format": "nub run build && node dist/cli.js format"
+  },
+  "dependencies": {
+    "langium": "4.4.0"
+  },
+  "devDependencies": {
+    "langium-cli": "4.4.0",
+    "typescript": "7.0.2"
+  }
+}
