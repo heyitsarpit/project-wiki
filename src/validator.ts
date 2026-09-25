@@ -1,0 +1,237 @@
+import type { ParsedLayout } from "./parser.js";
+import type { SpecLineNode, SpecModel } from "./spec-model.js";
+import { buildSpecModel } from "./spec-model.js";
+
+export interface Diagnostic {
+  readonly code: string;
+  readonly severity: "error";
+  readonly line: number;
+  readonly message: string;
+}
+
+const metadataNames = [
+  "status",
+  "basis",
+  "location",
+  "realized-by",
+  "implements",
+  "depends",
+  "provides",
+] as const;
+
+const sectionOrder = [
+  "requirements",
+  "open",
+  "model",
+  "owner",
+  "operations",
+  "algorithm",
+  "composition",
+  "rules",
+  "realization",
+  "coverage",
+  "attacks",
+  "tests",
+];
+
+function lineField(node: SpecLineNode): string | undefined {
+  return /^([A-Za-z][A-Za-z0-9_-]*)(?:\s|$)/.exec(node.content)?.[1];
+}
+
+function push(
+  diagnostics: Diagnostic[],
+  code: string,
+  line: number,
+  message: string,
+): void {
+  diagnostics.push({ code, severity: "error", line, message });
+}
+
+function validateLayout(layout: ParsedLayout, model: SpecModel, diagnostics: Diagnostic[]) {
+  for (const issue of layout.syntaxIssues) {
+    push(
+      diagnostics,
+      issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      issue.line,
+      issue.message,
+    );
+  }
+
+  const specHeaders = model.roots.filter((node) => /^spec\s+\S+\s*$/.test(node.content));
+  if (specHeaders.length !== 1 || specHeaders[0] !== model.roots[0]) {
+    push(diagnostics, "SPEC_HEADER", specHeaders[0]?.line ?? 1, "Expected one `spec <Name>` header as the first line.");
+  }
+
+  for (const name of ["status", "basis", "location"] as const) {
+    const count = model.roots.filter((node) => lineField(node) === name).length;
+    if (count !== 1) {
+      push(diagnostics, "METADATA_CARDINALITY", model.roots[0]?.line ?? 1, `Expected exactly one ${name} field.`);
+    }
+    if (!model.header[name].length) {
+      push(diagnostics, "METADATA_VALUE", model.roots.find((node) => lineField(node) === name)?.line ?? 1, `Metadata field ${name} must have a value.`);
+    }
+  }
+  if (model.header.status.length === 1 && !["proposed", "accepted", "superseded"].includes(model.header.status[0]!)) {
+    push(diagnostics, "SPEC_STATUS", model.roots.find((node) => lineField(node) === "status")?.line ?? 1, "Status must be proposed, accepted, or superseded.");
+  }
+  for (const name of metadataNames) {
+    const occurrences = model.roots.filter((node) => lineField(node) === name);
+    if (occurrences.length > 1) {
+      push(diagnostics, "DUPLICATE_METADATA", occurrences[1]!.line, `Metadata field ${name} appears more than once.`);
+    }
+  }
+
+  const recognizedRoots = new Set<SpecLineNode>(specHeaders);
+  for (const root of model.roots) {
+    if (metadataNames.includes(lineField(root) as (typeof metadataNames)[number])) {
+      recognizedRoots.add(root);
+    }
+  }
+  for (const section of model.sections) {
+    const root = model.roots.find((node) => node.line === section.line);
+    if (root) recognizedRoots.add(root);
+  }
+  for (const root of model.roots) {
+    if (!recognizedRoots.has(root)) {
+      push(diagnostics, "UNKNOWN_TOP_LEVEL", root.line, `Unrecognized top-level line: ${root.content}.`);
+    }
+  }
+
+  const seenKinds = new Map<string, SpecModel["sections"][number]>();
+  let previousOrder = -1;
+  for (const section of model.sections) {
+    const earlier = seenKinds.get(section.kind);
+    if (earlier) {
+      push(diagnostics, "DUPLICATE_SECTION", section.line, `Section ${section.kind} appears more than once.`);
+    } else {
+      seenKinds.set(section.kind, section);
+    }
+    const order = sectionOrder.indexOf(section.kind);
+    if (order < previousOrder) {
+      push(diagnostics, "SECTION_ORDER", section.line, `Section ${section.kind} is out of canonical order.`);
+    }
+    previousOrder = Math.max(previousOrder, order);
+  }
+
+  const firstSectionLine = model.sections[0]?.line ?? Number.POSITIVE_INFINITY;
+  const lateMetadata = model.roots.find((node) =>
+    metadataNames.includes(lineField(node) as (typeof metadataNames)[number]) && node.line > firstSectionLine,
+  );
+  if (lateMetadata) {
+    push(diagnostics, "METADATA_ORDER", lateMetadata.line, "Header metadata must appear before the first section.");
+  }
+}
+
+function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
+  const requirements = model.sections.find((section) => section.kind === "requirements");
+  for (const entry of requirements?.entries ?? []) {
+    if (!/^R\d+(?:\s+.*)?$/.test(entry.content.trim())) {
+      push(diagnostics, "REQUIREMENT_ENTRY", entry.line, "Expected a requirement heading such as `R1`.");
+    }
+  }
+  for (const requirement of model.requirements) {
+    if (requirement.sourceFieldCount !== 1 || requirement.mustFieldCount !== 1 || !requirement.source.length || !requirement.must.length) {
+      push(diagnostics, "REQUIREMENT_FIELDS", requirement.line, `${requirement.id} must have one non-empty source field and one non-empty must field.`);
+    }
+  }
+
+  const open = model.sections.find((section) => section.kind === "open");
+  for (const entry of open?.entries ?? []) {
+    if (!/^(?:Q|FB|RK)\d+(?:\s+.*)?$/.test(entry.content.trim())) {
+      push(diagnostics, "OPEN_ENTRY", entry.line, "Expected an open item such as `Q1`, `FB1`, or `RK1`.");
+    }
+  }
+
+  const coverage = model.sections.find((section) => section.kind === "coverage");
+  for (const entry of coverage?.entries ?? []) {
+    if (!/^R\d+(?:\s+.*)?$/.test(entry.content.trim())) {
+      push(diagnostics, "COVERAGE_ENTRY", entry.line, "Expected a requirement ID heading in `coverage`.");
+    }
+  }
+  for (const row of model.coverage) {
+    if (!row.enforcedByText.length || !row.provenBy.length) {
+      push(diagnostics, "COVERAGE_EVIDENCE", row.line, `${row.requirementId} needs an enforced-by mechanism and at least one proven-by test ID.`);
+    }
+  }
+
+  const attacks = model.sections.find((section) => section.kind === "attacks");
+  for (const entry of attacks?.entries ?? []) {
+    if (!/^A\d+\s+.+$/.test(entry.content.trim())) {
+      push(diagnostics, "ATTACK_ENTRY", entry.line, "Expected an attack heading with an ID and scenario.");
+    }
+  }
+  for (const attack of model.attacks) {
+    if (attack.dispositions.length !== 1) {
+      push(diagnostics, "ATTACK_DISPOSITION", attack.line, `${attack.id} must have exactly one blocked-by or outcome disposition.`);
+    }
+  }
+
+  const tests = model.sections.find((section) => section.kind === "tests");
+  for (const entry of tests?.entries ?? []) {
+    if (!/^T\d+\s+.+$/.test(entry.content.trim())) {
+      push(diagnostics, "TEST_ENTRY", entry.line, "Expected a test heading with an ID and description.");
+    }
+  }
+
+  for (const operation of model.operations) {
+    if (!(operation.fields.get("ensures")?.length)) {
+      push(diagnostics, "OPERATION_CONTRACT", operation.line, `Operation ${operation.name} needs an ensures clause.`);
+    }
+  }
+  const operationsSection = model.sections.find((section) => section.kind === "operations");
+  for (const entry of operationsSection?.entries ?? []) {
+    if (!/^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(entry.content.trim())) {
+      push(diagnostics, "OPERATION_ENTRY", entry.line, "Expected an operation signature.");
+    }
+  }
+
+  if (model.owners.length > 1) {
+    push(diagnostics, "OWNER_CARDINALITY", model.owners[1]!.line, "A Spec may declare at most one primary owner.");
+  }
+}
+
+function validateReferences(model: SpecModel, diagnostics: Diagnostic[]) {
+  const declarations = new Map<string, number[]>();
+  for (const declaration of model.declarations) {
+    const key = `${declaration.kind}:${declaration.id}`;
+    declarations.set(key, [...(declarations.get(key) ?? []), declaration.line]);
+  }
+
+  for (const declaration of model.declarations) {
+    const lines = declarations.get(`${declaration.kind}:${declaration.id}`)!;
+    if (lines.length > 1 && declaration.line !== lines[0]) {
+      push(diagnostics, "DUPLICATE_ID", declaration.line, `${declaration.id} is declared more than once in the ${declaration.kind} namespace.`);
+    }
+  }
+  for (const reference of model.references) {
+    if (!declarations.has(`${reference.kind}:${reference.id}`)) {
+      push(diagnostics, "UNRESOLVED_REFERENCE", reference.line, `${reference.field} refers to undefined ${reference.id}.`);
+    }
+  }
+
+  const coverageCounts = new Map<string, number>();
+  for (const row of model.coverage) {
+    coverageCounts.set(row.requirementId, (coverageCounts.get(row.requirementId) ?? 0) + 1);
+  }
+  for (const requirement of model.requirements) {
+    const count = coverageCounts.get(requirement.id) ?? 0;
+    if (count === 0) {
+      push(diagnostics, "REQUIREMENT_COVERAGE_MISSING", requirement.line, `${requirement.id} has no coverage row.`);
+    } else if (count > 1) {
+      push(diagnostics, "REQUIREMENT_COVERAGE_DUPLICATE", requirement.line, `${requirement.id} has more than one coverage row.`);
+    }
+  }
+}
+
+function sortDiagnostics(diagnostics: Diagnostic[]): Diagnostic[] {
+  return diagnostics.sort((left, right) => left.line - right.line || left.code.localeCompare(right.code));
+}
+
+export function validateSpec(layout: ParsedLayout): { model: SpecModel; diagnostics: Diagnostic[] } {
+  const model = buildSpecModel(layout);
+  const diagnostics: Diagnostic[] = [];
+  validateLayout(layout, model, diagnostics);
+  validateRecordSyntax(model, diagnostics);
+  validateReferences(model, diagnostics);
+  return { model, diagnostics: sortDiagnostics(diagnostics) };
+}
