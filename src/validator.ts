@@ -149,8 +149,22 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
     }
   }
   for (const row of model.coverage) {
-    if (!row.enforcedByText.length || !row.provenBy.length) {
-      push(diagnostics, "COVERAGE_EVIDENCE", row.line, `${row.requirementId} needs an enforced-by mechanism and at least one proven-by test ID.`);
+    if (!row.enforcedByText.length) {
+      push(diagnostics, "COVERAGE_ENFORCEMENT", row.line, `${row.requirementId} needs at least one enforced-by mechanism.`);
+    }
+    const hasProof = row.provenByText.length > 0;
+    const hasOpenObligation = row.openByText.length > 0;
+    if (hasProof === hasOpenObligation) {
+      push(diagnostics, "COVERAGE_EVIDENCE", row.line, `${row.requirementId} needs exactly one evidence lane: proven-by or open-by.`);
+    }
+    if (hasOpenObligation && model.header.status[0] !== "proposed") {
+      push(diagnostics, "COVERAGE_OPEN_STATUS", row.line, "open-by evidence is permitted only while the Spec is proposed.");
+    }
+    if (row.openByText.some((value) => !/^(?:(?:Q|FB|RK)\d+)(?:\s+(?:Q|FB|RK)\d+)*$/.test(value))) {
+      push(diagnostics, "COVERAGE_OPEN_IDS", row.line, `${row.requirementId} open-by must contain only Q, FB, or RK IDs.`);
+    }
+    if (row.provenByText.some((value) => !/^(?:T\d+)(?:\s+T\d+)*$/.test(value))) {
+      push(diagnostics, "COVERAGE_TEST_IDS", row.line, `${row.requirementId} proven-by must contain only T IDs.`);
     }
   }
 
@@ -163,6 +177,8 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
   for (const attack of model.attacks) {
     if (attack.dispositions.length !== 1) {
       push(diagnostics, "ATTACK_DISPOSITION", attack.line, `${attack.id} must have exactly one blocked-by or outcome disposition.`);
+    } else if (!attack.dispositionText[0]?.text.length) {
+      push(diagnostics, "ATTACK_DISPOSITION_VALUE", attack.line, `${attack.id} disposition must explain its blocker or outcome.`);
     }
   }
 
@@ -176,6 +192,48 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
   for (const operation of model.operations) {
     if (!(operation.fields.get("ensures")?.length)) {
       push(diagnostics, "OPERATION_CONTRACT", operation.line, `Operation ${operation.name} needs an ensures clause.`);
+    }
+  }
+  const operationNames = new Map<string, number>();
+  for (const operation of model.operations) {
+    const previous = operationNames.get(operation.name);
+    if (previous !== undefined) {
+      push(diagnostics, "DUPLICATE_OPERATION", operation.line, `Operation ${operation.name} is already declared on line ${previous}.`);
+    } else {
+      operationNames.set(operation.name, operation.line);
+    }
+  }
+
+  const modelNames = new Map<string, number>();
+  for (const declaration of model.modelDefinitions) {
+    const previous = modelNames.get(declaration.name);
+    if (previous !== undefined) {
+      push(diagnostics, "DUPLICATE_MODEL_NAME", declaration.line, `Model name ${declaration.name} is already declared on line ${previous}.`);
+    } else {
+      modelNames.set(declaration.name, declaration.line);
+    }
+  }
+  const modelSection = model.sections.find((entry) => entry.kind === "model");
+  for (const entry of modelSection?.entries ?? []) {
+    if (entry.content.trim() !== "transitions" && !/^([A-Za-z][A-Za-z0-9_]*)\s*=/.test(entry.content.trim())) {
+      push(diagnostics, "MODEL_DECLARATION", entry.line, "Expected a named model declaration or `transitions` block.");
+    }
+  }
+
+  if (model.composition) {
+    for (const use of model.composition.uses) {
+      for (const key of ["role", "reuse"] as const) {
+        if (!(use.fields.get(key)?.length)) {
+          push(diagnostics, "COMPOSITION_USE_FIELD", use.line, `Composition use ${use.name} needs a non-empty ${key} field.`);
+        }
+      }
+    }
+    for (const boundary of model.composition.boundaries) {
+      for (const key of ["protocol", "facts", "hides"] as const) {
+        if (!(boundary.fields.get(key)?.length)) {
+          push(diagnostics, "COMPOSITION_BOUNDARY_FIELD", boundary.line, `Boundary ${boundary.from} -> ${boundary.to} needs a non-empty ${key} field.`);
+        }
+      }
     }
   }
   const operationsSection = model.sections.find((section) => section.kind === "operations");

@@ -1,4 +1,9 @@
 import { parseLayout, type ParsedLayout } from "./parser.js";
+import type { SpecLineNode, SpecModel } from "./spec-model.js";
+import { buildSpecModel } from "./spec-model.js";
+import type { SpecDocument } from "./document.js";
+import type { Diagnostic } from "./validator.js";
+import { validateSpec } from "./validator.js";
 
 export class SpecSyntaxError extends Error {
   constructor(readonly issues: ParsedLayout["syntaxIssues"]) {
@@ -7,15 +12,295 @@ export class SpecSyntaxError extends Error {
   }
 }
 
+export class SpecValidationError extends Error {
+  constructor(readonly diagnostics: readonly Diagnostic[]) {
+    super("Cannot format a Spec with semantic errors.");
+    this.name = "SpecValidationError";
+  }
+}
+
+export class SpecDocumentError extends Error {
+  constructor(readonly issues: SpecDocument["documentIssues"]) {
+    super("Cannot format a Markdown document without exactly one closed Spec fence.");
+    this.name = "SpecDocumentError";
+  }
+}
+
+interface Field {
+  readonly key: string;
+  readonly value: string;
+}
+
+function parseField(content: string): Field | undefined {
+  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(content.trimEnd());
+  return match ? { key: match[1]!, value: match[2] ?? "" } : undefined;
+}
+
+function matching(nodes: readonly SpecLineNode[], pattern: RegExp): SpecLineNode[] {
+  return nodes.filter((node) => pattern.test(node.content.trim()));
+}
+
+function canonicalize(layout: ParsedLayout, model: SpecModel): string {
+  const indentation = new Map<number, number>();
+  const content = new Map<number, string>();
+  const separators = new Set<number>();
+  const compactBefore = new Set<number>();
+
+  const setLine = (node: SpecLineNode, spaces: number, text = node.content.trimEnd()) => {
+    indentation.set(node.line, spaces);
+    content.set(node.line, text);
+  };
+  const generic = (node: SpecLineNode, spaces: number) => {
+    setLine(node, spaces);
+    for (const child of node.children) generic(child, spaces + 4);
+  };
+  const separate = (nodes: readonly SpecLineNode[]) => {
+    for (const node of nodes.slice(1)) separators.add(node.line);
+  };
+  const compact = (nodes: readonly SpecLineNode[]) => {
+    for (const node of nodes.slice(1)) compactBefore.add(node.line);
+  };
+
+  const alignFields = (
+    parent: SpecLineNode,
+    parentIndent: number,
+    names: readonly string[],
+    unknownIndent?: number,
+  ) => {
+    const allowed = new Set(names);
+    const fields = parent.children.flatMap((node) => {
+      const field = parseField(node.content);
+      return field && allowed.has(field.key) ? [{ node, field }] : [];
+    });
+    const width = Math.max(0, ...fields.map(({ field }) => field.key.length));
+    const fieldIndent = parentIndent + 4;
+    const valueIndent = fieldIndent + width + 2;
+    for (const { node, field } of fields) {
+      setLine(node, fieldIndent, `${field.key}${" ".repeat(width - field.key.length + 2)}${field.value}`.trimEnd());
+      for (const continuation of node.children) generic(continuation, valueIndent);
+    }
+    for (const node of parent.children) {
+      const field = parseField(node.content);
+      if (field && allowed.has(field.key)) continue;
+      if (unknownIndent !== undefined) generic(node, unknownIndent);
+    }
+    return { width, fieldIndent, valueIndent };
+  };
+
+  const rootByLine = new Map(model.roots.map((node) => [node.line, node]));
+  const metadataNames = new Set([
+    "status",
+    "basis",
+    "location",
+    "realized-by",
+    "implements",
+    "depends",
+    "provides",
+  ]);
+  const metadata = model.roots.flatMap((node) => {
+    const field = parseField(node.content);
+    return field && metadataNames.has(field.key) ? [{ node, field }] : [];
+  });
+  const metadataWidth = Math.max(0, ...metadata.map(({ field }) => field.key.length));
+  const metadataValueIndent = metadataWidth + 2;
+
+  for (const root of model.roots) {
+    const field = parseField(root.content);
+    if (/^spec\s+[A-Za-z][A-Za-z0-9_-]*$/.test(root.content.trim())) {
+      setLine(root, 0);
+    } else if (field && metadataNames.has(field.key)) {
+      setLine(root, 0, `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${field.value}`.trimEnd());
+      for (const child of root.children) generic(child, metadataValueIndent);
+    }
+  }
+
+  const sections = model.sections
+    .map((section) => ({ section, root: rootByLine.get(section.line) }))
+    .filter((item): item is { section: SpecModel["sections"][number]; root: SpecLineNode } => Boolean(item.root));
+  separate(sections.map(({ root }) => root));
+
+  for (const { section, root } of sections) {
+    setLine(root, 0);
+    const entries = section.entries;
+    switch (section.kind) {
+      case "requirements": {
+        const records = matching(entries, /^R\d+(?:\s|$)/);
+        separate(records);
+        for (const record of records) {
+          setLine(record, 4);
+          alignFields(record, 4, ["source", "must", "supersedes", "reason"]);
+        }
+        break;
+      }
+      case "open": {
+        const records = matching(entries, /^(?:Q|FB|RK)\d+(?:\s|$)/);
+        for (let index = 1; index < records.length; index += 1) {
+          const previous = records[index - 1]!;
+          const current = records[index]!;
+          if (previous.children.length || current.children.length) separators.add(current.line);
+          else compactBefore.add(current.line);
+        }
+        for (const record of records) {
+          setLine(record, 4);
+          alignFields(record, 4, ["assume", "outcome"], 8);
+        }
+        break;
+      }
+      case "model": {
+        separate(entries);
+        for (const entry of entries) {
+          setLine(entry, 4);
+          if (entry.content.trim() === "transitions") {
+            compact(entry.children);
+            for (const transition of entry.children) generic(transition, 8);
+            continue;
+          }
+          const union = entry.children.some((child) => /^\|(?:\s|$)/.test(child.content.trim()));
+          if (union) {
+            for (const alternative of entry.children) {
+              const text = alternative.content.trim().replace(/^\|\s*/, "");
+              setLine(alternative, 8, `| ${text}`.trimEnd());
+              for (const child of alternative.children) generic(child, 12);
+            }
+          } else {
+            for (const child of entry.children) generic(child, 8);
+          }
+        }
+        break;
+      }
+      case "owner": {
+        const invariantsGroups = entries.filter((node) => node.content.trim() === "invariants");
+        separate(invariantsGroups);
+        for (const entry of entries) {
+          if (entry.content.trim() === "invariants") {
+            setLine(entry, 4);
+            compact(entry.children);
+            for (const invariant of entry.children) generic(invariant, 8);
+          }
+        }
+        for (const entry of entries) {
+          if (entry.content.trim() !== "invariants") generic(entry, 4);
+        }
+        alignFields(root, 0, ["lifetime", "state", "derived"]);
+        break;
+      }
+      case "operations": {
+        const declarations = matching(entries, /^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/);
+        separate(declarations);
+        for (const operation of declarations) {
+          setLine(operation, 4);
+          alignFields(operation, 4, ["fails", "requires", "ensures", "publishes", "completes", "interruption"]);
+        }
+        break;
+      }
+      case "algorithm": {
+        separate(entries);
+        for (const block of entries) generic(block, 4);
+        break;
+      }
+      case "composition": {
+        separate(entries);
+        for (const group of entries) {
+          setLine(group, 4);
+          if (group.content.trim() === "uses") {
+            separate(group.children);
+            for (const use of group.children) {
+              setLine(use, 8);
+              alignFields(use, 8, ["kind", "found-in", "role", "reuse", "input", "returns", "fails", "needs", "policy"]);
+            }
+          } else if (group.content.trim() === "boundaries") {
+            separate(group.children);
+            for (const boundary of group.children) {
+              setLine(boundary, 8);
+              alignFields(boundary, 8, ["protocol", "facts", "hides"]);
+            }
+          } else {
+            for (const flowLine of group.children) generic(flowLine, 8);
+          }
+        }
+        break;
+      }
+      case "rules": {
+        compact(entries);
+        const parsed = entries.flatMap((entry) => {
+          const item = parseField(entry.content);
+          return item ? [{ entry, item }] : [];
+        });
+        const width = Math.max(0, ...parsed.map(({ item }) => item.key.length));
+        for (const { entry, item } of parsed) {
+          const valueIndent = 4 + width + 2;
+          setLine(entry, 4, `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd());
+          for (const continuation of entry.children) generic(continuation, valueIndent);
+        }
+        break;
+      }
+      case "realization": {
+        compact(entries);
+        for (const block of entries) generic(block, 4);
+        break;
+      }
+      case "coverage": {
+        const rows = matching(entries, /^R\d+\b/);
+        separate(rows);
+        for (const row of rows) {
+          setLine(row, 4);
+          alignFields(row, 4, ["enforced-by", "proven-by", "open-by"]);
+        }
+        break;
+      }
+      case "attacks": {
+        const records = matching(entries, /^A\d+\s+/);
+        separate(records);
+        for (const attack of records) {
+          setLine(attack, 4);
+          alignFields(attack, 4, ["blocked-by", "outcome"], 8);
+        }
+        break;
+      }
+      case "tests": {
+        const records = matching(entries, /^T\d+\s+/);
+        compact(records);
+        for (const specTest of records) generic(specTest, 4);
+        break;
+      }
+    }
+  }
+
+  const rendered: string[] = [];
+  const sourceLines = layout.source.replace(/\r\n?/g, "\n").split("\n");
+  const lineOffset = (layout.lines[0]?.number ?? 1) - 1;
+  for (let index = 0; index < sourceLines.length; index += 1) {
+    const lineNumber = index + 1 + lineOffset;
+    const original = sourceLines[index]!.trimEnd();
+    if (!original.trim()) {
+      if (rendered.length && rendered.at(-1) !== "") rendered.push("");
+      continue;
+    }
+    if (compactBefore.has(lineNumber)) {
+      while (rendered.at(-1) === "") rendered.pop();
+    }
+    if (separators.has(lineNumber) && rendered.length && rendered.at(-1) !== "") rendered.push("");
+    const indent = indentation.get(lineNumber);
+    const text = content.get(lineNumber) ?? original.trimStart();
+    rendered.push(`${" ".repeat(indent ?? 0)}${text}`);
+  }
+  while (rendered.length && rendered[0] === "") rendered.shift();
+  while (rendered.length && rendered.at(-1) === "") rendered.pop();
+  return `${rendered.join("\n")}\n`;
+}
+
 export function formatLayout(layout: ParsedLayout): string {
-  const lines = layout.lines.map((line) => `${line.indentation}${line.content.trimEnd()}`.trimEnd());
-  while (lines.length && !lines[0]!.trim()) lines.shift();
-  while (lines.length && !lines.at(-1)!.trim()) lines.pop();
-  return `${lines.join("\n")}\n`;
+  if (layout.syntaxIssues.length) throw new SpecSyntaxError(layout.syntaxIssues);
+  const { model, diagnostics } = validateSpec(layout);
+  if (diagnostics.length) throw new SpecValidationError(diagnostics);
+  return canonicalize(layout, model);
 }
 
 export function formatSpec(source: string): string {
-  const layout = parseLayout(source);
-  if (layout.syntaxIssues.length) throw new SpecSyntaxError(layout.syntaxIssues);
-  return formatLayout(layout);
+  return formatLayout(parseLayout(source));
+}
+
+export function formatDocument(document: SpecDocument): string {
+  if (document.documentIssues.length) throw new SpecDocumentError(document.documentIssues);
+  return `${document.prefix}${formatLayout(document.layout)}${document.suffix}`;
 }

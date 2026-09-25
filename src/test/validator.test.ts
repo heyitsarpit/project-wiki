@@ -9,15 +9,31 @@ import { validateSpec } from "../validator.js";
 const fixture = fileURLToPath(
   new URL("../../test/fixtures/transaction-execution.spec", import.meta.url),
 );
+const lineageFixture = fileURLToPath(
+  new URL("../../test/fixtures/context-lineage.spec", import.meta.url),
+);
 
 async function canonicalSource() {
   return readFile(fixture, "utf8");
+}
+
+async function lineageSource() {
+  return readFile(lineageFixture, "utf8");
 }
 
 test("canonical Spec passes semantic validation", async () => {
   const result = validateSpec(parseLayout(await canonicalSource()));
 
   assert.deepEqual(result.diagnostics, []);
+});
+
+test("all four canonical Specs pass semantic validation", async (t) => {
+  for (const name of ["transaction-execution", "actor-lifecycle", "context-lineage", "submission-overlap"]) {
+    await t.test(name, async () => {
+      const source = await readFile(fileURLToPath(new URL(`../../test/fixtures/${name}.spec`, import.meta.url)), "utf8");
+      assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
+    });
+  }
 });
 
 test("duplicate stable IDs are rejected", async () => {
@@ -47,10 +63,38 @@ test("every requirement needs exactly one coverage row", async () => {
   assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === "REQUIREMENT_COVERAGE_MISSING"));
 });
 
+test("coverage may expose one proposed open obligation instead of a proof", async () => {
+  const source = await lineageSource();
+  const result = validateSpec(parseLayout(source));
+  const row = result.model.coverage.find((item) => item.requirementId === "R4");
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(row?.openBy, ["RK2"]);
+  assert.deepEqual(row?.provenBy, []);
+});
+
+test("coverage cannot claim both evidence lanes or neither", async () => {
+  const source = await lineageSource();
+  const both = validateSpec(parseLayout(source.replace("        open-by      RK2", "        proven-by    T7\n        open-by      RK2")));
+  const neither = validateSpec(parseLayout(source.replace("        open-by      RK2", "        enforced-by  I5, reconcileOwnedContextDebtBatch step 2")));
+
+  assert.ok(both.diagnostics.some((diagnostic) => diagnostic.code === "COVERAGE_EVIDENCE"));
+  assert.ok(neither.diagnostics.some((diagnostic) => diagnostic.code === "COVERAGE_EVIDENCE"));
+});
+
+test("open coverage references resolve and remain proposed-only", async () => {
+  const source = await lineageSource();
+  const unresolved = validateSpec(parseLayout(source.replace("open-by      RK2", "open-by      RK99")));
+  const accepted = validateSpec(parseLayout(source.replace(/^status\s+proposed$/m, "status       accepted")));
+
+  assert.ok(unresolved.diagnostics.some((diagnostic) => diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("RK99")));
+  assert.ok(accepted.diagnostics.some((diagnostic) => diagnostic.code === "COVERAGE_OPEN_STATUS"));
+});
+
 test("an attack must have exactly one disposition", async () => {
   const source = (await canonicalSource()).replace(
-    "    outcome     interruption cancels scoped work and publishes Failed{Interrupted}",
-    "    outcome     interruption cancels scoped work and publishes Failed{Interrupted}\n    blocked-by  scoped confirmation",
+    "        outcome  interruption cancels scoped work and publishes Failed{Interrupted}",
+    "        outcome  interruption cancels scoped work and publishes Failed{Interrupted}\n        blocked-by  scoped confirmation",
   );
   const result = validateSpec(parseLayout(source));
 

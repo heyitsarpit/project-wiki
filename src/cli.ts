@@ -1,29 +1,30 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { chmod, lstat, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { formatSpec, SpecSyntaxError } from "./formatter.js";
-import { parseLayout } from "./parser.js";
-import { buildSpecModel } from "./spec-model.js";
-import { validateSpec } from "./validator.js";
+import { formatDocument, SpecDocumentError, SpecSyntaxError, SpecValidationError } from "./formatter.js";
+import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
+import { buildSpecModel, type SpecModel } from "./spec-model.js";
 
 function usage(): string {
   return [
-    "Usage: code-spec <parse|check|format> <file.spec>",
+    "Usage: code-spec <parse|check|format> [--check|--write] <file.spec|file.md>",
     "  parse   Print the typed Spec model as JSON.",
     "  check   Parse and validate the Spec.",
-    "  format  Normalize line endings and trailing whitespace to canonical output.",
+    "  format  Print canonical output; use --check or --write for explicit file actions.",
+    "          .md input formats only the single fenced spec block.",
   ].join("\n");
 }
 
-function modelJson(source: string) {
-  const model = buildSpecModel(parseLayout(source));
+function modelJson(model: SpecModel) {
   return {
     name: model.name,
     header: model.header,
     sections: model.sections.map(({ kind, title, target, line }) => ({ kind, title, target, line })),
     requirements: model.requirements,
     openItems: model.openItems,
+    modelDefinitions: model.modelDefinitions,
     owners: model.owners,
     invariants: model.invariants,
     operations: model.operations.map((operation) => ({
@@ -33,6 +34,16 @@ function modelJson(source: string) {
     coverage: model.coverage,
     attacks: model.attacks,
     tests: model.tests,
+    composition: model.composition
+      ? {
+          flow: model.composition.flow,
+          uses: model.composition.uses.map((use) => ({ ...use, fields: Object.fromEntries(use.fields) })),
+          boundaries: model.composition.boundaries.map((boundary) => ({
+            ...boundary,
+            fields: Object.fromEntries(boundary.fields),
+          })),
+        }
+      : undefined,
   };
 }
 
@@ -42,32 +53,71 @@ function writeDiagnostics(file: string, diagnostics: readonly { code: string; li
   }
 }
 
+function sourceKind(file: string): SpecDocumentKind {
+  return extname(file).toLowerCase() === ".md" ? "markdown" : "spec";
+}
+
+async function writeAtomically(file: string, text: string): Promise<void> {
+  const details = await lstat(file);
+  if (details.isSymbolicLink()) {
+    throw new Error("Refusing to replace a symbolic link; write to a regular file instead.");
+  }
+  const temporary = join(dirname(file), `.${basename(file)}.code-spec-${randomUUID()}`);
+  try {
+    await writeFile(temporary, text, { encoding: "utf8", flag: "wx", mode: details.mode & 0o777 });
+    await chmod(temporary, details.mode & 0o777);
+    await rename(temporary, file);
+  } finally {
+    await unlink(temporary).catch(() => undefined);
+  }
+}
+
 export async function runCli(args: readonly string[]): Promise<number> {
-  const [command, file] = args;
-  const fileArgument = args[1] === "--" ? args[2] : file;
-  if (!command || !fileArgument || !["parse", "check", "format"].includes(command)) {
+  const normalized = args[0] === "--" ? args.slice(1) : [...args];
+  const command = normalized[0];
+  const rest = normalized.slice(1);
+  const commandArguments = rest[0] === "--" ? rest.slice(1) : rest;
+  const formatMode = command === "format" && ["--check", "--write"].includes(commandArguments[0] ?? "")
+    ? commandArguments.shift()
+    : undefined;
+  const fileArgument = commandArguments[0];
+  const extraArguments = commandArguments.slice(1);
+  if (
+    !command ||
+    !fileArgument ||
+    extraArguments.length > 0 ||
+    !["parse", "check", "format"].includes(command) ||
+    (command !== "format" && fileArgument?.startsWith("--"))
+  ) {
     process.stderr.write(`${usage()}\n`);
     return 2;
   }
 
   const absoluteFile = resolve(fileArgument);
   const source = await readFile(absoluteFile, "utf8");
+  const document = parseDocument(source, sourceKind(absoluteFile));
+  const documentIssues = document.documentIssues.map((issue) => ({
+    code: issue.code,
+    line: issue.line,
+    message: issue.message,
+  }));
+  const syntaxIssues = document.layout.syntaxIssues.map((issue) => ({
+    code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+    line: issue.line,
+    message: issue.message,
+  }));
+
   if (command === "parse") {
-    const layout = parseLayout(source);
-    if (layout.syntaxIssues.length) {
-      writeDiagnostics(absoluteFile, layout.syntaxIssues.map((issue) => ({
-        code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
-        line: issue.line,
-        message: issue.message,
-      })));
+    if (documentIssues.length || syntaxIssues.length) {
+      writeDiagnostics(absoluteFile, [...documentIssues, ...syntaxIssues]);
       return 1;
     }
-    process.stdout.write(`${JSON.stringify(modelJson(source), null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify(modelJson(buildSpecModel(document.layout)), null, 2)}\n`);
     return 0;
   }
 
   if (command === "check") {
-    const result = validateSpec(parseLayout(source));
+    const result = validateDocument(document);
     if (result.diagnostics.length) {
       writeDiagnostics(absoluteFile, result.diagnostics);
       return 1;
@@ -77,7 +127,18 @@ export async function runCli(args: readonly string[]): Promise<number> {
   }
 
   try {
-    process.stdout.write(formatSpec(source));
+    const formatted = formatDocument(document);
+    if (formatMode === "--check") {
+      const clean = formatted === source;
+      process.stdout.write(`${absoluteFile}: ${clean ? "formatted" : "formatting needed"}\n`);
+      return clean ? 0 : 1;
+    }
+    if (formatMode === "--write") {
+      if (formatted !== source) await writeAtomically(absoluteFile, formatted);
+      process.stdout.write(`${absoluteFile}: ${formatted === source ? "already formatted" : "formatted"}\n`);
+      return 0;
+    }
+    process.stdout.write(formatted);
     return 0;
   } catch (error) {
     if (error instanceof SpecSyntaxError) {
@@ -86,6 +147,14 @@ export async function runCli(args: readonly string[]): Promise<number> {
         line: issue.line,
         message: issue.message,
       })));
+      return 1;
+    }
+    if (error instanceof SpecDocumentError) {
+      writeDiagnostics(absoluteFile, error.issues);
+      return 1;
+    }
+    if (error instanceof SpecValidationError) {
+      writeDiagnostics(absoluteFile, error.diagnostics);
       return 1;
     }
     throw error;

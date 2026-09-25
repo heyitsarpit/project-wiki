@@ -9,6 +9,12 @@ import { buildSpecModel } from "../spec-model.js";
 const fixture = fileURLToPath(
   new URL("../../test/fixtures/transaction-execution.spec", import.meta.url),
 );
+const canonicalFixtures = [
+  "transaction-execution",
+  "actor-lifecycle",
+  "context-lineage",
+  "submission-overlap",
+] as const;
 
 test("Langium parses every physical line in the canonical Spec block", async () => {
   const source = await readFile(fixture, "utf8");
@@ -33,6 +39,24 @@ test("the canonical line AST projects to typed requirements and verification dat
   assert.equal(model.coverage.length, 4);
   assert.equal(model.attacks.length, 5);
   assert.equal(model.tests.length, 5);
+});
+
+test("all four canonical Specs parse and retain their high-value structures", async (t) => {
+  for (const name of canonicalFixtures) {
+    await t.test(name, async () => {
+      const source = await readFile(fileURLToPath(new URL(`../../test/fixtures/${name}.spec`, import.meta.url)), "utf8");
+      const layout = parseLayout(source);
+      const model = buildSpecModel(layout);
+
+      assert.deepEqual(layout.syntaxIssues, []);
+      assert.ok(model.name);
+      assert.ok(model.modelDefinitions.length > 0);
+      assert.ok(model.composition);
+      assert.ok(model.composition.uses.length > 0);
+      assert.ok(model.composition.boundaries.length > 0);
+      assert.ok(model.attacks.every((attack) => attack.dispositionText[0]?.text.length));
+    });
+  }
 });
 
 test("tabs at line start are reported as a syntax error", () => {

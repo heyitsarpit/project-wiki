@@ -1,7 +1,7 @@
 import type { ParsedLayout, SourceLine } from "./parser.js";
 
 export type StableKind = "R" | "Q" | "FB" | "RK" | "ST" | "I" | "A" | "T";
-export type ReferenceKind = "R" | "I" | "T";
+export type ReferenceKind = "R" | "I" | "T" | "Q" | "FB" | "RK";
 
 export interface StableDeclaration {
   readonly kind: StableKind;
@@ -49,7 +49,9 @@ export interface OpenItem {
   readonly id: string;
   readonly line: number;
   readonly description: string;
+  readonly descriptionContinuations: string[];
   readonly assumes: string[];
+  readonly outcomes: string[];
 }
 
 export interface Invariant {
@@ -71,7 +73,10 @@ export interface CoverageRow {
   readonly line: number;
   readonly enforcedByText: string[];
   readonly enforcedBy: string[];
+  readonly provenByText: string[];
   readonly provenBy: string[];
+  readonly openByText: string[];
+  readonly openBy: string[];
 }
 
 export interface Attack {
@@ -79,6 +84,12 @@ export interface Attack {
   readonly line: number;
   readonly scenario: string;
   readonly dispositions: readonly ("blocked-by" | "outcome")[];
+  readonly dispositionText: readonly AttackDisposition[];
+}
+
+export interface AttackDisposition {
+  readonly kind: "blocked-by" | "outcome";
+  readonly text: readonly string[];
 }
 
 export interface SpecTest {
@@ -107,6 +118,31 @@ export interface SpecSection {
   readonly entries: readonly SpecLineNode[];
 }
 
+export interface ModelDeclaration {
+  readonly name: string;
+  readonly line: number;
+  readonly expressionLines: readonly string[];
+}
+
+export interface CompositionUse {
+  readonly name: string;
+  readonly line: number;
+  readonly fields: ReadonlyMap<string, string[]>;
+}
+
+export interface CompositionBoundary {
+  readonly from: string;
+  readonly to: string;
+  readonly line: number;
+  readonly fields: ReadonlyMap<string, string[]>;
+}
+
+export interface CompositionModel {
+  readonly flow: readonly string[];
+  readonly uses: readonly CompositionUse[];
+  readonly boundaries: readonly CompositionBoundary[];
+}
+
 export interface SpecModel {
   readonly name: string;
   readonly header: SpecHeader;
@@ -117,8 +153,10 @@ export interface SpecModel {
   readonly references: readonly StableReference[];
   readonly requirements: readonly Requirement[];
   readonly openItems: readonly OpenItem[];
+  readonly modelDefinitions: readonly ModelDeclaration[];
   readonly invariants: readonly Invariant[];
   readonly operations: readonly Operation[];
+  readonly composition?: CompositionModel;
   readonly coverage: readonly CoverageRow[];
   readonly attacks: readonly Attack[];
   readonly tests: readonly SpecTest[];
@@ -273,6 +311,10 @@ function matches(nodes: readonly SpecLineNode[], pattern: RegExp) {
   });
 }
 
+function flattenNode(node: SpecLineNode): string[] {
+  return [node.content.trim(), ...node.children.flatMap(flattenNode)];
+}
+
 export function buildSpecModel(layout: ParsedLayout): SpecModel {
   const roots = lineTree(layout.lines);
   const specHeaders = matches(roots, /^spec\s+([A-Za-z][A-Za-z0-9_-]*)\s*$/);
@@ -316,8 +358,19 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
       id,
       line: node.line,
       description,
+      descriptionContinuations: node.children
+        .filter((child) => !["assume", "outcome"].includes(parseField(child.content)?.key ?? ""))
+        .flatMap(flattenNode),
       assumes: fieldText(node, "assume"),
+      outcomes: fieldText(node, "outcome"),
     };
+  });
+
+  const modelDefinitions: ModelDeclaration[] = (section("model")?.entries ?? []).flatMap((node) => {
+    const match = /^([A-Za-z][A-Za-z0-9_]*)\s*=/.exec(node.content.trim());
+    return match
+      ? [{ name: match[1]!, line: node.line, expressionLines: flattenNode(node) }]
+      : [];
   });
 
   const modelTransitions = (section("model")?.entries ?? [])
@@ -366,12 +419,17 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
   const coverageNodes = section("coverage")?.entries ?? [];
   const coverage: CoverageRow[] = matches(coverageNodes, /^R\d+\b/).map(({ node }) => {
     const id = /^R\d+/.exec(node.content.trim())![0];
+    const provenByText = fieldText(node, "proven-by");
+    const openByText = fieldText(node, "open-by");
     return {
       requirementId: id,
       line: node.line,
       enforcedByText: fieldText(node, "enforced-by"),
       enforcedBy: fieldText(node, "enforced-by").flatMap((value) => referencedIds(value, "I")),
-      provenBy: fieldText(node, "proven-by").flatMap((value) => referencedIds(value, "T")),
+      provenByText,
+      provenBy: provenByText.flatMap((value) => referencedIds(value, "T")),
+      openByText,
+      openBy: openByText.flatMap((value) => ["Q", "FB", "RK"].flatMap((kind) => referencedIds(value, kind as ReferenceKind))),
     };
   });
 
@@ -383,6 +441,12 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     dispositions: node.children.flatMap((child) => {
       const field = parseField(child.content);
       return field?.key === "blocked-by" || field?.key === "outcome" ? [field.key] : [];
+    }),
+    dispositionText: node.children.flatMap((child) => {
+      const field = parseField(child.content);
+      return field?.key === "blocked-by" || field?.key === "outcome"
+        ? [{ kind: field.key, text: [field.value, ...child.children.map((line) => line.content.trim())].filter(Boolean) }]
+        : [];
     }),
   }));
 
@@ -402,6 +466,29 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     ...tests.map((entry) => ({ kind: "T" as const, id: entry.id, line: entry.line, context: "tests" })),
   ];
 
+  const compositionNode = roots.find((node) => node.content.trim() === "composition");
+  const compositionGroup = (name: string) =>
+    compositionNode?.children.find((node) => node.content.trim() === name);
+  const flowNode = compositionGroup("flow");
+  const usesNode = compositionGroup("uses");
+  const boundariesNode = compositionGroup("boundaries");
+  const composition: CompositionModel | undefined = compositionNode
+    ? {
+        flow: flowNode?.children.flatMap(flattenNode) ?? [],
+        uses: (usesNode?.children ?? []).map((node) => ({
+          name: node.content.trim(),
+          line: node.line,
+          fields: childFields(node),
+        })),
+        boundaries: (boundariesNode?.children ?? []).flatMap((node) => {
+          const match = /^(.+?)\s*->\s*(.+?)$/.exec(node.content.trim());
+          return match
+            ? [{ from: match[1]!.trim(), to: match[2]!.trim(), line: node.line, fields: childFields(node) }]
+            : [];
+        }),
+      }
+    : undefined;
+
   const references: StableReference[] = [
     ...header.implements.map((id) => ({ kind: "R" as const, id, line: topFieldNodes(roots, "implements")[0]?.line ?? 1, field: "implements" })),
     ...requirements.flatMap((requirement) => requirement.supersedes.map((id) => ({ kind: "R" as const, id, line: requirement.line, field: "supersedes" }))),
@@ -410,6 +497,7 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
       { kind: "R" as const, id: row.requirementId, line: row.line, field: "coverage" },
       ...row.enforcedBy.map((id) => ({ kind: "I" as const, id, line: row.line, field: "enforced-by" })),
       ...row.provenBy.map((id) => ({ kind: "T" as const, id, line: row.line, field: "proven-by" })),
+      ...row.openBy.map((id) => ({ kind: id.startsWith("FB") ? "FB" as const : id.startsWith("RK") ? "RK" as const : "Q" as const, id, line: row.line, field: "open-by" })),
     ]),
   ];
 
@@ -424,8 +512,10 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     references,
     requirements,
     openItems,
+    modelDefinitions,
     invariants,
     operations,
+    ...(composition ? { composition } : {}),
     coverage,
     attacks,
     tests,
