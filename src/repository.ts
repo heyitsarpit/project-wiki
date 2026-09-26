@@ -52,7 +52,8 @@ export interface RepositorySourceSnapshot {
   readonly contents: ReadonlyMap<string, string>;
 }
 
-function comparePaths(left: string, right: string): number {
+/** Compare repository paths and diagnostic text with locale-independent code-point order. */
+export function compareRepositoryText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
@@ -78,7 +79,7 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
 
   async function visit(absoluteDirectory: string, relativeDirectory: string): Promise<void> {
     const entries = await readdir(absoluteDirectory, { withFileTypes: true });
-    entries.sort((left, right) => comparePaths(left.name, right.name));
+    entries.sort((left, right) => compareRepositoryText(left.name, right.name));
     for (const entry of entries) {
       const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
       const absolutePath = join(absoluteDirectory, entry.name);
@@ -103,7 +104,7 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
   }
 
   await visit(root, "");
-  return files.sort((left, right) => comparePaths(left.path, right.path));
+  return files.sort((left, right) => compareRepositoryText(left.path, right.path));
 }
 
 /** List repository files using the same symlink and pruned-directory policy as discovery. */

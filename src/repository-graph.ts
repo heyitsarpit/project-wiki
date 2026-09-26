@@ -1,5 +1,6 @@
 import { parseReferenceArray } from "./spec-references.js";
 import type { QualifiedReference } from "./spec-references.js";
+import { compareRepositoryText } from "./repository.js";
 import type {
   DiscoveredArtifact,
   RepositoryDiagnostic,
@@ -21,9 +22,9 @@ interface SourceLocation {
 
 function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
   return (
-    left.filePath.localeCompare(right.filePath) ||
+    compareRepositoryText(left.filePath, right.filePath) ||
     left.line - right.line ||
-    left.code.localeCompare(right.code)
+    compareRepositoryText(left.code, right.code)
   );
 }
 

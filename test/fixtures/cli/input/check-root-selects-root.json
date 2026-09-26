@@ -1,0 +1,12 @@
+{
+  "args": ["check", "--root", "$SELECTED_ROOT", "--json"],
+  "files": {
+    "spec.index": "cwd-only-index-entry.spec\n"
+  },
+  "selectedFiles": {
+    "specs/ActorLeaseDisposal.spec": {
+      "fixture": "../../expected/actor-lifecycle.spec"
+    },
+    "spec.index": "specs/ActorLeaseDisposal.spec\n"
+  }
+}

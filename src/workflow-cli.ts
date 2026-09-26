@@ -3,7 +3,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { validateRepository } from "./repository-graph.js";
-import { discoverRepository, type RepositoryDiagnostic } from "./repository.js";
+import {
+  compareRepositoryText,
+  discoverRepository,
+  type RepositoryDiagnostic,
+} from "./repository.js";
 
 export const workflowFamilies = ["check", "write", "query", "repair", "data"] as const;
 type WorkflowFamily = (typeof workflowFamilies)[number];
@@ -114,9 +118,9 @@ async function assertRootDirectory(root: string | undefined): Promise<void> {
 
 function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
   return (
-    left.filePath.localeCompare(right.filePath) ||
+    compareRepositoryText(left.filePath, right.filePath) ||
     left.line - right.line ||
-    left.code.localeCompare(right.code)
+    compareRepositoryText(left.code, right.code)
   );
 }
 

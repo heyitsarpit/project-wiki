@@ -1,0 +1,12 @@
+{
+  "args": ["check", "--root", "$ROOT", "--json"],
+  "files": {
+    "specs/zeta.spec": {
+      "fixture": "../../expected/qualified-references.spec"
+    },
+    "specs/äther.spec": {
+      "fixture": "../../expected/qualified-references.spec"
+    },
+    "spec.index": "specs/zeta.spec\nspecs/äther.spec\n"
+  }
+}

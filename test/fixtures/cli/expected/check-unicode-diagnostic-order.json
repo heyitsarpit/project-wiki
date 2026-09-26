@@ -1,0 +1,6 @@
+{
+  "status": 1,
+  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[{\"filePath\":\"specs/zeta.spec\",\"line\":5,\"code\":\"UNRESOLVED_PLAN_REFERENCE\",\"message\":\"Plan reference @plan.RebuildWorkflow.O1 does not resolve.\"},{\"filePath\":\"specs/zeta.spec\",\"line\":5,\"code\":\"UNRESOLVED_TASK_REFERENCE\",\"message\":\"Task reference @task.RebuildWorkflow.T1A23 does not resolve.\"},{\"filePath\":\"specs/äther.spec\",\"line\":1,\"code\":\"DUPLICATE_SPEC_ID\",\"message\":\"Spec ID QualifiedReferences is already declared in specs/zeta.spec.\"},{\"filePath\":\"specs/äther.spec\",\"line\":5,\"code\":\"UNRESOLVED_PLAN_REFERENCE\",\"message\":\"Plan reference @plan.RebuildWorkflow.O1 does not resolve.\"},{\"filePath\":\"specs/äther.spec\",\"line\":5,\"code\":\"UNRESOLVED_TASK_REFERENCE\",\"message\":\"Task reference @task.RebuildWorkflow.T1A23 does not resolve.\"}]}\n",
+  "stderr": "",
+  "repositoryState": "unchanged"
+}

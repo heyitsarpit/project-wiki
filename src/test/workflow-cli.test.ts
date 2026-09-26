@@ -33,6 +33,9 @@ const scenarioNames = [
   "check-valid-human",
   "check-valid-json",
   "check-valid-positional",
+  "check-unicode-diagnostic-order",
+  "check-positional-selects-root",
+  "check-root-selects-root",
   "check-missing-index-human",
   "check-missing-index-json",
   "check-stale-index-json",
@@ -52,6 +55,7 @@ for (const name of scenarioNames) {
     const scenario = JSON.parse(await readFile(input, "utf8")) as {
       args: string[];
       files?: Record<string, string | { fixture: string }>;
+      selectedFiles?: Record<string, string | { fixture: string }>;
     };
     const golden = JSON.parse(await readFile(expected, "utf8")) as {
       status: number;
@@ -59,39 +63,67 @@ for (const name of scenarioNames) {
       stderr: string;
       repositoryState?: "unchanged";
     };
-    const cwd = await mkdtemp(join(tmpdir(), "workflow-cli-dispatch-"));
+    const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-dispatch-"));
+    const cwd = join(sandbox, "cwd");
+    const selectedRoot = join(sandbox, "selected-root");
+    await mkdir(cwd);
+    await mkdir(selectedRoot);
     const sentinel = join(cwd, "keep.txt");
     const original = "preserve this repository file\n";
-    t.after(async () => rm(cwd, { recursive: true, force: true }));
+    t.after(async () => rm(sandbox, { recursive: true, force: true }));
     await writeFile(sentinel, original, "utf8");
-    for (const [relativePath, value] of Object.entries(scenario.files ?? {})) {
-      const target = join(cwd, relativePath);
-      await mkdir(join(target, ".."), { recursive: true });
-      const content =
-        typeof value === "string"
-          ? value
-          : await readFile(new URL(value.fixture, pathToFileURL(input)), "utf8");
-      await writeFile(target, content, "utf8");
-    }
-    const before = await snapshotFiles(cwd);
+    await writeScenarioFiles(cwd, scenario.files, input);
+    await writeScenarioFiles(selectedRoot, scenario.selectedFiles, input);
+    const beforeCwd = await snapshotFiles(cwd);
+    const beforeSelectedRoot = await snapshotFiles(selectedRoot);
 
     const canonicalRoot = await realpath(cwd);
-    const args = scenario.args.map((arg) => arg.replaceAll("$ROOT", canonicalRoot));
+    const canonicalSelectedRoot = await realpath(selectedRoot);
+    const args = scenario.args
+      .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
+      .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
     const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
     const actualRoot = await readdir(cwd);
 
     assert.equal(result.status, golden.status);
-    assert.equal(result.stdout, golden.stdout.replaceAll("$ROOT", canonicalRoot));
-    assert.equal(result.stderr, golden.stderr.replaceAll("$ROOT", canonicalRoot));
+    const expectedStdout = golden.stdout
+      .replaceAll("$ROOT", canonicalRoot)
+      .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+    const expectedStderr = golden.stderr
+      .replaceAll("$ROOT", canonicalRoot)
+      .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+    assert.equal(result.stdout, expectedStdout);
+    assert.equal(result.stderr, expectedStderr);
     if (golden.repositoryState === "unchanged") {
       assert.deepEqual(
         await snapshotFiles(cwd),
-        before,
-        "CLI must leave repository state unchanged",
+        beforeCwd,
+        "CLI must leave invocation cwd repository state unchanged",
+      );
+      assert.deepEqual(
+        await snapshotFiles(selectedRoot),
+        beforeSelectedRoot,
+        "CLI must leave selected repository state unchanged",
       );
     }
     assert.ok(actualRoot.includes("keep.txt"), "isolated cwd must contain its sentinel");
   });
+}
+
+async function writeScenarioFiles(
+  root: string,
+  files: Record<string, string | { fixture: string }> | undefined,
+  inputPath: string,
+): Promise<void> {
+  for (const [relativePath, value] of Object.entries(files ?? {})) {
+    const target = join(root, relativePath);
+    await mkdir(join(target, ".."), { recursive: true });
+    const content =
+      typeof value === "string"
+        ? value
+        : await readFile(new URL(value.fixture, pathToFileURL(inputPath)), "utf8");
+    await writeFile(target, content, "utf8");
+  }
 }
 
 async function snapshotFiles(root: string): Promise<Record<string, string>> {
