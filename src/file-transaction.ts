@@ -1,0 +1,255 @@
+import { randomUUID } from "node:crypto";
+import { chmod, lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+export interface FileChange {
+  /** POSIX repository-relative path. */
+  readonly path: string;
+  /** Exact preflight content, or null when the path must not exist. */
+  readonly expected: string | null;
+  /** New UTF-8 content, or null to delete the path. */
+  readonly content: string | null;
+}
+
+export interface FileChangePreview {
+  readonly path: string;
+  readonly action: "create" | "update" | "delete";
+  readonly before: string | null;
+  readonly after: string | null;
+}
+
+export interface FileTransactionResult {
+  readonly preview: readonly FileChangePreview[];
+  readonly written: boolean;
+  readonly cleanupWarnings: readonly string[];
+}
+
+export type FileTransactionRename = (from: string, to: string) => Promise<void>;
+export type FileTransactionRemove = (path: string) => Promise<void>;
+
+interface PreflightChange {
+  readonly change: FileChange;
+  readonly absolutePath: string;
+  readonly originalMode?: number;
+  readonly preview: FileChangePreview;
+  stagePath?: string;
+  backupPath?: string;
+  installed?: boolean;
+}
+
+function relativePath(path: string): string {
+  if (!path || path.includes("\\") || isAbsolute(path)) {
+    throw new Error(`Expected a POSIX repository-relative path: ${path}`);
+  }
+  const segments = path.split("/");
+  if (segments.some((segment) => !segment || segment === "." || segment === "..")) {
+    throw new Error(`Unsafe repository-relative path: ${path}`);
+  }
+  return path;
+}
+
+async function checkParents(root: string, absolutePath: string): Promise<void> {
+  const rootDetails = await lstat(root);
+  if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
+    throw new Error(`Transaction root changed before commit: ${root}`);
+  }
+  const parentPath = dirname(absolutePath);
+  const relativeParent = relative(root, parentPath);
+  if (
+    relativeParent === ".." ||
+    relativeParent.startsWith(`..${sep}`) ||
+    isAbsolute(relativeParent)
+  ) {
+    throw new Error(`Path escapes repository root: ${absolutePath}`);
+  }
+  let current = root;
+  for (const segment of relativeParent.split(sep).filter(Boolean)) {
+    current = join(current, segment);
+    const details = await lstat(current);
+    if (details.isSymbolicLink() || !details.isDirectory()) {
+      throw new Error(`Mutation parent must be a real directory: ${current}`);
+    }
+  }
+}
+
+async function preflight(root: string, changes: readonly FileChange[]): Promise<PreflightChange[]> {
+  const seen = new Set<string>();
+  const prepared: PreflightChange[] = [];
+  for (const change of changes) {
+    const path = relativePath(change.path);
+    if (seen.has(path)) throw new Error(`Duplicate transaction path: ${path}`);
+    seen.add(path);
+    const absolutePath = resolve(root, ...path.split("/"));
+    await checkParents(root, absolutePath);
+    let existingContent: string | null = null;
+    let originalMode: number | undefined;
+    try {
+      const details = await lstat(absolutePath);
+      if (details.isSymbolicLink() || !details.isFile()) {
+        throw new Error(`Mutation target must be a regular file: ${path}`);
+      }
+      originalMode = details.mode & 0o777;
+      existingContent = await readFile(absolutePath, "utf8");
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    if (existingContent !== change.expected) {
+      throw new Error(
+        existingContent === null
+          ? `Expected ${path} to be absent before the transaction.`
+          : `File changed after preflight: ${path}`,
+      );
+    }
+    if (change.content === null && existingContent === null) {
+      throw new Error(`Cannot delete missing file: ${path}`);
+    }
+    const action =
+      existingContent === null ? "create" : change.content === null ? "delete" : "update";
+    prepared.push({
+      change,
+      absolutePath,
+      ...(originalMode !== undefined ? { originalMode } : {}),
+      preview: { path, action, before: existingContent, after: change.content },
+    });
+  }
+  return prepared.sort((left, right) =>
+    left.preview.path < right.preview.path ? -1 : left.preview.path > right.preview.path ? 1 : 0,
+  );
+}
+
+async function discardStages(
+  root: string,
+  prepared: readonly PreflightChange[],
+): Promise<unknown[]> {
+  const results = await Promise.allSettled(
+    prepared.flatMap(({ stagePath }) =>
+      stagePath
+        ? [
+            (async () => {
+              await checkParents(root, stagePath);
+              await rm(stagePath, { force: true });
+            })(),
+          ]
+        : [],
+    ),
+  );
+  return results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+}
+
+/**
+ * Stage a validated file set, then replace each path with same-directory atomic renames.
+ * Caught commit failures trigger best-effort rollback of completed renames. A process crash or
+ * power loss between path renames is not crash-atomic; this helper has no persistent journal.
+ */
+export async function applyFileTransaction(
+  rootDirectory: string,
+  changes: readonly FileChange[],
+  options: {
+    readonly dryRun?: boolean;
+    /** Replace the same-directory rename operation to verify rollback behavior. */
+    readonly renameFile?: FileTransactionRename;
+    /** Replace backup removal to verify that cleanup errors do not hide committed writes. */
+    readonly removeBackup?: FileTransactionRemove;
+  } = {},
+): Promise<FileTransactionResult> {
+  const root = resolve(rootDirectory);
+  const rootDetails = await lstat(root);
+  if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
+    throw new Error(`Transaction root must be a real directory: ${rootDirectory}`);
+  }
+  const prepared = await preflight(root, changes);
+  const preview = prepared.map(({ preview: entry }) => entry);
+  if (options.dryRun || prepared.length === 0) {
+    return { preview, written: false, cleanupWarnings: [] };
+  }
+  const renameFile = options.renameFile ?? rename;
+
+  try {
+    for (const entry of prepared) {
+      if (entry.change.content === null) continue;
+      await checkParents(root, entry.absolutePath);
+      entry.stagePath = `${entry.absolutePath}.codex-${randomUUID()}.tmp`;
+      await writeFile(entry.stagePath, entry.change.content, {
+        ...(entry.originalMode !== undefined ? { mode: entry.originalMode } : {}),
+        flag: "wx",
+      });
+      if (entry.originalMode !== undefined) await chmod(entry.stagePath, entry.originalMode);
+    }
+
+    for (const entry of prepared) {
+      await checkParents(root, entry.absolutePath);
+      let actualContent: string | null = null;
+      try {
+        const details = await lstat(entry.absolutePath);
+        if (details.isSymbolicLink() || !details.isFile()) {
+          throw new Error(`Mutation target changed type before commit: ${entry.preview.path}`);
+        }
+        actualContent = await readFile(entry.absolutePath, "utf8");
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      }
+      if (actualContent !== entry.change.expected) {
+        throw new Error(`File changed after preflight: ${entry.preview.path}`);
+      }
+    }
+
+    for (const entry of prepared) {
+      await checkParents(root, entry.absolutePath);
+      if (entry.change.expected !== null) {
+        const backupPath = `${entry.absolutePath}.codex-${randomUUID()}.bak`;
+        await renameFile(entry.absolutePath, backupPath);
+        entry.backupPath = backupPath;
+      }
+      if (entry.stagePath) {
+        await renameFile(entry.stagePath, entry.absolutePath);
+        entry.stagePath = undefined;
+        entry.installed = true;
+      } else {
+        entry.installed = true;
+      }
+    }
+  } catch (cause) {
+    const rollbackErrors: unknown[] = [];
+    for (const entry of [...prepared].reverse()) {
+      if (entry.installed && entry.change.content !== null) {
+        try {
+          await checkParents(root, entry.absolutePath);
+          await rm(entry.absolutePath, { force: true });
+        } catch (error) {
+          rollbackErrors.push(error);
+        }
+      }
+      if (entry.backupPath) {
+        try {
+          await checkParents(root, entry.absolutePath);
+          await renameFile(entry.backupPath, entry.absolutePath);
+          entry.backupPath = undefined;
+        } catch (error) {
+          rollbackErrors.push(error);
+        }
+      }
+    }
+    rollbackErrors.push(...(await discardStages(root, prepared)));
+    if (rollbackErrors.length) {
+      throw new AggregateError(
+        [cause, ...rollbackErrors],
+        "File transaction failed and rollback was incomplete.",
+      );
+    }
+    throw cause;
+  }
+
+  const removeBackup = options.removeBackup ?? ((path: string) => rm(path, { force: true }));
+  const backups = prepared.filter((entry) => entry.backupPath);
+  const cleanupResults = await Promise.allSettled(
+    backups.map((entry) => removeBackup(entry.backupPath!)),
+  );
+  const cleanupWarnings = cleanupResults.flatMap((result, index) =>
+    result.status === "rejected"
+      ? [
+          `Committed ${backups[index]!.preview.path}, but could not remove backup ${backups[index]!.backupPath}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
+        ]
+      : [],
+  );
+  return { preview, written: true, cleanupWarnings };
+}

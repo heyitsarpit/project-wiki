@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { applyFileTransaction } from "../file-transaction.js";
+
+test("preflights the whole set and rolls back caught rename failures; crashes are not atomic", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "b.txt"), "original b");
+
+  await assert.rejects(
+    applyFileTransaction(root, [
+      { path: "a.txt", expected: "original a", content: "changed a" },
+      { path: "b.txt", expected: "stale b", content: "changed b" },
+    ]),
+    /File changed after preflight: b\.txt/,
+  );
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "changed a" },
+        { path: "b.txt", expected: "original b", content: "changed b" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 3) throw new Error("injected commit rename failure");
+          await rename(from, to);
+        },
+      },
+    ),
+    /injected commit rename failure/,
+  );
+
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
+  assert.deepEqual((await readdir(root)).sort(), ["a.txt", "b.txt"]);
+});
+
+test("surfaces an aggregate error when rollback itself fails", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-rollback-error-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "b.txt"), "original b");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "changed a" },
+        { path: "b.txt", expected: "original b", content: "changed b" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 3 || renameCalls === 4) {
+            throw new Error("injected rename failure");
+          }
+          await rename(from, to);
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      return true;
+    },
+  );
+
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
+  assert.equal(
+    (await readdir(root)).some((path) => path.endsWith(".bak")),
+    true,
+  );
+});
+
+test("reports backup cleanup errors after marking the file set committed", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-cleanup-error-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+
+  const result = await applyFileTransaction(
+    root,
+    [{ path: "a.txt", expected: "original a", content: "committed a" }],
+    {
+      removeBackup: async () => {
+        throw new Error("injected backup cleanup failure");
+      },
+    },
+  );
+
+  assert.equal(result.written, true);
+  assert.equal(result.cleanupWarnings.length, 1);
+  assert.match(result.cleanupWarnings[0]!, /Committed a\.txt, but could not remove backup/);
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "committed a");
+  assert.equal(
+    (await readdir(root)).some((path) => path.endsWith(".bak")),
+    true,
+  );
+});
