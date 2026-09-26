@@ -358,7 +358,19 @@ test("case-only plan renames fail with a stable diagnostic and preserve the orig
   assert.equal(committedAttempt.written, false);
   assert.deepEqual(committedAttempt.preview, []);
   assert.equal(committedAttempt.diagnostics[0]?.code, "CASE_ONLY_PLAN_RENAME");
-  assert.equal(await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"), original);
+  const originalPath = join(root, "workflow/plans/OldPlan.plan");
+  assert.equal(await readFile(originalPath, "utf8"), original);
+  const originalDetails = await lstat(originalPath);
+  let lowercaseDetails;
+  try {
+    lowercaseDetails = await lstat(join(root, "workflow/plans/oldplan.plan"));
+  } catch (error) {
+    assert.ok(error instanceof Error && "code" in error && error.code === "ENOENT");
+  }
+  if (lowercaseDetails) {
+    assert.equal(lowercaseDetails.dev, originalDetails.dev);
+    assert.equal(lowercaseDetails.ino, originalDetails.ino);
+  }
 });
 
 test("Plan ID rename preserves the source file mode at its new path", async (t) => {
