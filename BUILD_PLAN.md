@@ -99,6 +99,15 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Epics are closed or archived, not removed while they contain tasks. A phase is removable only when empty.
 - An Epic is a top-level work stream with its own lifecycle status and optional blocker array. Epic blockers are task references and gate every task below that Epic; this does not add an Epic task status or a new task status.
 
+### Revisable implementation defaults
+
+These document the current v1 graph-query behavior. They are revisable implementation defaults, not settled artifact-schema or Epic lifecycle decisions.
+
+- A task is ready only when its own status is `open`, it has no children, and its Epic has exactly one record with status `active`. A task's own blockers, blockers on each ancestor task, and Epic blockers all gate readiness; each blocker is satisfied only by a target task whose status is `done` or `tombstone`. A parent's status does not itself gate a child's readiness.
+- `defer-until` is inclusive: a task remains deferred before that date and may become ready on the date itself, assuming its other gates pass.
+- Epic and phase progress count each non-tombstone leaf once. Tombstone leaves are reported separately and excluded from total, unfinished, finished, and status counts. A non-tombstone leaf is finished when `done`; every other status counts as unfinished. Phase leaf checks use the repository-wide parent graph, including children in other phases.
+- Graph query APIs for task readiness, next task, and Epic/phase progress validate the full repository snapshot before computing a result. Any repository validation diagnostic, including parse/schema, identity, reference, or cycle errors, causes `InvalidRepositoryError` with diagnostics; queries do not return partial results for an invalid repository.
+
 ## Build procedure
 
 1. Finalize the core artifact model, grammar, IDs, references, graph semantics, repository discovery, validation, and formatting.
