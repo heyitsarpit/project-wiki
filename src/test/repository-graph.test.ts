@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { discoverRepository } from "../repository.js";
+import type { RepositoryDiscovery } from "../repository.js";
 import {
   getEpicProgress,
   getNextTask,
@@ -15,6 +16,7 @@ import {
   InvalidRepositoryError,
   validateRepository,
 } from "../repository-graph.js";
+import { parseEpicTask, parsePhaseTasks } from "../workflow-artifacts.js";
 
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
@@ -502,3 +504,252 @@ test("Epic and phase progress count non-tombstone leaf tasks once across phases"
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("large graph queries preserve results with linear relationship visits", () => {
+  const rawDiscovery = largeGraphDiscovery();
+  assert.deepEqual(validateRepository(rawDiscovery), []);
+  const { discovery, counters } = trackGraphVisits(rawDiscovery);
+  const graphSize = 1_024 + 512 + 65 + 65;
+  const assertLinearVisits = (query: string): void => {
+    const excessive = [
+      counters.parentReads > graphSize * 8
+        ? `parent reads ${counters.parentReads} > ${graphSize * 8}`
+        : undefined,
+      counters.epicVisits > graphSize * 8
+        ? `Epic visits ${counters.epicVisits} > ${graphSize * 8}`
+        : undefined,
+      counters.edgeVisits > graphSize * 12
+        ? `edge visits ${counters.edgeVisits} > ${graphSize * 12}`
+        : undefined,
+    ].filter((issue): issue is string => issue !== undefined);
+    assert.deepEqual(
+      excessive,
+      [],
+      `${query} exceeded linear visit bounds for graph size ${graphSize}`,
+    );
+  };
+
+  const chainLeaf = getTaskReadiness(discovery, "AChain", "T512", "2026-09-27");
+  assert.equal(chainLeaf?.ready, true);
+  assert.deepEqual(chainLeaf?.reasons, []);
+  assert.deepEqual(chainLeaf?.unresolvedBlockers, []);
+  assert.equal(chainLeaf?.task.id, "T512");
+  assertLinearVisits("getTaskReadiness");
+
+  resetGraphVisitCounters(counters);
+  const chainRoot = getTaskReadiness(discovery, "AChain", "T1", "2026-09-27");
+  assert.equal(chainRoot?.ready, false);
+  assert.deepEqual(chainRoot?.reasons, ["not-leaf"]);
+  assert.deepEqual(chainRoot?.unresolvedBlockers, []);
+  assertLinearVisits("getTaskReadiness for a parent");
+
+  resetGraphVisitCounters(counters);
+  const next = getNextTask(discovery, "2026-09-27");
+  assert.equal(next?.epicId, "E00");
+  assert.equal(next?.task.id, "T2");
+  assert.equal(next?.task.priority, "P0");
+  assert.equal(next?.ready, true);
+  assert.deepEqual(next?.reasons, []);
+  assert.deepEqual(next?.unresolvedBlockers, []);
+  assertLinearVisits("getNextTask");
+
+  resetGraphVisitCounters(counters);
+  assert.deepEqual(getEpicProgress(discovery, "E00"), {
+    totalLeafTasks: 7,
+    unfinishedLeafTasks: 5,
+    finishedLeafTasks: 2,
+    tombstoneLeafTasks: 1,
+    statusCounts: { done: 2, open: 2, in_progress: 1, review: 1, draft: 1 },
+  });
+  assertLinearVisits("getEpicProgress");
+
+  resetGraphVisitCounters(counters);
+  assert.deepEqual(getPhaseProgress(discovery, "E00", "P1"), {
+    totalLeafTasks: 7,
+    unfinishedLeafTasks: 5,
+    finishedLeafTasks: 2,
+    tombstoneLeafTasks: 1,
+    statusCounts: { done: 2, open: 2, in_progress: 1, review: 1, draft: 1 },
+  });
+  assertLinearVisits("getPhaseProgress");
+
+  resetGraphVisitCounters(counters);
+  assert.deepEqual(getEpicProgress(discovery, "AChain"), {
+    totalLeafTasks: 1,
+    unfinishedLeafTasks: 1,
+    finishedLeafTasks: 0,
+    tombstoneLeafTasks: 0,
+    statusCounts: { open: 1 },
+  });
+  assertLinearVisits("getEpicProgress for a deep chain");
+
+  resetGraphVisitCounters(counters);
+  assert.deepEqual(getPhaseProgress(discovery, "AChain", "P1"), {
+    totalLeafTasks: 1,
+    unfinishedLeafTasks: 1,
+    finishedLeafTasks: 0,
+    tombstoneLeafTasks: 0,
+    statusCounts: { open: 1 },
+  });
+  assertLinearVisits("getPhaseProgress for a deep chain");
+});
+
+function largeGraphDiscovery(): RepositoryDiscovery {
+  const epics: RepositoryDiscovery["epics"][number][] = [];
+  const phases: RepositoryDiscovery["phases"][number][] = [];
+  const epicIds = [
+    "AChain",
+    ...Array.from({ length: 64 }, (_, index) => `E${String(index).padStart(2, "0")}`),
+  ];
+
+  for (const epicId of epicIds) {
+    const path = `workflow/tasks/${epicId}/epic.task`;
+    const parsed = parseEpicTask(
+      [`epic ${epicId}`, "    title Example", "    status active", "    BLOCKED_BY []", ""].join(
+        "\n",
+      ),
+      path,
+    );
+    epics.push({ path, model: parsed.model, diagnostics: parsed.diagnostics });
+  }
+
+  const chainTasks: string[] = [];
+  for (let index = 1; index <= 512; index += 1) {
+    const id = `T${index}`;
+    const parent = index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
+    const blocker = index === 1 ? "            BLOCKED_BY [@task.E00.T1]" : undefined;
+    chainTasks.push(
+      [
+        `        ${id}`,
+        "            title Chain task",
+        "            status open",
+        index === 512 ? "            priority P0" : "            priority P1",
+        ...(parent ? [parent] : []),
+        ...(blocker ? [blocker] : []),
+      ].join("\n"),
+    );
+  }
+  addLargeGraphPhase(phases, "AChain", chainTasks);
+
+  for (let epicIndex = 0; epicIndex < 64; epicIndex += 1) {
+    const epicId = `E${String(epicIndex).padStart(2, "0")}`;
+    const tasks: string[] = [];
+    for (let taskIndex = 1; taskIndex <= 8; taskIndex += 1) {
+      const taskId = `T${taskIndex}`;
+      const isFirstEpic = epicIndex === 0;
+      const status =
+        isFirstEpic && taskIndex === 1
+          ? "done"
+          : isFirstEpic && taskIndex === 3
+            ? "tombstone"
+            : isFirstEpic && taskIndex === 4
+              ? "in_progress"
+              : isFirstEpic && taskIndex === 5
+                ? "done"
+                : isFirstEpic && taskIndex === 6
+                  ? "review"
+                  : isFirstEpic && taskIndex === 7
+                    ? "draft"
+                    : "open";
+      const priority = isFirstEpic && taskIndex === 2 ? "P0" : `P${Math.min(taskIndex, 4)}`;
+      tasks.push(
+        [
+          `        ${taskId}`,
+          "            title Scaled task",
+          `            status ${status}`,
+          `            priority ${priority}`,
+          ...(status === "tombstone"
+            ? ["            deletion-reason", "                Removed from active work."]
+            : []),
+        ].join("\n"),
+      );
+    }
+    addLargeGraphPhase(phases, epicId, tasks);
+  }
+
+  return { plans: [], epics, phases, specs: [] };
+}
+
+function addLargeGraphPhase(
+  phases: RepositoryDiscovery["phases"][number][],
+  epicId: string,
+  taskSources: readonly string[],
+): void {
+  const path = `workflow/tasks/${epicId}/P1.task`;
+  const parsed = parsePhaseTasks(
+    [`phase P1`, "    title Scaled phase", "    tasks", ...taskSources, ""].join("\n"),
+    path,
+  );
+  assert.deepEqual(parsed.diagnostics, [], `synthetic phase ${epicId} should parse`);
+  phases.push({ path, model: parsed.model, diagnostics: parsed.diagnostics });
+}
+
+interface GraphVisitCounters {
+  parentReads: number;
+  epicVisits: number;
+  edgeVisits: number;
+}
+
+function resetGraphVisitCounters(counters: GraphVisitCounters): void {
+  counters.parentReads = 0;
+  counters.epicVisits = 0;
+  counters.edgeVisits = 0;
+}
+
+function trackGraphVisits(discovery: RepositoryDiscovery): {
+  readonly discovery: RepositoryDiscovery;
+  readonly counters: GraphVisitCounters;
+} {
+  const counters: GraphVisitCounters = { parentReads: 0, epicVisits: 0, edgeVisits: 0 };
+  const trackEdges = <T>(edges: readonly T[]): readonly T[] =>
+    new Proxy(edges, {
+      get(target, property, receiver) {
+        if (property === Symbol.iterator) {
+          return function* () {
+            for (let index = 0; index < target.length; index += 1) {
+              counters.edgeVisits += 1;
+              yield target[index]!;
+            }
+          };
+        }
+        if (typeof property === "string" && /^\d+$/.test(property)) counters.edgeVisits += 1;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+  const phases = discovery.phases.map((artifact) => ({
+    ...artifact,
+    model: {
+      ...artifact.model,
+      tasks: artifact.model.tasks.map(
+        (task) =>
+          new Proxy(task, {
+            get(target, property, receiver) {
+              if (property === "parent") {
+                counters.parentReads += 1;
+                return trackEdges(Reflect.get(target, property, receiver));
+              }
+              if (property === "blockedBy") {
+                return trackEdges(Reflect.get(target, property, receiver));
+              }
+              return Reflect.get(target, property, receiver);
+            },
+          }),
+      ),
+    },
+  }));
+  const epics = new Proxy(discovery.epics, {
+    get(target, property, receiver) {
+      if (property === Symbol.iterator) {
+        return function* () {
+          for (let index = 0; index < target.length; index += 1) {
+            counters.epicVisits += 1;
+            yield target[index]!;
+          }
+        };
+      }
+      if (typeof property === "string" && /^\d+$/.test(property)) counters.epicVisits += 1;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  return { discovery: { ...discovery, epics, phases }, counters };
+}

@@ -352,37 +352,93 @@ function cycleDiagnostics(
 function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
   const diagnostics: RepositoryDiagnostic[] = [];
   const tasks = taskIndex(discovery);
-  const epics = indexBy(discovery.epics, (model) => model.id);
+  const epicArtifacts = new Map<string, (typeof discovery.epics)[number]>();
+  for (const artifact of discovery.epics) {
+    if (!epicArtifacts.has(artifact.model.id)) epicArtifacts.set(artifact.model.id, artifact);
+  }
+  const epics = new Map(
+    [...epicArtifacts].map(([epicId, artifact]) => [epicId, artifact.model] as const),
+  );
   const taskNames = new Map(
     [...tasks].map(([taskKey, entry]) => [taskKey, `@task.${entry.epicId}.${entry.task.id}`]),
   );
   const parentEdges: TaskEdge[] = [];
   const blockerEdges: TaskEdge[] = [];
   const effectiveBlockerEdges: TaskEdge[] = [];
+  const ownBlockerEdgesByTask = new Map<string, TaskEdge[]>();
 
   for (const [taskKey, entry] of tasks) {
     parentEdges.push(...resolvedEdges(taskKey, entry.task.parent, entry.path, tasks, false));
     const ownBlockers = resolvedEdges(taskKey, entry.task.blockedBy, entry.path, tasks, false);
     blockerEdges.push(...ownBlockers);
-    effectiveBlockerEdges.push(...ownBlockers);
+    ownBlockerEdgesByTask.set(taskKey, ownBlockers);
+  }
 
-    const visitedParents = new Set([taskKey]);
-    let parentReference = entry.task.parent[0];
-    while (parentReference) {
+  const hasParentCycle = cycles(parentEdges).length > 0;
+  type BlockerSource = { readonly reference: WorkflowTaskReference; readonly filePath: string };
+  const ancestorBlockersByTask = new Map<string, readonly BlockerSource[]>();
+  const blockersThroughTask = new Map<string, readonly BlockerSource[]>();
+  const ancestorBlockers = (entry: TaskEntry): readonly BlockerSource[] => {
+    const entryKey = key(entry.epicId, entry.task.id);
+    if (ancestorBlockersByTask.has(entryKey)) return ancestorBlockersByTask.get(entryKey)!;
+
+    const path: TaskEntry[] = [entry];
+    let inherited: readonly BlockerSource[] = [];
+    let cursor = entry;
+    for (;;) {
+      const parentReference = cursor.task.parent[0];
+      if (!parentReference) break;
       const parentKey = key(parentReference.epicId, parentReference.taskId);
-      if (visitedParents.has(parentKey)) break;
-      visitedParents.add(parentKey);
       const parent = tasks.get(parentKey);
       if (!parent) break;
-      effectiveBlockerEdges.push(
-        ...resolvedEdges(taskKey, parent.task.blockedBy, parent.path, tasks, true),
-      );
-      parentReference = parent.task.parent[0];
+      const cachedThrough = blockersThroughTask.get(parentKey);
+      if (cachedThrough) {
+        inherited = cachedThrough;
+        break;
+      }
+      path.push(parent);
+      cursor = parent;
+    }
+
+    while (path.length > 0) {
+      const current = path.pop()!;
+      const currentKey = key(current.epicId, current.task.id);
+      ancestorBlockersByTask.set(currentKey, inherited);
+      inherited = [
+        ...current.task.blockedBy.map((reference) => ({ reference, filePath: current.path })),
+        ...inherited,
+      ];
+      blockersThroughTask.set(currentKey, inherited);
+    }
+    return ancestorBlockersByTask.get(entryKey)!;
+  };
+
+  for (const [taskKey, entry] of tasks) {
+    effectiveBlockerEdges.push(...ownBlockerEdgesByTask.get(taskKey)!);
+
+    if (hasParentCycle) {
+      const visitedParents = new Set([taskKey]);
+      let parentReference = entry.task.parent[0];
+      while (parentReference) {
+        const parentKey = key(parentReference.epicId, parentReference.taskId);
+        if (visitedParents.has(parentKey)) break;
+        visitedParents.add(parentKey);
+        const parent = tasks.get(parentKey);
+        if (!parent) break;
+        effectiveBlockerEdges.push(
+          ...resolvedEdges(taskKey, parent.task.blockedBy, parent.path, tasks, true),
+        );
+        parentReference = parent.task.parent[0];
+      }
+    } else {
+      for (const { reference, filePath } of ancestorBlockers(entry)) {
+        effectiveBlockerEdges.push(...resolvedEdges(taskKey, [reference], filePath, tasks, true));
+      }
     }
 
     const epic = epics.get(entry.epicId);
     if (epic) {
-      const epicPath = discovery.epics.find(({ model }) => model.id === entry.epicId)?.path ?? "";
+      const epicPath = epicArtifacts.get(entry.epicId)?.path ?? "";
       effectiveBlockerEdges.push(...resolvedEdges(taskKey, epic.blockedBy, epicPath, tasks, true));
     }
   }
@@ -538,6 +594,8 @@ interface QueryIndex {
   readonly children: ReadonlySet<string>;
   readonly epics: ReadonlyMap<string, EpicModel>;
   readonly epicCounts: ReadonlyMap<string, number>;
+  readonly unresolvedBlockerStateByTask: Map<string, boolean>;
+  readonly unresolvedEpicBlockerStateById: Map<string, boolean>;
 }
 
 function countBy<T>(values: readonly T[], keyOf: (value: T) => string): Map<string, number> {
@@ -575,6 +633,8 @@ function queryIndex(discovery: RepositoryDiscovery): QueryIndex {
     children,
     epics: indexBy(discovery.epics, (model) => model.id),
     epicCounts,
+    unresolvedBlockerStateByTask: new Map(),
+    unresolvedEpicBlockerStateById: new Map(),
   };
 }
 
@@ -619,6 +679,66 @@ function isSatisfiedBlocker(reference: WorkflowTaskReference, index: QueryIndex)
   if (index.taskCounts.get(taskKey) !== 1) return false;
   const blocker = index.tasks.get(taskKey)?.task;
   return blocker?.status === "done" || blocker?.status === "tombstone";
+}
+
+function hasUnresolvedEpicBlocker(epicId: string, index: QueryIndex): boolean {
+  const cached = index.unresolvedEpicBlockerStateById.get(epicId);
+  if (cached !== undefined) return cached;
+  const unresolved = (index.epics.get(epicId)?.blockedBy ?? []).some(
+    (reference) => !isSatisfiedBlocker(reference, index),
+  );
+  index.unresolvedEpicBlockerStateById.set(epicId, unresolved);
+  return unresolved;
+}
+
+/** Memoize whether this task or any parent in its request-scoped index has an unsatisfied blocker. */
+function hasUnresolvedEffectiveBlocker(entry: TaskEntry, index: QueryIndex): boolean {
+  const entryKey = key(entry.epicId, entry.task.id);
+  const cached = index.unresolvedBlockerStateByTask.get(entryKey);
+  if (cached !== undefined) return cached;
+
+  const path: TaskEntry[] = [];
+  let cursor = entry;
+  let unresolved = false;
+  for (;;) {
+    const cursorKey = key(cursor.epicId, cursor.task.id);
+    const cursorState = index.unresolvedBlockerStateByTask.get(cursorKey);
+    if (cursorState !== undefined) {
+      unresolved = cursorState;
+      break;
+    }
+    path.push(cursor);
+    const parentReference = cursor.task.parent[0];
+    if (!parentReference || parentReference.epicId !== cursor.epicId) break;
+    const parentKey = key(parentReference.epicId, parentReference.taskId);
+    if (index.taskCounts.get(parentKey) !== 1) break;
+    const parent = index.tasks.get(parentKey);
+    if (!parent) break;
+    cursor = parent;
+  }
+
+  while (path.length > 0) {
+    const current = path.pop()!;
+    unresolved =
+      unresolved ||
+      current.task.blockedBy.some((reference) => !isSatisfiedBlocker(reference, index)) ||
+      hasUnresolvedEpicBlocker(current.epicId, index);
+    index.unresolvedBlockerStateByTask.set(key(current.epicId, current.task.id), unresolved);
+  }
+  return index.unresolvedBlockerStateByTask.get(entryKey)!;
+}
+
+function canBeReadyIgnoringBlockers(entry: TaskEntry, index: QueryIndex, asOf: string): boolean {
+  const taskKey = key(entry.epicId, entry.task.id);
+  if (index.taskCounts.get(taskKey) !== 1 || entry.task.status !== "open") return false;
+  if (index.children.has(taskKey)) return false;
+  if (
+    index.epicCounts.get(entry.epicId) !== 1 ||
+    index.epics.get(entry.epicId)?.status !== "active"
+  ) {
+    return false;
+  }
+  return !entry.task.deferUntil || entry.task.deferUntil <= asOf;
 }
 
 function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskReadiness {
@@ -702,7 +822,7 @@ function compareOrderedTaskIds(left: string, right: string): number {
   return leftSegments.length - rightSegments.length;
 }
 
-function compareReadiness(left: TaskReadiness, right: TaskReadiness): number {
+function compareTaskEntries(left: TaskEntry, right: TaskEntry): number {
   return (
     Number(left.task.priority.slice(1)) - Number(right.task.priority.slice(1)) ||
     compareOrderedTaskIds(left.task.id, right.task.id) ||
@@ -719,10 +839,13 @@ export function getNextTask(
   // Capture the default UTC date once so a query cannot straddle midnight.
   const date = asOfDate(asOf);
   const index = queryIndex(discovery);
-  return [...index.tasks.values()]
-    .map((entry) => readinessFor(entry, index, date))
-    .filter(({ ready }) => ready)
-    .sort(compareReadiness)[0];
+  let next: TaskEntry | undefined;
+  for (const entry of index.tasks.values()) {
+    if (!canBeReadyIgnoringBlockers(entry, index, date)) continue;
+    if (hasUnresolvedEffectiveBlocker(entry, index)) continue;
+    if (!next || compareTaskEntries(entry, next) < 0) next = entry;
+  }
+  return next ? readinessFor(next, index, date) : undefined;
 }
 
 function progressFor(entries: readonly TaskEntry[], index: QueryIndex): TaskProgress {
