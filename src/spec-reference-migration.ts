@@ -376,7 +376,21 @@ function migrateLocalReferences(
         const line = lineBody(source, invariant.line);
         if (!line || !/^I\d+\b/.test(line.body)) continue;
         const citation = /\[([^\]]*)\]([ \t]*)$/.exec(line.body);
-        if (!citation) continue;
+        if (!citation) {
+          const opening = line.body.lastIndexOf("[");
+          const closing = line.body.lastIndexOf("]");
+          const unfinished = opening > closing ? line.body.slice(opening) : "";
+          if (unfinished && (unfinished.includes("@") || containsUnqualifiedStableId(unfinished))) {
+            diagnostic(
+              diagnostics,
+              "MIGRATION_AMBIGUOUS_REFERENCE",
+              filePath,
+              invariant.line,
+              "Invariant citation has an unterminated reference bracket.",
+            );
+          }
+          continue;
+        }
         const rawArray = `[${citation[1]}]`;
         const parsed = parseReferenceArray(rawArray);
         let replacement: string | undefined;
@@ -585,9 +599,22 @@ export async function migrateSpecReferences(
     }
   }
 
-  diagnostics.sort(compareDiagnostics);
-  if (diagnostics.length > 0) {
-    return { preview: preview(changes), diagnostics, written: false, cleanupWarnings: [] };
+  const uniqueDiagnostics = [
+    ...new Map(
+      diagnostics.map((issue) => [
+        JSON.stringify([issue.code, issue.filePath, issue.line, issue.message]),
+        issue,
+      ]),
+    ).values(),
+  ];
+  uniqueDiagnostics.sort(compareDiagnostics);
+  if (uniqueDiagnostics.length > 0) {
+    return {
+      preview: preview(changes),
+      diagnostics: uniqueDiagnostics,
+      written: false,
+      cleanupWarnings: [],
+    };
   }
   const result = await applyFileTransaction(root, changes, { dryRun: options.dryRun });
   return { ...result, diagnostics: [], cleanupWarnings: result.cleanupWarnings };

@@ -31,6 +31,33 @@ const unresolvedInputFixture = fileURLToPath(
 const unresolvedExpectedFixture = fileURLToPath(
   new URL("../../test/fixtures/expected/spec-reference-migration-unresolved.spec", import.meta.url),
 );
+const malformedInputFixture = fileURLToPath(
+  new URL("../../test/fixtures/input/spec-reference-migration-malformed.spec", import.meta.url),
+);
+const malformedExpectedFixture = fileURLToPath(
+  new URL("../../test/fixtures/expected/spec-reference-migration-malformed.spec", import.meta.url),
+);
+const unterminatedCitationInputFixture = fileURLToPath(
+  new URL(
+    "../../test/fixtures/input/spec-reference-migration-unterminated-citation.spec",
+    import.meta.url,
+  ),
+);
+const unterminatedCitationExpectedFixture = fileURLToPath(
+  new URL(
+    "../../test/fixtures/expected/spec-reference-migration-unterminated-citation.spec",
+    import.meta.url,
+  ),
+);
+const multipleMarkdownFencesInputFixture = fileURLToPath(
+  new URL("../../test/fixtures/input/spec-reference-migration-multiple-fences.md", import.meta.url),
+);
+const multipleMarkdownFencesExpectedFixture = fileURLToPath(
+  new URL(
+    "../../test/fixtures/expected/spec-reference-migration-multiple-fences.md",
+    import.meta.url,
+  ),
+);
 
 async function writeRepositoryFile(root: string, path: string, source: string): Promise<void> {
   const absolutePath = join(root, path);
@@ -134,6 +161,78 @@ test("unresolved local IDs prevent a write", async () => {
   }
 });
 
+test("malformed arrays and qualified references refuse the whole migration", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-malformed-"));
+  try {
+    const eligible = await readFile(inputFixture, "utf8");
+    const expectedEligible = await readFile(expectedFixture, "utf8");
+    const malformed = await readFile(malformedInputFixture, "utf8");
+    const expectedMalformed = await readFile(malformedExpectedFixture, "utf8");
+    await writeRepositoryFile(root, "a/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "z/Malformed.spec", malformed);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(result.diagnostics.some(({ code }) => code === "MIGRATION_AMBIGUOUS_REFERENCE"));
+    assert.ok(
+      result.diagnostics.some(
+        ({ code }) => code === "UNQUALIFIED_REFERENCE" || code === "REFERENCE_SYNTAX",
+      ),
+    );
+    assert.equal(
+      result.preview.find(({ path }) => path === "a/Eligible.spec")?.after,
+      expectedEligible,
+    );
+    assert.equal(await readFile(join(root, "a/Eligible.spec"), "utf8"), eligible);
+    assert.equal(await readFile(join(root, "z/Malformed.spec"), "utf8"), expectedMalformed);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("unterminated invariant citations prevent migration writes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-unterminated-"));
+  try {
+    const input = await readFile(unterminatedCitationInputFixture, "utf8");
+    const expected = await readFile(unterminatedCitationExpectedFixture, "utf8");
+    const eligible = await readFile(inputFixture, "utf8");
+    await writeRepositoryFile(root, "a/Unterminated.spec", input);
+    await writeRepositoryFile(root, "z/Eligible.spec", eligible);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(
+      result.diagnostics.some(
+        ({ code, filePath }) =>
+          code === "MIGRATION_AMBIGUOUS_REFERENCE" && filePath === "a/Unterminated.spec",
+      ),
+    );
+    assert.equal(await readFile(join(root, "a/Unterminated.spec"), "utf8"), expected);
+    assert.equal(await readFile(join(root, "z/Eligible.spec"), "utf8"), eligible);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("multiple Markdown fences report one document diagnostic", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-fences-"));
+  try {
+    const input = await readFile(multipleMarkdownFencesInputFixture, "utf8");
+    const expected = await readFile(multipleMarkdownFencesExpectedFixture, "utf8");
+    await writeRepositoryFile(root, "docs/Multiple.md", input);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.equal(result.diagnostics.filter(({ code }) => code === "SPEC_FENCE_MULTIPLE").length, 1);
+    assert.equal(await readFile(join(root, "docs/Multiple.md"), "utf8"), expected);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("duplicate or missing source spec IDs prevent every write", async () => {
   const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-identities-"));
   try {
@@ -159,17 +258,25 @@ test("duplicate or missing source spec IDs prevent every write", async () => {
 test("preflight rejects an existing local reference with the wrong source scope", async () => {
   const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-scope-"));
   try {
+    const eligible = await readFile(inputFixture, "utf8");
+    const expectedEligible = await readFile(expectedFixture, "utf8");
     const input = (await readFile(expectedFixture, "utf8")).replace(
       "supersedes [@spec.MigrationSlice.R1]",
       "supersedes [@spec.OtherSpec.R1]",
     );
     await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+    await writeRepositoryFile(root, "src/Eligible.spec", eligible);
 
     const result = await migrateSpecReferences(root);
 
     assert.equal(result.written, false);
     assert.ok(result.diagnostics.some(({ code }) => code === "REFERENCE_SCOPE"));
+    assert.equal(
+      result.preview.find(({ path }) => path === "src/Eligible.spec")?.after,
+      expectedEligible,
+    );
     assert.equal(await readFile(join(root, "src/MigrationSlice.spec"), "utf8"), input);
+    assert.equal(await readFile(join(root, "src/Eligible.spec"), "utf8"), eligible);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
