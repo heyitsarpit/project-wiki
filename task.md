@@ -13,6 +13,8 @@
 
 ## Execution procedure
 
+**Implementation gate:** T0 is the required docs-only schema checkpoint. Source-code implementation starts only after T0 is reconciled and committed. BUILD_PLAN.md is the semantic contract; syntax spellings and recommended lifecycle encodings in design/ are proposals.
+
 1. Assign each task to one Luna xhigh coding agent in an isolated worktree. Use other Luna xhigh agents for focused research and independent review.
 2. Work in vertical TDD slices: add one behavior to an input/expected fixture or CLI scenario, observe it fail, implement the smallest change, then make it pass.
 3. Use paired input and expected files for every new canonical artifact format. Use temporary repositories for CLI mutations, migration, index repair, and JSON import/export.
@@ -20,12 +22,13 @@
 5. The coding agent runs the focused check, reviews its own diff, and commits the slice. A separate reviewer checks behavior, scope, and regressions. Delegate fixes to the same coding agent; then rerun review/checks before integrating the commit.
 6. Integrate verified commits in dependency order. Keep task.md current and report the exact commit and check results at each checkpoint.
 
-Tests should exercise user-facing file and CLI behavior, not private implementation details. The exact public test seams are awaiting confirmation.
+Tests should exercise user-facing file and CLI behavior, not private implementation details.
 
 ## P1 — Core grammar and infrastructure
 
+- [x] T0 — Reconcile the accepted artifact, reference, lifecycle, cardinality, and relationship schema across BUILD_PLAN.md and design/. Docs only; no source implementation.
 - [ ] T1 — Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the repository's check and test commands while retaining Langium generation. Keep the eventual published CLI package for P2.
-- [ ] T1A — Define workflow artifact grammar and model. Specify and implement plan, Epic, phase, and task structures from design/grammar/; keep task and phase insertion IDs stable and ordered.
+- [ ] T1A — Define workflow artifact models and validation over the shared generic line parser. Specify and implement plan, Epic, phase, and task structures from the T0 schema; keep task and phase insertion IDs stable and ordered.
 - [ ] T1B — Parse and format workflow artifacts. Support four-space nesting, arrays, and multiline content. Add paired fixtures under the existing input/expected convention.
 - [ ] T1C — Upgrade .spec references. Resolve qualified local and cross-artifact @ references and arrays; preserve Markdown and path metadata. The regular reader accepts only the upgraded syntax.
 - [ ] T2 — Add repository discovery and spec.index repair. Discover included workflow folders and distributed specs; list repository-relative spec file paths and repair the index atomically.
@@ -42,7 +45,7 @@ Tests should exercise user-facing file and CLI behavior, not private implementat
 
 ## Coordination notes
 
-- T1A and T1C may proceed in parallel after T1 if agents keep workflow grammar/generated files separate from .spec semantic files.
+- T1 and all source implementation are gated by completed T0. T1A and T1C may proceed in parallel after T1 if agents keep workflow models separate from .spec semantic files; do not add a second physical-line parser.
 - T2 depends on the artifact and reference contracts from T1A/T1B/T1C. T2A and T2B depend on T2.
 - P2 tasks depend on P1 behavior. T3A and T3B can proceed in parallel only after command and model contracts are stable.
 - Do not implement extra relationship kinds or Beads workflow gates without a concrete requirement.

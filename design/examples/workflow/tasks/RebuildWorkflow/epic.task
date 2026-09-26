@@ -1,4 +1,4 @@
 epic RebuildWorkflow
     title Rebuild the workflow and spec system
-    status open
+    status active
     DERIVES_FROM [@plan.RebuildWorkflow.O1, @plan.RebuildWorkflow.O2]

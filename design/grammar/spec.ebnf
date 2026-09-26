@@ -1,12 +1,13 @@
-(* Proposed .spec layout/reference grammar. The physical-line rule matches the
-   repository's existing generic Langium line grammar; the TypeScript semantic
-   model assigns meaning to sections, declarations, fields, and references. *)
+(* Proposed typed .spec schema over the existing generic physical-line parser.
+   This is not a second parser. The TypeScript semantic model assigns meaning
+   to sections, declarations, fields, and references. *)
 
 SpecFile       = SpecHeader, { PhysicalLine } ;
 SpecHeader     = "spec", Space, SpecId, Newline ;
 
 (* Canonical formatting uses four spaces per nesting level. The parser retains
-   the complete line tree; semantic productions below validate known fields. *)
+   the complete line tree; semantic productions below validate known fields
+   and require each structural indentation depth to use four-space multiples. *)
 PhysicalLine   = Indentation, LineContent, Newline | BlankLine ;
 Indentation    = { " " } ;
 LineContent    = { Character - Newline } ;
@@ -15,23 +16,61 @@ BlankLine      = Newline ;
 ReferenceField = FieldName, Space, ReferenceValue, Newline ;
 ReferenceValue = ObjectRef | ReferenceArray ;
 ReferenceArray = "[", [ ObjectRef, { ",", Space, ObjectRef } ], "]" ;
-ObjectRef      = "@", ArtifactKind, ".", Identifier,
-                 { ".", Identifier } ;
-ArtifactKind   = "plan" | "task" | "spec" ;
+ObjectRef      = PlanRef | TaskRef | SpecRef ;
+PlanRef        = "@plan.", PlanId, [".", PlanObjectId] ;
+TaskRef        = "@task.", EpicId, ".", TaskId ;
+SpecRef        = "@spec.", SpecId, ".", SpecObjectId ;
+PlanObjectId   = PlanOutcomeId | PlanDecisionId | PlanConstraintId | PlanQuestionId ;
+PlanOutcomeId  = "O", Integer ;
+PlanDecisionId = "D", Integer ;
+PlanConstraintId = "C", Integer ;
+PlanQuestionId = "Q", Integer ;
+SpecObjectId   = StableSpecObjectId ;
 
-(* Semantic constraints: reference-bearing fields accept only qualified
-   ObjectRef values; fields that allow multiple targets require ReferenceArray.
-   A local declaration is referenced as @spec.<spec-id>.<declaration-id>.
-   Legacy bare IDs are diagnosed and are never resolved as references. Path
-   metadata such as location and realized-by remains path-valued. *)
+(* Semantic constraints:
+   - A .spec may reference declarations in itself, plans, and tasks. Its
+     @spec reference uses the source spec ID; references to other specs are
+     not allowed. Plan references may address a plan or typed O/D/C/Q objects.
+     Task references include the Epic ID and stable task ID.
+   - Local spec declarations are referenced as @spec.<spec-id>.<local-id>.
+     StableSpecObjectId covers the existing R, Q, FB, RK, ST, I, A, and T
+     declaration namespaces.
+   - Cross-artifact directions are fixed: plans reference neither tasks nor
+     specs; task and Epic provenance fields reference plans; task satisfaction
+     fields reference plan outcomes; task parent/blocker and Epic blocker
+     fields reference tasks. No task or Epic field references a spec.
+     Path-valued metadata such as location and realized-by does not accept
+     ObjectRef.
+   - Reference-bearing fields are explicitly typed in the semantic model.
+     Single-target fields accept one ObjectRef; multi-target fields require
+     ReferenceArray, even for one target. Field names shown in the proposal
+     remain syntax proposals.
+   - Legacy bare IDs are diagnosed and are never resolved as references. *)
 
 (* Multi-line prose is represented by child lines in the generic line tree.
    Four additional spaces indicate a nested child; continuation lines and
    blank lines are preserved verbatim and are not reflowed by the formatter. *)
 
+SpecId         = Identifier ;
+PlanId         = Identifier ;
+EpicId         = Identifier ;
+TaskId         = "T", OrderedKey ;
+OrderedKey     = Integer, { Letter, [Integer] } ;
+StableSpecObjectId = RequirementId | QuestionId | FeedbackId | RiskId
+                   | TransitionId | InvariantId | AttackId | TestId ;
+RequirementId  = "R", Integer ;
+QuestionId     = "Q", Integer ;
+FeedbackId     = "FB", Integer ;
+RiskId         = "RK", Integer ;
+TransitionId   = "ST", Integer ;
+InvariantId    = "I", Integer ;
+AttackId       = "A", Integer ;
+TestId         = "T", Integer ;
+FieldName      = Identifier ;
 Identifier     = Letter, { Letter | Digit | "_" | "-" } ;
 Character      = ? any Unicode character ? ;
 Letter         = ? ASCII letter ? ;
 Digit          = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+Integer        = Digit, { Digit } ;
 Newline        = ? LF or CRLF ? ;
 Space          = " ", { " " } ;

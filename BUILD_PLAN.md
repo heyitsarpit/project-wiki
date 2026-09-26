@@ -1,10 +1,12 @@
 # Build Plan and Decision Record
 
-**Status:** Working draft. Decisions can be added, removed, or revised as the design evolves. This is the shared decision record, build procedure, and revisable starting task map.
+**Status:** Working draft with the T0 schema checkpoint completed. Settled semantics below are the implementation contract; serialized spellings and recommended lifecycle encodings shown in design/grammar are proposals unless explicitly marked settled.
 
 ## Current project baseline
 
 The repository currently provides a line-oriented .spec parser, validator, formatter, and CLI with parse, check, and format operations. The design keeps the four-space, section-oriented authoring style and upgrades .spec references to qualified @ references and arrays. The normal reader will not retain the old reference syntax.
+
+The existing generic physical-line parser remains the shared syntax layer for .plan, .task, and .spec files. Typed models and validators assign artifact-specific meaning above its line tree; this design does not add a second physical-line parser.
 
 ## Settled decisions
 
@@ -17,7 +19,7 @@ The repository currently provides a line-oriented .spec parser, validator, forma
 - A task may have child tasks. Parentage, blocking dependencies, and non-blocking provenance/context are distinct relationships.
 - A task's phase is a single-valued attribute, not a hierarchy level. Parent and child tasks may be in different phases of the same Epic.
 - .spec files record durable technical expectations near code. A spec is derived in service of work, not owned by a task, and can outlive that task.
-- The high-level reference direction is:
+- The high-level cross-artifact reference direction is:
   - PLAN → no task or spec references
   - TASK → PLAN, not SPEC
   - SPEC → PLAN and TASK
@@ -40,6 +42,11 @@ The repository currently provides a line-oriented .spec parser, validator, forma
 - Each task is a short ID heading followed by a separate title field. Its Epic and phase come from its directory and file.
 - Long fields use indented multiline blocks. Preserve authored line breaks and blank lines, including algorithm steps.
 - Relationship fields use array notation so multiple references are representable. Parentage has a maximum of one parent; blocker, provenance, satisfaction, and spec trace collections may have multiple references.
+- A regular task has exactly one title, status, and priority. Optional scalar fields occur at most once; labels and dated comments may repeat. Each relationship collection is serialized as one array-valued field, even when it contains one target.
+- A task has at most one assignee. Claiming or assigning a task sets that assignee; v1 has no lease or renewal fields.
+- An Epic has exactly one title and status. Its optional description and relationship collections occur at most once each.
+- A tombstone retains its task ID and title and has one non-empty deletion reason. Tombstones resolve references, satisfy blockers, and are excluded from active-work progress.
+- The exact field spellings in the grammar files are syntax proposals; they must preserve the relationship meanings and cardinalities in this decision record.
 
 ### Stable IDs and ordering
 
@@ -60,10 +67,13 @@ The repository currently provides a line-oriented .spec parser, validator, forma
   - blocking dependencies, which gate readiness;
   - non-blocking provenance/context, which do not gate readiness;
   - links from tasks to plan outcomes they satisfy.
+- The initial relationship kinds are closed: parent, blocker, provenance, satisfaction, and spec traceability. There is no user-extensible edge-kind registry.
+- A task may have at most one parent in the same Epic; parent and child may belong to different phases. Task blockers may target repository tasks. Epic blockers are arrays of task references; every task in that Epic inherits each Epic blocker.
+- Provenance and satisfaction are not blockers. A task's provenance references plans; satisfaction references plan outcomes. A plan cannot reference tasks or specs, and a task cannot reference specs.
 - A parent task's status is stored explicitly. Progress counts unfinished leaf tasks once; parent rows are not counted again. Tombstones do not count as active work and satisfy blockers. Progress includes a status breakdown.
 - Sibling tasks are parallel by default. Parent or Epic blockers also make descendants not ready.
-- Ready and blocked are computed from status, blockers, ancestors, and defer dates; they are not manually set statuses. Human-readable output is the default; read commands also support JSON, with diagnostics on stderr.
-- .spec may reference plans and tasks. .task may reference plans but not specs. Plans reference neither tasks nor specs.
+- Ready and blocked are computed from task status, blockers, ancestors, Epic lifecycle, and defer dates; they are not manually set statuses. Parent and blocking cycles are invalid. Human-readable output is the default; read commands also support JSON, with diagnostics on stderr.
+- .spec may reference local declarations, plans, and tasks. .task provenance/satisfaction may reference plans but not specs; parent/blocker fields reference tasks. Plans reference neither tasks nor specs.
 
 ### .spec upgrade
 
@@ -77,12 +87,14 @@ The repository currently provides a line-oriented .spec parser, validator, forma
 ### Task model
 
 - Follow Beads' task graph behavior while keeping records repository-native, human-editable, and directly editable.
-- A regular task has a stable ID, title, explicit status, and priority. Optional fields include description, acceptance criteria, work type, assignee/claim, defer-until date, labels, and dated comments. Estimates and fixed due dates are deferred from v1.
-- Statuses are draft, open, in_progress, review, done, and tombstone. Readiness and blocked state are computed. task next is ordered by priority first (P0 highest through P4) and stable task key second.
-- Support dependency add/remove, ready and blocked queries, claims/assignment, search and filters, parent/child trees, and Epic/phase progress.
+- A regular task has a stable ID, title, explicit status, and priority. Optional fields include description, acceptance criteria, work type, assignee, defer-until date, labels, and dated comments. Estimates and fixed due dates are deferred from v1.
+- Task statuses are exactly draft, open, in_progress, review, done, and tombstone. An Epic's lifecycle is separate from task status. Settled policy: Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, with closed and archived Epics having no ready descendants. This proposal does not rewrite task statuses; detailed lifecycle transition rules remain an implementation choice.
+- Readiness and blocked state are computed. task next is ordered by priority first (P0 highest through P4) and stable task key second.
+- Support dependency add/remove, ready and blocked queries, claims/assignment through the single-valued assignee field, search and filters, parent/child trees, and Epic/phase progress. Claims have no lease or renewal fields in v1.
 - One-time JSON import/export supports portability. Ongoing synchronization, external integrations, conditional workflow gates, and wait-for-all gates are outside the first CLI release.
 - Deleting a task retains an ID-preserving tombstone with title and reason. Tombstones resolve references and count as complete for blockers. --cleanup opts a tombstone into automatic purge once no incoming reference of any kind remains; a cleanup sweep finds eligible tombstones.
 - Epics are closed or archived, not removed while they contain tasks. A phase is removable only when empty.
+- An Epic is a top-level work stream with its own lifecycle status and optional blocker array. Epic blockers are task references and gate every task below that Epic; this does not add an Epic task status or a new task status.
 
 ## Build procedure
 
@@ -118,7 +130,7 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 
 These do not change the settled product direction and can be finalized while writing the detailed grammar and CLI specifications:
 
-- Exact serialized field names and punctuation for relationship arrays and dated comments.
+- Exact serialized field names and punctuation for relationship arrays and dated comments; names in the EBNF are proposals.
 - The key allocator and comparator details for every insertion gap.
 - Exact JSON import/export envelope and command flags.
-- Complete lifecycle transition rules and diagnostic wording.
+- Complete task and Epic lifecycle transition rules and diagnostic wording.

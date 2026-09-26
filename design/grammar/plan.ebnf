@@ -1,4 +1,6 @@
-(* Proposed .plan syntax. Four spaces represent one structural indentation level. *)
+(* Proposed typed .plan records over the shared generic physical-line parser.
+   This is a semantic schema sketch, not a second parser. Four spaces represent
+   one structural indentation level. *)
 
 PlanFile       = "plan", Space, PlanId, Newline,
                  { PlanField } ;
@@ -23,6 +25,16 @@ ConstraintId   = "C", Integer ;
 QuestionId     = "Q", Integer ;
 PlanStatus     = "draft" | "active" | "complete" | "archived" ;
 PlanId         = Identifier ;
+
+(* Semantic constraints:
+   - The header PlanId matches the filename under workflow/plans/.
+   - There is exactly one title and one goal; status is optional and occurs
+     at most once. Each of outcomes, decisions, constraints, and questions
+     occurs at most once and may be empty.
+   - Object IDs are unique within their O, D, C, or Q namespace in this plan
+     and remain stable when text or meaning changes.
+   - Plans contain no references to tasks or specs. PlanStatus spellings are
+     proposals; no lifecycle transition rules are settled here. *)
 
 (* A TextBlock belongs to its immediately preceding field/item. All lines at
    its content indentation are literal prose, even if a line resembles a
