@@ -205,17 +205,7 @@ test("index repair dry run previews a stale index without changing its bytes", a
   assert.deepEqual(result.diagnostics, []);
   assert.deepEqual(result.paths, ["src/Existing.spec"]);
   assert.equal(result.written, false);
-  const preview = (
-    result as typeof result & {
-      preview: readonly {
-        path: string;
-        action: "create" | "update" | "delete";
-        before: string | null;
-        after: string | null;
-      }[];
-    }
-  ).preview;
-  assert.deepEqual(preview, [
+  assert.deepEqual(result.preview, [
     {
       path: "spec.index",
       action: "update",
@@ -240,14 +230,12 @@ test("index repair returns cleanup warnings and retains a recovery backup", asyn
         throw new Error("injected backup cleanup failure");
       },
     },
-  } as unknown as Parameters<typeof repairSpecIndex>[1];
+  } satisfies Parameters<typeof repairSpecIndex>[1];
   const result = await repairSpecIndex(root, options);
-  const cleanupWarnings = (result as typeof result & { cleanupWarnings: readonly string[] })
-    .cleanupWarnings;
 
   assert.equal(result.written, true);
-  assert.equal(cleanupWarnings.length, 1);
-  assert.match(cleanupWarnings[0]!, /Committed spec\.index, but could not remove backup/);
+  assert.equal(result.cleanupWarnings.length, 1);
+  assert.match(result.cleanupWarnings[0]!, /Committed spec\.index, but could not remove backup/);
   assert.equal(await readFile(join(root, "spec.index"), "utf8"), "src/Existing.spec\n");
   const backup = (await readdir(root)).find((name) => name.endsWith(".bak"));
   assert.ok(backup, "the committed index backup remains visible for recovery");

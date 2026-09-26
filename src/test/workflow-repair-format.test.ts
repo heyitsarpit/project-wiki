@@ -36,14 +36,15 @@ test("format repair surfaces injected backup cleanup warnings and retains the ba
         throw new Error("injected backup cleanup failure");
       },
     },
-  } as unknown as Parameters<typeof formatWorkflowRepository>[1];
+  } satisfies Parameters<typeof formatWorkflowRepository>[1];
   const result = await formatWorkflowRepository(root, options);
-  const cleanupWarnings = (result as typeof result & { cleanupWarnings: readonly string[] })
-    .cleanupWarnings;
 
   assert.equal(result.written, true);
-  assert.equal(cleanupWarnings.length, 1);
-  assert.match(cleanupWarnings[0]!, /Committed specs\/Actor\.spec, but could not remove backup/);
+  assert.equal(result.cleanupWarnings.length, 1);
+  assert.match(
+    result.cleanupWarnings[0]!,
+    /Committed specs\/Actor\.spec, but could not remove backup/,
+  );
   assert.notEqual(await readFile(join(targetDirectory, "Actor.spec"), "utf8"), source);
 
   const backup = (await readdir(targetDirectory)).find((name) => name.endsWith(".bak"));

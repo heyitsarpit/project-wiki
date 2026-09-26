@@ -413,15 +413,6 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
 });
 
 test("repair CLI reports committed backup cleanup warnings without hiding recovery files", async (t) => {
-  type RepairTransactionOptions = {
-    readonly repairTransactionOptions: {
-      readonly removeBackup: (path: string) => Promise<void>;
-    };
-  };
-  const runWithRepairTransactionOptions = runWorkflowCli as unknown as (
-    args: readonly string[],
-    options: RepairTransactionOptions,
-  ) => Promise<number>;
   const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-state-"));
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
@@ -458,7 +449,7 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
       return true;
     }) as typeof process.stderr.write;
     try {
-      const status = await runWithRepairTransactionOptions(args, {
+      const status = await runWorkflowCli(args, {
         repairTransactionOptions: {
           removeBackup: async () => {
             throw new Error("injected backup cleanup failure");
@@ -495,13 +486,6 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
 });
 
 test("repair index dry run refuses a target race and preserves the competing index bytes", async (t) => {
-  type RepairIndexSnapshotOptions = {
-    readonly repairIndexSnapshot: () => Promise<void>;
-  };
-  const runWithRepairIndexSnapshot = runWorkflowCli as unknown as (
-    args: readonly string[],
-    options: RepairIndexSnapshotOptions,
-  ) => Promise<number>;
   const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-index-race-state-"));
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
@@ -537,10 +521,9 @@ test("repair index dry run refuses a target race and preserves the competing ind
   }) as typeof process.stderr.write;
   let status: number;
   try {
-    status = await runWithRepairIndexSnapshot(
-      ["repair", "index", "--dry-run", "--json", "--root", root],
-      { repairIndexSnapshot: async () => writeFile(indexPath, competingIndex, "utf8") },
-    );
+    status = await runWorkflowCli(["repair", "index", "--dry-run", "--json", "--root", root], {
+      repairIndexSnapshot: async () => writeFile(indexPath, competingIndex, "utf8"),
+    });
   } finally {
     process.stdout.write = originalStdoutWrite;
     process.stderr.write = originalStderrWrite;
