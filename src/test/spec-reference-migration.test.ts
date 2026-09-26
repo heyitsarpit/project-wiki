@@ -58,6 +58,18 @@ const multipleMarkdownFencesExpectedFixture = fileURLToPath(
     import.meta.url,
   ),
 );
+const multipleCitationGroupsInputFixture = fileURLToPath(
+  new URL(
+    "../../test/fixtures/input/spec-reference-migration-multiple-citations.spec",
+    import.meta.url,
+  ),
+);
+const multipleCitationGroupsExpectedFixture = fileURLToPath(
+  new URL(
+    "../../test/fixtures/expected/spec-reference-migration-multiple-citations.spec",
+    import.meta.url,
+  ),
+);
 
 async function writeRepositoryFile(root: string, path: string, source: string): Promise<void> {
   const absolutePath = join(root, path);
@@ -216,6 +228,36 @@ test("unterminated invariant citations prevent migration writes", async () => {
   }
 });
 
+test("multiple or surrounded invariant citations refuse all repository writes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-multiple-citations-"));
+  try {
+    const input = await readFile(multipleCitationGroupsInputFixture, "utf8");
+    const expected = await readFile(multipleCitationGroupsExpectedFixture, "utf8");
+    const eligible = await readFile(inputFixture, "utf8");
+    const expectedEligible = await readFile(expectedFixture, "utf8");
+    await writeRepositoryFile(root, "a/MultipleCitations.spec", input);
+    await writeRepositoryFile(root, "z/Eligible.spec", eligible);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(
+      result.diagnostics.some(
+        ({ code, filePath }) =>
+          code === "MIGRATION_AMBIGUOUS_REFERENCE" && filePath === "a/MultipleCitations.spec",
+      ),
+    );
+    assert.equal(
+      result.preview.find(({ path }) => path === "z/Eligible.spec")?.after,
+      expectedEligible,
+    );
+    assert.equal(await readFile(join(root, "a/MultipleCitations.spec"), "utf8"), expected);
+    assert.equal(await readFile(join(root, "z/Eligible.spec"), "utf8"), eligible);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("multiple Markdown fences report one document diagnostic", async () => {
   const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-fences-"));
   try {
@@ -260,23 +302,27 @@ test("preflight rejects an existing local reference with the wrong source scope"
   try {
     const eligible = await readFile(inputFixture, "utf8");
     const expectedEligible = await readFile(expectedFixture, "utf8");
+    const otherSpec = eligible.replace(/^spec MigrationSlice\n/, "spec OtherSpec\n");
+    const expectedOtherSpec = expectedEligible
+      .replace(/^spec MigrationSlice\n/, "spec OtherSpec\n")
+      .replaceAll("@spec.MigrationSlice.", "@spec.OtherSpec.");
     const input = (await readFile(expectedFixture, "utf8")).replace(
       "supersedes [@spec.MigrationSlice.R1]",
       "supersedes [@spec.OtherSpec.R1]",
     );
     await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
-    await writeRepositoryFile(root, "src/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "src/OtherSpec.spec", otherSpec);
 
     const result = await migrateSpecReferences(root);
 
     assert.equal(result.written, false);
     assert.ok(result.diagnostics.some(({ code }) => code === "REFERENCE_SCOPE"));
     assert.equal(
-      result.preview.find(({ path }) => path === "src/Eligible.spec")?.after,
-      expectedEligible,
+      result.preview.find(({ path }) => path === "src/OtherSpec.spec")?.after,
+      expectedOtherSpec,
     );
     assert.equal(await readFile(join(root, "src/MigrationSlice.spec"), "utf8"), input);
-    assert.equal(await readFile(join(root, "src/Eligible.spec"), "utf8"), eligible);
+    assert.equal(await readFile(join(root, "src/OtherSpec.spec"), "utf8"), otherSpec);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

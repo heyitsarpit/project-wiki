@@ -374,27 +374,56 @@ function migrateLocalReferences(
     for (const group of owner.children.filter((child) => child.content.trim() === "invariants")) {
       for (const invariant of group.children) {
         const line = lineBody(source, invariant.line);
-        if (!line || !/^I\d+\b/.test(line.body)) continue;
-        const citation = /\[([^\]]*)\]([ \t]*)$/.exec(line.body);
+        const declaration = line && /^I\d+\b[ \t]*/.exec(line.body);
+        if (!line || !declaration) continue;
+        const invariantText = line.body.slice(declaration[0].length);
+        const citation = /\[([^\]]*)\]([ \t]*)$/.exec(invariantText);
         if (!citation) {
-          const opening = line.body.lastIndexOf("[");
-          const closing = line.body.lastIndexOf("]");
-          const unfinished = opening > closing ? line.body.slice(opening) : "";
-          if (unfinished && (unfinished.includes("@") || containsUnqualifiedStableId(unfinished))) {
+          if (
+            invariantText.includes("[") ||
+            invariantText.includes("]") ||
+            containsUnqualifiedStableId(invariantText)
+          ) {
             diagnostic(
               diagnostics,
               "MIGRATION_AMBIGUOUS_REFERENCE",
               filePath,
               invariant.line,
-              "Invariant citation has an unterminated reference bracket.",
+              "Invariant contains an unterminated citation or an unqualified object ID.",
             );
           }
+          continue;
+        }
+        const citationStart = invariantText.length - citation[0].length;
+        const precedingText = invariantText.slice(0, citationStart);
+        if (
+          precedingText.includes("[") ||
+          precedingText.includes("]") ||
+          containsUnqualifiedStableId(precedingText)
+        ) {
+          diagnostic(
+            diagnostics,
+            "MIGRATION_AMBIGUOUS_REFERENCE",
+            filePath,
+            invariant.line,
+            "Invariant contains multiple citation groups or an unqualified ID outside its citation.",
+          );
           continue;
         }
         const rawArray = `[${citation[1]}]`;
         const parsed = parseReferenceArray(rawArray);
         let replacement: string | undefined;
         if (parsed) {
+          if (parsed.length === 0) {
+            diagnostic(
+              diagnostics,
+              "MIGRATION_AMBIGUOUS_REFERENCE",
+              filePath,
+              invariant.line,
+              "Invariant citation must contain at least one local requirement reference.",
+            );
+            continue;
+          }
           replacement = rawArray;
           for (const reference of parsed) {
             if (
