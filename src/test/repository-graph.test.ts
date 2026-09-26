@@ -74,6 +74,30 @@ test("repository validation resolves logical IDs and reports source paths and li
   }
 });
 
+test("repository validation accepts mixed spec provenance when both targets resolve", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-valid-provenance-"));
+  try {
+    const source = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    const spec = source.replace(
+      /^DERIVES_FROM\s+.*$/m,
+      "DERIVES_FROM [@plan.AlphaPlan.O1, @task.Alpha.T1]",
+    );
+
+    await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", planSource());
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+    );
+    await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
+
+    assert.deepEqual(validateRepository(await discoverRepository(root)), []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function epicSource(id: string): string {
   return [`epic ${id}`, "    title Example", "    status active", "    BLOCKED_BY []", ""].join(
     "\n",
