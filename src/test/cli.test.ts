@@ -21,7 +21,9 @@ const fixtureNames = [
 const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
 
 function fixture(name: string, area: "input" | "expected", extension = "spec"): string {
-  return fileURLToPath(new URL(`../../test/fixtures/${area}/${name}.${extension}`, import.meta.url));
+  return fileURLToPath(
+    new URL(`../../test/fixtures/${area}/${name}.${extension}`, import.meta.url),
+  );
 }
 
 function invoke(...args: string[]) {
@@ -108,7 +110,7 @@ test("format --write updates only the explicitly named file to canonical output"
     const secondWrite = invoke("format", "--write", target);
     assert.equal(secondWrite.status, 0, secondWrite.stderr);
     assert.match(secondWrite.stdout, /: already formatted\n$/);
-    assert.equal((await readFile(target, "utf8")), expected);
+    assert.equal(await readFile(target, "utf8"), expected);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -139,7 +141,10 @@ test("Markdown CLI preserves the outer document on preview, check, and write", a
   assert.equal(preview.status, 0, preview.stderr);
   assert.equal(preview.stdout, expected);
   assert.equal(invoke("format", "--check", input).status, 1);
-  assert.equal(invoke("format", "--check", fixture("markdown-preservation", "expected", "md")).status, 0);
+  assert.equal(
+    invoke("format", "--check", fixture("markdown-preservation", "expected", "md")).status,
+    0,
+  );
 
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-md-"));
   const target = join(directory, "preserve.md");
@@ -148,7 +153,10 @@ test("Markdown CLI preserves the outer document on preview, check, and write", a
     const written = invoke("format", "--write", target);
     assert.equal(written.status, 0, written.stderr);
     assert.equal(await readFile(target, "utf8"), expected);
-    assert.equal(formatDocument(parseDocument(await readFile(target, "utf8"), "markdown")), expected);
+    assert.equal(
+      formatDocument(parseDocument(await readFile(target, "utf8"), "markdown")),
+      expected,
+    );
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -157,7 +165,8 @@ test("Markdown CLI preserves the outer document on preview, check, and write", a
 test("format --write leaves invalid sources byte-identical", async () => {
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-invalid-"));
   const target = join(directory, "invalid.spec");
-  const invalid = "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    R1\n        enforced-by code\n        proven-by T99\n";
+  const invalid =
+    "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    R1\n        enforced-by code\n        proven-by T99\n";
   try {
     await writeFile(target, invalid, "utf8");
     const result = invoke("format", "--write", target);

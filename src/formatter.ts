@@ -76,7 +76,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     const fieldIndent = parentIndent + 4;
     const valueIndent = fieldIndent + width + 2;
     for (const { node, field } of fields) {
-      setLine(node, fieldIndent, `${field.key}${" ".repeat(width - field.key.length + 2)}${field.value}`.trimEnd());
+      setLine(
+        node,
+        fieldIndent,
+        `${field.key}${" ".repeat(width - field.key.length + 2)}${field.value}`.trimEnd(),
+      );
       for (const continuation of node.children) generic(continuation, valueIndent);
     }
     for (const node of parent.children) {
@@ -109,14 +113,20 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     if (/^spec\s+[A-Za-z][A-Za-z0-9_-]*$/.test(root.content.trim())) {
       setLine(root, 0);
     } else if (field && metadataNames.has(field.key)) {
-      setLine(root, 0, `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${field.value}`.trimEnd());
+      setLine(
+        root,
+        0,
+        `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${field.value}`.trimEnd(),
+      );
       for (const child of root.children) generic(child, metadataValueIndent);
     }
   }
 
   const sections = model.sections
     .map((section) => ({ section, root: rootByLine.get(section.line) }))
-    .filter((item): item is { section: SpecModel["sections"][number]; root: SpecLineNode } => Boolean(item.root));
+    .filter((item): item is { section: SpecModel["sections"][number]; root: SpecLineNode } =>
+      Boolean(item.root),
+    );
   separate(sections.map(({ root }) => root));
   if (sections.length && metadata.length) separators.add(sections[0]!.root!.line);
 
@@ -156,12 +166,16 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             for (const transition of entry.children) generic(transition, 8);
             continue;
           }
-          const hasUnionMarker = entry.children.some((child) => /^\|(?:\s|$)/.test(child.content.trim()));
+          const hasUnionMarker = entry.children.some((child) =>
+            /^\|(?:\s|$)/.test(child.content.trim()),
+          );
           const assignment = /^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(entry.content.trim());
-          const allNamedVariants = entry.children.length > 0 && entry.children.every((child) => {
-            const value = child.content.trim().replace(/^\|\s*/, "");
-            return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
-          });
+          const allNamedVariants =
+            entry.children.length > 0 &&
+            entry.children.every((child) => {
+              const value = child.content.trim().replace(/^\|\s*/, "");
+              return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
+            });
           const union = allNamedVariants && (hasUnionMarker || assignment?.[2]?.trim() === "");
           if (union) {
             for (const alternative of entry.children) {
@@ -199,7 +213,14 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         separate(declarations);
         for (const operation of declarations) {
           setLine(operation, 4);
-          alignFields(operation, 4, ["fails", "requires", "ensures", "publishes", "completes", "interruption"]);
+          alignFields(operation, 4, [
+            "fails",
+            "requires",
+            "ensures",
+            "publishes",
+            "completes",
+            "interruption",
+          ]);
         }
         break;
       }
@@ -216,7 +237,17 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             separate(group.children);
             for (const use of group.children) {
               setLine(use, 8);
-              alignFields(use, 8, ["kind", "found-in", "role", "reuse", "input", "returns", "fails", "needs", "policy"]);
+              alignFields(use, 8, [
+                "kind",
+                "found-in",
+                "role",
+                "reuse",
+                "input",
+                "returns",
+                "fails",
+                "needs",
+                "policy",
+              ]);
             }
           } else if (group.content.trim() === "boundaries") {
             separate(group.children);
@@ -239,7 +270,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const width = Math.max(0, ...parsed.map(({ item }) => item.key.length));
         for (const { entry, item } of parsed) {
           const valueIndent = 4 + width + 2;
-          setLine(entry, 4, `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd());
+          setLine(
+            entry,
+            4,
+            `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd(),
+          );
           for (const continuation of entry.children) generic(continuation, valueIndent);
         }
         break;

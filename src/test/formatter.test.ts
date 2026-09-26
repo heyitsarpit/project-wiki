@@ -30,16 +30,32 @@ function semanticProjection(source: string) {
   return {
     name: model.name,
     header: model.header,
-    requirements: model.requirements.map(({ id, source: sources, must, supersedes }) => ({ id, source: sources, must, supersedes })),
-    openItems: model.openItems.map(({ kind, id, description, descriptionContinuations, assumes, outcomes }) => ({
-      kind, id, description, descriptionContinuations, assumes, outcomes,
+    requirements: model.requirements.map(({ id, source: sources, must, supersedes }) => ({
+      id,
+      source: sources,
+      must,
+      supersedes,
     })),
+    openItems: model.openItems.map(
+      ({ kind, id, description, descriptionContinuations, assumes, outcomes }) => ({
+        kind,
+        id,
+        description,
+        descriptionContinuations,
+        assumes,
+        outcomes,
+      }),
+    ),
     modelDefinitions: model.modelDefinitions.map(({ name, expressionLines }) => ({
       name,
       expressionLines: expressionLines.map((line) => line.replace(/^\|\s*/, "")),
     })),
     owners: model.owners.map(({ name }) => name),
-    invariants: model.invariants.map(({ id, statement, requirementRefs }) => ({ id, statement, requirementRefs })),
+    invariants: model.invariants.map(({ id, statement, requirementRefs }) => ({
+      id,
+      statement,
+      requirementRefs,
+    })),
     operations: model.operations.map((operation) => ({
       name: operation.name,
       signature: operation.signature,
@@ -48,7 +64,10 @@ function semanticProjection(source: string) {
     composition: model.composition
       ? {
           flow: model.composition.flow,
-          uses: model.composition.uses.map((use) => ({ name: use.name, fields: Array.from(use.fields) })),
+          uses: model.composition.uses.map((use) => ({
+            name: use.name,
+            fields: Array.from(use.fields),
+          })),
           boundaries: model.composition.boundaries.map((boundary) => ({
             from: boundary.from,
             to: boundary.to,
@@ -102,8 +121,14 @@ test("mangled inputs reach their canonical goldens without changing the typed pr
 test("safely restores missing and inconsistent union bars", async () => {
   const source = await readFile(fixture("submission-overlap", "expected"), "utf8");
   const original = "        | Success{value}\n        | Failure{error}\n        | Defect{cause}";
-  const partial = source.replace(original, "        Success{value}\n        | Failure{error}\n        Defect{cause}");
-  const allMissing = source.replace(original, "        Success{value}\n        Failure{error}\n        Defect{cause}");
+  const partial = source.replace(
+    original,
+    "        Success{value}\n        | Failure{error}\n        Defect{cause}",
+  );
+  const allMissing = source.replace(
+    original,
+    "        Success{value}\n        Failure{error}\n        Defect{cause}",
+  );
 
   assert.notEqual(partial, source);
   assert.notEqual(allMissing, source);
@@ -125,11 +150,15 @@ test("formatter fails closed on mixed union prose and unknown fixed-record field
 
   assert.throws(
     () => formatSpec(mixedUnion),
-    (error: unknown) => error instanceof SpecValidationError && error.diagnostics.some((item) => item.code === "MODEL_UNION_SHAPE"),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some((item) => item.code === "MODEL_UNION_SHAPE"),
   );
   assert.throws(
     () => formatSpec(unknownRequirementField),
-    (error: unknown) => error instanceof SpecValidationError && error.diagnostics.some((item) => item.code === "UNKNOWN_RECORD_FIELD"),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some((item) => item.code === "UNKNOWN_RECORD_FIELD"),
   );
 });
 
@@ -182,26 +211,58 @@ test("compact lists remain compact while block records receive one separator", a
 test("formatter refuses syntax errors, semantic errors, and unknown top-level structure", async () => {
   const source = await readFile(fixture("transaction-execution", "expected"), "utf8");
   assert.throws(() => formatSpec("spec Example\n\tstatus proposed\n"), SpecSyntaxError);
-  assert.throws(() => formatSpec(source.replace("        must    execute steps in declared order", "\t    must    execute steps in declared order")), SpecSyntaxError);
+  assert.throws(
+    () =>
+      formatSpec(
+        source.replace(
+          "        must    execute steps in declared order",
+          "\t    must    execute steps in declared order",
+        ),
+      ),
+    SpecSyntaxError,
+  );
   assert.throws(() => formatSpec(`${source}\nunknown top-level value\n`), SpecValidationError);
-  assert.throws(() => formatSpec(source.replace(/^coverage\n[\s\S]*?(?=^attacks$)/m, "")), SpecValidationError);
-  assert.throws(() => formatSpec(source.replace("composition\n    flow", "composition\n    unknown extension\n    flow")), SpecValidationError);
+  assert.throws(
+    () => formatSpec(source.replace(/^coverage\n[\s\S]*?(?=^attacks$)/m, "")),
+    SpecValidationError,
+  );
+  assert.throws(
+    () =>
+      formatSpec(
+        source.replace("composition\n    flow", "composition\n    unknown extension\n    flow"),
+      ),
+    SpecValidationError,
+  );
   const outOfOrder = source.replace(/^coverage$/m, "tests\n    T99 proofless test\n\ncoverage");
   assert.throws(
     () => formatSpec(outOfOrder),
-    (error: unknown) => error instanceof SpecValidationError && error.diagnostics.some((item) => item.code === "SECTION_ORDER"),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some((item) => item.code === "SECTION_ORDER"),
   );
   assert.throws(
     () => formatSpec(source.replace("proven-by    T1", "proven-by    T99")),
-    (error: unknown) => error instanceof SpecValidationError && error.diagnostics.some((item) => item.code === "UNRESOLVED_REFERENCE"),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some((item) => item.code === "UNRESOLVED_REFERENCE"),
   );
   assert.throws(
-    () => formatSpec(source.replace("        proven-by    T1", "        proven-by    T1\n        open-by RK1")),
-    (error: unknown) => error instanceof SpecValidationError && error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
+    () =>
+      formatSpec(
+        source.replace("        proven-by    T1", "        proven-by    T1\n        open-by RK1"),
+      ),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
   );
-  const noEvidence = source.replace(/^(        enforced-by[^\n]*\n)        proven-by[^\n]*\n/m, "$1");
+  const noEvidence = source.replace(
+    /^(        enforced-by[^\n]*\n)        proven-by[^\n]*\n/m,
+    "$1",
+  );
   assert.throws(
     () => formatSpec(noEvidence),
-    (error: unknown) => error instanceof SpecValidationError && error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
   );
 });

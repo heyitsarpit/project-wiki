@@ -28,9 +28,17 @@ test("canonical Spec passes semantic validation", async () => {
 });
 
 test("all four canonical Specs pass semantic validation", async (t) => {
-  for (const name of ["transaction-execution", "actor-lifecycle", "context-lineage", "submission-overlap"]) {
+  for (const name of [
+    "transaction-execution",
+    "actor-lifecycle",
+    "context-lineage",
+    "submission-overlap",
+  ]) {
     await t.test(name, async () => {
-      const source = await readFile(fileURLToPath(new URL(`../../test/fixtures/expected/${name}.spec`, import.meta.url)), "utf8");
+      const source = await readFile(
+        fileURLToPath(new URL(`../../test/fixtures/expected/${name}.spec`, import.meta.url)),
+        "utf8",
+      );
       assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
     });
   }
@@ -53,14 +61,21 @@ test("explicit references must resolve", async () => {
   );
   const result = validateSpec(parseLayout(source));
 
-  assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("R99")));
+  assert.ok(
+    result.diagnostics.some(
+      (diagnostic) =>
+        diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("R99"),
+    ),
+  );
 });
 
 test("every requirement needs exactly one coverage row", async () => {
   const source = (await canonicalSource()).replace(/^coverage\n[\s\S]*?(?=^attacks$)/m, "");
   const result = validateSpec(parseLayout(source));
 
-  assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === "REQUIREMENT_COVERAGE_MISSING"));
+  assert.ok(
+    result.diagnostics.some((diagnostic) => diagnostic.code === "REQUIREMENT_COVERAGE_MISSING"),
+  );
 });
 
 test("coverage may expose one proposed open obligation instead of a proof", async () => {
@@ -75,8 +90,22 @@ test("coverage may expose one proposed open obligation instead of a proof", asyn
 
 test("coverage cannot claim both evidence lanes or neither", async () => {
   const source = await lineageSource();
-  const both = validateSpec(parseLayout(source.replace("        open-by      RK2", "        proven-by    T7\n        open-by      RK2")));
-  const neither = validateSpec(parseLayout(source.replace("        open-by      RK2", "        enforced-by  I5, reconcileOwnedContextDebtBatch step 2")));
+  const both = validateSpec(
+    parseLayout(
+      source.replace(
+        "        open-by      RK2",
+        "        proven-by    T7\n        open-by      RK2",
+      ),
+    ),
+  );
+  const neither = validateSpec(
+    parseLayout(
+      source.replace(
+        "        open-by      RK2",
+        "        enforced-by  I5, reconcileOwnedContextDebtBatch step 2",
+      ),
+    ),
+  );
 
   assert.ok(both.diagnostics.some((diagnostic) => diagnostic.code === "COVERAGE_EVIDENCE"));
   assert.ok(neither.diagnostics.some((diagnostic) => diagnostic.code === "COVERAGE_EVIDENCE"));
@@ -84,10 +113,19 @@ test("coverage cannot claim both evidence lanes or neither", async () => {
 
 test("open coverage references resolve and remain proposed-only", async () => {
   const source = await lineageSource();
-  const unresolved = validateSpec(parseLayout(source.replace("open-by      RK2", "open-by      RK99")));
-  const accepted = validateSpec(parseLayout(source.replace(/^status\s+proposed$/m, "status       accepted")));
+  const unresolved = validateSpec(
+    parseLayout(source.replace("open-by      RK2", "open-by      RK99")),
+  );
+  const accepted = validateSpec(
+    parseLayout(source.replace(/^status\s+proposed$/m, "status       accepted")),
+  );
 
-  assert.ok(unresolved.diagnostics.some((diagnostic) => diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("RK99")));
+  assert.ok(
+    unresolved.diagnostics.some(
+      (diagnostic) =>
+        diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("RK99"),
+    ),
+  );
   assert.ok(accepted.diagnostics.some((diagnostic) => diagnostic.code === "COVERAGE_OPEN_STATUS"));
 });
 

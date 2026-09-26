@@ -3,7 +3,12 @@ import { chmod, lstat, readFile, rename, unlink, writeFile } from "node:fs/promi
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { formatDocument, SpecDocumentError, SpecSyntaxError, SpecValidationError } from "./formatter.js";
+import {
+  formatDocument,
+  SpecDocumentError,
+  SpecSyntaxError,
+  SpecValidationError,
+} from "./formatter.js";
 import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
 import { buildSpecModel, type SpecModel } from "./spec-model.js";
 
@@ -21,7 +26,12 @@ function modelJson(model: SpecModel) {
   return {
     name: model.name,
     header: model.header,
-    sections: model.sections.map(({ kind, title, target, line }) => ({ kind, title, target, line })),
+    sections: model.sections.map(({ kind, title, target, line }) => ({
+      kind,
+      title,
+      target,
+      line,
+    })),
     requirements: model.requirements,
     openItems: model.openItems,
     modelDefinitions: model.modelDefinitions,
@@ -37,7 +47,10 @@ function modelJson(model: SpecModel) {
     composition: model.composition
       ? {
           flow: model.composition.flow,
-          uses: model.composition.uses.map((use) => ({ ...use, fields: Object.fromEntries(use.fields) })),
+          uses: model.composition.uses.map((use) => ({
+            ...use,
+            fields: Object.fromEntries(use.fields),
+          })),
           boundaries: model.composition.boundaries.map((boundary) => ({
             ...boundary,
             fields: Object.fromEntries(boundary.fields),
@@ -47,7 +60,10 @@ function modelJson(model: SpecModel) {
   };
 }
 
-function writeDiagnostics(file: string, diagnostics: readonly { code: string; line: number; message: string }[]) {
+function writeDiagnostics(
+  file: string,
+  diagnostics: readonly { code: string; line: number; message: string }[],
+) {
   for (const diagnostic of diagnostics) {
     process.stderr.write(`${file}:${diagnostic.line}: ${diagnostic.code}: ${diagnostic.message}\n`);
   }
@@ -77,9 +93,10 @@ export async function runCli(args: readonly string[]): Promise<number> {
   const command = normalized[0];
   const rest = normalized.slice(1);
   const commandArguments = rest[0] === "--" ? rest.slice(1) : rest;
-  const formatMode = command === "format" && ["--check", "--write"].includes(commandArguments[0] ?? "")
-    ? commandArguments.shift()
-    : undefined;
+  const formatMode =
+    command === "format" && ["--check", "--write"].includes(commandArguments[0] ?? "")
+      ? commandArguments.shift()
+      : undefined;
   const fileArgument = commandArguments[0];
   const extraArguments = commandArguments.slice(1);
   if (
@@ -112,7 +129,9 @@ export async function runCli(args: readonly string[]): Promise<number> {
       writeDiagnostics(absoluteFile, [...documentIssues, ...syntaxIssues]);
       return 1;
     }
-    process.stdout.write(`${JSON.stringify(modelJson(buildSpecModel(document.layout)), null, 2)}\n`);
+    process.stdout.write(
+      `${JSON.stringify(modelJson(buildSpecModel(document.layout)), null, 2)}\n`,
+    );
     return 0;
   }
 
@@ -135,18 +154,23 @@ export async function runCli(args: readonly string[]): Promise<number> {
     }
     if (formatMode === "--write") {
       if (formatted !== source) await writeAtomically(absoluteFile, formatted);
-      process.stdout.write(`${absoluteFile}: ${formatted === source ? "already formatted" : "formatted"}\n`);
+      process.stdout.write(
+        `${absoluteFile}: ${formatted === source ? "already formatted" : "formatted"}\n`,
+      );
       return 0;
     }
     process.stdout.write(formatted);
     return 0;
   } catch (error) {
     if (error instanceof SpecSyntaxError) {
-      writeDiagnostics(absoluteFile, error.issues.map((issue) => ({
-        code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
-        line: issue.line,
-        message: issue.message,
-      })));
+      writeDiagnostics(
+        absoluteFile,
+        error.issues.map((issue) => ({
+          code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+          line: issue.line,
+          message: issue.message,
+        })),
+      );
       return 1;
     }
     if (error instanceof SpecDocumentError) {
@@ -162,10 +186,12 @@ export async function runCli(args: readonly string[]): Promise<number> {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
-  runCli(process.argv.slice(2)).then((exitCode) => {
-    process.exitCode = exitCode;
-  }).catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 1;
-  });
+  runCli(process.argv.slice(2))
+    .then((exitCode) => {
+      process.exitCode = exitCode;
+    })
+    .catch((error: unknown) => {
+      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.exitCode = 1;
+    });
 }

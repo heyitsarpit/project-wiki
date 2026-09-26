@@ -237,8 +237,10 @@ function childFields(node: SpecLineNode): Map<string, string[]> {
   for (const child of node.children) {
     const field = parseField(child.content);
     if (!field) continue;
-    const values = [field.value, ...child.children.map((continuation) => continuation.content.trim())]
-      .filter(Boolean);
+    const values = [
+      field.value,
+      ...child.children.map((continuation) => continuation.content.trim()),
+    ].filter(Boolean);
     fields.set(field.key, [...(fields.get(field.key) ?? []), ...values]);
   }
   return fields;
@@ -342,8 +344,10 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
       line: node.line,
       source: fieldText(node, "source"),
       must: fieldText(node, "must"),
-      sourceFieldCount: node.children.filter((child) => parseField(child.content)?.key === "source").length,
-      mustFieldCount: node.children.filter((child) => parseField(child.content)?.key === "must").length,
+      sourceFieldCount: node.children.filter((child) => parseField(child.content)?.key === "source")
+        .length,
+      mustFieldCount: node.children.filter((child) => parseField(child.content)?.key === "must")
+        .length,
       supersedes: fieldText(node, "supersedes").flatMap((value) => referencedIds(value, "R")),
     };
   });
@@ -368,9 +372,7 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
 
   const modelDefinitions: ModelDeclaration[] = (section("model")?.entries ?? []).flatMap((node) => {
     const match = /^([A-Za-z][A-Za-z0-9_]*)\s*=/.exec(node.content.trim());
-    return match
-      ? [{ name: match[1]!, line: node.line, expressionLines: flattenNode(node) }]
-      : [];
+    return match ? [{ name: match[1]!, line: node.line, expressionLines: flattenNode(node) }] : [];
   });
 
   const modelTransitions = (section("model")?.entries ?? [])
@@ -400,7 +402,10 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     return {
       id,
       line: node.line,
-      statement: text.slice(id.length).replace(/\s*\[(?:R\d+)(?:\s+R\d+)*\]\s*$/, "").trim(),
+      statement: text
+        .slice(id.length)
+        .replace(/\s*\[(?:R\d+)(?:\s+R\d+)*\]\s*$/, "")
+        .trim(),
       requirementRefs: citation?.[1]?.match(/R\d+/g) ?? [],
     };
   });
@@ -429,7 +434,9 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
       provenByText,
       provenBy: provenByText.flatMap((value) => referencedIds(value, "T")),
       openByText,
-      openBy: openByText.flatMap((value) => ["Q", "FB", "RK"].flatMap((kind) => referencedIds(value, kind as ReferenceKind))),
+      openBy: openByText.flatMap((value) =>
+        ["Q", "FB", "RK"].flatMap((kind) => referencedIds(value, kind as ReferenceKind)),
+      ),
     };
   });
 
@@ -445,7 +452,14 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     dispositionText: node.children.flatMap((child) => {
       const field = parseField(child.content);
       return field?.key === "blocked-by" || field?.key === "outcome"
-        ? [{ kind: field.key, text: [field.value, ...child.children.map((line) => line.content.trim())].filter(Boolean) }]
+        ? [
+            {
+              kind: field.key,
+              text: [field.value, ...child.children.map((line) => line.content.trim())].filter(
+                Boolean,
+              ),
+            },
+          ]
         : [];
     }),
   }));
@@ -458,12 +472,37 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
   }));
 
   const declarations: StableDeclaration[] = [
-    ...requirements.map((entry) => ({ kind: "R" as const, id: entry.id, line: entry.line, context: "requirements" })),
-    ...openItems.map((entry) => ({ kind: entry.kind, id: entry.id, line: entry.line, context: "open" })),
+    ...requirements.map((entry) => ({
+      kind: "R" as const,
+      id: entry.id,
+      line: entry.line,
+      context: "requirements",
+    })),
+    ...openItems.map((entry) => ({
+      kind: entry.kind,
+      id: entry.id,
+      line: entry.line,
+      context: "open",
+    })),
     ...transitions,
-    ...invariants.map((entry) => ({ kind: "I" as const, id: entry.id, line: entry.line, context: "owner.invariants" })),
-    ...attacks.map((entry) => ({ kind: "A" as const, id: entry.id, line: entry.line, context: "attacks" })),
-    ...tests.map((entry) => ({ kind: "T" as const, id: entry.id, line: entry.line, context: "tests" })),
+    ...invariants.map((entry) => ({
+      kind: "I" as const,
+      id: entry.id,
+      line: entry.line,
+      context: "owner.invariants",
+    })),
+    ...attacks.map((entry) => ({
+      kind: "A" as const,
+      id: entry.id,
+      line: entry.line,
+      context: "attacks",
+    })),
+    ...tests.map((entry) => ({
+      kind: "T" as const,
+      id: entry.id,
+      line: entry.line,
+      context: "tests",
+    })),
   ];
 
   const compositionNode = roots.find((node) => node.content.trim() === "composition");
@@ -483,21 +522,61 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
         boundaries: (boundariesNode?.children ?? []).flatMap((node) => {
           const match = /^(.+?)\s*->\s*(.+?)$/.exec(node.content.trim());
           return match
-            ? [{ from: match[1]!.trim(), to: match[2]!.trim(), line: node.line, fields: childFields(node) }]
+            ? [
+                {
+                  from: match[1]!.trim(),
+                  to: match[2]!.trim(),
+                  line: node.line,
+                  fields: childFields(node),
+                },
+              ]
             : [];
         }),
       }
     : undefined;
 
   const references: StableReference[] = [
-    ...header.implements.map((id) => ({ kind: "R" as const, id, line: topFieldNodes(roots, "implements")[0]?.line ?? 1, field: "implements" })),
-    ...requirements.flatMap((requirement) => requirement.supersedes.map((id) => ({ kind: "R" as const, id, line: requirement.line, field: "supersedes" }))),
-    ...invariants.flatMap((invariant) => invariant.requirementRefs.map((id) => ({ kind: "R" as const, id, line: invariant.line, field: "invariant citation" }))),
+    ...header.implements.map((id) => ({
+      kind: "R" as const,
+      id,
+      line: topFieldNodes(roots, "implements")[0]?.line ?? 1,
+      field: "implements",
+    })),
+    ...requirements.flatMap((requirement) =>
+      requirement.supersedes.map((id) => ({
+        kind: "R" as const,
+        id,
+        line: requirement.line,
+        field: "supersedes",
+      })),
+    ),
+    ...invariants.flatMap((invariant) =>
+      invariant.requirementRefs.map((id) => ({
+        kind: "R" as const,
+        id,
+        line: invariant.line,
+        field: "invariant citation",
+      })),
+    ),
     ...coverage.flatMap((row) => [
       { kind: "R" as const, id: row.requirementId, line: row.line, field: "coverage" },
-      ...row.enforcedBy.map((id) => ({ kind: "I" as const, id, line: row.line, field: "enforced-by" })),
+      ...row.enforcedBy.map((id) => ({
+        kind: "I" as const,
+        id,
+        line: row.line,
+        field: "enforced-by",
+      })),
       ...row.provenBy.map((id) => ({ kind: "T" as const, id, line: row.line, field: "proven-by" })),
-      ...row.openBy.map((id) => ({ kind: id.startsWith("FB") ? "FB" as const : id.startsWith("RK") ? "RK" as const : "Q" as const, id, line: row.line, field: "open-by" })),
+      ...row.openBy.map((id) => ({
+        kind: id.startsWith("FB")
+          ? ("FB" as const)
+          : id.startsWith("RK")
+            ? ("RK" as const)
+            : ("Q" as const),
+        id,
+        line: row.line,
+        field: "open-by",
+      })),
     ]),
   ];
 

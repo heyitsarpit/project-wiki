@@ -49,21 +49,26 @@ function validateRecordFields(
   for (const child of node.children) {
     const field = lineField(child);
     if (!field || !names.has(field)) {
-      push(diagnostics, "UNKNOWN_RECORD_FIELD", child.line, `Unrecognized direct field in ${context}: ${child.content}.`);
+      push(
+        diagnostics,
+        "UNKNOWN_RECORD_FIELD",
+        child.line,
+        `Unrecognized direct field in ${context}: ${child.content}.`,
+      );
     } else if (seen.has(field)) {
-      push(diagnostics, "DUPLICATE_RECORD_FIELD", child.line, `Field ${field} appears more than once in ${context}.`);
+      push(
+        diagnostics,
+        "DUPLICATE_RECORD_FIELD",
+        child.line,
+        `Field ${field} appears more than once in ${context}.`,
+      );
     } else {
       seen.add(field);
     }
   }
 }
 
-function push(
-  diagnostics: Diagnostic[],
-  code: string,
-  line: number,
-  message: string,
-): void {
+function push(diagnostics: Diagnostic[], code: string, line: number, message: string): void {
   diagnostics.push({ code, severity: "error", line, message });
 }
 
@@ -79,25 +84,53 @@ function validateLayout(layout: ParsedLayout, model: SpecModel, diagnostics: Dia
 
   const specHeaders = model.roots.filter((node) => /^spec\s+\S+\s*$/.test(node.content));
   if (specHeaders.length !== 1 || specHeaders[0] !== model.roots[0]) {
-    push(diagnostics, "SPEC_HEADER", specHeaders[0]?.line ?? 1, "Expected one `spec <Name>` header as the first line.");
+    push(
+      diagnostics,
+      "SPEC_HEADER",
+      specHeaders[0]?.line ?? 1,
+      "Expected one `spec <Name>` header as the first line.",
+    );
   }
 
   for (const name of ["status", "basis", "location"] as const) {
     const count = model.roots.filter((node) => lineField(node) === name).length;
     if (count !== 1) {
-      push(diagnostics, "METADATA_CARDINALITY", model.roots[0]?.line ?? 1, `Expected exactly one ${name} field.`);
+      push(
+        diagnostics,
+        "METADATA_CARDINALITY",
+        model.roots[0]?.line ?? 1,
+        `Expected exactly one ${name} field.`,
+      );
     }
     if (!model.header[name].length) {
-      push(diagnostics, "METADATA_VALUE", model.roots.find((node) => lineField(node) === name)?.line ?? 1, `Metadata field ${name} must have a value.`);
+      push(
+        diagnostics,
+        "METADATA_VALUE",
+        model.roots.find((node) => lineField(node) === name)?.line ?? 1,
+        `Metadata field ${name} must have a value.`,
+      );
     }
   }
-  if (model.header.status.length === 1 && !["proposed", "accepted", "superseded"].includes(model.header.status[0]!)) {
-    push(diagnostics, "SPEC_STATUS", model.roots.find((node) => lineField(node) === "status")?.line ?? 1, "Status must be proposed, accepted, or superseded.");
+  if (
+    model.header.status.length === 1 &&
+    !["proposed", "accepted", "superseded"].includes(model.header.status[0]!)
+  ) {
+    push(
+      diagnostics,
+      "SPEC_STATUS",
+      model.roots.find((node) => lineField(node) === "status")?.line ?? 1,
+      "Status must be proposed, accepted, or superseded.",
+    );
   }
   for (const name of metadataNames) {
     const occurrences = model.roots.filter((node) => lineField(node) === name);
     if (occurrences.length > 1) {
-      push(diagnostics, "DUPLICATE_METADATA", occurrences[1]!.line, `Metadata field ${name} appears more than once.`);
+      push(
+        diagnostics,
+        "DUPLICATE_METADATA",
+        occurrences[1]!.line,
+        `Metadata field ${name} appears more than once.`,
+      );
     }
   }
 
@@ -113,7 +146,12 @@ function validateLayout(layout: ParsedLayout, model: SpecModel, diagnostics: Dia
   }
   for (const root of model.roots) {
     if (!recognizedRoots.has(root)) {
-      push(diagnostics, "UNKNOWN_TOP_LEVEL", root.line, `Unrecognized top-level line: ${root.content}.`);
+      push(
+        diagnostics,
+        "UNKNOWN_TOP_LEVEL",
+        root.line,
+        `Unrecognized top-level line: ${root.content}.`,
+      );
     }
   }
 
@@ -122,23 +160,40 @@ function validateLayout(layout: ParsedLayout, model: SpecModel, diagnostics: Dia
   for (const section of model.sections) {
     const earlier = seenKinds.get(section.kind);
     if (earlier) {
-      push(diagnostics, "DUPLICATE_SECTION", section.line, `Section ${section.kind} appears more than once.`);
+      push(
+        diagnostics,
+        "DUPLICATE_SECTION",
+        section.line,
+        `Section ${section.kind} appears more than once.`,
+      );
     } else {
       seenKinds.set(section.kind, section);
     }
     const order = sectionOrder.indexOf(section.kind);
     if (order < previousOrder) {
-      push(diagnostics, "SECTION_ORDER", section.line, `Section ${section.kind} is out of canonical order.`);
+      push(
+        diagnostics,
+        "SECTION_ORDER",
+        section.line,
+        `Section ${section.kind} is out of canonical order.`,
+      );
     }
     previousOrder = Math.max(previousOrder, order);
   }
 
   const firstSectionLine = model.sections[0]?.line ?? Number.POSITIVE_INFINITY;
-  const lateMetadata = model.roots.find((node) =>
-    metadataNames.includes(lineField(node) as (typeof metadataNames)[number]) && node.line > firstSectionLine,
+  const lateMetadata = model.roots.find(
+    (node) =>
+      metadataNames.includes(lineField(node) as (typeof metadataNames)[number]) &&
+      node.line > firstSectionLine,
   );
   if (lateMetadata) {
-    push(diagnostics, "METADATA_ORDER", lateMetadata.line, "Header metadata must appear before the first section.");
+    push(
+      diagnostics,
+      "METADATA_ORDER",
+      lateMetadata.line,
+      "Header metadata must appear before the first section.",
+    );
   }
 }
 
@@ -146,85 +201,181 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
   const requirements = model.sections.find((section) => section.kind === "requirements");
   for (const entry of requirements?.entries ?? []) {
     if (!/^R\d+(?:\s+.*)?$/.test(entry.content.trim())) {
-      push(diagnostics, "REQUIREMENT_ENTRY", entry.line, "Expected a requirement heading such as `R1`.");
+      push(
+        diagnostics,
+        "REQUIREMENT_ENTRY",
+        entry.line,
+        "Expected a requirement heading such as `R1`.",
+      );
     }
   }
   for (const requirement of model.requirements) {
-    const node = model.roots.flatMap((root) => root.children).find((entry) => entry.line === requirement.line);
-    if (node) validateRecordFields(node, ["source", "must", "supersedes", "reason"], diagnostics, requirement.id);
-    if (requirement.sourceFieldCount !== 1 || requirement.mustFieldCount !== 1 || !requirement.source.length || !requirement.must.length) {
-      push(diagnostics, "REQUIREMENT_FIELDS", requirement.line, `${requirement.id} must have one non-empty source field and one non-empty must field.`);
+    const node = model.roots
+      .flatMap((root) => root.children)
+      .find((entry) => entry.line === requirement.line);
+    if (node)
+      validateRecordFields(
+        node,
+        ["source", "must", "supersedes", "reason"],
+        diagnostics,
+        requirement.id,
+      );
+    if (
+      requirement.sourceFieldCount !== 1 ||
+      requirement.mustFieldCount !== 1 ||
+      !requirement.source.length ||
+      !requirement.must.length
+    ) {
+      push(
+        diagnostics,
+        "REQUIREMENT_FIELDS",
+        requirement.line,
+        `${requirement.id} must have one non-empty source field and one non-empty must field.`,
+      );
     }
   }
 
   const open = model.sections.find((section) => section.kind === "open");
   for (const entry of open?.entries ?? []) {
     if (!/^(?:Q|FB|RK)\d+(?:\s+.*)?$/.test(entry.content.trim())) {
-      push(diagnostics, "OPEN_ENTRY", entry.line, "Expected an open item such as `Q1`, `FB1`, or `RK1`.");
+      push(
+        diagnostics,
+        "OPEN_ENTRY",
+        entry.line,
+        "Expected an open item such as `Q1`, `FB1`, or `RK1`.",
+      );
     }
   }
 
   const coverage = model.sections.find((section) => section.kind === "coverage");
   for (const entry of coverage?.entries ?? []) {
     if (!/^R\d+(?:\s+.*)?$/.test(entry.content.trim())) {
-      push(diagnostics, "COVERAGE_ENTRY", entry.line, "Expected a requirement ID heading in `coverage`.");
+      push(
+        diagnostics,
+        "COVERAGE_ENTRY",
+        entry.line,
+        "Expected a requirement ID heading in `coverage`.",
+      );
     }
   }
   for (const row of model.coverage) {
     if (!row.enforcedByText.length) {
-      push(diagnostics, "COVERAGE_ENFORCEMENT", row.line, `${row.requirementId} needs at least one enforced-by mechanism.`);
+      push(
+        diagnostics,
+        "COVERAGE_ENFORCEMENT",
+        row.line,
+        `${row.requirementId} needs at least one enforced-by mechanism.`,
+      );
     }
     const hasProof = row.provenByText.length > 0;
     const hasOpenObligation = row.openByText.length > 0;
     if (hasProof === hasOpenObligation) {
-      push(diagnostics, "COVERAGE_EVIDENCE", row.line, `${row.requirementId} needs exactly one evidence lane: proven-by or open-by.`);
+      push(
+        diagnostics,
+        "COVERAGE_EVIDENCE",
+        row.line,
+        `${row.requirementId} needs exactly one evidence lane: proven-by or open-by.`,
+      );
     }
     if (hasOpenObligation && model.header.status[0] !== "proposed") {
-      push(diagnostics, "COVERAGE_OPEN_STATUS", row.line, "open-by evidence is permitted only while the Spec is proposed.");
+      push(
+        diagnostics,
+        "COVERAGE_OPEN_STATUS",
+        row.line,
+        "open-by evidence is permitted only while the Spec is proposed.",
+      );
     }
     if (row.openByText.some((value) => !/^(?:(?:Q|FB|RK)\d+)(?:\s+(?:Q|FB|RK)\d+)*$/.test(value))) {
-      push(diagnostics, "COVERAGE_OPEN_IDS", row.line, `${row.requirementId} open-by must contain only Q, FB, or RK IDs.`);
+      push(
+        diagnostics,
+        "COVERAGE_OPEN_IDS",
+        row.line,
+        `${row.requirementId} open-by must contain only Q, FB, or RK IDs.`,
+      );
     }
     if (row.provenByText.some((value) => !/^(?:T\d+)(?:\s+T\d+)*$/.test(value))) {
-      push(diagnostics, "COVERAGE_TEST_IDS", row.line, `${row.requirementId} proven-by must contain only T IDs.`);
+      push(
+        diagnostics,
+        "COVERAGE_TEST_IDS",
+        row.line,
+        `${row.requirementId} proven-by must contain only T IDs.`,
+      );
     }
   }
 
   const attacks = model.sections.find((section) => section.kind === "attacks");
   for (const entry of attacks?.entries ?? []) {
     if (!/^A\d+\s+.+$/.test(entry.content.trim())) {
-      push(diagnostics, "ATTACK_ENTRY", entry.line, "Expected an attack heading with an ID and scenario.");
+      push(
+        diagnostics,
+        "ATTACK_ENTRY",
+        entry.line,
+        "Expected an attack heading with an ID and scenario.",
+      );
     }
   }
   for (const attack of model.attacks) {
     const node = attacks?.entries.find((entry) => entry.line === attack.line);
     if (node) validateRecordFields(node, ["blocked-by", "outcome"], diagnostics, attack.id);
     if (attack.dispositions.length !== 1) {
-      push(diagnostics, "ATTACK_DISPOSITION", attack.line, `${attack.id} must have exactly one blocked-by or outcome disposition.`);
+      push(
+        diagnostics,
+        "ATTACK_DISPOSITION",
+        attack.line,
+        `${attack.id} must have exactly one blocked-by or outcome disposition.`,
+      );
     } else if (!attack.dispositionText[0]?.text.length) {
-      push(diagnostics, "ATTACK_DISPOSITION_VALUE", attack.line, `${attack.id} disposition must explain its blocker or outcome.`);
+      push(
+        diagnostics,
+        "ATTACK_DISPOSITION_VALUE",
+        attack.line,
+        `${attack.id} disposition must explain its blocker or outcome.`,
+      );
     }
   }
 
   const tests = model.sections.find((section) => section.kind === "tests");
   for (const entry of tests?.entries ?? []) {
     if (!/^T\d+\s+.+$/.test(entry.content.trim())) {
-      push(diagnostics, "TEST_ENTRY", entry.line, "Expected a test heading with an ID and description.");
+      push(
+        diagnostics,
+        "TEST_ENTRY",
+        entry.line,
+        "Expected a test heading with an ID and description.",
+      );
     }
   }
 
   for (const operation of model.operations) {
-    const node = model.sections.find((section) => section.kind === "operations")?.entries.find((entry) => entry.line === operation.line);
-    if (node) validateRecordFields(node, ["fails", "requires", "ensures", "publishes", "completes", "interruption"], diagnostics, `operation ${operation.name}`);
-    if (!(operation.fields.get("ensures")?.length)) {
-      push(diagnostics, "OPERATION_CONTRACT", operation.line, `Operation ${operation.name} needs an ensures clause.`);
+    const node = model.sections
+      .find((section) => section.kind === "operations")
+      ?.entries.find((entry) => entry.line === operation.line);
+    if (node)
+      validateRecordFields(
+        node,
+        ["fails", "requires", "ensures", "publishes", "completes", "interruption"],
+        diagnostics,
+        `operation ${operation.name}`,
+      );
+    if (!operation.fields.get("ensures")?.length) {
+      push(
+        diagnostics,
+        "OPERATION_CONTRACT",
+        operation.line,
+        `Operation ${operation.name} needs an ensures clause.`,
+      );
     }
   }
   const operationNames = new Map<string, number>();
   for (const operation of model.operations) {
     const previous = operationNames.get(operation.name);
     if (previous !== undefined) {
-      push(diagnostics, "DUPLICATE_OPERATION", operation.line, `Operation ${operation.name} is already declared on line ${previous}.`);
+      push(
+        diagnostics,
+        "DUPLICATE_OPERATION",
+        operation.line,
+        `Operation ${operation.name} is already declared on line ${previous}.`,
+      );
     } else {
       operationNames.set(operation.name, operation.line);
     }
@@ -234,66 +385,140 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
   for (const declaration of model.modelDefinitions) {
     const previous = modelNames.get(declaration.name);
     if (previous !== undefined) {
-      push(diagnostics, "DUPLICATE_MODEL_NAME", declaration.line, `Model name ${declaration.name} is already declared on line ${previous}.`);
+      push(
+        diagnostics,
+        "DUPLICATE_MODEL_NAME",
+        declaration.line,
+        `Model name ${declaration.name} is already declared on line ${previous}.`,
+      );
     } else {
       modelNames.set(declaration.name, declaration.line);
     }
   }
   const modelSection = model.sections.find((entry) => entry.kind === "model");
   for (const entry of modelSection?.entries ?? []) {
-    if (entry.content.trim() !== "transitions" && !/^([A-Za-z][A-Za-z0-9_]*)\s*=/.test(entry.content.trim())) {
-      push(diagnostics, "MODEL_DECLARATION", entry.line, "Expected a named model declaration or `transitions` block.");
+    if (
+      entry.content.trim() !== "transitions" &&
+      !/^([A-Za-z][A-Za-z0-9_]*)\s*=/.test(entry.content.trim())
+    ) {
+      push(
+        diagnostics,
+        "MODEL_DECLARATION",
+        entry.line,
+        "Expected a named model declaration or `transitions` block.",
+      );
     }
     if (entry.content.trim() === "transitions") {
       for (const transition of entry.children) {
         if (!/^ST\d+\b/.test(transition.content.trim())) {
-          push(diagnostics, "MODEL_TRANSITION", transition.line, "Expected a transition entry with an ST ID.");
+          push(
+            diagnostics,
+            "MODEL_TRANSITION",
+            transition.line,
+            "Expected a transition entry with an ST ID.",
+          );
         }
       }
     }
     const assignment = /^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(entry.content.trim());
-    const hasAlternativeMarker = entry.children.some((child) => /^\|(?:\s|$)/.test(child.content.trim()));
-    if (assignment && hasAlternativeMarker && !entry.children.every((child) => {
-      const value = child.content.trim().replace(/^\|\s*/, "");
-      return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
-    })) {
-      push(diagnostics, "MODEL_UNION_SHAPE", entry.line, `Union ${assignment[1]} contains a child that is not a named variant; refusing to infer formatter structure.`);
+    const hasAlternativeMarker = entry.children.some((child) =>
+      /^\|(?:\s|$)/.test(child.content.trim()),
+    );
+    if (
+      assignment &&
+      hasAlternativeMarker &&
+      !entry.children.every((child) => {
+        const value = child.content.trim().replace(/^\|\s*/, "");
+        return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
+      })
+    ) {
+      push(
+        diagnostics,
+        "MODEL_UNION_SHAPE",
+        entry.line,
+        `Union ${assignment[1]} contains a child that is not a named variant; refusing to infer formatter structure.`,
+      );
     }
   }
 
   for (const row of model.coverage) {
-    const node = model.sections.find((section) => section.kind === "coverage")?.entries.find((entry) => entry.line === row.line);
-    if (node) validateRecordFields(node, ["enforced-by", "proven-by", "open-by"], diagnostics, `coverage row ${row.requirementId}`);
+    const node = model.sections
+      .find((section) => section.kind === "coverage")
+      ?.entries.find((entry) => entry.line === row.line);
+    if (node)
+      validateRecordFields(
+        node,
+        ["enforced-by", "proven-by", "open-by"],
+        diagnostics,
+        `coverage row ${row.requirementId}`,
+      );
   }
 
   const ownerSection = model.sections.find((section) => section.kind === "owner");
   for (const owner of ownerSection ? [ownerSection] : []) {
     const node = model.roots.find((root) => root.line === owner.line);
-    if (node) validateRecordFields(node, ["lifetime", "state", "derived", "invariants"], diagnostics, `owner ${owner.target ?? ""}`);
+    if (node)
+      validateRecordFields(
+        node,
+        ["lifetime", "state", "derived", "invariants"],
+        diagnostics,
+        `owner ${owner.target ?? ""}`,
+      );
   }
 
   if (model.composition) {
     const compositionNode = model.roots.find((root) => root.content.trim() === "composition");
     for (const group of compositionNode?.children ?? []) {
       if (!["flow", "uses", "boundaries"].includes(group.content.trim())) {
-        push(diagnostics, "COMPOSITION_GROUP", group.line, `Unrecognized composition group: ${group.content}.`);
+        push(
+          diagnostics,
+          "COMPOSITION_GROUP",
+          group.line,
+          `Unrecognized composition group: ${group.content}.`,
+        );
       }
     }
     for (const use of model.composition.uses) {
-      const node = compositionNode?.children.find((group) => group.content.trim() === "uses")?.children.find((entry) => entry.line === use.line);
-      if (node) validateRecordFields(node, ["kind", "found-in", "role", "reuse", "input", "returns", "fails", "needs", "policy"], diagnostics, `composition use ${use.name}`);
+      const node = compositionNode?.children
+        .find((group) => group.content.trim() === "uses")
+        ?.children.find((entry) => entry.line === use.line);
+      if (node)
+        validateRecordFields(
+          node,
+          ["kind", "found-in", "role", "reuse", "input", "returns", "fails", "needs", "policy"],
+          diagnostics,
+          `composition use ${use.name}`,
+        );
       for (const key of ["role", "reuse"] as const) {
-        if (!(use.fields.get(key)?.length)) {
-          push(diagnostics, "COMPOSITION_USE_FIELD", use.line, `Composition use ${use.name} needs a non-empty ${key} field.`);
+        if (!use.fields.get(key)?.length) {
+          push(
+            diagnostics,
+            "COMPOSITION_USE_FIELD",
+            use.line,
+            `Composition use ${use.name} needs a non-empty ${key} field.`,
+          );
         }
       }
     }
     for (const boundary of model.composition.boundaries) {
-      const node = compositionNode?.children.find((group) => group.content.trim() === "boundaries")?.children.find((entry) => entry.line === boundary.line);
-      if (node) validateRecordFields(node, ["protocol", "facts", "hides"], diagnostics, `boundary ${boundary.from} -> ${boundary.to}`);
+      const node = compositionNode?.children
+        .find((group) => group.content.trim() === "boundaries")
+        ?.children.find((entry) => entry.line === boundary.line);
+      if (node)
+        validateRecordFields(
+          node,
+          ["protocol", "facts", "hides"],
+          diagnostics,
+          `boundary ${boundary.from} -> ${boundary.to}`,
+        );
       for (const key of ["protocol", "facts", "hides"] as const) {
-        if (!(boundary.fields.get(key)?.length)) {
-          push(diagnostics, "COMPOSITION_BOUNDARY_FIELD", boundary.line, `Boundary ${boundary.from} -> ${boundary.to} needs a non-empty ${key} field.`);
+        if (!boundary.fields.get(key)?.length) {
+          push(
+            diagnostics,
+            "COMPOSITION_BOUNDARY_FIELD",
+            boundary.line,
+            `Boundary ${boundary.from} -> ${boundary.to} needs a non-empty ${key} field.`,
+          );
         }
       }
     }
@@ -306,7 +531,12 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
   }
 
   if (model.owners.length > 1) {
-    push(diagnostics, "OWNER_CARDINALITY", model.owners[1]!.line, "A Spec may declare at most one primary owner.");
+    push(
+      diagnostics,
+      "OWNER_CARDINALITY",
+      model.owners[1]!.line,
+      "A Spec may declare at most one primary owner.",
+    );
   }
 }
 
@@ -320,12 +550,22 @@ function validateReferences(model: SpecModel, diagnostics: Diagnostic[]) {
   for (const declaration of model.declarations) {
     const lines = declarations.get(`${declaration.kind}:${declaration.id}`)!;
     if (lines.length > 1 && declaration.line !== lines[0]) {
-      push(diagnostics, "DUPLICATE_ID", declaration.line, `${declaration.id} is declared more than once in the ${declaration.kind} namespace.`);
+      push(
+        diagnostics,
+        "DUPLICATE_ID",
+        declaration.line,
+        `${declaration.id} is declared more than once in the ${declaration.kind} namespace.`,
+      );
     }
   }
   for (const reference of model.references) {
     if (!declarations.has(`${reference.kind}:${reference.id}`)) {
-      push(diagnostics, "UNRESOLVED_REFERENCE", reference.line, `${reference.field} refers to undefined ${reference.id}.`);
+      push(
+        diagnostics,
+        "UNRESOLVED_REFERENCE",
+        reference.line,
+        `${reference.field} refers to undefined ${reference.id}.`,
+      );
     }
   }
 
@@ -336,18 +576,33 @@ function validateReferences(model: SpecModel, diagnostics: Diagnostic[]) {
   for (const requirement of model.requirements) {
     const count = coverageCounts.get(requirement.id) ?? 0;
     if (count === 0) {
-      push(diagnostics, "REQUIREMENT_COVERAGE_MISSING", requirement.line, `${requirement.id} has no coverage row.`);
+      push(
+        diagnostics,
+        "REQUIREMENT_COVERAGE_MISSING",
+        requirement.line,
+        `${requirement.id} has no coverage row.`,
+      );
     } else if (count > 1) {
-      push(diagnostics, "REQUIREMENT_COVERAGE_DUPLICATE", requirement.line, `${requirement.id} has more than one coverage row.`);
+      push(
+        diagnostics,
+        "REQUIREMENT_COVERAGE_DUPLICATE",
+        requirement.line,
+        `${requirement.id} has more than one coverage row.`,
+      );
     }
   }
 }
 
 function sortDiagnostics(diagnostics: Diagnostic[]): Diagnostic[] {
-  return diagnostics.sort((left, right) => left.line - right.line || left.code.localeCompare(right.code));
+  return diagnostics.sort(
+    (left, right) => left.line - right.line || left.code.localeCompare(right.code),
+  );
 }
 
-export function validateSpec(layout: ParsedLayout): { model: SpecModel; diagnostics: Diagnostic[] } {
+export function validateSpec(layout: ParsedLayout): {
+  model: SpecModel;
+  diagnostics: Diagnostic[];
+} {
   const model = buildSpecModel(layout);
   const diagnostics: Diagnostic[] = [];
   validateLayout(layout, model, diagnostics);
