@@ -1,0 +1,486 @@
+import { parseReferenceArray } from "./spec-references.js";
+import type { QualifiedReference } from "./spec-references.js";
+import type {
+  DiscoveredArtifact,
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
+} from "./repository.js";
+import type {
+  PlanModel,
+  TaskModel,
+  WorkflowPlanReference,
+  WorkflowTaskReference,
+} from "./workflow-artifacts.js";
+import type { SpecModel } from "./spec-model.js";
+
+interface SourceLocation {
+  readonly filePath: string;
+  readonly line: number;
+}
+
+function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+  return (
+    left.filePath.localeCompare(right.filePath) ||
+    left.line - right.line ||
+    left.code.localeCompare(right.code)
+  );
+}
+
+function diagnosed(
+  diagnostics: RepositoryDiagnostic[],
+  source: SourceLocation,
+  code: string,
+  message: string,
+): void {
+  diagnostics.push({ ...source, code, message });
+}
+
+function artifactDiagnostics<T>(
+  artifacts: readonly DiscoveredArtifact<T>[],
+): RepositoryDiagnostic[] {
+  return artifacts.flatMap((artifact) => [...artifact.diagnostics]);
+}
+
+function key(epicId: string, taskId: string): string {
+  return `${epicId}\u0000${taskId}`;
+}
+
+function planObjects(plan: PlanModel): ReadonlySet<string> {
+  return new Set(
+    [...plan.outcomes, ...plan.decisions, ...plan.constraints, ...plan.questions].map(
+      ({ id }) => id,
+    ),
+  );
+}
+
+function addPlanReferenceDiagnostics(
+  reference: WorkflowPlanReference | QualifiedReference,
+  source: SourceLocation,
+  plansById: ReadonlyMap<string, PlanModel>,
+  diagnostics: RepositoryDiagnostic[],
+): void {
+  const planId = "planId" in reference ? reference.planId : reference.artifactId;
+  const objectId = reference.objectId;
+  const plan = plansById.get(planId);
+  if (!plan) {
+    diagnosed(
+      diagnostics,
+      source,
+      "UNRESOLVED_PLAN_REFERENCE",
+      `Plan reference @plan.${planId}${objectId ? `.${objectId}` : ""} does not resolve.`,
+    );
+    return;
+  }
+  if (objectId && !planObjects(plan).has(objectId)) {
+    diagnosed(
+      diagnostics,
+      source,
+      "UNRESOLVED_PLAN_OBJECT_REFERENCE",
+      `Plan object reference @plan.${planId}.${objectId} does not resolve.`,
+    );
+  }
+}
+
+function addTaskReferenceDiagnostics(
+  reference: WorkflowTaskReference | QualifiedReference,
+  source: SourceLocation,
+  tasksById: ReadonlySet<string>,
+  diagnostics: RepositoryDiagnostic[],
+): void {
+  const epicId = "epicId" in reference ? reference.epicId : reference.artifactId;
+  const taskId = "taskId" in reference ? reference.taskId : reference.objectId;
+  if (!taskId || !tasksById.has(key(epicId, taskId))) {
+    diagnosed(
+      diagnostics,
+      source,
+      "UNRESOLVED_TASK_REFERENCE",
+      `Task reference @task.${epicId}.${taskId ?? ""} does not resolve.`,
+    );
+  }
+}
+
+function specDerivesFrom(model: SpecModel): readonly {
+  readonly reference: QualifiedReference;
+  readonly line: number;
+}[] {
+  const result: { reference: QualifiedReference; line: number }[] = [];
+  for (const root of model.roots) {
+    const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+    if (!field) continue;
+    for (const reference of parseReferenceArray(field[1]!) ?? []) {
+      result.push({ reference, line: root.line });
+    }
+  }
+  return result;
+}
+
+function indexBy<T>(
+  artifacts: readonly DiscoveredArtifact<T>[],
+  id: (artifact: T) => string,
+): Map<string, T> {
+  const result = new Map<string, T>();
+  for (const { model } of artifacts) {
+    const value = id(model);
+    if (value && !result.has(value)) result.set(value, model);
+  }
+  return result;
+}
+
+function addDuplicateIdentityDiagnostics<T>(
+  artifacts: readonly DiscoveredArtifact<T>[],
+  identity: (model: T) => string,
+  sourceLine: (model: T) => number,
+  code: string,
+  label: string,
+  diagnostics: RepositoryDiagnostic[],
+): void {
+  const firstPathById = new Map<string, string>();
+  for (const artifact of artifacts) {
+    const id = identity(artifact.model);
+    if (!id) continue;
+    const existingPath = firstPathById.get(id);
+    if (existingPath) {
+      diagnosed(
+        diagnostics,
+        { filePath: artifact.path, line: sourceLine(artifact.model) },
+        code,
+        `${label} ${id} is already declared in ${existingPath}.`,
+      );
+    } else {
+      firstPathById.set(id, artifact.path);
+    }
+  }
+}
+
+function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+  const diagnostics: RepositoryDiagnostic[] = [];
+  addDuplicateIdentityDiagnostics(
+    discovery.plans,
+    (model) => model.id,
+    () => 1,
+    "DUPLICATE_PLAN_ID",
+    "Plan ID",
+    diagnostics,
+  );
+  addDuplicateIdentityDiagnostics(
+    discovery.specs,
+    (model) => model.name,
+    (model) => model.roots.find(({ content }) => /^spec\s+/.test(content.trim()))?.line ?? 1,
+    "DUPLICATE_SPEC_ID",
+    "Spec ID",
+    diagnostics,
+  );
+  addDuplicateIdentityDiagnostics(
+    discovery.epics,
+    (model) => model.id,
+    () => 1,
+    "DUPLICATE_EPIC_ID",
+    "Epic ID",
+    diagnostics,
+  );
+
+  const firstPhasePathById = new Map<string, string>();
+  const epicIds = new Set(discovery.epics.map(({ model }) => model.id));
+  const firstTaskPathById = new Map<string, string>();
+  for (const phase of discovery.phases) {
+    const phaseKey = key(phase.model.epicId, phase.model.id);
+    const firstPhasePath = firstPhasePathById.get(phaseKey);
+    if (firstPhasePath) {
+      diagnosed(
+        diagnostics,
+        { filePath: phase.path, line: 1 },
+        "DUPLICATE_PHASE_ID",
+        `Phase ${phase.model.epicId}.${phase.model.id} is already declared in ${firstPhasePath}.`,
+      );
+    } else {
+      firstPhasePathById.set(phaseKey, phase.path);
+    }
+    if (!epicIds.has(phase.model.epicId)) {
+      diagnosed(
+        diagnostics,
+        { filePath: phase.path, line: 1 },
+        "UNRESOLVED_EPIC",
+        `Phase ${phase.model.id} belongs to missing Epic ${phase.model.epicId}.`,
+      );
+    }
+
+    for (const task of phase.model.tasks) {
+      const taskKey = key(phase.model.epicId, task.id);
+      const firstTaskPath = firstTaskPathById.get(taskKey);
+      if (firstTaskPath) {
+        diagnosed(
+          diagnostics,
+          { filePath: phase.path, line: task.line },
+          "DUPLICATE_TASK_ID",
+          `Task ${phase.model.epicId}.${task.id} is already declared in ${firstTaskPath}.`,
+        );
+      } else {
+        firstTaskPathById.set(taskKey, phase.path);
+      }
+    }
+  }
+  return diagnostics;
+}
+
+interface TaskEntry {
+  readonly epicId: string;
+  readonly path: string;
+  readonly task: TaskModel;
+}
+
+interface TaskEdge {
+  readonly from: string;
+  readonly to: string;
+  readonly filePath: string;
+  readonly line: number;
+  readonly inherited: boolean;
+}
+
+function taskIndex(discovery: RepositoryDiscovery): Map<string, TaskEntry> {
+  const result = new Map<string, TaskEntry>();
+  for (const phase of discovery.phases) {
+    for (const task of phase.model.tasks) {
+      const taskKey = key(phase.model.epicId, task.id);
+      if (!result.has(taskKey)) {
+        result.set(taskKey, {
+          epicId: phase.model.epicId,
+          path: phase.path,
+          task,
+        });
+      }
+    }
+  }
+  return result;
+}
+
+function resolvedEdges(
+  from: string,
+  references: readonly WorkflowTaskReference[],
+  filePath: string,
+  tasks: ReadonlyMap<string, TaskEntry>,
+  inherited: boolean,
+): TaskEdge[] {
+  return references.flatMap((reference) => {
+    const to = key(reference.epicId, reference.taskId);
+    return tasks.has(to) ? [{ from, to, filePath, line: reference.line, inherited }] : [];
+  });
+}
+
+function cycles(edges: readonly TaskEdge[]): TaskEdge[][] {
+  const outgoing = new Map<string, TaskEdge[]>();
+  const nodes = new Set<string>();
+  for (const edge of edges) {
+    nodes.add(edge.from);
+    nodes.add(edge.to);
+    const children = outgoing.get(edge.from) ?? [];
+    children.push(edge);
+    outgoing.set(edge.from, children);
+  }
+  for (const children of outgoing.values()) {
+    children.sort((left, right) => left.to.localeCompare(right.to) || left.line - right.line);
+  }
+
+  const state = new Map<string, "visiting" | "visited">();
+  const stack: string[] = [];
+  const pathEdges: TaskEdge[] = [];
+  const found: TaskEdge[][] = [];
+  const signatures = new Set<string>();
+  const visit = (node: string): void => {
+    state.set(node, "visiting");
+    stack.push(node);
+    for (const edge of outgoing.get(node) ?? []) {
+      const targetState = state.get(edge.to);
+      if (targetState === "visiting") {
+        const cycleStart = stack.indexOf(edge.to);
+        const cycle = [...pathEdges.slice(cycleStart), edge];
+        const signature = cycle
+          .map(
+            ({ from, to, filePath, line, inherited }) =>
+              `${from}>${to}:${filePath}:${line}:${inherited}`,
+          )
+          .sort()
+          .join("|");
+        if (!signatures.has(signature)) {
+          signatures.add(signature);
+          found.push(cycle);
+        }
+      } else if (targetState !== "visited") {
+        pathEdges.push(edge);
+        visit(edge.to);
+        pathEdges.pop();
+      }
+    }
+    stack.pop();
+    state.set(node, "visited");
+  };
+
+  for (const node of [...nodes].sort()) {
+    if (!state.has(node)) visit(node);
+  }
+  return found;
+}
+
+function cycleDiagnostics(
+  edges: readonly TaskEdge[],
+  code: string,
+  label: string,
+  taskNames: ReadonlyMap<string, string>,
+  diagnostics: RepositoryDiagnostic[],
+  requireInherited = false,
+): void {
+  for (const cycle of cycles(edges)) {
+    if (requireInherited && !cycle.some(({ inherited }) => inherited)) continue;
+    const closingEdge = cycle.at(-1)!;
+    const chain = [cycle[0]!.from, ...cycle.map(({ to }) => to)]
+      .map((taskKey) => taskNames.get(taskKey) ?? taskKey)
+      .join(" -> ");
+    diagnosed(
+      diagnostics,
+      { filePath: closingEdge.filePath, line: closingEdge.line },
+      code,
+      `${label} cycle: ${chain}.`,
+    );
+  }
+}
+
+function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+  const diagnostics: RepositoryDiagnostic[] = [];
+  const tasks = taskIndex(discovery);
+  const epics = indexBy(discovery.epics, (model) => model.id);
+  const taskNames = new Map(
+    [...tasks].map(([taskKey, entry]) => [taskKey, `@task.${entry.epicId}.${entry.task.id}`]),
+  );
+  const parentEdges: TaskEdge[] = [];
+  const blockerEdges: TaskEdge[] = [];
+  const effectiveBlockerEdges: TaskEdge[] = [];
+
+  for (const [taskKey, entry] of tasks) {
+    parentEdges.push(...resolvedEdges(taskKey, entry.task.parent, entry.path, tasks, false));
+    const ownBlockers = resolvedEdges(taskKey, entry.task.blockedBy, entry.path, tasks, false);
+    blockerEdges.push(...ownBlockers);
+    effectiveBlockerEdges.push(...ownBlockers);
+
+    const visitedParents = new Set([taskKey]);
+    let parentReference = entry.task.parent[0];
+    while (parentReference) {
+      const parentKey = key(parentReference.epicId, parentReference.taskId);
+      if (visitedParents.has(parentKey)) break;
+      visitedParents.add(parentKey);
+      const parent = tasks.get(parentKey);
+      if (!parent) break;
+      effectiveBlockerEdges.push(
+        ...resolvedEdges(taskKey, parent.task.blockedBy, parent.path, tasks, true),
+      );
+      parentReference = parent.task.parent[0];
+    }
+
+    const epic = epics.get(entry.epicId);
+    if (epic) {
+      const epicPath = discovery.epics.find(({ model }) => model.id === entry.epicId)?.path ?? "";
+      effectiveBlockerEdges.push(...resolvedEdges(taskKey, epic.blockedBy, epicPath, tasks, true));
+    }
+  }
+
+  cycleDiagnostics(parentEdges, "TASK_PARENT_CYCLE", "Parent relationship", taskNames, diagnostics);
+  cycleDiagnostics(
+    blockerEdges,
+    "TASK_BLOCKER_CYCLE",
+    "Blocking relationship",
+    taskNames,
+    diagnostics,
+  );
+  cycleDiagnostics(
+    effectiveBlockerEdges,
+    "TASK_EFFECTIVE_BLOCKER_CYCLE",
+    "Effective blocking relationship",
+    taskNames,
+    diagnostics,
+    true,
+  );
+  return diagnostics;
+}
+
+function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+  const diagnostics = [
+    ...artifactDiagnostics(discovery.plans),
+    ...artifactDiagnostics(discovery.epics),
+    ...artifactDiagnostics(discovery.phases),
+    ...artifactDiagnostics(discovery.specs),
+    ...validateIdentities(discovery),
+    ...validateCycles(discovery),
+  ];
+  const plansById = indexBy(discovery.plans, (model) => model.id);
+  const tasksById = new Set<string>();
+  for (const phase of discovery.phases) {
+    for (const task of phase.model.tasks) {
+      const taskKey = key(phase.model.epicId, task.id);
+      tasksById.add(taskKey);
+    }
+  }
+
+  for (const { path, model } of discovery.epics) {
+    for (const reference of model.derivesFrom) {
+      addPlanReferenceDiagnostics(
+        reference,
+        { filePath: path, line: reference.line },
+        plansById,
+        diagnostics,
+      );
+    }
+    for (const reference of model.blockedBy) {
+      addTaskReferenceDiagnostics(
+        reference,
+        { filePath: path, line: reference.line },
+        tasksById,
+        diagnostics,
+      );
+    }
+  }
+
+  for (const { path, model } of discovery.phases) {
+    for (const task of model.tasks) {
+      for (const reference of task.derivesFrom) {
+        addPlanReferenceDiagnostics(
+          reference,
+          { filePath: path, line: reference.line },
+          plansById,
+          diagnostics,
+        );
+      }
+      for (const reference of task.satisfies) {
+        addPlanReferenceDiagnostics(
+          reference,
+          { filePath: path, line: reference.line },
+          plansById,
+          diagnostics,
+        );
+      }
+      for (const reference of [...task.parent, ...task.blockedBy]) {
+        addTaskReferenceDiagnostics(
+          reference,
+          { filePath: path, line: reference.line },
+          tasksById,
+          diagnostics,
+        );
+      }
+    }
+  }
+
+  for (const { path, model } of discovery.specs) {
+    for (const { reference, line } of specDerivesFrom(model)) {
+      const source = { filePath: path, line };
+      if (reference.artifactKind === "plan") {
+        addPlanReferenceDiagnostics(reference, source, plansById, diagnostics);
+      } else if (reference.artifactKind === "task") {
+        addTaskReferenceDiagnostics(reference, source, tasksById, diagnostics);
+      }
+    }
+  }
+
+  return diagnostics.sort(compareDiagnostics);
+}
+
+/** Resolve all cross-artifact references against one repository discovery snapshot. */
+export function validateRepository(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+  return validateReferences(discovery);
+}
