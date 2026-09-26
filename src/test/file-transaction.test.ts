@@ -179,7 +179,10 @@ test("dry-run rechecks targets under explicitly requested missing parents", asyn
   );
 
   assert.equal(result.written, false);
-  assert.deepEqual(result.preview.map(({ action }) => action), ["create"]);
+  assert.deepEqual(
+    result.preview.map(({ action }) => action),
+    ["create"],
+  );
   assert.equal(snapshotChecks, 1);
   await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
 });
