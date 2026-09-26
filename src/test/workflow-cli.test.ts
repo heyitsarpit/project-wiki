@@ -349,7 +349,7 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
                   : choice === 4
                     ? ["repair", "unknown", ...suffix]
                     : choice === 5
-                      ? ["repair", "index", ...suffix]
+                      ? ["repair", "index", "--dry-run", "--root", sandbox, ...suffix]
                       : choice === 6
                         ? ["write", ...suffix]
                         : ["--", "check", "--help", ...suffix];
