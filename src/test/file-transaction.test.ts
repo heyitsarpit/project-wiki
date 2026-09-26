@@ -108,3 +108,84 @@ test("reports backup cleanup errors after marking the file set committed", async
     true,
   );
 });
+
+test("rechecks each target after preflight and rolls back an intervening external write", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "b.txt"), "original b");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "changed a" },
+        { path: "b.txt", expected: "original b", content: "changed b" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          await rename(from, to);
+          renameCalls += 1;
+          if (renameCalls === 1) await writeFile(join(root, "b.txt"), "external change");
+        },
+      },
+    ),
+    /File changed after preflight: b\.txt/,
+  );
+
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "external change");
+  assert.deepEqual((await readdir(root)).sort(), ["a.txt", "b.txt"]);
+});
+
+test("commits file creation and deletion together", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-create-delete-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "remove.txt"), "old contents");
+
+  const result = await applyFileTransaction(root, [
+    { path: "create.txt", expected: null, content: "new contents" },
+    { path: "remove.txt", expected: "old contents", content: null },
+  ]);
+
+  assert.deepEqual(
+    result.preview.map(({ action }) => action),
+    ["create", "delete"],
+  );
+  assert.equal(result.written, true);
+  assert.equal(await readFile(join(root, "create.txt"), "utf8"), "new contents");
+  await assert.rejects(readFile(join(root, "remove.txt"), "utf8"), { code: "ENOENT" });
+});
+
+test("rolls back file creation and deletion when a later rename fails", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-create-delete-rollback-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "delete.txt"), "original delete");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "changed a" },
+        { path: "delete.txt", expected: "original delete", content: null },
+        { path: "new.txt", expected: null, content: "new contents" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 4) throw new Error("injected create rename failure");
+          await rename(from, to);
+        },
+      },
+    ),
+    /injected create rename failure/,
+  );
+
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(root, "delete.txt"), "utf8"), "original delete");
+  await assert.rejects(readFile(join(root, "new.txt"), "utf8"), { code: "ENOENT" });
+  assert.deepEqual((await readdir(root)).sort(), ["a.txt", "delete.txt"]);
+});

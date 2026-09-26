@@ -117,6 +117,23 @@ async function preflight(root: string, changes: readonly FileChange[]): Promise<
   );
 }
 
+async function assertTargetExpected(root: string, entry: PreflightChange): Promise<void> {
+  await checkParents(root, entry.absolutePath);
+  let actualContent: string | null = null;
+  try {
+    const details = await lstat(entry.absolutePath);
+    if (details.isSymbolicLink() || !details.isFile()) {
+      throw new Error(`Mutation target changed type before commit: ${entry.preview.path}`);
+    }
+    actualContent = await readFile(entry.absolutePath, "utf8");
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+  if (actualContent !== entry.change.expected) {
+    throw new Error(`File changed after preflight: ${entry.preview.path}`);
+  }
+}
+
 async function discardStages(
   root: string,
   prepared: readonly PreflightChange[],
@@ -177,24 +194,11 @@ export async function applyFileTransaction(
     }
 
     for (const entry of prepared) {
-      await checkParents(root, entry.absolutePath);
-      let actualContent: string | null = null;
-      try {
-        const details = await lstat(entry.absolutePath);
-        if (details.isSymbolicLink() || !details.isFile()) {
-          throw new Error(`Mutation target changed type before commit: ${entry.preview.path}`);
-        }
-        actualContent = await readFile(entry.absolutePath, "utf8");
-      } catch (error) {
-        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
-      }
-      if (actualContent !== entry.change.expected) {
-        throw new Error(`File changed after preflight: ${entry.preview.path}`);
-      }
+      await assertTargetExpected(root, entry);
     }
 
     for (const entry of prepared) {
-      await checkParents(root, entry.absolutePath);
+      await assertTargetExpected(root, entry);
       if (entry.change.expected !== null) {
         const backupPath = `${entry.absolutePath}.codex-${randomUUID()}.bak`;
         await renameFile(entry.absolutePath, backupPath);
