@@ -160,6 +160,30 @@ test("dry-runs mixed file changes without touching repository state", async (t) 
   assert.equal(await readFile(join(root, "update.txt"), "utf8"), "before update");
 });
 
+test("dry-run rechecks targets under explicitly requested missing parents", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-dry-run-new-parent-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+
+  let snapshotChecks = 0;
+  const result = await applyFileTransaction(
+    root,
+    [{ path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" }],
+    {
+      dryRun: true,
+      createDirectories: ["workflow/tasks/NewEpic"],
+      assertReadSnapshot: async () => {
+        snapshotChecks += 1;
+      },
+    },
+  );
+
+  assert.equal(result.written, false);
+  assert.deepEqual(result.preview.map(({ action }) => action), ["create"]);
+  assert.equal(snapshotChecks, 1);
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+});
+
 test("returns a no-write result for an empty change set", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-empty-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
