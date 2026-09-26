@@ -8,6 +8,7 @@ import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommand } from "./workflow-cli/commands/data.js";
 import { makeQueryCommand } from "./workflow-cli/commands/query.js";
 import { makeRepairCommand } from "./workflow-cli/commands/repair.js";
+import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
 import { makeWriteCommand } from "./workflow-cli/commands/write.js";
 import {
   checkUsage,
@@ -47,7 +48,7 @@ function rootHandler(options: WorkflowOptions, state: CliExecutionState): Effect
   });
 }
 
-function workflowCommand(state: CliExecutionState) {
+function workflowCommand(state: CliExecutionState, repairServices: RepairCommandServices = {}) {
   return workflow.pipe(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
@@ -55,7 +56,7 @@ function workflowCommand(state: CliExecutionState) {
       makeCheckCommand(state),
       makeWriteCommand(state),
       makeQueryCommand(state),
-      makeRepairCommand(state),
+      makeRepairCommand(state, repairServices),
       makeDataCommand(state),
     ]),
   );
@@ -127,10 +128,13 @@ const silentCliConsole: Console.Console = Object.assign(Object.create(console), 
 });
 
 /** Parse and dispatch the workflow CLI through the Effect v4 CLI command tree. */
-export async function runWorkflowCli(args: readonly string[]): Promise<number> {
+export async function runWorkflowCli(
+  args: readonly string[],
+  options: { readonly repairTransactionOptions?: RepairCommandServices["transactionOptions"] } = {},
+): Promise<number> {
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   const state: CliExecutionState = { exitCode: 0 };
-  const command = workflowCommand(state);
+  const command = workflowCommand(state, { transactionOptions: options.repairTransactionOptions });
   const program = Command.runWith(command, {
     version: workflowVersion,
     renderErrors: false,

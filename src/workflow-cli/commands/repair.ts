@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/unstable/cli";
 
+import type { FileTransactionOptions } from "../../file-transaction.js";
 import { repairSpecIndex } from "../../repository.js";
 import { formatWorkflowError, formatWorkflowRepository } from "../repair-format.js";
 import {
@@ -16,6 +17,20 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+
+export interface RepairCommandServices {
+  readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
+}
+
+function cleanupWarningFields(
+  warnings: readonly string[],
+  options: Pick<WorkflowOptions, "json">,
+): { readonly warnings?: readonly string[] } {
+  if (warnings.length === 0) return {};
+  if (options.json) return { warnings };
+  for (const warning of warnings) process.stderr.write(`Warning: ${warning}\n`);
+  return {};
+}
 
 function repairHelp(options: { readonly json: boolean }, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
@@ -58,6 +73,7 @@ function formatRepairHandler(
   },
   options: WorkflowOptions,
   state: CliExecutionState,
+  services: RepairCommandServices,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => formatHelp(options, state))) return Effect.void;
 
@@ -76,7 +92,14 @@ function formatRepairHandler(
   const rootDirectory = resolve(rootFlag ?? process.cwd());
   const path = Option.getOrUndefined(input.path);
   return Effect.tryPromise({
-    try: () => formatWorkflowRepository(rootDirectory, { path, write: input.write }),
+    try: () =>
+      formatWorkflowRepository(rootDirectory, {
+        path,
+        write: input.write,
+        ...("transactionOptions" in services
+          ? { transactionOptions: services.transactionOptions }
+          : {}),
+      }),
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -87,6 +110,7 @@ function formatRepairHandler(
       onSuccess: (result) => {
         const clean = result.files.length === 0;
         const ok = input.write || clean;
+        const warningFields = cleanupWarningFields(result.cleanupWarnings, options);
         const human = input.check
           ? clean
             ? "Selected workflow artifacts are formatted.\n"
@@ -100,6 +124,7 @@ function formatRepairHandler(
             command: "repair format",
             files: result.files,
             written: result.written,
+            ...warningFields,
           },
           { json: options.json, human },
         );
@@ -113,6 +138,7 @@ function indexRepairHandler(
   input: { readonly dryRun: boolean },
   options: WorkflowOptions,
   state: CliExecutionState,
+  services: RepairCommandServices,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => indexHelp(options, state))) return Effect.void;
   const rootFlag = Option.getOrUndefined(options.root);
@@ -124,7 +150,13 @@ function indexRepairHandler(
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
   return Effect.tryPromise({
-    try: () => repairSpecIndex(rootDirectory, { dryRun: input.dryRun }),
+    try: () =>
+      repairSpecIndex(rootDirectory, {
+        dryRun: input.dryRun,
+        ...("transactionOptions" in services
+          ? { transactionOptions: services.transactionOptions }
+          : {}),
+      }),
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -134,10 +166,13 @@ function indexRepairHandler(
       },
       onSuccess: (result) => {
         const ok = result.diagnostics.length === 0;
+        const warningFields = cleanupWarningFields(result.cleanupWarnings, options);
         const human = ok
           ? result.written
             ? `Updated spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
-            : "spec.index is up to date.\n"
+            : input.dryRun && result.preview.length > 0
+              ? `Would ${result.preview[0]!.action === "create" ? "create" : "update"} spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
+              : "spec.index is up to date.\n"
           : `Index repair found ${result.diagnostics.length} ${result.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${result.diagnostics
               .map(
                 ({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`,
@@ -149,7 +184,9 @@ function indexRepairHandler(
             command: "repair index",
             paths: result.paths,
             written: result.written,
+            ...(input.dryRun ? { preview: result.preview } : {}),
             ...(result.diagnostics.length > 0 ? { diagnostics: result.diagnostics } : {}),
+            ...warningFields,
           },
           { json: options.json, human },
         );
@@ -159,7 +196,7 @@ function indexRepairHandler(
   );
 }
 
-export function makeRepairCommand(state: CliExecutionState) {
+export function makeRepairCommand(state: CliExecutionState, services: RepairCommandServices = {}) {
   const repairFormat = Command.make(
     "format",
     {
@@ -170,7 +207,7 @@ export function makeRepairCommand(state: CliExecutionState) {
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* formatRepairHandler(input, options, state);
+        yield* formatRepairHandler(input, options, state, services);
       }),
   );
 
@@ -180,7 +217,7 @@ export function makeRepairCommand(state: CliExecutionState) {
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* indexRepairHandler(input, options, state);
+        yield* indexRepairHandler(input, options, state, services);
       }),
   );
 

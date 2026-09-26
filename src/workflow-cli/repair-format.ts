@@ -8,7 +8,11 @@ import {
   SpecValidationError,
 } from "../formatter.js";
 import { parseDocument } from "../document.js";
-import { applyFileTransaction, type FileChange } from "../file-transaction.js";
+import {
+  applyFileTransaction,
+  type FileChange,
+  type FileTransactionOptions,
+} from "../file-transaction.js";
 import { assertRepositorySourceSnapshot, captureRepositorySourceSnapshot } from "../repository.js";
 import { withRepositoryLock } from "../repository-lock.js";
 import {
@@ -28,6 +32,7 @@ export interface WorkflowFormatDiagnostic {
 export interface WorkflowFormatResult {
   readonly files: readonly string[];
   readonly written: boolean;
+  readonly cleanupWarnings: readonly string[];
 }
 
 interface FormattedCandidate {
@@ -111,6 +116,7 @@ async function formatRepositoryUnlocked(
   options: {
     readonly path?: string;
     readonly write: boolean;
+    readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
   },
 ): Promise<WorkflowFormatResult> {
   const root = resolve(rootDirectory);
@@ -142,7 +148,7 @@ async function formatRepositoryUnlocked(
 
   if (!options.write || changes.length === 0) {
     await assertRepositorySourceSnapshot(root, snapshot);
-    return { files, written: false };
+    return { files, written: false, cleanupWarnings: [] };
   }
 
   for (const { path } of changes) {
@@ -154,15 +160,24 @@ async function formatRepositoryUnlocked(
 
   const mutablePaths = new Set(changes.map(({ path }) => path));
   const transaction = await applyFileTransaction(root, changes, {
+    ...options.transactionOptions,
     assertReadSnapshot: () => assertRepositorySourceSnapshot(root, snapshot, mutablePaths),
   });
-  return { files, written: transaction.written };
+  return {
+    files,
+    written: transaction.written,
+    cleanupWarnings: transaction.cleanupWarnings,
+  };
 }
 
 /** Format all repository artifacts, or validate and format one repository-relative path. */
 export function formatWorkflowRepository(
   rootDirectory: string,
-  options: { readonly path?: string; readonly write: boolean },
+  options: {
+    readonly path?: string;
+    readonly write: boolean;
+    readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
+  },
 ): Promise<WorkflowFormatResult> {
   return withRepositoryLock(rootDirectory, () => formatRepositoryUnlocked(rootDirectory, options));
 }

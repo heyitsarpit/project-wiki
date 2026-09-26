@@ -784,3 +784,5 @@ export async function applyFileTransaction(
   }
   return { preview, written: true, cleanupWarnings };
 }
+
+export type FileTransactionOptions = NonNullable<Parameters<typeof applyFileTransaction>[2]>;

@@ -2,7 +2,12 @@ import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 
 import { parseDocument, validateDocument } from "./document.js";
-import { applyFileTransaction, type FileChange } from "./file-transaction.js";
+import {
+  applyFileTransaction,
+  type FileChange,
+  type FileChangePreview,
+  type FileTransactionOptions,
+} from "./file-transaction.js";
 import { compareRepositoryText } from "./repository-order.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import {
@@ -40,12 +45,16 @@ export interface SpecIndexRepairResult {
   readonly paths: readonly string[];
   readonly diagnostics: readonly RepositoryDiagnostic[];
   readonly written: boolean;
+  readonly preview: readonly FileChangePreview[];
+  readonly cleanupWarnings: readonly string[];
 }
 
 export interface SpecIndexRepairOptions {
   readonly dryRun?: boolean;
   /** Additional caller-owned state check run at each transaction snapshot boundary. */
   readonly assertReadSnapshot?: () => Promise<void>;
+  /** Replace backup removal so callers can handle and report committed cleanup warnings. */
+  readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
 }
 
 export interface RepositoryFile {
@@ -336,7 +345,7 @@ async function repairSpecIndexUnlocked(
   // Discovery sorts specs by path, and every local error is collected before any write.
   if (diagnostics.length > 0) {
     await assertReadSnapshot();
-    return { paths, diagnostics, written: false };
+    return { paths, diagnostics, written: false, preview: [], cleanupWarnings: [] };
   }
 
   if (!indexSnapshot.isReplaceable) {
@@ -351,13 +360,20 @@ async function repairSpecIndexUnlocked(
   if (change.length === 0) {
     await assertReadSnapshot();
     await assertIndexSnapshot(indexPath, expectedIndex);
-    return { paths, diagnostics: [], written: false };
+    return { paths, diagnostics: [], written: false, preview: [], cleanupWarnings: [] };
   }
   const transaction = await applyFileTransaction(root, change, {
+    ...options.transactionOptions,
     dryRun: options.dryRun,
     assertReadSnapshot,
   });
-  return { paths, diagnostics: [], written: transaction.written };
+  return {
+    paths,
+    diagnostics: [],
+    written: transaction.written,
+    preview: transaction.preview,
+    cleanupWarnings: transaction.cleanupWarnings,
+  };
 }
 
 export function repairSpecIndex(
