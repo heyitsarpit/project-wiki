@@ -117,16 +117,23 @@ for (const name of scenarioNames) {
     const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-dispatch-"));
     const cwd = join(sandbox, "cwd");
     const selectedRoot = join(sandbox, "selected-root");
-    await mkdir(cwd);
-    await mkdir(selectedRoot);
     const sentinel = join(cwd, "keep.txt");
     const original = "preserve this repository file\n";
     t.after(async () => rm(sandbox, { recursive: true, force: true }));
-    await writeFile(sentinel, original, "utf8");
-    await writeScenarioFiles(cwd, scenario.files, input);
-    await writeScenarioFiles(selectedRoot, scenario.selectedFiles, input);
-    await writeScenarioModes(cwd, scenario.fileModes);
-    await writeScenarioSymlinks(cwd, scenario.symlinks);
+
+    const resetScenario = async () => {
+      await rm(cwd, { recursive: true, force: true });
+      await rm(selectedRoot, { recursive: true, force: true });
+      await mkdir(cwd);
+      await mkdir(selectedRoot);
+      await writeFile(sentinel, original, "utf8");
+      await writeScenarioFiles(cwd, scenario.files, input);
+      await writeScenarioFiles(selectedRoot, scenario.selectedFiles, input);
+      await writeScenarioModes(cwd, scenario.fileModes);
+      await writeScenarioSymlinks(cwd, scenario.symlinks);
+    };
+
+    await resetScenario();
     const beforeCwd = await snapshotFiles(cwd);
     const beforeSelectedRoot = await snapshotFiles(selectedRoot);
 
@@ -135,12 +142,13 @@ for (const name of scenarioNames) {
     const invocations = scenario.runs ?? [scenario.args ?? []];
     const expectedRuns = golden.results ?? [golden];
     assert.equal(invocations.length, expectedRuns.length, "fixture invocation/result counts match");
-    for (const [invocationIndex, invocation] of invocations.entries()) {
-      const args = invocation
-        .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
-        .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
-      const expectedRun = expectedRuns[invocationIndex]!;
-      for (const locale of scenario.locales ?? [undefined]) {
+    for (const [localeIndex, locale] of (scenario.locales ?? [undefined]).entries()) {
+      if (localeIndex > 0) await resetScenario();
+      for (const [invocationIndex, invocation] of invocations.entries()) {
+        const args = invocation
+          .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
+          .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
+        const expectedRun = expectedRuns[invocationIndex]!;
         const env = {
           ...process.env,
           XDG_STATE_HOME: join(sandbox, "state"),
