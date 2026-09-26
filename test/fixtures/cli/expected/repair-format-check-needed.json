@@ -1,5 +1,6 @@
 {
   "status": 1,
   "stdoutJson": { "ok": false, "command": "repair format" },
+  "stdoutContains": ["specs/ActorLeaseDisposal.spec"],
   "repositoryState": "unchanged"
 }

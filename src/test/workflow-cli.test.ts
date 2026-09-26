@@ -96,6 +96,7 @@ for (const name of scenarioNames) {
     const golden = JSON.parse(await readFile(expected, "utf8")) as {
       status?: number;
       stdout?: string;
+      stdoutContains?: string[];
       stderr?: string;
       stdoutJson?: Record<string, unknown>;
       stderrNonEmpty?: boolean;
@@ -103,6 +104,7 @@ for (const name of scenarioNames) {
       results?: Array<{
         status: number;
         stdout?: string;
+        stdoutContains?: string[];
         stderr?: string;
         stdoutJson?: Record<string, unknown>;
         stderrNonEmpty?: boolean;
@@ -160,6 +162,12 @@ for (const name of scenarioNames) {
             .replaceAll("$ROOT", canonicalRoot)
             .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
           assert.equal(result.stdout, expectedStdout, `stdout under ${locale ?? "host locale"}`);
+        }
+        for (const expectedText of expectedRun.stdoutContains ?? []) {
+          const text = expectedText
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.ok(result.stdout.includes(text), `stdout contains ${JSON.stringify(text)}`);
         }
         if (expectedRun.stderr !== undefined) {
           const expectedStderr = expectedRun.stderr
