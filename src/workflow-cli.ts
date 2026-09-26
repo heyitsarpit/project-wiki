@@ -16,6 +16,7 @@ import {
   formatRepairUsage,
   helpText,
   indexRepairUsage,
+  migrateRepairUsage,
   repairUsage,
   usageError,
   versionOrHelp,
@@ -102,6 +103,9 @@ function usageForPath(path: readonly string[], error: unknown): string {
     if (path[2] === "format") return `${formatRepairUsage}\n${helpText}`;
     if (path[2] === "index") return `${indexRepairUsage}\n${helpText}`;
     if (path[2] === "cleanup") return `${cleanupRepairUsage}\n${helpText}`;
+    if (path[2] === "migrate" && path[3] === "spec-refs") {
+      return `${migrateRepairUsage}\n${helpText}`;
+    }
     const detail = errorDetails(error)[0];
     if (detail?._tag === "UnknownSubcommand") return `${repairUsage}\n${helpText}`;
   }

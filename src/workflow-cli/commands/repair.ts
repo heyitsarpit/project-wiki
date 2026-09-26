@@ -5,6 +5,7 @@ import { Argument, Command, Flag } from "effect/unstable/cli";
 
 import type { FileTransactionOptions } from "../../file-transaction.js";
 import { repairSpecIndex } from "../../repository.js";
+import { migrateSpecReferences } from "../../spec-reference-migration.js";
 import { parsePhaseTasks } from "../../workflow-artifacts.js";
 import { cleanupTombstones } from "../../workflow-mutations.js";
 import { formatWorkflowError, formatWorkflowRepository } from "../repair-format.js";
@@ -12,6 +13,7 @@ import {
   cleanupRepairUsage,
   formatRepairUsage,
   indexRepairUsage,
+  migrateRepairUsage,
   repairUsage,
   usageError,
   versionOrHelp,
@@ -38,7 +40,11 @@ function cleanupWarningFields(
 
 function repairHelp(options: { readonly json: boolean }, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
-    { ok: true, command: "repair help", subcommands: ["format", "index", "cleanup"] },
+    {
+      ok: true,
+      command: "repair help",
+      subcommands: ["format", "index", "cleanup", "migrate"],
+    },
     options,
     `${repairUsage}\n`,
   );
@@ -75,6 +81,27 @@ function cleanupHelp(options: WorkflowOptions, state: CliExecutionState): void {
     { ok: true, command: "repair cleanup help", usage },
     options,
     `${cleanupRepairUsage}\n`,
+  );
+}
+
+function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
+  state.exitCode = writeHelpResult(
+    {
+      ok: true,
+      command: "repair migrate help",
+      subcommands: ["spec-refs"],
+    },
+    options,
+    "Usage: workflow repair migrate <spec-refs> ...\n",
+  );
+}
+
+function migrateSpecRefsHelp(options: WorkflowOptions, state: CliExecutionState): void {
+  const usage = migrateRepairUsage.slice("Usage: ".length);
+  state.exitCode = writeHelpResult(
+    { ok: true, command: "repair migrate spec-refs help", usage },
+    options,
+    `${migrateRepairUsage}\n`,
   );
 }
 
@@ -158,6 +185,56 @@ function cleanupRepairHandler(
           {
             ok,
             command: "repair cleanup",
+            root: rootDirectory,
+            ...result,
+            ...warningFields,
+          },
+          { json: options.json, human },
+        );
+        state.exitCode = ok ? 0 : 1;
+      },
+    }),
+  );
+}
+
+function migrateSpecRefsHandler(
+  input: { readonly dryRun: boolean },
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
+  if (versionOrHelp(options, state, () => migrateSpecRefsHelp(options, state))) return Effect.void;
+  const rootFlag = Option.getOrUndefined(options.root);
+  if (rootFlag === "") {
+    return Effect.sync(() => {
+      state.exitCode = usageError("--root requires a directory path.");
+    });
+  }
+
+  const rootDirectory = resolve(rootFlag ?? process.cwd());
+  return Effect.tryPromise({
+    try: () => migrateSpecReferences(rootDirectory, { dryRun: input.dryRun }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(`${formatWorkflowError(error)}\n`);
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        const ok = result.diagnostics.length === 0;
+        const warningFields = cleanupWarningFields(result.cleanupWarnings, options);
+        const changedFiles = result.preview.length;
+        const human = ok
+          ? result.written
+            ? `Migrated spec references in ${changedFiles} ${changedFiles === 1 ? "file" : "files"}.\n`
+            : input.dryRun && changedFiles > 0
+              ? `Would migrate spec references in ${changedFiles} ${changedFiles === 1 ? "file" : "files"}.\n`
+              : "Spec references are already migrated.\n"
+          : diagnosticHuman("Spec-reference migration", result.diagnostics);
+        writeWorkflowResult(
+          {
+            ok,
+            command: "repair migrate spec-refs",
             root: rootDirectory,
             ...result,
             ...warningFields,
@@ -339,6 +416,24 @@ export function makeRepairCommand(state: CliExecutionState, services: RepairComm
       }),
   );
 
+  const repairMigrateSpecRefs = Command.make(
+    "spec-refs",
+    { dryRun: Flag.boolean("dry-run").pipe(Flag.withDefault(false)) },
+    (input) =>
+      Effect.gen(function* () {
+        const options = yield* workflow;
+        yield* migrateSpecRefsHandler(input, options, state);
+      }),
+  );
+
+  const repairMigrate = Command.make("migrate", {}, () =>
+    Effect.gen(function* () {
+      const options = yield* workflow;
+      if (versionOrHelp(options, state, () => migrateHelp(options, state))) return;
+      state.exitCode = usageError("Usage: workflow repair migrate <spec-refs> ...");
+    }),
+  ).pipe(Command.withSubcommands([repairMigrateSpecRefs]));
+
   return Command.make("repair", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
@@ -346,6 +441,6 @@ export function makeRepairCommand(state: CliExecutionState, services: RepairComm
     }),
   ).pipe(
     Command.withDescription("Repair derived repository files."),
-    Command.withSubcommands([repairFormat, repairIndex, repairCleanup]),
+    Command.withSubcommands([repairFormat, repairIndex, repairCleanup, repairMigrate]),
   );
 }
