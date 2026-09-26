@@ -1,0 +1,15 @@
+  phase P2
+      title CLI
+
+      tasks
+          T2
+              title Map and implement the full CLI surface
+              status draft
+            priority P1
+            description Map the command boundary for all artifact operations.
+              BLOCKED_BY [@task.RebuildWorkflow.T1A, @task.RebuildWorkflow.T1B]
+              DERIVES_FROM [@plan.RebuildWorkflow.D2]
+              SATISFIES [@plan.RebuildWorkflow.O2]
+              acceptance
+                  Read commands expose stable human-readable and JSON output.
+                  Mutations update all affected references atomically.

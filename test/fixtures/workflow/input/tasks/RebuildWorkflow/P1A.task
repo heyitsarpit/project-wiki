@@ -1,0 +1,29 @@
+  phase P1A
+      title Tombstone handling
+
+      tasks
+          T3
+              title Retain a deleted task until references are cleared
+              status tombstone
+              priority P4
+              PARENT []
+              BLOCKED_BY [@task.RebuildWorkflow.T1, @task.Other.T99]
+              DERIVES_FROM [@plan.RebuildWorkflow, @plan.Other.D2]
+              SATISFIES [@plan.RebuildWorkflow.O2]
+              work-type maintenance
+              assignee arpit
+              label cleanup
+              label migration
+              defer-until 2026-10-01
+              description
+                  Keep its logical address resolvable until incoming relationships disappear.
+
+                  Cleanup can then purge the record.
+              acceptance
+                  The retained task satisfies blockers and is excluded from active-work progress.
+              comment 2026-09-26T12:00:00+05:30
+                  Cleanup was requested after migrating the incoming links.
+              deleted-at 2026-09-26T12:05:00Z
+              deletion-reason
+                  Replaced by the stable implementation task T1.
+              cleanup-when-unreferenced true

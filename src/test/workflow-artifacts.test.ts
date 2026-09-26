@@ -1,0 +1,292 @@
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+import {
+  formatEpicTask,
+  formatPhaseTasks,
+  formatPlan,
+  parseEpicTask,
+  parsePhaseTasks,
+  parsePlan,
+  validateEpicTask,
+  validatePhaseTasks,
+  validatePlan,
+} from "../workflow-artifacts.js";
+
+const expectedPlanPath = fileURLToPath(
+  new URL("../../test/fixtures/workflow/expected/plans/RebuildWorkflow.plan", import.meta.url),
+);
+const inputPlanPath = fileURLToPath(
+  new URL("../../test/fixtures/workflow/input/plans/RebuildWorkflow.plan", import.meta.url),
+);
+const planRepoPath = "workflow/plans/RebuildWorkflow.plan";
+
+test("a plan file projects addressable objects and preserves multiline goal text", async () => {
+  const source = await readFile(expectedPlanPath, "utf8");
+  const result = parsePlan(source, planRepoPath);
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.model.id, "RebuildWorkflow");
+  assert.equal(result.model.title, "Rebuild the workflow and spec system");
+  assert.equal(
+    result.model.goal,
+    "Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations.\n" +
+      "Preserve the existing line-oriented feel while adding graph and CLI features.",
+  );
+  assert.deepEqual(result.model.outcomes.map(({ id }) => id), ["O1", "O2"]);
+  assert.equal(
+    result.model.outcomes[0]?.description,
+    "Plans, tasks, and distributed specs resolve through IDs rather than embedded filesystem paths.",
+  );
+  assert.equal(
+    result.model.decisions[0]?.description,
+    "Multi-line content uses nested text blocks and preserves authored line breaks.\n\n" +
+      "Interior blank lines in a value remain part of that value.",
+  );
+  assert.deepEqual(validatePlan(source, planRepoPath).diagnostics, []);
+});
+
+test("a plan formatter canonicalizes indentation while preserving paragraph blanks", async () => {
+  const source = await readFile(inputPlanPath, "utf8");
+  const expected = await readFile(expectedPlanPath, "utf8");
+
+  assert.equal(formatPlan(source, planRepoPath), expected);
+  assert.equal(formatPlan(expected, planRepoPath), expected);
+});
+
+
+test("Epic and phase identities come from workflow paths and typed references stay unresolved addresses", async () => {
+  const epicSource = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/epic.task", import.meta.url)),
+    "utf8",
+  );
+  const phaseSource = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/P1.task", import.meta.url)),
+    "utf8",
+  );
+  const epic = parseEpicTask(epicSource, "workflow/tasks/RebuildWorkflow/epic.task");
+  const phase = parsePhaseTasks(phaseSource, "workflow/tasks/RebuildWorkflow/P1.task");
+
+  assert.deepEqual(epic.diagnostics, []);
+  assert.equal(epic.model.id, "RebuildWorkflow");
+  assert.deepEqual(epic.model.derivesFrom.map(({ value }) => value), [
+    "@plan.RebuildWorkflow.O1",
+    "@plan.RebuildWorkflow.O2",
+  ]);
+  assert.equal(epic.model.description, "The repository-native workflow for planning, task graphs, specs, and code.");
+  assert.deepEqual(epic.model.blockedBy.map(({ value }) => value), [
+    "@task.RebuildWorkflow.T1A",
+    "@task.Other.T99",
+  ]);
+  assert.deepEqual(phase.diagnostics, []);
+  assert.equal(phase.model.epicId, "RebuildWorkflow");
+  assert.equal(phase.model.id, "P1");
+  assert.equal(phase.model.tasks[0]?.id, "T1");
+  assert.ok(phase.model.tasks.some(({ id }) => id === "T1A1A2B"));
+  assert.deepEqual(phase.model.tasks[0]?.satisfies.map(({ value }) => value), ["@plan.RebuildWorkflow.O1"]);
+  assert.equal(phase.model.tasks[2]?.blockedBy[0]?.epicId, "RebuildWorkflow");
+  assert.equal(phase.model.tasks[2]?.blockedBy[0]?.taskId, "T1A");
+  assert.deepEqual(validateEpicTask(epicSource, "workflow/tasks/RebuildWorkflow/epic.task").diagnostics, []);
+  assert.deepEqual(validatePhaseTasks(phaseSource, "workflow/tasks/RebuildWorkflow/P1.task").diagnostics, []);
+  assert.deepEqual(phase.model.tasks[0]?.derivesFrom.map(({ value }) => value), [
+    "@plan.RebuildWorkflow.D1",
+    "@plan.RebuildWorkflow.C1",
+  ]);
+  assert.equal(
+    phase.model.tasks[0]?.description,
+    "Define stable artifact IDs and the allowed reference directions.\n" +
+      "Keep the source files readable and directly editable by humans.\n\n" +
+      "The CLI resolves relationships by logical ID, not by path.",
+  );
+  assert.equal(
+    phase.model.tasks[0]?.acceptance,
+    "Plans, Epics, tasks, and specs have stable addressable IDs.\n" +
+      "Validation enforces the allowed reference directions.",
+  );
+});
+
+test("paired Epic and phase fixtures format to their canonical four-space files", async () => {
+  for (const name of ["epic.task", "P1.task", "P2.task", "P1A.task"]) {
+    const path = `workflow/tasks/RebuildWorkflow/${name}`;
+    const input = await readFile(
+      fileURLToPath(new URL(`../../test/fixtures/workflow/input/tasks/RebuildWorkflow/${name}`, import.meta.url)),
+      "utf8",
+    );
+    const expected = await readFile(
+      fileURLToPath(new URL(`../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/${name}`, import.meta.url)),
+      "utf8",
+    );
+    const formatted = name === "epic.task" ? formatEpicTask(input, path) : formatPhaseTasks(input, path);
+
+    assert.equal(formatted, expected, name);
+    assert.equal(
+      name === "epic.task" ? formatEpicTask(formatted, path) : formatPhaseTasks(formatted, path),
+      expected,
+      `${name} idempotence`,
+    );
+  }
+});
+
+
+test("task validators enforce required fields, typed arrays, local parent scope, and tombstone reasons", () => {
+  const valid = [
+    "phase P1A",
+    "    title Cleanup",
+    "    tasks",
+    "        T1",
+    "            title Retain the stable task identity",
+    "            status tombstone",
+    "            priority P2",
+    "            PARENT [@task.Other.T9, @task.RebuildWorkflow.T2]",
+    "            BLOCKED_BY [@task.Other.T9]",
+    "            DERIVES_FROM [@plan.RebuildWorkflow, @plan.Other.D2]",
+    "            SATISFIES [@plan.RebuildWorkflow.O1]",
+    "            label cleanup",
+    "            label reviewed",
+    "            comment 2026-09-26T12:00:00Z",
+    "                Removed after its references were migrated.",
+    "            deletion-reason",
+    "                Replaced by a smaller implementation task.",
+    "",
+  ].join("\n");
+  const parsed = validatePhaseTasks(valid, "workflow/tasks/RebuildWorkflow/P1A.task");
+  assert.ok(parsed.diagnostics.some(({ code }) => code === "TASK_PARENT_CARDINALITY"));
+  assert.ok(parsed.diagnostics.some(({ code }) => code === "TASK_PARENT_EPIC"));
+  assert.deepEqual(parsed.model.tasks[0]?.blockedBy.map(({ value }) => value), ["@task.Other.T9"]);
+  assert.deepEqual(parsed.model.tasks[0]?.labels, ["cleanup", "reviewed"]);
+  assert.equal(parsed.model.tasks[0]?.comments[0]?.timestamp, "2026-09-26T12:00:00Z");
+  assert.deepEqual(parsed.model.tasks[0]?.derivesFrom.map(({ value }) => value), [
+    "@plan.RebuildWorkflow",
+    "@plan.Other.D2",
+  ]);
+  assert.deepEqual(parsed.model.tasks[0]?.satisfies.map(({ value }) => value), ["@plan.RebuildWorkflow.O1"]);
+
+  const missingReason = valid.replace(
+    "            deletion-reason\n                Replaced by a smaller implementation task.\n",
+    "",
+  );
+  assert.ok(
+    validatePhaseTasks(missingReason, "workflow/tasks/RebuildWorkflow/P1A.task").diagnostics.some(
+      ({ code }) => code === "TASK_TOMBSTONE_REASON",
+    ),
+  );
+  const invalidLabel = valid.replace("label cleanup", "label not a-key");
+  assert.ok(
+    validatePhaseTasks(invalidLabel, "workflow/tasks/RebuildWorkflow/P1A.task").diagnostics.some(
+      ({ code }) => code === "TASK_LABEL",
+    ),
+  );
+});
+
+test("artifact paths bind logical identities and plans require unique addressable objects", async () => {
+  const planSource = await readFile(expectedPlanPath, "utf8");
+  const phaseSource = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/P1.task", import.meta.url)),
+    "utf8",
+  );
+  const mismatchedPhase = parsePhaseTasks(phaseSource, "workflow/tasks/RebuildWorkflow/P2.task");
+  assert.ok(mismatchedPhase.diagnostics.some(({ code }) => code === "PHASE_ID_PATH_MISMATCH"));
+
+  const duplicateObject = planSource.replace(
+    "        O2 The CLI answers readiness and progress questions from explicit relationships.",
+    "        O1 The CLI answers readiness and progress questions from explicit relationships.",
+  );
+  assert.ok(
+    parsePlan(duplicateObject, planRepoPath).diagnostics.some(
+      ({ code }) => code === "DUPLICATE_PLAN_OBJECT_ID",
+    ),
+  );
+});
+
+
+test("tombstone fields, repeated labels, dated comments, and plan/task arrays project as typed values", async () => {
+  const file = fileURLToPath(
+    new URL("../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/P1A.task", import.meta.url),
+  );
+  const source = await readFile(file, "utf8");
+  const result = parsePhaseTasks(source, "workflow/tasks/RebuildWorkflow/P1A.task");
+  const tombstone = result.model.tasks[0]!;
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.model.id, "P1A");
+  assert.equal(tombstone.id, "T3");
+  assert.equal(tombstone.status, "tombstone");
+  assert.equal(tombstone.priority, "P4");
+  assert.deepEqual(tombstone.parent, []);
+  assert.deepEqual(tombstone.blockedBy.map(({ taskId }) => taskId), ["T1", "T99"]);
+  assert.deepEqual(tombstone.derivesFrom.map(({ value }) => value), ["@plan.RebuildWorkflow", "@plan.Other.D2"]);
+  assert.deepEqual(tombstone.satisfies.map(({ objectId }) => objectId), ["O2"]);
+  assert.deepEqual(tombstone.labels, ["cleanup", "migration"]);
+  assert.equal(tombstone.workType, "maintenance");
+  assert.equal(tombstone.assignee, "arpit");
+  assert.equal(tombstone.deferUntil, "2026-10-01");
+  assert.equal(tombstone.comments[0]?.timestamp, "2026-09-26T12:00:00+05:30");
+  assert.equal(
+    tombstone.description,
+    "Keep its logical address resolvable until incoming relationships disappear.\n\n" +
+      "Cleanup can then purge the record.",
+  );
+  assert.equal(tombstone.deletedAt, "2026-09-26T12:05:00Z");
+  assert.equal(tombstone.cleanupWhenUnreferenced, true);
+});
+
+
+async function fixtureFiles(directory: string): Promise<string[]> {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = await Promise.all(entries.map(async (entry) => {
+    const path = `${directory}/${entry.name}`;
+    return entry.isDirectory() ? (await fixtureFiles(path)).map((file) => `${entry.name}/${file}`) : [entry.name];
+  }));
+  return files.flat().sort();
+}
+
+test("workflow input fixtures have one expected counterpart at the same relative path", async () => {
+  const input = fileURLToPath(new URL("../../test/fixtures/workflow/input", import.meta.url));
+  const expected = fileURLToPath(new URL("../../test/fixtures/workflow/expected", import.meta.url));
+  assert.deepEqual(await fixtureFiles(input), await fixtureFiles(expected));
+});
+
+
+test("Epic and task descriptions accept concise values and reject mixed inline and block content", async () => {
+  const source = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/epic.task", import.meta.url)),
+    "utf8",
+  );
+  const inline = source.replace(
+    "    description\n        The repository-native workflow for planning, task graphs, specs, and code.\n",
+    "    description A concise Epic description.\n",
+  );
+  const epicResult = validateEpicTask(inline, "workflow/tasks/RebuildWorkflow/epic.task");
+  assert.deepEqual(epicResult.diagnostics, []);
+  assert.equal(epicResult.model.description, "A concise Epic description.");
+
+  const mixedEpic = inline.replace(
+    "    description A concise Epic description.\n",
+    "    description A concise Epic description.\n        Extra multiline prose.\n",
+  );
+  assert.ok(
+    validateEpicTask(mixedEpic, "workflow/tasks/RebuildWorkflow/epic.task").diagnostics.some(
+      ({ code }) => code === "EPIC_DESCRIPTION_BOTH",
+    ),
+  );
+
+  const phaseSource = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/P2.task", import.meta.url)),
+    "utf8",
+  );
+  const taskResult = parsePhaseTasks(phaseSource, "workflow/tasks/RebuildWorkflow/P2.task");
+  assert.deepEqual(taskResult.diagnostics, []);
+  assert.equal(taskResult.model.tasks[0]?.description, "Map the command boundary for all artifact operations.");
+
+  const mixedTask = phaseSource.replace(
+    "            description Map the command boundary for all artifact operations.\n",
+    "            description concise value\n                Extra multiline prose.\n",
+  );
+  assert.ok(
+    validatePhaseTasks(mixedTask, "workflow/tasks/RebuildWorkflow/P2.task").diagnostics.some(
+      ({ code }) => code === "TASK_DESCRIPTION_BOTH",
+    ),
+  );
+});

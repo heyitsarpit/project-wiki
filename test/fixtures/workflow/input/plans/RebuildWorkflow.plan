@@ -1,0 +1,26 @@
+plan RebuildWorkflow
+  title    Rebuild the workflow and spec system
+      status active
+      goal
+            Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations.
+            Preserve the existing line-oriented feel while adding graph and CLI features.
+
+      outcomes
+          O1   Repository artifacts have stable logical IDs and can be discovered.
+              Plans, tasks, and distributed specs resolve through IDs rather than embedded filesystem paths.
+          O2   The CLI answers readiness and progress questions from explicit relationships.
+              Agents can inspect the same formatted records that humans edit.
+
+      decisions
+          D1   Keep authoring line-oriented with four-space indentation.
+              Multi-line content uses nested text blocks and preserves authored line breaks.
+
+              Interior blank lines in a value remain part of that value.
+          D2   Build core grammar and infrastructure before expanding the CLI.
+
+      constraints
+          C1   A plan does not reference tasks or specs.
+          C2   An Epic is top-level and cannot contain another Epic.
+
+      questions
+          Q1   Which relationship labels should name context, provenance, and outcome links?
