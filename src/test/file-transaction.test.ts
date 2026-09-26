@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   chmod,
   lstat,
+  link,
   mkdir,
   mkdtemp,
   readFile,
@@ -18,7 +19,7 @@ import test from "node:test";
 import { applyFileTransaction, FileTransactionPreflightError } from "../file-transaction.js";
 import { assertRepositorySourceSnapshot, captureRepositorySourceSnapshot } from "../repository.js";
 
-test("preflights the whole set and rolls back caught rename failures; crashes are not atomic", async (t) => {
+test("preflights the whole set and rolls back caught install failures; crashes are not atomic", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "a.txt"), "original a");
@@ -34,7 +35,7 @@ test("preflights the whole set and rolls back caught rename failures; crashes ar
   assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
   assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
 
-  let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -43,14 +44,14 @@ test("preflights the whole set and rolls back caught rename failures; crashes ar
         { path: "b.txt", expected: "original b", content: "changed b" },
       ],
       {
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 3) throw new Error("injected commit rename failure");
-          await rename(from, to);
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected commit install failure");
+          await link(from, to);
         },
       },
     ),
-    /injected commit rename failure/,
+    /injected commit install failure/,
   );
 
   assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
@@ -65,6 +66,7 @@ test("surfaces an aggregate error when rollback itself fails", async (t) => {
   await writeFile(join(root, "b.txt"), "original b");
 
   let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -75,10 +77,15 @@ test("surfaces an aggregate error when rollback itself fails", async (t) => {
       {
         renameFile: async (from, to) => {
           renameCalls += 1;
-          if (renameCalls === 3 || renameCalls === 4) {
+          if (renameCalls === 4) {
             throw new Error("injected rename failure");
           }
           await rename(from, to);
+        },
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected install failure");
+          await link(from, to);
         },
       },
     ),
@@ -151,6 +158,52 @@ test("rechecks each target after preflight and rolls back an intervening externa
   assert.deepEqual((await readdir(root)).sort(), ["a.txt", "b.txt"]);
 });
 
+test("does not overwrite an external file created after backup but before stage install", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-install-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const targetPath = join(root, "a.txt");
+  await writeFile(targetPath, "original a");
+  await writeFile(join(root, "b.txt"), "original b");
+
+  let injected = false;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "committed a" },
+        { path: "b.txt", expected: "original b", content: "committed b" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          await rename(from, to);
+          if (from === targetPath && to.endsWith(".bak")) {
+            injected = true;
+            await writeFile(targetPath, "concurrent edit");
+          }
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      return true;
+    },
+  );
+
+  assert.equal(injected, true);
+  assert.equal(await readFile(targetPath, "utf8"), "concurrent edit");
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
+  const backup = (await readdir(root)).find(
+    (path) => path.startsWith("a.txt.codex-") && path.endsWith(".bak"),
+  );
+  assert.ok(backup);
+  assert.equal(await readFile(join(root, backup), "utf8"), "original a");
+  assert.equal(
+    (await readdir(root)).some((path) => path.endsWith(".tmp")),
+    false,
+  );
+});
+
 test("rolls back task deletion when an unchanged Markdown reference changes during commit", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-reference-snapshot-race-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
@@ -201,8 +254,8 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
             snapshot,
             new Set(["workflow/tasks/Demo/P1.task", "workflow/tasks/Demo/P2.task"]),
           ),
-        renameFile: async (from, to) => {
-          await rename(from, to);
+        linkFile: async (from, to) => {
+          await link(from, to);
           if (!changedReference && to === phaseOnePath && from.endsWith(".tmp")) {
             changedReference = true;
             await writeFile(markdownPath, changedMarkdown);
@@ -263,8 +316,8 @@ test("rolls back task deletion when a new spec candidate appears during commit",
             snapshot,
             new Set(["workflow/tasks/Demo/P1.task", "workflow/tasks/Demo/P2.task"]),
           ),
-        renameFile: async (from, to) => {
-          await rename(from, to);
+        linkFile: async (from, to) => {
+          await link(from, to);
           if (!addedReference && to === phaseOnePath && from.endsWith(".tmp")) {
             addedReference = true;
             await mkdir(join(root, "specs"), { recursive: true });
@@ -301,13 +354,13 @@ test("commits file creation and deletion together", async (t) => {
   await assert.rejects(readFile(join(root, "remove.txt"), "utf8"), { code: "ENOENT" });
 });
 
-test("rolls back file creation and deletion when a later rename fails", async (t) => {
+test("rolls back file creation and deletion when a later install fails", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-create-delete-rollback-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "a.txt"), "original a");
   await writeFile(join(root, "delete.txt"), "original delete");
 
-  let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -317,14 +370,14 @@ test("rolls back file creation and deletion when a later rename fails", async (t
         { path: "new.txt", expected: null, content: "new contents" },
       ],
       {
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 4) throw new Error("injected create rename failure");
-          await rename(from, to);
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected create install failure");
+          await link(from, to);
         },
       },
     ),
-    /injected create rename failure/,
+    /injected create install failure/,
   );
 
   assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
@@ -339,7 +392,7 @@ test("preserves an external write and backup when rollback finds a changed commi
   await writeFile(join(root, "a.txt"), "original a");
   await writeFile(join(root, "b.txt"), "original b");
 
-  let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -348,11 +401,11 @@ test("preserves an external write and backup when rollback finds a changed commi
         { path: "b.txt", expected: "original b", content: "new b" },
       ],
       {
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 4) throw new Error("injected later install failure");
-          await rename(from, to);
-          if (renameCalls === 3) await writeFile(join(root, "a.txt"), "external a");
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected later install failure");
+          await link(from, to);
+          if (linkCalls === 1) await writeFile(join(root, "a.txt"), "external a");
         },
       },
     ),
@@ -377,7 +430,7 @@ test("preserves an externally changed created target during rollback", async (t)
   await writeFile(join(root, "a.txt"), "original a");
   await writeFile(join(root, "z.txt"), "original z");
 
-  let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -387,11 +440,11 @@ test("preserves an externally changed created target during rollback", async (t)
         { path: "z.txt", expected: "original z", content: "changed z" },
       ],
       {
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 5) throw new Error("injected later install failure");
-          await rename(from, to);
-          if (renameCalls === 4) await writeFile(join(root, "new.txt"), "external create edit");
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 3) throw new Error("injected later install failure");
+          await link(from, to);
+          if (linkCalls === 2) await writeFile(join(root, "new.txt"), "external create edit");
         },
       },
     ),
@@ -415,6 +468,7 @@ test("preserves an externally recreated deleted target and retains its backup du
   await writeFile(join(root, "z.txt"), "original z");
 
   let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -426,9 +480,13 @@ test("preserves an externally recreated deleted target and retains its backup du
       {
         renameFile: async (from, to) => {
           renameCalls += 1;
-          if (renameCalls === 5) throw new Error("injected later install failure");
           await rename(from, to);
-          if (renameCalls === 4) await writeFile(join(root, "delete.txt"), "external recreate");
+          if (renameCalls === 3) await writeFile(join(root, "delete.txt"), "external recreate");
+        },
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected later install failure");
+          await link(from, to);
         },
       },
     ),
@@ -518,7 +576,6 @@ test("preserves concurrent content and reports incomplete cleanup of a created p
         createDirectories: ["workflow/tasks/NewEpic"],
         renameFile: async (from, to) => {
           renameCalls += 1;
-          if (renameCalls === 3) throw new Error("injected later install failure");
           await rename(from, to);
           if (renameCalls === 1) {
             await writeFile(
@@ -526,6 +583,10 @@ test("preserves concurrent content and reports incomplete cleanup of a created p
               "concurrent content",
             );
           }
+        },
+        linkFile: async (from, to) => {
+          if (to.endsWith("/z.txt")) throw new Error("injected later install failure");
+          await link(from, to);
         },
       },
     ),
@@ -559,7 +620,7 @@ test("removes an empty transaction-created parent after a successful rollback", 
   await mkdir(join(root, "workflow/tasks"), { recursive: true });
   await writeFile(join(root, "z.txt"), "original z");
 
-  let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -573,10 +634,10 @@ test("removes an empty transaction-created parent after a successful rollback", 
       ],
       {
         createDirectories: ["workflow/tasks/NewEpic"],
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 3) throw new Error("injected later install failure");
-          await rename(from, to);
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected later install failure");
+          await link(from, to);
         },
       },
     ),
@@ -772,7 +833,7 @@ test("restores a temporarily writable source directory after preflight and commi
   await writeFile(join(root, "z.txt"), "original z");
   await chmod(sourceDirectory, 0o555);
 
-  let renameCalls = 0;
+  let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
       root,
@@ -785,10 +846,10 @@ test("restores a temporarily writable source directory after preflight and commi
         createDirectories: ["destination"],
         createDirectoryMode: 0o555,
         temporarilyWritableDirectory: { path: "source", expectedMode: 0o555 },
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 4) throw new Error("injected later install failure");
-          await rename(from, to);
+        linkFile: async (from, to) => {
+          linkCalls += 1;
+          if (linkCalls === 2) throw new Error("injected later install failure");
+          await link(from, to);
         },
       },
     ),

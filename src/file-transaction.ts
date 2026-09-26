@@ -1,5 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  link,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface FileChange {
@@ -46,6 +56,8 @@ export interface FileTransactionResult {
 }
 
 export type FileTransactionRename = (from: string, to: string) => Promise<void>;
+/** Installs a same-directory staged file without replacing an existing target. */
+export type FileTransactionLink = (from: string, to: string) => Promise<void>;
 export type FileTransactionRemove = (path: string) => Promise<void>;
 export type FileTransactionDirectoryChmod = (path: string, mode: number) => Promise<void>;
 
@@ -366,9 +378,10 @@ async function discardStages(
 }
 
 /**
- * Stage a validated file set, then replace each path with same-directory atomic renames.
- * Caught commit failures trigger best-effort rollback of completed renames. A process crash or
- * power loss between path renames is not crash-atomic; this helper has no persistent journal.
+ * Stage a validated file set, then move originals to backups and install stages with exclusive
+ * same-directory hard links. The exclusive install fails if another writer creates the target
+ * after backup, avoiding overwrite. Caught commit failures trigger best-effort rollback. A
+ * process crash or power loss between path changes is not crash-atomic; this helper has no journal.
  * Opt-in new parent directories are created only after preflight and are removed on rollback only
  * when empty; concurrent content makes rollback incomplete and is preserved. Requested directory
  * modes are applied after file installs; a chmod failure triggers best-effort rollback.
@@ -393,6 +406,8 @@ export async function applyFileTransaction(
     };
     /** Replace the same-directory rename operation to verify rollback behavior. */
     readonly renameFile?: FileTransactionRename;
+    /** Replace staged-file install; implementations must preserve exclusive no-clobber semantics. */
+    readonly linkFile?: FileTransactionLink;
     /** Replace final created-directory chmod to verify rollback after mode-application failures. */
     readonly chmodDirectory?: FileTransactionDirectoryChmod;
     /** Replace backup removal to verify that cleanup errors do not hide committed writes. */
@@ -424,6 +439,7 @@ export async function applyFileTransaction(
     return { preview, written: false, cleanupWarnings: [] };
   }
   const renameFile = options.renameFile ?? rename;
+  const linkFile = options.linkFile ?? link;
   const createdDirectories: CreatedDirectory[] = [];
 
   try {
@@ -493,9 +509,10 @@ export async function applyFileTransaction(
         entry.backupPath = backupPath;
       }
       if (entry.stagePath) {
-        await renameFile(entry.stagePath, entry.absolutePath);
-        entry.stagePath = undefined;
+        await linkFile(entry.stagePath, entry.absolutePath);
         entry.installed = true;
+        await rm(entry.stagePath);
+        entry.stagePath = undefined;
       } else {
         entry.installed = true;
       }
