@@ -1,0 +1,176 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+import { migrateSpecReferences } from "../spec-reference-migration.js";
+
+const inputFixture = fileURLToPath(
+  new URL("../../test/fixtures/input/spec-reference-migration.spec", import.meta.url),
+);
+const expectedFixture = fileURLToPath(
+  new URL("../../test/fixtures/expected/spec-reference-migration.spec", import.meta.url),
+);
+const markdownInputFixture = fileURLToPath(
+  new URL("../../test/fixtures/input/spec-reference-migration.md", import.meta.url),
+);
+const markdownExpectedFixture = fileURLToPath(
+  new URL("../../test/fixtures/expected/spec-reference-migration.md", import.meta.url),
+);
+const ambiguousInputFixture = fileURLToPath(
+  new URL("../../test/fixtures/input/spec-reference-migration-ambiguous.spec", import.meta.url),
+);
+const ambiguousExpectedFixture = fileURLToPath(
+  new URL("../../test/fixtures/expected/spec-reference-migration-ambiguous.spec", import.meta.url),
+);
+const unresolvedInputFixture = fileURLToPath(
+  new URL("../../test/fixtures/input/spec-reference-migration-unresolved.spec", import.meta.url),
+);
+const unresolvedExpectedFixture = fileURLToPath(
+  new URL("../../test/fixtures/expected/spec-reference-migration-unresolved.spec", import.meta.url),
+);
+
+async function writeRepositoryFile(root: string, path: string, source: string): Promise<void> {
+  const absolutePath = join(root, path);
+  await mkdir(dirname(absolutePath), { recursive: true });
+  await writeFile(absolutePath, source, "utf8");
+}
+
+test("one-time migration qualifies local references and preserves existing mixed arrays", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-success-"));
+  try {
+    const input = await readFile(inputFixture, "utf8");
+    const expected = await readFile(expectedFixture, "utf8");
+    await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(result.written, true);
+    assert.equal(result.preview.length, 1);
+    assert.equal(await readFile(join(root, "src/MigrationSlice.spec"), "utf8"), expected);
+
+    const secondRun = await migrateSpecReferences(root);
+    assert.deepEqual(secondRun.diagnostics, []);
+    assert.equal(secondRun.written, false);
+    assert.deepEqual(secondRun.preview, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("dry-run previews fenced Markdown migration without changing CRLF surroundings", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-markdown-"));
+  try {
+    const input = (await readFile(markdownInputFixture, "utf8")).replace(/\n/g, "\r\n");
+    const expected = (await readFile(markdownExpectedFixture, "utf8")).replace(/\n/g, "\r\n");
+    const specInput = await readFile(inputFixture, "utf8");
+    const specExpected = await readFile(expectedFixture, "utf8");
+    await writeRepositoryFile(root, "docs/Spec.md", input);
+    await writeRepositoryFile(root, "src/MigrationSlice.spec", specInput);
+
+    const result = await migrateSpecReferences(root, { dryRun: true });
+
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(result.written, false);
+    assert.deepEqual(
+      result.preview.map(({ path }) => path),
+      ["docs/Spec.md", "src/MigrationSlice.spec"],
+    );
+    assert.equal(result.preview[0]?.before, input);
+    assert.equal(result.preview[0]?.after, expected);
+    assert.equal(result.preview[1]?.before, specInput);
+    assert.equal(result.preview[1]?.after, specExpected);
+    assert.equal(await readFile(join(root, "docs/Spec.md"), "utf8"), input);
+    assert.equal(await readFile(join(root, "src/MigrationSlice.spec"), "utf8"), specInput);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("ambiguous fields and prose references prevent every repository write", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-ambiguous-"));
+  try {
+    const eligible = await readFile(inputFixture, "utf8");
+    const expectedEligible = await readFile(expectedFixture, "utf8");
+    const ambiguous = await readFile(ambiguousInputFixture, "utf8");
+    const expectedAmbiguous = await readFile(ambiguousExpectedFixture, "utf8");
+    await writeRepositoryFile(root, "a/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "z/Ambiguous.spec", ambiguous);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(result.diagnostics.some(({ code }) => code === "MIGRATION_AMBIGUOUS_FIELD"));
+    assert.ok(result.diagnostics.some(({ code }) => code === "MIGRATION_AMBIGUOUS_REFERENCE"));
+    assert.deepEqual(
+      result.preview.map(({ path }) => path),
+      ["a/Eligible.spec", "z/Ambiguous.spec"],
+    );
+    assert.equal(result.preview[0]?.after, expectedEligible);
+    assert.equal(await readFile(join(root, "a/Eligible.spec"), "utf8"), eligible);
+    assert.equal(await readFile(join(root, "z/Ambiguous.spec"), "utf8"), expectedAmbiguous);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("unresolved local IDs prevent a write", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-unresolved-"));
+  try {
+    const input = await readFile(unresolvedInputFixture, "utf8");
+    const expected = await readFile(unresolvedExpectedFixture, "utf8");
+    await writeRepositoryFile(root, "src/UnresolvedMigration.spec", input);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(result.diagnostics.some(({ code }) => code === "MIGRATION_UNRESOLVED_REFERENCE"));
+    assert.equal(await readFile(join(root, "src/UnresolvedMigration.spec"), "utf8"), expected);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("duplicate or missing source spec IDs prevent every write", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-identities-"));
+  try {
+    const input = await readFile(inputFixture, "utf8");
+    const missingId = input.replace(/^spec MigrationSlice\n/, "");
+    await writeRepositoryFile(root, "a/First.spec", input);
+    await writeRepositoryFile(root, "b/Second.spec", input);
+    await writeRepositoryFile(root, "c/Missing.spec", missingId);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(result.diagnostics.some(({ code }) => code === "MIGRATION_DUPLICATE_SPEC_ID"));
+    assert.ok(result.diagnostics.some(({ code }) => code === "MIGRATION_MISSING_SPEC_ID"));
+    assert.equal(await readFile(join(root, "a/First.spec"), "utf8"), input);
+    assert.equal(await readFile(join(root, "b/Second.spec"), "utf8"), input);
+    assert.equal(await readFile(join(root, "c/Missing.spec"), "utf8"), missingId);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("preflight rejects an existing local reference with the wrong source scope", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-scope-"));
+  try {
+    const input = (await readFile(expectedFixture, "utf8")).replace(
+      "supersedes [@spec.MigrationSlice.R1]",
+      "supersedes [@spec.OtherSpec.R1]",
+    );
+    await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+
+    const result = await migrateSpecReferences(root);
+
+    assert.equal(result.written, false);
+    assert.ok(result.diagnostics.some(({ code }) => code === "REFERENCE_SCOPE"));
+    assert.equal(await readFile(join(root, "src/MigrationSlice.spec"), "utf8"), input);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

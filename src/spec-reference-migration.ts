@@ -1,0 +1,594 @@
+import { readFile } from "node:fs/promises";
+import { extname, resolve } from "node:path";
+
+import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
+import {
+  applyFileTransaction,
+  type FileChange,
+  type FileChangePreview,
+} from "./file-transaction.js";
+import { listRepositoryFiles, type RepositoryDiagnostic } from "./repository.js";
+import { applySourceEdits, sourceLineSpan, type SourceEdit } from "./source-edits.js";
+import { buildSpecModel, type SpecLineNode, type SpecModel } from "./spec-model.js";
+import {
+  containsUnqualifiedStableId,
+  parseReferenceArray,
+  parseReferenceArrayPrefix,
+  type SpecObjectKind,
+} from "./spec-references.js";
+
+export interface MigrateSpecReferencesOptions {
+  readonly dryRun?: boolean;
+}
+
+export interface SpecReferenceMigrationResult {
+  readonly preview: readonly FileChangePreview[];
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+  readonly written: boolean;
+  readonly cleanupWarnings: readonly string[];
+}
+
+interface Candidate {
+  readonly path: string;
+  readonly source: string;
+  readonly kind: SpecDocumentKind;
+  readonly document: ReturnType<typeof parseDocument>;
+  readonly model: SpecModel;
+}
+
+interface FieldValueSpan {
+  readonly value: string;
+  readonly start: number;
+  readonly end: number;
+}
+
+function diagnostic(
+  diagnostics: RepositoryDiagnostic[],
+  code: string,
+  filePath: string,
+  line: number,
+  message: string,
+): void {
+  diagnostics.push({ code, filePath, line, message });
+}
+
+function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+  return (
+    left.filePath.localeCompare(right.filePath) ||
+    left.line - right.line ||
+    left.code.localeCompare(right.code)
+  );
+}
+
+function lineBody(
+  source: string,
+  line: number,
+): { span: { start: number; end: number }; body: string } | undefined {
+  const span = sourceLineSpan(source, line);
+  if (!span) return undefined;
+  const raw = source.slice(span.start, span.end);
+  const indentation = /^[ \t]*/.exec(raw)?.[0] ?? "";
+  return { span, body: raw.slice(indentation.length) };
+}
+
+function fieldValueSpan(
+  source: string,
+  node: SpecLineNode,
+  fieldName: string,
+): FieldValueSpan | undefined {
+  const line = lineBody(source, node.line);
+  if (!line) return undefined;
+  const match = new RegExp(`^(${fieldName}[ \\t]+)(.*?)([ \\t]*)$`).exec(line.body);
+  if (!match) return undefined;
+  const indentation = line.span.end - line.span.start - line.body.length;
+  const start = line.span.start + indentation + match[1]!.length;
+  return { value: match[2]!, start, end: start + match[2]!.length };
+}
+
+function wholeLineValueSpan(source: string, node: SpecLineNode): FieldValueSpan | undefined {
+  const line = lineBody(source, node.line);
+  if (!line) return undefined;
+  const value = line.body.trim();
+  if (!value) return undefined;
+  const offset = line.body.indexOf(value);
+  const indentation = line.span.end - line.span.start - line.body.length;
+  const start = line.span.start + indentation + offset;
+  return { value, start, end: start + value.length };
+}
+
+function replaceLinePart(
+  source: string,
+  node: SpecLineNode,
+  startInBody: number,
+  endInBody: number,
+  replacement: string,
+): SourceEdit | undefined {
+  const line = lineBody(source, node.line);
+  if (!line) return undefined;
+  const indentation = line.span.end - line.span.start - line.body.length;
+  return {
+    start: line.span.start + indentation + startInBody,
+    end: line.span.start + indentation + endInBody,
+    replacement,
+  };
+}
+
+function objectKind(id: string): SpecObjectKind | undefined {
+  return /^(FB|RK|ST|R|Q|I|A|T)\d+\b/.exec(id)?.[1] as SpecObjectKind | undefined;
+}
+
+function localTarget(
+  model: SpecModel,
+  id: string,
+  expected: readonly SpecObjectKind[],
+  filePath: string,
+  line: number,
+  field: string,
+  diagnostics: RepositoryDiagnostic[],
+): string | undefined {
+  const kind = objectKind(id);
+  if (!kind || !expected.includes(kind)) return undefined;
+  const count = model.declarations.filter(
+    (declaration) => declaration.kind === kind && declaration.id === id,
+  ).length;
+  if (count === 0) {
+    diagnostic(
+      diagnostics,
+      "MIGRATION_UNRESOLVED_REFERENCE",
+      filePath,
+      line,
+      `${field} refers to undeclared local ${id}.`,
+    );
+    return undefined;
+  }
+  if (count > 1) {
+    diagnostic(
+      diagnostics,
+      "MIGRATION_AMBIGUOUS_REFERENCE",
+      filePath,
+      line,
+      `${field} refers to duplicated local ${id}.`,
+    );
+    return undefined;
+  }
+  return `@spec.${model.name}.${id}`;
+}
+
+function referenceArray(
+  model: SpecModel,
+  rawValue: string,
+  expected: readonly SpecObjectKind[],
+  filePath: string,
+  line: number,
+  field: string,
+  diagnostics: RepositoryDiagnostic[],
+  allowSuffix = false,
+): string | undefined {
+  const parsed = allowSuffix ? parseReferenceArrayPrefix(rawValue) : undefined;
+  const references =
+    parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(rawValue));
+  if (references) {
+    for (const reference of references) {
+      if (
+        reference.artifactKind !== "spec" ||
+        reference.artifactId !== model.name ||
+        !reference.specObjectKind ||
+        !expected.includes(reference.specObjectKind)
+      ) {
+        diagnostic(
+          diagnostics,
+          "MIGRATION_AMBIGUOUS_REFERENCE",
+          filePath,
+          line,
+          `${field} contains a qualified reference that is not a local ${expected.join(" or ")} reference.`,
+        );
+        return undefined;
+      }
+    }
+    if (parsed && containsUnqualifiedStableId(parsed.suffix)) {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_AMBIGUOUS_REFERENCE",
+        filePath,
+        line,
+        `${field} suffix contains an unqualified object ID.`,
+      );
+      return undefined;
+    }
+    return rawValue;
+  }
+
+  const ids = rawValue
+    .trim()
+    .split(/[ \t]+/)
+    .filter(Boolean);
+  if (
+    !ids.length ||
+    ids.some((id) => objectKind(id) === undefined || !expected.includes(objectKind(id)!))
+  ) {
+    if (containsUnqualifiedStableId(rawValue) || rawValue.includes("@")) {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_AMBIGUOUS_REFERENCE",
+        filePath,
+        line,
+        `${field} is not an unambiguous local ${expected.join(" or ")} reference list.`,
+      );
+    } else {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_AMBIGUOUS_REFERENCE",
+        filePath,
+        line,
+        `${field} must contain only local reference IDs or an existing qualified reference array.`,
+      );
+    }
+    return undefined;
+  }
+
+  const targets: string[] = [];
+  for (const id of ids) {
+    const target = localTarget(model, id, expected, filePath, line, field, diagnostics);
+    if (!target) return undefined;
+    targets.push(target);
+  }
+
+  return `[${targets.join(", ")}]`;
+}
+
+function migrateField(
+  source: string,
+  node: SpecLineNode,
+  model: SpecModel,
+  filePath: string,
+  field: string,
+  expected: readonly SpecObjectKind[],
+  edits: SourceEdit[],
+  diagnostics: RepositoryDiagnostic[],
+  allowSuffix = false,
+): void {
+  if (allowSuffix) {
+    migrateEnforcedBy(source, node, model, filePath, edits, diagnostics);
+    return;
+  }
+  const spans: { readonly span: FieldValueSpan; readonly line: number }[] = [];
+  const fieldSpan = fieldValueSpan(source, node, field);
+  if (fieldSpan?.value) spans.push({ span: fieldSpan, line: node.line });
+  for (const child of node.children) {
+    const childSpan = wholeLineValueSpan(source, child);
+    if (childSpan) spans.push({ span: childSpan, line: child.line });
+  }
+  for (const { span, line } of spans) {
+    const migrated = referenceArray(
+      model,
+      span.value,
+      expected,
+      filePath,
+      line,
+      field,
+      diagnostics,
+    );
+    if (migrated !== undefined && migrated !== span.value) {
+      edits.push({ start: span.start, end: span.end, replacement: migrated });
+    }
+  }
+}
+
+function migrateEnforcedBy(
+  source: string,
+  node: SpecLineNode,
+  model: SpecModel,
+  filePath: string,
+  edits: SourceEdit[],
+  diagnostics: RepositoryDiagnostic[],
+): void {
+  const values: { readonly span: FieldValueSpan; readonly line: number }[] = [];
+  const fieldSpan = fieldValueSpan(source, node, "enforced-by");
+  if (fieldSpan?.value) values.push({ span: fieldSpan, line: node.line });
+  for (const child of node.children) {
+    const childSpan = wholeLineValueSpan(source, child);
+    if (childSpan) values.push({ span: childSpan, line: child.line });
+  }
+  if (!values.length) {
+    diagnostic(
+      diagnostics,
+      "MIGRATION_AMBIGUOUS_REFERENCE",
+      filePath,
+      node.line,
+      "enforced-by must contain a mechanism or a non-empty invariant reference array.",
+    );
+    return;
+  }
+  for (const { span, line } of values) {
+    const replacement = migrateEnforcedByValue(span.value, model, filePath, line, diagnostics);
+    if (replacement !== undefined && replacement !== span.value) {
+      edits.push({ start: span.start, end: span.end, replacement });
+    }
+  }
+}
+
+function migrateEnforcedByValue(
+  value: string,
+  model: SpecModel,
+  filePath: string,
+  line: number,
+  diagnostics: RepositoryDiagnostic[],
+): string | undefined {
+  const qualified = parseReferenceArrayPrefix(value);
+  if (qualified) {
+    return referenceArray(model, value, ["I"], filePath, line, "enforced-by", diagnostics, true);
+  }
+
+  const directIds = /^I\d+(?:[ \t]+I\d+)*$/.exec(value)?.[0];
+  const commaSuffix = /^(I\d+(?:[ \t]+I\d+)*)([ \t]*,[ \t]*)(.*)$/.exec(value);
+  const conjunctionSuffix = /^(I\d+(?:[ \t]+I\d+)*)([ \t]+)(and\b.*)$/i.exec(value);
+  const ids = directIds ?? commaSuffix?.[1] ?? conjunctionSuffix?.[1];
+  if (ids) {
+    const refs = referenceArray(model, ids, ["I"], filePath, line, "enforced-by", diagnostics);
+    if (!refs) return undefined;
+    const suffix = commaSuffix
+      ? `${commaSuffix[2]}${commaSuffix[3]}`
+      : conjunctionSuffix
+        ? `, ${conjunctionSuffix[3]}`
+        : "";
+    if (containsUnqualifiedStableId(suffix)) {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_AMBIGUOUS_REFERENCE",
+        filePath,
+        line,
+        "enforced-by prose suffix contains an unqualified object ID.",
+      );
+      return undefined;
+    }
+    return `${refs}${suffix}`;
+  }
+
+  if (!value.startsWith("[") && !containsUnqualifiedStableId(value)) return value;
+  diagnostic(
+    diagnostics,
+    "MIGRATION_AMBIGUOUS_REFERENCE",
+    filePath,
+    line,
+    "enforced-by contains an object ID outside an unambiguous leading invariant list.",
+  );
+  return undefined;
+}
+
+function migrateLocalReferences(
+  candidate: Candidate,
+  diagnostics: RepositoryDiagnostic[],
+): SourceEdit[] {
+  const { document, model, path: filePath, source } = candidate;
+  const edits: SourceEdit[] = [];
+  const requirements = model.sections.find((section) => section.kind === "requirements");
+  for (const requirement of requirements?.entries ?? []) {
+    for (const field of requirement.children.filter((child) =>
+      /^supersedes(?:\s|$)/.test(child.content),
+    )) {
+      migrateField(source, field, model, filePath, "supersedes", ["R"], edits, diagnostics);
+    }
+  }
+
+  for (const owner of model.roots.filter((root) => /^owner\s+/.test(root.content))) {
+    for (const group of owner.children.filter((child) => child.content.trim() === "invariants")) {
+      for (const invariant of group.children) {
+        const line = lineBody(source, invariant.line);
+        if (!line || !/^I\d+\b/.test(line.body)) continue;
+        const citation = /\[([^\]]*)\]([ \t]*)$/.exec(line.body);
+        if (!citation) continue;
+        const rawArray = `[${citation[1]}]`;
+        const parsed = parseReferenceArray(rawArray);
+        let replacement: string | undefined;
+        if (parsed) {
+          replacement = rawArray;
+          for (const reference of parsed) {
+            if (
+              reference.artifactKind !== "spec" ||
+              reference.artifactId !== model.name ||
+              reference.specObjectKind !== "R"
+            ) {
+              diagnostic(
+                diagnostics,
+                "MIGRATION_AMBIGUOUS_REFERENCE",
+                filePath,
+                invariant.line,
+                "Invariant citation must target local requirements.",
+              );
+              replacement = undefined;
+              break;
+            }
+          }
+        } else if (/^R\d+(?:[ \t]+R\d+)*$/.test(citation[1]!)) {
+          replacement = referenceArray(
+            model,
+            citation[1]!,
+            ["R"],
+            filePath,
+            invariant.line,
+            "invariant citation",
+            diagnostics,
+          );
+        } else {
+          diagnostic(
+            diagnostics,
+            "MIGRATION_AMBIGUOUS_REFERENCE",
+            filePath,
+            invariant.line,
+            "Trailing invariant brackets are not an unambiguous local requirement citation.",
+          );
+        }
+        if (replacement && replacement !== rawArray) {
+          const start = line.body.indexOf(citation[0]);
+          const edit = replaceLinePart(
+            source,
+            invariant,
+            start,
+            start + rawArray.length,
+            replacement,
+          );
+          if (edit) edits.push(edit);
+        }
+      }
+    }
+  }
+
+  const coverage = model.sections.find((section) => section.kind === "coverage");
+  for (const row of coverage?.entries ?? []) {
+    const line = lineBody(source, row.line);
+    if (!line) continue;
+    const heading = /^(R\d+)(?=$|[ \t])/.exec(line.body);
+    if (heading) {
+      const replacement = localTarget(
+        model,
+        heading[1]!,
+        ["R"],
+        filePath,
+        row.line,
+        "coverage",
+        diagnostics,
+      );
+      if (replacement) {
+        const edit = replaceLinePart(source, row, 0, heading[1]!.length, replacement);
+        if (edit) edits.push(edit);
+      }
+    }
+    for (const field of row.children) {
+      if (/^enforced-by(?:\s|$)/.test(field.content)) {
+        migrateField(
+          source,
+          field,
+          model,
+          filePath,
+          "enforced-by",
+          ["I"],
+          edits,
+          diagnostics,
+          true,
+        );
+      } else if (/^proven-by(?:\s|$)/.test(field.content)) {
+        migrateField(source, field, model, filePath, "proven-by", ["T"], edits, diagnostics);
+      } else if (/^open-by(?:\s|$)/.test(field.content)) {
+        migrateField(
+          source,
+          field,
+          model,
+          filePath,
+          "open-by",
+          ["Q", "FB", "RK"],
+          edits,
+          diagnostics,
+        );
+      }
+    }
+  }
+
+  for (const root of model.roots) {
+    const name = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s|$)/.exec(root.content)?.[1];
+    if (name === "implements" || name === "depends") {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_AMBIGUOUS_FIELD",
+        filePath,
+        root.line,
+        `${name} has no settled mapping in the upgraded spec schema.`,
+      );
+    }
+  }
+
+  for (const issue of document.documentIssues) {
+    diagnostic(diagnostics, issue.code, filePath, issue.line, issue.message);
+  }
+  for (const issue of document.layout.syntaxIssues) {
+    diagnostic(
+      diagnostics,
+      issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      filePath,
+      issue.line,
+      issue.message,
+    );
+  }
+
+  return edits;
+}
+
+function preview(changes: readonly FileChange[]): FileChangePreview[] {
+  return changes.map((change) => ({
+    path: change.path,
+    action: "update",
+    before: change.expected,
+    after: change.content,
+  }));
+}
+
+/** Upgrade unambiguous legacy local .spec references across a repository atomically. */
+export async function migrateSpecReferences(
+  rootDirectory: string,
+  options: MigrateSpecReferencesOptions = {},
+): Promise<SpecReferenceMigrationResult> {
+  const root = resolve(rootDirectory);
+  const files = await listRepositoryFiles(root);
+  const candidates: Candidate[] = [];
+  for (const file of files) {
+    const extension = extname(file.path);
+    if (extension !== ".spec" && extension !== ".md") continue;
+    const source = await readFile(file.absolutePath, "utf8");
+    const kind: SpecDocumentKind = extension === ".spec" ? "spec" : "markdown";
+    if (kind === "markdown" && !/^```spec[ \t]*$/m.test(source)) continue;
+    const document = parseDocument(source, kind);
+    candidates.push({
+      path: file.path,
+      source,
+      kind,
+      document,
+      model: buildSpecModel(document.layout),
+    });
+  }
+
+  const diagnostics: RepositoryDiagnostic[] = [];
+  const firstPathById = new Map<string, string>();
+  for (const candidate of candidates) {
+    if (!candidate.model.name) {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_MISSING_SPEC_ID",
+        candidate.path,
+        1,
+        "Cannot qualify local references without one valid source spec ID.",
+      );
+      continue;
+    }
+    const existingPath = firstPathById.get(candidate.model.name);
+    if (existingPath) {
+      diagnostic(
+        diagnostics,
+        "MIGRATION_DUPLICATE_SPEC_ID",
+        candidate.path,
+        1,
+        `Spec ID ${candidate.model.name} is already declared in ${existingPath}.`,
+      );
+    } else {
+      firstPathById.set(candidate.model.name, candidate.path);
+    }
+  }
+
+  const changes: FileChange[] = [];
+  for (const candidate of candidates) {
+    const edits = migrateLocalReferences(candidate, diagnostics);
+    const content = edits.length > 0 ? applySourceEdits(candidate.source, edits) : candidate.source;
+    const parsed = validateDocument(parseDocument(content, candidate.kind));
+    for (const issue of parsed.diagnostics) {
+      diagnostic(diagnostics, issue.code, candidate.path, issue.line, issue.message);
+    }
+    if (content !== candidate.source) {
+      changes.push({ path: candidate.path, expected: candidate.source, content });
+    }
+  }
+
+  diagnostics.sort(compareDiagnostics);
+  if (diagnostics.length > 0) {
+    return { preview: preview(changes), diagnostics, written: false, cleanupWarnings: [] };
+  }
+  const result = await applyFileTransaction(root, changes, { dryRun: options.dryRun });
+  return { ...result, diagnostics: [], cleanupWarnings: result.cleanupWarnings };
+}
