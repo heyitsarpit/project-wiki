@@ -1,0 +1,41 @@
+{
+  "kind": "phase-tasks",
+  "filePath": "workflow/tasks/SchemaEpic/P3.task",
+  "projection": {
+    "kind": "phase-tasks",
+    "epicId": "SchemaEpic",
+    "id": "P3",
+    "line": 20,
+    "filePath": "workflow/tasks/SchemaEpic/P3.task",
+    "title": "Nested diagnostics",
+    "tasks": [
+      {
+        "id": "T1",
+        "title": "Retain exact source mapping",
+        "status": "open",
+        "priority": "P1",
+        "parent": [],
+        "blockedBy": [
+          {
+            "kind": "task",
+            "epicId": "SchemaEpic",
+            "taskId": 42,
+            "value": "@task.SchemaEpic.T42",
+            "line": 28
+          }
+        ],
+        "derivesFrom": [],
+        "satisfies": [],
+        "labels": [],
+        "comments": [
+          {
+            "timestamp": "2026-09-26T12:00:00Z",
+            "text": 99,
+            "line": 27
+          }
+        ],
+        "line": 22
+      }
+    ]
+  }
+}

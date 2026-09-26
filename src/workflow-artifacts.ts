@@ -1,4 +1,41 @@
 import { parseLayout, type SourceLine } from "./parser.js";
+import { decodeWorkflowModelProjection } from "./workflow-schema.js";
+import type {
+  EpicModel,
+  PhaseTasksModel,
+  PlanModel,
+  PlanObject,
+  TaskComment,
+  TaskModel,
+  WorkflowPlanReference,
+  WorkflowReference,
+  WorkflowTaskReference,
+} from "./workflow-schema.js";
+
+export {
+  decodeWorkflowModelProjection,
+  EpicModelSchema,
+  PhaseTasksModelSchema,
+  PlanModelSchema,
+  PlanObjectSchema,
+  TaskCommentSchema,
+  TaskModelSchema,
+  WorkflowPlanReferenceSchema,
+  WorkflowReferenceSchema,
+  WorkflowTaskReferenceSchema,
+} from "./workflow-schema.js";
+export type {
+  EpicModel,
+  PhaseTasksModel,
+  PlanModel,
+  PlanObject,
+  TaskComment,
+  TaskModel,
+  WorkflowModelProjectionResult,
+  WorkflowPlanReference,
+  WorkflowReference,
+  WorkflowTaskReference,
+} from "./workflow-schema.js";
 
 export interface WorkflowArtifactDiagnostic {
   readonly code: string;
@@ -11,27 +48,6 @@ export interface WorkflowArtifactDiagnostic {
 export interface WorkflowArtifactResult<T> {
   readonly model: T;
   readonly diagnostics: readonly WorkflowArtifactDiagnostic[];
-}
-
-export interface PlanObject {
-  readonly id: string;
-  readonly title: string;
-  readonly description?: string;
-  readonly line: number;
-}
-
-export interface PlanModel {
-  readonly kind: "plan";
-  readonly id: string;
-  readonly line: number;
-  readonly filePath: string;
-  readonly title: string;
-  readonly status?: string;
-  readonly goal: string;
-  readonly outcomes: readonly PlanObject[];
-  readonly decisions: readonly PlanObject[];
-  readonly constraints: readonly PlanObject[];
-  readonly questions: readonly PlanObject[];
 }
 
 type PlanSection = "outcomes" | "decisions" | "constraints" | "questions";
@@ -360,7 +376,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
       "Plan must have exactly one goal field.",
     );
 
-  const model: PlanModel = {
+  const projection: unknown = {
     kind: "plan",
     id,
     line: headerLine?.number ?? 1,
@@ -373,6 +389,22 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
     constraints: collections.constraints,
     questions: collections.questions,
   };
+  const admitted = decodeWorkflowModelProjection("plan", projection, filePath);
+  diagnostics.push(...admitted.diagnostics);
+  const model = admitted.admitted
+    ? admitted.model
+    : {
+        kind: "plan" as const,
+        id,
+        line: headerLine?.number ?? 1,
+        filePath,
+        title: "",
+        goal: "",
+        outcomes: [],
+        decisions: [],
+        constraints: [],
+        questions: [],
+      };
   return { result: { model, diagnostics }, formatRoles };
 }
 
@@ -403,74 +435,6 @@ export function formatPlan(source: string, filePath: string): string {
   });
   const output = canonical.join("\n");
   return `${output}\n`;
-}
-
-export interface WorkflowPlanReference {
-  readonly kind: "plan";
-  readonly planId: string;
-  readonly objectId?: string;
-  readonly value: string;
-  readonly line: number;
-}
-
-export interface WorkflowTaskReference {
-  readonly kind: "task";
-  readonly epicId: string;
-  readonly taskId: string;
-  readonly value: string;
-  readonly line: number;
-}
-
-export type WorkflowReference = WorkflowPlanReference | WorkflowTaskReference;
-
-export interface EpicModel {
-  readonly kind: "epic";
-  readonly id: string;
-  readonly line: number;
-  readonly filePath: string;
-  readonly title: string;
-  readonly status: string;
-  readonly description?: string;
-  readonly blockedBy: readonly WorkflowTaskReference[];
-  readonly derivesFrom: readonly WorkflowPlanReference[];
-}
-
-export interface TaskComment {
-  readonly timestamp: string;
-  readonly text: string;
-  readonly line: number;
-}
-
-export interface TaskModel {
-  readonly id: string;
-  readonly title: string;
-  readonly status: string;
-  readonly priority: string;
-  readonly parent: readonly WorkflowTaskReference[];
-  readonly blockedBy: readonly WorkflowTaskReference[];
-  readonly derivesFrom: readonly WorkflowPlanReference[];
-  readonly satisfies: readonly WorkflowPlanReference[];
-  readonly workType?: string;
-  readonly assignee?: string;
-  readonly labels: readonly string[];
-  readonly deferUntil?: string;
-  readonly description?: string;
-  readonly acceptance?: string;
-  readonly comments: readonly TaskComment[];
-  readonly deletedAt?: string;
-  readonly deletionReason?: string;
-  readonly cleanupWhenUnreferenced?: boolean;
-  readonly line: number;
-}
-
-export interface PhaseTasksModel {
-  readonly kind: "phase-tasks";
-  readonly epicId: string;
-  readonly id: string;
-  readonly line: number;
-  readonly filePath: string;
-  readonly title: string;
-  readonly tasks: readonly TaskModel[];
 }
 
 const taskStatuses = new Set(["draft", "open", "in_progress", "review", "done", "tombstone"]);
@@ -810,7 +774,7 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       "Epic must have exactly one status.",
     );
 
-  const model: EpicModel = {
+  const projection: unknown = {
     kind: "epic",
     id,
     line: headerLine?.number ?? 1,
@@ -821,6 +785,20 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     blockedBy,
     derivesFrom,
   };
+  const admitted = decodeWorkflowModelProjection("epic", projection, filePath);
+  diagnostics.push(...admitted.diagnostics);
+  const model = admitted.admitted
+    ? admitted.model
+    : {
+        kind: "epic" as const,
+        id,
+        line: headerLine?.number ?? 1,
+        filePath,
+        title: "",
+        status: "",
+        blockedBy: [],
+        derivesFrom: [],
+      };
   return { result: { model, diagnostics }, formatRoles };
 }
 
@@ -1317,7 +1295,7 @@ function internalPhaseTasks(
       index = parsed.next;
     }
   }
-  const model: PhaseTasksModel = {
+  const projection: unknown = {
     kind: "phase-tasks",
     epicId,
     id: phaseId,
@@ -1326,6 +1304,19 @@ function internalPhaseTasks(
     title,
     tasks,
   };
+  const admitted = decodeWorkflowModelProjection("phase-tasks", projection, filePath);
+  diagnostics.push(...admitted.diagnostics);
+  const model = admitted.admitted
+    ? admitted.model
+    : {
+        kind: "phase-tasks" as const,
+        epicId,
+        id: phaseId,
+        line: headerLine?.number ?? 1,
+        filePath,
+        title: "",
+        tasks: [],
+      };
   return { result: { model, diagnostics }, formatRoles };
 }
 

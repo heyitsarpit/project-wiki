@@ -1,0 +1,14 @@
+[
+  {
+    "code": "WORKFLOW_MODEL_SCHEMA",
+    "filePath": "workflow/plans/SchemaPlan.plan",
+    "line": 14,
+    "path": "model.outcomes[0].title"
+  },
+  {
+    "code": "WORKFLOW_MODEL_SCHEMA",
+    "filePath": "workflow/plans/SchemaPlan.plan",
+    "line": 14,
+    "path": "model.outcomes[0].description"
+  }
+]

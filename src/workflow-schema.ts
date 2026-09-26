@@ -1,0 +1,222 @@
+import { Result, Schema, SchemaIssue } from "effect";
+
+export const WorkflowPlanReferenceSchema = Schema.Struct({
+  kind: Schema.Literal("plan"),
+  planId: Schema.String,
+  objectId: Schema.optionalKey(Schema.String),
+  value: Schema.String,
+  line: Schema.Number,
+});
+export type WorkflowPlanReference = typeof WorkflowPlanReferenceSchema.Type;
+
+export const WorkflowTaskReferenceSchema = Schema.Struct({
+  kind: Schema.Literal("task"),
+  epicId: Schema.String,
+  taskId: Schema.String,
+  value: Schema.String,
+  line: Schema.Number,
+});
+export type WorkflowTaskReference = typeof WorkflowTaskReferenceSchema.Type;
+
+export const WorkflowReferenceSchema = Schema.Union([
+  WorkflowPlanReferenceSchema,
+  WorkflowTaskReferenceSchema,
+]).pipe(Schema.toTaggedUnion("kind"));
+export type WorkflowReference = typeof WorkflowReferenceSchema.Type;
+
+export const PlanObjectSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  line: Schema.Number,
+});
+export type PlanObject = typeof PlanObjectSchema.Type;
+
+export const PlanModelSchema = Schema.Struct({
+  kind: Schema.Literal("plan"),
+  id: Schema.String,
+  line: Schema.Number,
+  filePath: Schema.String,
+  title: Schema.String,
+  status: Schema.optionalKey(Schema.String),
+  goal: Schema.String,
+  outcomes: Schema.Array(PlanObjectSchema),
+  decisions: Schema.Array(PlanObjectSchema),
+  constraints: Schema.Array(PlanObjectSchema),
+  questions: Schema.Array(PlanObjectSchema),
+});
+export type PlanModel = typeof PlanModelSchema.Type;
+
+export const EpicModelSchema = Schema.Struct({
+  kind: Schema.Literal("epic"),
+  id: Schema.String,
+  line: Schema.Number,
+  filePath: Schema.String,
+  title: Schema.String,
+  status: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
+  derivesFrom: Schema.Array(WorkflowPlanReferenceSchema),
+});
+export type EpicModel = typeof EpicModelSchema.Type;
+
+export const TaskCommentSchema = Schema.Struct({
+  timestamp: Schema.String,
+  text: Schema.String,
+  line: Schema.Number,
+});
+export type TaskComment = typeof TaskCommentSchema.Type;
+
+export const TaskModelSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  status: Schema.String,
+  priority: Schema.String,
+  parent: Schema.Array(WorkflowTaskReferenceSchema),
+  blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
+  derivesFrom: Schema.Array(WorkflowPlanReferenceSchema),
+  satisfies: Schema.Array(WorkflowPlanReferenceSchema),
+  workType: Schema.optionalKey(Schema.String),
+  assignee: Schema.optionalKey(Schema.String),
+  labels: Schema.Array(Schema.String),
+  deferUntil: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  acceptance: Schema.optionalKey(Schema.String),
+  comments: Schema.Array(TaskCommentSchema),
+  deletedAt: Schema.optionalKey(Schema.String),
+  deletionReason: Schema.optionalKey(Schema.String),
+  cleanupWhenUnreferenced: Schema.optionalKey(Schema.Boolean),
+  line: Schema.Number,
+});
+export type TaskModel = typeof TaskModelSchema.Type;
+
+export const PhaseTasksModelSchema = Schema.Struct({
+  kind: Schema.Literal("phase-tasks"),
+  epicId: Schema.String,
+  id: Schema.String,
+  line: Schema.Number,
+  filePath: Schema.String,
+  title: Schema.String,
+  tasks: Schema.Array(TaskModelSchema),
+});
+export type PhaseTasksModel = typeof PhaseTasksModelSchema.Type;
+
+export interface WorkflowArtifactSchemaDiagnostic {
+  readonly code: "WORKFLOW_MODEL_SCHEMA";
+  readonly severity: "error";
+  readonly filePath: string;
+  readonly line: number;
+  readonly message: string;
+}
+
+export type WorkflowModelProjectionResult<T> =
+  | { readonly admitted: true; readonly model: T; readonly diagnostics: readonly [] }
+  | {
+      readonly admitted: false;
+      readonly diagnostics: readonly WorkflowArtifactSchemaDiagnostic[];
+    };
+
+interface FormattedSchemaIssue {
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+}
+
+function formattedSchemaIssues(
+  issue: SchemaIssue.Issue,
+  path: readonly PropertyKey[] = [],
+): FormattedSchemaIssue[] {
+  switch (issue._tag) {
+    case "Pointer":
+      return formattedSchemaIssues(issue.issue, [...path, ...issue.path]);
+    case "Composite":
+    case "AnyOf":
+      return issue.issues.flatMap((child) => formattedSchemaIssues(child, path));
+    case "Filter":
+    case "Encoding":
+      return formattedSchemaIssues(issue.issue, path);
+    default:
+      return [{ path, message: SchemaIssue.makeFormatterDefault()(issue) }];
+  }
+}
+
+function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): number {
+  if (typeof projection !== "object" || projection === null) return 1;
+
+  let current: unknown = projection;
+  let line =
+    "line" in projection && typeof projection.line === "number" && Number.isFinite(projection.line)
+      ? projection.line
+      : 1;
+  for (const part of path) {
+    if (typeof current !== "object" || current === null || !Reflect.has(current, part)) break;
+    current = Reflect.get(current, part);
+    if (typeof current !== "object" || current === null) continue;
+    const sourceLine = "line" in current ? current.line : undefined;
+    const physicalLine = "number" in current ? current.number : undefined;
+    if (typeof sourceLine === "number" && Number.isFinite(sourceLine)) line = sourceLine;
+    else if (typeof physicalLine === "number" && Number.isFinite(physicalLine)) line = physicalLine;
+  }
+  return line;
+}
+
+function displaySchemaPath(path: readonly PropertyKey[]): string {
+  return path.reduce<string>(
+    (formatted, part) =>
+      typeof part === "number" ? `${formatted}[${part}]` : `${formatted}.${String(part)}`,
+    "model",
+  );
+}
+
+function decodeProjection<T>(
+  schema: Schema.Codec<T>,
+  projection: unknown,
+  filePath: string,
+): WorkflowModelProjectionResult<T> {
+  const decoded = Schema.decodeUnknownResult(schema, { errors: "all" })(projection);
+  if (Result.isSuccess(decoded)) {
+    return { admitted: true, model: decoded.success, diagnostics: [] };
+  }
+  return {
+    admitted: false,
+    diagnostics: formattedSchemaIssues(decoded.failure.issue).map(({ path, message }) => ({
+      code: "WORKFLOW_MODEL_SCHEMA",
+      severity: "error",
+      filePath,
+      line: diagnosticLine(projection, path),
+      message: `${message} at ${displaySchemaPath(path)}.`,
+    })),
+  };
+}
+
+export function decodeWorkflowModelProjection(
+  kind: "plan",
+  projection: unknown,
+  filePath: string,
+): WorkflowModelProjectionResult<PlanModel>;
+export function decodeWorkflowModelProjection(
+  kind: "epic",
+  projection: unknown,
+  filePath: string,
+): WorkflowModelProjectionResult<EpicModel>;
+export function decodeWorkflowModelProjection(
+  kind: "phase-tasks",
+  projection: unknown,
+  filePath: string,
+): WorkflowModelProjectionResult<PhaseTasksModel>;
+export function decodeWorkflowModelProjection(
+  kind: "plan" | "epic" | "phase-tasks",
+  projection: unknown,
+  filePath: string,
+):
+  | WorkflowModelProjectionResult<PlanModel>
+  | WorkflowModelProjectionResult<EpicModel>
+  | WorkflowModelProjectionResult<PhaseTasksModel> {
+  switch (kind) {
+    case "plan":
+      return decodeProjection(PlanModelSchema, projection, filePath);
+    case "epic":
+      return decodeProjection(EpicModelSchema, projection, filePath);
+    case "phase-tasks":
+      return decodeProjection(PhaseTasksModelSchema, projection, filePath);
+  }
+}

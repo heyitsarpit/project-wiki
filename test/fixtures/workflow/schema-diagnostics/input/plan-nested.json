@@ -1,0 +1,23 @@
+{
+  "kind": "plan",
+  "filePath": "workflow/plans/SchemaPlan.plan",
+  "projection": {
+    "kind": "plan",
+    "id": "SchemaPlan",
+    "line": 1,
+    "filePath": "workflow/plans/SchemaPlan.plan",
+    "title": "Schema plan",
+    "goal": "Keep nested model projections typed.",
+    "outcomes": [
+      {
+        "id": "O1",
+        "title": 17,
+        "description": false,
+        "line": 14
+      }
+    ],
+    "decisions": [],
+    "constraints": [],
+    "questions": []
+  }
+}
