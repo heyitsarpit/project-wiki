@@ -48,6 +48,15 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - A tombstone retains its task ID and title and has one non-empty deletion reason. Tombstones resolve references, satisfy blockers, and are excluded from active-work progress.
 - The exact field spellings in the grammar files are syntax proposals; they must preserve the relationship meanings and cardinalities in this decision record.
 
+### Schema and parser ownership
+
+- Effect v4 `Schema` is the single source of truth for runtime schemas of authored semantic artifacts and for their inferred TypeScript model types: plans, Epics, phases, tasks, and specs. Do not maintain a separate hand-written model interface or a duplicate semantic validator for the same shape.
+- Langium remains the `.spec` and workflow grammar parser and owns source spans. Decode each artifact's Langium parse projection once at the semantic admission boundary with its Effect `Schema`; carry source-span information through the projection so schema issues retain the correct repository path and source location.
+- Cross-file graph validation, readiness, ordering, and progress remain plain functions over schema-admitted models. Effect owns filesystem and repository-lock coordination; it does not replace or wrap pure validation algorithms as effectful services.
+- Pin the `effect` package to `4.0.0-rc.112`, matching the current `/Users/arpit/Developer/flow-state/package.json` and `nub.lock`. Revisit that exact pin only if focused compatibility evidence from this project or official Effect v4 documentation supports changing it.
+- Effect v4 Schema reference: [official introduction](https://effect.website/docs/v4/schema/introduction).
+- These boundaries do not change the accepted grammar, artifact layout, relationship model, or CLI families.
+
 ### Stable IDs and ordering
 
 - Logical IDs remain stable; changing the meaning of an artifact does not silently renumber its IDs.
@@ -98,6 +107,15 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Deleting a task retains an ID-preserving tombstone with title and reason. Tombstones resolve references and count as complete for blockers. --cleanup opts a tombstone into automatic purge once no incoming reference of any kind remains; a cleanup sweep finds eligible tombstones.
 - Epics are closed or archived, not removed while they contain tasks. A phase is removable only when empty.
 - An Epic is a top-level work stream with its own lifecycle status and optional blocker array. Epic blockers are task references and gate every task below that Epic; this does not add an Epic task status or a new task status.
+
+### Repository consistency and write guarantees
+
+- Effect owns filesystem and repository-lock coordination. Every workflow repository mutation uses one repository-scoped writer lock acquired before discovery and the initial repository snapshot. Hold it through proposed-state construction, full-repository validation, and commit. A queued writer takes a fresh discovery/snapshot only after it acquires the lock; it never validates a snapshot captured while waiting. State-derived dry-run previews use the same lock while producing their preview, then release without writing.
+- Release the lock after success and every failure path; process termination must not strand an active lock. A lock acquisition failure is an operational error and leaves repository files unchanged. The lock serializes workflow writers; expected-content/preflight checks remain in place to detect edits by non-cooperating external writers.
+- Use a centralized locale-independent comparison policy for observable path, identifier, diagnostic, cycle, and readiness ordering. Use the natural T/P key order for task and phase IDs (for example, T1, T1A, T1A1, T1B, T2 and P1, P1A, P1B, P2). Do not let host locale change output order.
+- Core code owns repository-check composition and returns structured results/diagnostics. The CLI parses arguments and renders those results; it does not independently compose discovery, Langium parsing, Schema decoding, and graph validation.
+- File transactions stage changes and attempt best-effort rollback when a commit failure is caught. If rollback is incomplete, report that explicitly and preserve recoverable backups or unexpected concurrent content; never report success or silently overwrite that content. The current transaction has no journal and is not crash-atomic across multiple paths: process termination or power loss between path changes can leave a partial state and stage/backup files. The supported guarantee is rollback on handled failures, not automatic recovery after a crash. Document this boundary and the safe manual inspection/recovery steps; do not claim crash atomicity.
+- After an interrupted transaction, stop workflow writes. Do not automatically remove `.codex-*.tmp` or `.codex-*.bak` files. Inspect each target and sibling stage/backup against version control and any known pre-transaction state; preserve unexplained or externally changed content. Restore only from a verified source, run `workflow check` once repository contents are coherent, and retry only after it passes. There is no supported automatic crash-recovery command in v1.
 
 ### Revisable implementation defaults
 
