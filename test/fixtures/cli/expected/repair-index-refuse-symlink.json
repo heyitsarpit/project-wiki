@@ -1,5 +1,6 @@
 {
   "status": 1,
   "stderrNonEmpty": true,
+  "stderrContains": ["spec.index"],
   "repositoryState": "unchanged"
 }

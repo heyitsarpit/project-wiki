@@ -1,5 +1,10 @@
 {
   "status": 0,
-  "stdoutJson": { "ok": true, "command": "repair index" },
+  "stdoutJson": {
+    "ok": true,
+    "command": "repair index",
+    "paths": ["specs/One.spec"],
+    "written": false
+  },
   "repositoryState": "unchanged"
 }

@@ -70,6 +70,7 @@ const scenarioNames = [
   "repair-index-missing-dry-run",
   "repair-index-missing-write-idempotent",
   "repair-index-stale-dry-run",
+  "repair-index-stale-write",
   "repair-index-write-sorted-idempotent",
   "repair-index-duplicate-no-partial",
   "repair-index-refuse-symlink",
@@ -98,12 +99,14 @@ for (const name of scenarioNames) {
       stderr?: string;
       stdoutJson?: Record<string, unknown>;
       stderrNonEmpty?: boolean;
+      stderrContains?: string[];
       results?: Array<{
         status: number;
         stdout?: string;
         stderr?: string;
         stdoutJson?: Record<string, unknown>;
         stderrNonEmpty?: boolean;
+        stderrContains?: string[];
       }>;
       repositoryState?: "unchanged";
       finalFiles?: Record<string, string | { fixture: string }>;
@@ -166,6 +169,12 @@ for (const name of scenarioNames) {
         }
         if (expectedRun.stderrNonEmpty)
           assert.ok(result.stderr.length > 0, "error output is present");
+        for (const expectedText of expectedRun.stderrContains ?? []) {
+          const text = expectedText
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.ok(result.stderr.includes(text), `stderr contains ${JSON.stringify(text)}`);
+        }
         if (expectedRun.stdoutJson) {
           const actualJson = JSON.parse(result.stdout) as Record<string, unknown>;
           for (const [key, value] of Object.entries(expectedRun.stdoutJson)) {
