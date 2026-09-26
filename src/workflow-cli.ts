@@ -1,6 +1,9 @@
-import { lstat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { validateRepository } from "./repository-graph.js";
+import { discoverRepository, type RepositoryDiagnostic } from "./repository.js";
 
 export const workflowFamilies = ["check", "write", "query", "repair", "data"] as const;
 type WorkflowFamily = (typeof workflowFamilies)[number];
@@ -109,6 +112,55 @@ async function assertRootDirectory(root: string | undefined): Promise<void> {
   }
 }
 
+function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+  return (
+    left.filePath.localeCompare(right.filePath) ||
+    left.line - right.line ||
+    left.code.localeCompare(right.code)
+  );
+}
+
+async function specIndexDiagnostic(
+  root: string,
+  discoveredPaths: readonly string[],
+): Promise<RepositoryDiagnostic | undefined> {
+  const indexPath = join(root, "spec.index");
+  let details;
+  try {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) {
+      return {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_MISSING",
+        message: "spec.index is missing; run workflow repair index.",
+      };
+    }
+    throw error;
+  }
+  if (details.isSymbolicLink() || !details.isFile()) {
+    return {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_NOT_REGULAR",
+      message: "spec.index must be a regular file.",
+    };
+  }
+
+  const currentContents = await readFile(indexPath, "utf8");
+  const expectedContents = discoveredPaths.length ? `${discoveredPaths.join("\n")}\n` : "";
+  if (currentContents !== expectedContents) {
+    return {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_STALE",
+      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+    };
+  }
+  return undefined;
+}
+
 async function runCheck(args: readonly string[], options: CommandOptions): Promise<number> {
   if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
     const usage = "workflow check [path] [--json] [--root <dir>]";
@@ -118,11 +170,34 @@ async function runCheck(args: readonly string[], options: CommandOptions): Promi
       `Usage: ${usage}\n`,
     );
   }
-  if (args.length) {
+  if (args.length > 1 || (args.length === 1 && options.root !== undefined)) {
     return usageError("Usage: workflow check [path] [--json] [--root <dir>]", helpText);
   }
-  await assertRootDirectory(options.root);
-  return usageError("Usage: workflow check [path] [--json] [--root <dir>]", helpText);
+
+  const root = resolve(options.root ?? args[0] ?? process.cwd());
+  await assertRootDirectory(root);
+  const discovery = await discoverRepository(root);
+  const diagnostics = validateRepository(discovery);
+  const indexDiagnostic = await specIndexDiagnostic(
+    root,
+    discovery.specs.map(({ path }) => path),
+  );
+  if (indexDiagnostic) diagnostics.push(indexDiagnostic);
+  diagnostics.sort(compareDiagnostics);
+
+  const result = {
+    ok: diagnostics.length === 0,
+    command: "check",
+    root,
+    diagnostics,
+  };
+  const human = diagnostics.length
+    ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
+        .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+        .join("\n")}\n`
+    : "Repository is valid.\n";
+  writeWorkflowResult(result, { json: options.json, human });
+  return result.ok ? 0 : 1;
 }
 
 async function runRepair(args: readonly string[], options: CommandOptions): Promise<number> {

@@ -1,0 +1,6 @@
+{
+  "status": 1,
+  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[{\"filePath\":\"specs/second.spec\",\"line\":1,\"code\":\"DUPLICATE_SPEC_ID\",\"message\":\"Spec ID ActorLeaseDisposal is already declared in specs/first.spec.\"}]}\n",
+  "stderr": "",
+  "repositoryState": "unchanged"
+}

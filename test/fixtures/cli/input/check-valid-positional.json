@@ -1,0 +1,9 @@
+{
+  "args": ["check", "$ROOT"],
+  "files": {
+    "specs/ActorLeaseDisposal.spec": {
+      "fixture": "../../expected/actor-lifecycle.spec"
+    },
+    "spec.index": "specs/ActorLeaseDisposal.spec\n"
+  }
+}

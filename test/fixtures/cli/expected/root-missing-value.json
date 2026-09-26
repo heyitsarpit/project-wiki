@@ -1,5 +1,6 @@
 {
   "status": 2,
   "stdout": "",
-  "stderr": "--root requires a directory path.\nUsage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\nFamilies: check, write, query, repair, data\n"
+  "stderr": "--root requires a directory path.\nUsage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\nFamilies: check, write, query, repair, data\n",
+  "repositoryState": "unchanged"
 }

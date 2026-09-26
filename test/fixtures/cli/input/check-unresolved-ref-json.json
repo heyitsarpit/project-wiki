@@ -1,0 +1,9 @@
+{
+  "args": ["check", "--json"],
+  "files": {
+    "specs/QualifiedReferences.spec": {
+      "fixture": "../../expected/qualified-references.spec"
+    },
+    "spec.index": "specs/QualifiedReferences.spec\n"
+  }
+}

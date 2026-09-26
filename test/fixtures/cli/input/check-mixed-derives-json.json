@@ -1,0 +1,16 @@
+{
+  "args": ["check", "--json"],
+  "files": {
+    "workflow/plans/RebuildWorkflow.plan": {
+      "fixture": "../../workflow/expected/plans/RebuildWorkflow.plan"
+    },
+    "workflow/tasks/RebuildWorkflow/epic.task": "epic RebuildWorkflow\n    title Rebuild workflow\n    status active\n",
+    "workflow/tasks/RebuildWorkflow/P1.task": {
+      "fixture": "../../workflow/expected/tasks/RebuildWorkflow/P1.task"
+    },
+    "specs/QualifiedReferences.spec": {
+      "fixture": "./mixed/QualifiedReferences.spec"
+    },
+    "spec.index": "specs/QualifiedReferences.spec\n"
+  }
+}

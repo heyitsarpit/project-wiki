@@ -1,5 +1,6 @@
 {
   "status": 0,
   "stdout": "{\"ok\":true,\"command\":\"help\",\"families\":[\"check\",\"write\",\"query\",\"repair\",\"data\"]}\n",
-  "stderr": ""
+  "stderr": "",
+  "repositoryState": "unchanged"
 }

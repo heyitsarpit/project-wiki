@@ -1,0 +1,6 @@
+{
+  "status": 0,
+  "stdout": "{\"ok\":true,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[]}\n",
+  "stderr": "",
+  "repositoryState": "unchanged"
+}

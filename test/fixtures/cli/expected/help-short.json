@@ -1,5 +1,6 @@
 {
   "status": 0,
   "stdout": "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\nFamilies: check, write, query, repair, data\n",
-  "stderr": ""
+  "stderr": "",
+  "repositoryState": "unchanged"
 }
