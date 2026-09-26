@@ -30,7 +30,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Plans live at workflow/plans/<plan-id>.plan.
 - Each Epic is a directory at workflow/tasks/<epic-id>/, with an epic.task metadata file.
 - Each phase has one task file containing all tasks in that Epic phase: workflow/tasks/<epic-id>/<phase-id>.task.
-- .spec files remain distributed beside relevant code. Discovery scans candidate .spec files independently of spec.index, pruning .git, node_modules, generated output, and test/fixtures. Same-basename specs are allowed because paths, not basenames, identify files.
+- .spec files remain distributed beside relevant code. Discovery scans candidate .spec files independently of spec.index, pruning `.git/`, `node_modules/`, `dist/`, `src/language/generated/`, and `test/fixtures/`; it does not follow symlinked directories. Same-basename specs are allowed because paths, not basenames, identify files.
 - The repository root spec.index contains only sorted, newline-separated, POSIX repository-relative file paths. It contains no IDs or other metadata. Index repair preflights candidate specs for parse/local-schema errors and duplicate spec IDs, then writes atomically; any preflight error leaves the index unchanged. Cross-file reference lookup and graph validation belong to T2A.
 - A reference resolves by logical ID through repository discovery, not by embedding the source file path.
 
