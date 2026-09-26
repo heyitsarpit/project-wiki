@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stdoutJson": { "ok": true, "command": "repair format" }
+    },
+    {
+      "status": 0,
+      "stdoutJson": { "ok": true, "command": "repair format" }
+    }
+  ],
+  "finalFiles": {
+    "specs/ActorLeaseDisposal.spec": {
+      "fixture": "../../expected/actor-lifecycle.spec"
+    },
+    "docs/Guide.md": "Context before\r\n\r\n```spec\r\nspec Guide\nstatus    proposed\nbasis     inferred\nlocation  docs/guide\n```\r\n\r\nContext after\r\n",
+    "workflow/plans/RebuildWorkflow.plan": {
+      "fixture": "../../workflow/expected/plans/RebuildWorkflow.plan"
+    },
+    "workflow/tasks/RebuildWorkflow/epic.task": {
+      "fixture": "../../workflow/expected/tasks/RebuildWorkflow/epic.task"
+    },
+    "workflow/tasks/RebuildWorkflow/P1.task": {
+      "fixture": "../../workflow/expected/tasks/RebuildWorkflow/P1.task"
+    }
+  },
+  "finalFileModes": {
+    "specs/ActorLeaseDisposal.spec": 416,
+    "docs/Guide.md": 384,
+    "workflow/plans/RebuildWorkflow.plan": 416,
+    "workflow/tasks/RebuildWorkflow/epic.task": 420,
+    "workflow/tasks/RebuildWorkflow/P1.task": 416
+  }
+}

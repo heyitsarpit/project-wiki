@@ -1,0 +1,30 @@
+{
+  "runs": [
+    ["repair", "format", "--write", "--root", "$ROOT", "--json"],
+    ["repair", "format", "--check", "--root", "$ROOT", "--json"]
+  ],
+  "files": {
+    "specs/ActorLeaseDisposal.spec": {
+      "fixture": "../../input/actor-lifecycle.spec"
+    },
+    "docs/Guide.md": "Context before\r\n\r\n```spec\r\nspec Guide\r\nstatus proposed\r\nbasis inferred\r\nlocation docs/guide\r\n```\r\n\r\nContext after\r\n",
+    "workflow/plans/RebuildWorkflow.plan": {
+      "fixture": "../../workflow/input/plans/RebuildWorkflow.plan"
+    },
+    "workflow/tasks/RebuildWorkflow/epic.task": {
+      "fixture": "../../workflow/input/tasks/RebuildWorkflow/epic.task"
+    },
+    "workflow/tasks/RebuildWorkflow/P1.task": {
+      "fixture": "../../workflow/input/tasks/RebuildWorkflow/P1.task"
+    },
+    "spec.index": "stale/should-remain.spec\n",
+    "notes/keep.txt": "keep this unsupported file byte-for-byte\n"
+  },
+  "fileModes": {
+    "specs/ActorLeaseDisposal.spec": 416,
+    "docs/Guide.md": 384,
+    "workflow/plans/RebuildWorkflow.plan": 416,
+    "workflow/tasks/RebuildWorkflow/epic.task": 420,
+    "workflow/tasks/RebuildWorkflow/P1.task": 416
+  }
+}

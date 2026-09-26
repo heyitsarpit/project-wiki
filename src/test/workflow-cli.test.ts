@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -50,6 +62,17 @@ const scenarioNames = [
   "check-duplicate-spec-json",
   "check-unresolved-ref-json",
   "check-mixed-derives-json",
+  "repair-format-write-all",
+  "repair-format-check-needed",
+  "repair-format-target-scope",
+  "repair-format-refuse-no-partial",
+  "repair-format-refuse-symlink",
+  "repair-index-missing-dry-run",
+  "repair-index-missing-write-idempotent",
+  "repair-index-stale-dry-run",
+  "repair-index-write-sorted-idempotent",
+  "repair-index-duplicate-no-partial",
+  "repair-index-refuse-symlink",
 ] as const;
 
 for (const name of scenarioNames) {
@@ -61,16 +84,30 @@ for (const name of scenarioNames) {
       new URL(`../../test/fixtures/cli/expected/${name}.json`, import.meta.url),
     );
     const scenario = JSON.parse(await readFile(input, "utf8")) as {
-      args: string[];
+      args?: string[];
+      runs?: string[][];
       files?: Record<string, string | { fixture: string }>;
       selectedFiles?: Record<string, string | { fixture: string }>;
+      fileModes?: Record<string, number>;
+      symlinks?: Record<string, string>;
       locales?: string[];
     };
     const golden = JSON.parse(await readFile(expected, "utf8")) as {
-      status: number;
-      stdout: string;
-      stderr: string;
+      status?: number;
+      stdout?: string;
+      stderr?: string;
+      stdoutJson?: Record<string, unknown>;
+      stderrNonEmpty?: boolean;
+      results?: Array<{
+        status: number;
+        stdout?: string;
+        stderr?: string;
+        stdoutJson?: Record<string, unknown>;
+        stderrNonEmpty?: boolean;
+      }>;
       repositoryState?: "unchanged";
+      finalFiles?: Record<string, string | { fixture: string }>;
+      finalFileModes?: Record<string, number>;
     };
     const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-dispatch-"));
     const cwd = join(sandbox, "cwd");
@@ -83,31 +120,59 @@ for (const name of scenarioNames) {
     await writeFile(sentinel, original, "utf8");
     await writeScenarioFiles(cwd, scenario.files, input);
     await writeScenarioFiles(selectedRoot, scenario.selectedFiles, input);
+    await writeScenarioModes(cwd, scenario.fileModes);
+    await writeScenarioSymlinks(cwd, scenario.symlinks);
     const beforeCwd = await snapshotFiles(cwd);
     const beforeSelectedRoot = await snapshotFiles(selectedRoot);
 
     const canonicalRoot = await realpath(cwd);
     const canonicalSelectedRoot = await realpath(selectedRoot);
-    const args = scenario.args
-      .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
-      .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
-    const expectedStdout = golden.stdout
-      .replaceAll("$ROOT", canonicalRoot)
-      .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
-    const expectedStderr = golden.stderr
-      .replaceAll("$ROOT", canonicalRoot)
-      .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
-    for (const locale of scenario.locales ?? [undefined]) {
-      const env = locale ? { ...process.env, LANG: locale, LC_ALL: locale } : process.env;
-      const result = spawnSync(process.execPath, [cli, ...args], {
-        cwd,
-        encoding: "utf8",
-        env,
-      });
+    const invocations = scenario.runs ?? [scenario.args ?? []];
+    const expectedRuns = golden.results ?? [golden];
+    assert.equal(invocations.length, expectedRuns.length, "fixture invocation/result counts match");
+    for (const [invocationIndex, invocation] of invocations.entries()) {
+      const args = invocation
+        .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
+        .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
+      const expectedRun = expectedRuns[invocationIndex]!;
+      for (const locale of scenario.locales ?? [undefined]) {
+        const env = {
+          ...process.env,
+          XDG_STATE_HOME: join(sandbox, "state"),
+          ...(locale ? { LANG: locale, LC_ALL: locale } : {}),
+        };
+        const result = spawnSync(process.execPath, [cli, ...args], {
+          cwd,
+          encoding: "utf8",
+          env,
+        });
 
-      assert.equal(result.status, golden.status, `exit status under ${locale ?? "host locale"}`);
-      assert.equal(result.stdout, expectedStdout, `stdout under ${locale ?? "host locale"}`);
-      assert.equal(result.stderr, expectedStderr, `stderr under ${locale ?? "host locale"}`);
+        assert.equal(
+          result.status,
+          expectedRun.status,
+          `exit status for invocation ${invocationIndex + 1} under ${locale ?? "host locale"}`,
+        );
+        if (expectedRun.stdout !== undefined) {
+          const expectedStdout = expectedRun.stdout
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.equal(result.stdout, expectedStdout, `stdout under ${locale ?? "host locale"}`);
+        }
+        if (expectedRun.stderr !== undefined) {
+          const expectedStderr = expectedRun.stderr
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.equal(result.stderr, expectedStderr, `stderr under ${locale ?? "host locale"}`);
+        }
+        if (expectedRun.stderrNonEmpty)
+          assert.ok(result.stderr.length > 0, "error output is present");
+        if (expectedRun.stdoutJson) {
+          const actualJson = JSON.parse(result.stdout) as Record<string, unknown>;
+          for (const [key, value] of Object.entries(expectedRun.stdoutJson)) {
+            assert.deepEqual(actualJson[key], value, `JSON stdout field ${key}`);
+          }
+        }
+      }
     }
     const actualRoot = await readdir(cwd);
     if (golden.repositoryState === "unchanged") {
@@ -121,6 +186,9 @@ for (const name of scenarioNames) {
         beforeSelectedRoot,
         "CLI must leave selected repository state unchanged",
       );
+    }
+    if (golden.finalFiles) {
+      await assertFinalRepositoryState(cwd, beforeCwd, golden, expected);
     }
     assert.ok(actualRoot.includes("keep.txt"), "isolated cwd must contain its sentinel");
   });
@@ -142,20 +210,85 @@ async function writeScenarioFiles(
   }
 }
 
-async function snapshotFiles(root: string): Promise<Record<string, string>> {
-  const files: Record<string, string> = {};
+async function writeScenarioModes(root: string, modes: Record<string, number> | undefined) {
+  for (const [relativePath, mode] of Object.entries(modes ?? {})) {
+    await chmod(join(root, relativePath), mode);
+  }
+}
+
+async function writeScenarioSymlinks(root: string, links: Record<string, string> | undefined) {
+  for (const [relativePath, target] of Object.entries(links ?? {})) {
+    const linkPath = join(root, relativePath);
+    await mkdir(join(linkPath, ".."), { recursive: true });
+    await symlink(target, linkPath);
+  }
+}
+
+type SnapshotEntry =
+  | { readonly kind: "directory"; readonly mode: number }
+  | { readonly kind: "file"; readonly mode: number; readonly bytes: string }
+  | { readonly kind: "symlink"; readonly mode: number; readonly target: string };
+
+async function snapshotFiles(root: string): Promise<Record<string, SnapshotEntry>> {
+  const files: Record<string, SnapshotEntry> = {};
   async function visit(directory: string, prefix = ""): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
     entries.sort((left, right) => compareRepositoryText(left.name, right.name));
     for (const entry of entries) {
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolutePath = join(directory, entry.name);
-      if (entry.isDirectory()) await visit(absolutePath, relativePath);
-      else if (entry.isFile()) files[relativePath] = await readFile(absolutePath, "utf8");
+      const details = await lstat(absolutePath);
+      if (details.isSymbolicLink()) {
+        files[relativePath] = {
+          kind: "symlink",
+          mode: details.mode & 0o777,
+          target: await readlink(absolutePath),
+        };
+      } else if (details.isDirectory()) {
+        files[relativePath] = { kind: "directory", mode: details.mode & 0o777 };
+        await visit(absolutePath, relativePath);
+      } else if (details.isFile()) {
+        files[relativePath] = {
+          kind: "file",
+          mode: details.mode & 0o777,
+          bytes: (await readFile(absolutePath)).toString("base64"),
+        };
+      }
     }
   }
   await visit(root);
   return files;
+}
+
+async function assertFinalRepositoryState(
+  root: string,
+  before: Record<string, SnapshotEntry>,
+  expected: {
+    finalFiles?: Record<string, string | { fixture: string }>;
+    finalFileModes?: Record<string, number>;
+  },
+  expectedPath: string,
+): Promise<void> {
+  const after = await snapshotFiles(root);
+  const changedPaths = new Set(Object.keys(expected.finalFiles ?? {}));
+  for (const [relativePath, value] of Object.entries(expected.finalFiles ?? {})) {
+    const content =
+      typeof value === "string"
+        ? value
+        : await readFile(new URL(value.fixture, pathToFileURL(expectedPath)), "utf8");
+    const actual = after[relativePath];
+    assert.ok(actual && actual.kind === "file", `${relativePath} is a regular file`);
+    assert.equal(actual.bytes, Buffer.from(content, "utf8").toString("base64"), relativePath);
+    const expectedMode = expected.finalFileModes?.[relativePath] ?? before[relativePath]?.mode;
+    if (expectedMode !== undefined) assert.equal(actual.mode, expectedMode, `${relativePath} mode`);
+  }
+  const beforeUntouched = Object.fromEntries(
+    Object.entries(before).filter(([path]) => !changedPaths.has(path)),
+  );
+  const afterUntouched = Object.fromEntries(
+    Object.entries(after).filter(([path]) => !changedPaths.has(path)),
+  );
+  assert.deepEqual(afterUntouched, beforeUntouched, "all unlisted filesystem state is unchanged");
 }
 
 test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve repositories", async (t) => {

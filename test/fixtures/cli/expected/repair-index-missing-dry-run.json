@@ -1,0 +1,5 @@
+{
+  "status": 0,
+  "stdoutJson": { "ok": true, "command": "repair index" },
+  "repositoryState": "unchanged"
+}
