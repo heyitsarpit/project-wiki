@@ -286,6 +286,29 @@ test("cleanup and migration print exact human success output", async (t) => {
     );
   });
 
+  await t.test("spec-reference migration dry-run", async (subtest) => {
+    const context = await createContext(subtest, "repair-migrate-repository");
+    const before = await snapshotFiles(context.root);
+    const actual = runCli(context, [
+      "repair",
+      "migrate",
+      "spec-refs",
+      "--dry-run",
+      "--root",
+      "$ROOT",
+    ]);
+    assertCliOutput(
+      actual,
+      {
+        status: 0,
+        stdout: "Would migrate spec references in 2 files.\n",
+        stderr: "",
+      },
+      "migration human dry-run output",
+    );
+    assert.deepEqual(await snapshotFiles(context.root), before);
+  });
+
   await t.test("spec-reference migration", async (subtest) => {
     const context = await createContext(subtest, "repair-migrate-repository");
     const actual = runCli(context, ["repair", "migrate", "spec-refs", "--root", "$ROOT"]);
