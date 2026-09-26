@@ -1,5 +1,5 @@
-import { lstat, readFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import { lstat, readFile, realpath } from "node:fs/promises";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { applyFileTransaction } from "./file-transaction.js";
@@ -74,51 +74,86 @@ function sourceKind(file: string): SpecDocumentKind {
   return extname(file).toLowerCase() === ".md" ? "markdown" : "spec";
 }
 
-function formatWriteTarget(args: readonly string[]): string | undefined {
+interface CliInvocation {
+  readonly command: string | undefined;
+  readonly formatMode: string | undefined;
+  readonly fileArgument: string | undefined;
+  readonly extraArguments: readonly string[];
+  readonly valid: boolean;
+}
+
+function parseCliInvocation(args: readonly string[]): CliInvocation {
   const normalized = args[0] === "--" ? args.slice(1) : args;
-  if (normalized[0] !== "format") return undefined;
-  const rest = normalized.slice(1);
-  const commandArguments = rest[0] === "--" ? rest.slice(1) : rest;
-  return commandArguments[0] === "--write" ? commandArguments[1] : undefined;
-}
-
-function repositoryRootForTarget(): string {
-  return resolve(process.cwd());
-}
-
-function fileTransactionRootForTarget(absoluteFile: string): string {
-  const currentRoot = resolve(process.cwd());
-  const relativeTarget = relative(currentRoot, absoluteFile);
-  const isWithinCurrentRoot =
-    relativeTarget !== ".." &&
-    !relativeTarget.startsWith(`..${sep}`) &&
-    !isAbsolute(relativeTarget);
-  return isWithinCurrentRoot ? currentRoot : dirname(absoluteFile);
-}
-
-async function runCliUnlocked(args: readonly string[]): Promise<number> {
-  const normalized = args[0] === "--" ? args.slice(1) : [...args];
   const command = normalized[0];
   const rest = normalized.slice(1);
-  const commandArguments = rest[0] === "--" ? rest.slice(1) : rest;
+  const commandArguments = [...(rest[0] === "--" ? rest.slice(1) : rest)];
   const formatMode =
     command === "format" && ["--check", "--write"].includes(commandArguments[0] ?? "")
       ? commandArguments.shift()
       : undefined;
   const fileArgument = commandArguments[0];
   const extraArguments = commandArguments.slice(1);
-  if (
-    !command ||
-    !fileArgument ||
-    extraArguments.length > 0 ||
-    !["parse", "check", "format"].includes(command) ||
-    (command !== "format" && fileArgument?.startsWith("--"))
-  ) {
+  const valid = Boolean(
+    command &&
+    fileArgument &&
+    extraArguments.length === 0 &&
+    ["parse", "check", "format"].includes(command) &&
+    !(command !== "format" && fileArgument.startsWith("--")),
+  );
+  return { command, formatMode, fileArgument, extraArguments, valid };
+}
+
+interface PreparedWriteTarget {
+  readonly absoluteFile: string;
+  readonly repositoryRoot: string;
+}
+
+async function repositoryRootForTargetDirectory(targetDirectory: string): Promise<string> {
+  let directory = targetDirectory;
+  while (true) {
+    try {
+      const marker = await lstat(join(directory, ".git"));
+      if (!marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
+        return directory;
+      }
+    } catch (error) {
+      if (
+        typeof error !== "object" ||
+        error === null ||
+        !("code" in error) ||
+        (error.code !== "ENOENT" && error.code !== "ENOTDIR")
+      ) {
+        throw error;
+      }
+    }
+    const parent = dirname(directory);
+    if (parent === directory) return targetDirectory;
+    directory = parent;
+  }
+}
+
+async function prepareWriteTarget(fileArgument: string): Promise<PreparedWriteTarget> {
+  const requestedFile = resolve(fileArgument);
+  const canonicalDirectory = await realpath(dirname(requestedFile));
+  const absoluteFile = join(canonicalDirectory, basename(requestedFile));
+  return {
+    absoluteFile,
+    repositoryRoot: await repositoryRootForTargetDirectory(canonicalDirectory),
+  };
+}
+
+async function runCliUnlocked(
+  args: readonly string[],
+  preparedWriteTarget?: PreparedWriteTarget,
+): Promise<number> {
+  const invocation = parseCliInvocation(args);
+  const { command, formatMode, fileArgument } = invocation;
+  if (!invocation.valid || !command || !fileArgument) {
     process.stderr.write(`${usage()}\n`);
     return 2;
   }
 
-  const absoluteFile = resolve(fileArgument);
+  const absoluteFile = preparedWriteTarget?.absoluteFile ?? resolve(fileArgument);
   const source = await readFile(absoluteFile, "utf8");
   const document = parseDocument(source, sourceKind(absoluteFile));
   const documentIssues = document.documentIssues.map((issue) => ({
@@ -175,11 +210,11 @@ async function runCliUnlocked(args: readonly string[]): Promise<number> {
     }
     if (formatMode === "--write") {
       if (formatted !== source) {
-        const root = fileTransactionRootForTarget(absoluteFile);
-        const targetPath = relative(root, absoluteFile).split(sep).join("/");
-        if ((await lstat(absoluteFile)).isSymbolicLink()) {
-          throw new Error("Refusing to replace a symbolic link; write to a regular file instead.");
+        const root = preparedWriteTarget?.repositoryRoot;
+        if (root === undefined) {
+          throw new Error("A repository lock is required before formatting a file in place.");
         }
+        const targetPath = relative(root, absoluteFile).split(sep).join("/");
         await applyFileTransaction(root, [
           { path: targetPath, expected: source, content: formatted },
         ]);
@@ -215,11 +250,28 @@ async function runCliUnlocked(args: readonly string[]): Promise<number> {
   }
 }
 
-export function runCli(args: readonly string[]): Promise<number> {
-  const target = formatWriteTarget(args);
-  if (target === undefined) return runCliUnlocked(args);
-  const root = repositoryRootForTarget();
-  return withRepositoryLock(root, () => runCliUnlocked(args));
+export type CliRepositoryLock = <A>(
+  rootDirectory: string,
+  operation: () => Promise<A>,
+) => Promise<A>;
+
+export function runCli(
+  args: readonly string[],
+  lockRepository: CliRepositoryLock = withRepositoryLock,
+): Promise<number> {
+  const invocation = parseCliInvocation(args);
+  if (!invocation.valid || invocation.command !== "format" || invocation.formatMode !== "--write") {
+    return runCliUnlocked(args);
+  }
+  if (!invocation.fileArgument) return runCliUnlocked(args);
+  return prepareWriteTarget(invocation.fileArgument).then((target) =>
+    lockRepository(target.repositoryRoot, async () => {
+      if ((await lstat(target.absoluteFile)).isSymbolicLink()) {
+        throw new Error("Refusing to replace a symbolic link; write to a regular file instead.");
+      }
+      return runCliUnlocked(args, target);
+    }),
+  );
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

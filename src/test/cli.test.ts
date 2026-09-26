@@ -1,14 +1,29 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  realpath,
+  mkdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { spawn, spawnSync } from "node:child_process";
+import { createInterface } from "node:readline";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
+import { runCli } from "../cli.js";
 import { parseDocument } from "../document.js";
 import { formatDocument, formatSpec } from "../formatter.js";
 import { parseLayout } from "../parser.js";
+import { withRepositoryLock } from "../repository-lock.js";
 import { buildSpecModel } from "../spec-model.js";
 
 const fixtureNames = [
@@ -20,6 +35,7 @@ const fixtureNames = [
 ] as const;
 
 const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
+const repositoryLockModule = fileURLToPath(new URL("../repository-lock.js", import.meta.url));
 const cliLockStateHome = join(tmpdir(), `code-spec-cli-locks-${process.pid}`);
 
 function fixture(name: string, area: "input" | "expected", extension = "spec"): string {
@@ -40,6 +56,23 @@ function invokeFrom(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) {
     encoding: "utf8",
     cwd,
     env: { ...process.env, XDG_STATE_HOME: cliLockStateHome, ...env },
+  });
+}
+
+function waitForLine(child: ReturnType<typeof spawn>): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const lines = createInterface({ input: child.stdout! });
+    lines.once("line", (line) => {
+      lines.close();
+      resolve(line);
+    });
+    child.once("error", reject);
+    child.once("exit", (code, signal) => {
+      lines.close();
+      reject(
+        new Error(`Child exited before signaling readiness (code ${code}, signal ${signal}).`),
+      );
+    });
   });
 }
 
@@ -317,6 +350,160 @@ test("format --write acquires the repository lock before reading the target", as
     assert.doesNotMatch(result.stderr, /missing\.spec/);
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("format --write validates malformed arguments before attempting the repository lock", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-malformed-lock-"));
+  const blockedStateHome = join(directory, "state-is-a-file");
+  const target = join(directory, "source.spec");
+  const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
+  try {
+    await writeFile(blockedStateHome, "cannot create lock directory", "utf8");
+    await writeFile(target, input, "utf8");
+
+    const result = invokeFrom(
+      directory,
+      { XDG_STATE_HOME: blockedStateHome },
+      "format",
+      "--write",
+      target,
+      "extra",
+    );
+
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Usage: code-spec/);
+    assert.doesNotMatch(result.stderr, /ENOTDIR|not a directory/i);
+    assert.equal(await readFile(target, "utf8"), input);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("format --write derives an absolute target's canonical repository root", async (t) => {
+  for (const gitMarker of ["directory", "worktree-file"] as const) {
+    await t.test(gitMarker, async (subtest) => {
+      const sandbox = await mkdtemp(join(tmpdir(), "code-spec-cli-external-repo-"));
+      subtest.after(async () => rm(sandbox, { recursive: true, force: true }));
+      const repository = join(sandbox, "target-repository");
+      const repositoryAlias = join(sandbox, "repository-alias");
+      const caller = join(sandbox, "caller");
+      const targetDirectory = join(repository, "workflow", "specs");
+      const target = join(repositoryAlias, "workflow", "specs", "Actor.spec");
+      const stateHome = join(sandbox, "state");
+      const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
+      await mkdir(targetDirectory, { recursive: true });
+      await mkdir(caller);
+      if (gitMarker === "directory") {
+        await mkdir(join(repository, ".git"));
+      } else {
+        await writeFile(join(repository, ".git"), "gitdir: /tmp/fake-worktree-gitdir\n", "utf8");
+      }
+      await symlink(repository, repositoryAlias, "dir");
+      await writeFile(join(targetDirectory, "Actor.spec"), input, "utf8");
+
+      const canonicalRoot = await realpath(repository);
+      const lockDirectory = join(stateHome, "workflow", "locks");
+      const targetRepositoryLock = join(
+        lockDirectory,
+        `${createHash("sha256").update(canonicalRoot).digest("hex")}.lock`,
+      );
+      const lockSentinel = join(sandbox, "lock-sentinel");
+      await mkdir(lockDirectory, { recursive: true });
+      await writeFile(lockSentinel, "must not follow lock symlinks", "utf8");
+      await symlink(lockSentinel, targetRepositoryLock);
+
+      const result = invokeFrom(caller, { XDG_STATE_HOME: stateHome }, "format", "--write", target);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /ELOOP|symbolic link/i);
+      assert.equal(await readFile(target, "utf8"), input);
+    });
+  }
+});
+
+test("format --write waits for the canonical target repository lock across directory aliases", async (t) => {
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  t.after(() => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+  });
+  for (const gitMarker of ["directory", "worktree-file"] as const) {
+    await t.test(gitMarker, async (subtest) => {
+      const sandbox = await mkdtemp(join(tmpdir(), "code-spec-cli-target-lock-"));
+      subtest.after(async () => rm(sandbox, { recursive: true, force: true }));
+      const repository = join(sandbox, "target-repository");
+      const repositoryAlias = join(sandbox, "repository-alias");
+      const targetDirectory = join(repository, "workflow", "specs");
+      const target = join(repositoryAlias, "workflow", "specs", "Actor.spec");
+      const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
+      const expected = await readFile(fixture("actor-lifecycle", "expected"), "utf8");
+      await mkdir(targetDirectory, { recursive: true });
+      if (gitMarker === "directory") {
+        await mkdir(join(repository, ".git"));
+      } else {
+        await writeFile(join(repository, ".git"), "gitdir: /tmp/fake-worktree-gitdir\n", "utf8");
+      }
+      await symlink(repository, repositoryAlias, "dir");
+      await writeFile(join(targetDirectory, "Actor.spec"), input, "utf8");
+      process.env.XDG_STATE_HOME = join(sandbox, "state");
+
+      const canonicalRoot = await realpath(repository);
+      const holderCode = [
+        `const { withRepositoryLock } = await import(${JSON.stringify(pathToFileURL(repositoryLockModule).href)});`,
+        `await withRepositoryLock(process.argv[1], async () => {`,
+        `  process.stdout.write("LOCKED\\n");`,
+        `  process.stdin.resume();`,
+        `  await new Promise((resolve) => process.stdin.once("data", resolve));`,
+        `});`,
+      ].join("\n");
+      const holder = spawn(
+        process.execPath,
+        ["--input-type=module", "-e", holderCode, canonicalRoot],
+        {
+          env: { ...process.env, XDG_STATE_HOME: process.env.XDG_STATE_HOME },
+          stdio: ["pipe", "pipe", "pipe"],
+        },
+      );
+      const holderExited = once(holder, "exit");
+
+      let lockRoot: string | undefined;
+      let operationEntered = false;
+      let signalLockRequest!: () => void;
+      const lockRequested = new Promise<void>((resolve) => (signalLockRequest = resolve));
+      let write: Promise<number> | undefined;
+      let heldLockAssertion: unknown;
+      try {
+        assert.equal(await waitForLine(holder), "LOCKED");
+        write = runCli(["format", "--write", target], (root, operation) => {
+          lockRoot = root;
+          signalLockRequest();
+          return withRepositoryLock(root, async () => {
+            operationEntered = true;
+            return operation();
+          });
+        });
+        await lockRequested;
+        assert.equal(lockRoot, canonicalRoot);
+        assert.equal(
+          operationEntered,
+          false,
+          "the held target repository lock must block formatting",
+        );
+        assert.equal(await readFile(target, "utf8"), input);
+      } catch (error) {
+        heldLockAssertion = error;
+      } finally {
+        if (holder.exitCode === null) holder.stdin!.end("release\n");
+        await holderExited;
+      }
+
+      assert.ok(write);
+      const writeResult = await write;
+      assert.equal(writeResult, 0);
+      assert.equal(operationEntered, true);
+      assert.equal(await readFile(target, "utf8"), expected);
+      if (heldLockAssertion !== undefined) throw heldLockAssertion;
+    });
   }
 });
 
