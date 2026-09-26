@@ -1,7 +1,7 @@
 import type { ParsedLayout } from "./parser.js";
 import type { SpecLineNode, SpecModel } from "./spec-model.js";
-import { buildSpecModel } from "./spec-model.js";
 import { compareRepositoryText } from "./repository-order.js";
+import { buildSpecModelWithDiagnostics } from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
   parseQualifiedReference,
@@ -810,8 +810,14 @@ export function validateSpec(layout: ParsedLayout): {
   model: SpecModel;
   diagnostics: Diagnostic[];
 } {
-  const model = buildSpecModel(layout);
-  const diagnostics: Diagnostic[] = [];
+  const admitted = buildSpecModelWithDiagnostics(layout);
+  const model = admitted.model;
+  const diagnostics: Diagnostic[] = admitted.diagnostics.map(({ code, line, message }) => ({
+    code,
+    severity: "error",
+    line,
+    message,
+  }));
   validateLayout(layout, model, diagnostics);
   validateRecordSyntax(model, diagnostics);
   validateReferenceSyntax(model, diagnostics);

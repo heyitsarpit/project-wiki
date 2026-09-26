@@ -1,0 +1,8 @@
+[
+  {
+    "code": "UNRESOLVED_REFERENCE",
+    "severity": "error",
+    "line": 12,
+    "message": "supersedes refers to undefined R2."
+  }
+]

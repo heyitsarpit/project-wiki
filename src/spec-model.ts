@@ -1,173 +1,53 @@
 import type { ParsedLayout, SourceLine } from "./parser.js";
+import { Result, Schema, SchemaIssue } from "effect";
+import { SpecModelSchema } from "./spec-schema.js";
+import type {
+  Attack,
+  CompositionModel,
+  CoverageRow,
+  Invariant,
+  ModelDeclaration,
+  OpenItem,
+  Operation,
+  Requirement,
+  SpecHeader,
+  SpecLineNode,
+  SpecModel,
+  SpecSection,
+  SpecTest,
+  StableDeclaration,
+  StableReference,
+} from "./spec-schema.js";
+
+export { SpecModelSchema } from "./spec-schema.js";
+export type {
+  Attack,
+  AttackDisposition,
+  CompositionBoundary,
+  CompositionModel,
+  CompositionUse,
+  CoverageRow,
+  Invariant,
+  ModelDeclaration,
+  OpenItem,
+  Operation,
+  ReferenceKind,
+  Requirement,
+  SpecHeader,
+  SpecLineNode,
+  SpecModel,
+  SpecSection,
+  SpecTest,
+  StableDeclaration,
+  StableKind,
+  StableReference,
+} from "./spec-schema.js";
+
 import {
   parseQualifiedReference,
   parseReferenceArray,
   parseReferenceArrayPrefix,
 } from "./spec-references.js";
-
-export type StableKind = "R" | "Q" | "FB" | "RK" | "ST" | "I" | "A" | "T";
-export type ReferenceKind = StableKind;
-
-export interface StableDeclaration {
-  readonly kind: StableKind;
-  readonly id: string;
-  readonly line: number;
-  readonly context: string;
-}
-
-export interface StableReference {
-  readonly target: string;
-  readonly kind: ReferenceKind;
-  readonly id: string;
-  readonly line: number;
-  readonly field: string;
-}
-
-export interface SpecLineNode {
-  readonly content: string;
-  readonly line: number;
-  readonly indentation: number;
-  readonly children: readonly SpecLineNode[];
-}
-
-export interface SpecHeader {
-  readonly status: string[];
-  readonly basis: string[];
-  readonly location: string[];
-  readonly realizedBy: string[];
-  readonly derivesFrom: string[];
-  readonly provides: string[];
-}
-
-export interface Requirement {
-  readonly id: string;
-  readonly line: number;
-  readonly source: string[];
-  readonly must: string[];
-  readonly sourceFieldCount: number;
-  readonly mustFieldCount: number;
-  readonly supersedes: string[];
-}
-
-export interface OpenItem {
-  readonly kind: "Q" | "FB" | "RK";
-  readonly id: string;
-  readonly line: number;
-  readonly description: string;
-  readonly descriptionContinuations: string[];
-  readonly assumes: string[];
-  readonly outcomes: string[];
-}
-
-export interface Invariant {
-  readonly id: string;
-  readonly line: number;
-  readonly statement: string;
-  readonly requirementRefs: string[];
-}
-
-export interface Operation {
-  readonly name: string;
-  readonly signature: string;
-  readonly line: number;
-  readonly fields: ReadonlyMap<string, string[]>;
-}
-
-export interface CoverageRow {
-  readonly requirementId: string;
-  readonly requirementRef: string;
-  readonly line: number;
-  readonly enforcedByText: string[];
-  readonly enforcedBy: string[];
-  readonly provenByText: string[];
-  readonly provenBy: string[];
-  readonly openByText: string[];
-  readonly openBy: string[];
-}
-
-export interface Attack {
-  readonly id: string;
-  readonly line: number;
-  readonly scenario: string;
-  readonly dispositions: readonly ("blocked-by" | "outcome")[];
-  readonly dispositionText: readonly AttackDisposition[];
-}
-
-export interface AttackDisposition {
-  readonly kind: "blocked-by" | "outcome";
-  readonly text: readonly string[];
-}
-
-export interface SpecTest {
-  readonly id: string;
-  readonly line: number;
-  readonly description: string;
-}
-
-export interface SpecSection {
-  readonly kind:
-    | "requirements"
-    | "open"
-    | "model"
-    | "owner"
-    | "operations"
-    | "algorithm"
-    | "composition"
-    | "rules"
-    | "realization"
-    | "coverage"
-    | "attacks"
-    | "tests";
-  readonly title: string;
-  readonly target?: string;
-  readonly line: number;
-  readonly entries: readonly SpecLineNode[];
-}
-
-export interface ModelDeclaration {
-  readonly name: string;
-  readonly line: number;
-  readonly expressionLines: readonly string[];
-}
-
-export interface CompositionUse {
-  readonly name: string;
-  readonly line: number;
-  readonly fields: ReadonlyMap<string, string[]>;
-}
-
-export interface CompositionBoundary {
-  readonly from: string;
-  readonly to: string;
-  readonly line: number;
-  readonly fields: ReadonlyMap<string, string[]>;
-}
-
-export interface CompositionModel {
-  readonly flow: readonly string[];
-  readonly uses: readonly CompositionUse[];
-  readonly boundaries: readonly CompositionBoundary[];
-}
-
-export interface SpecModel {
-  readonly name: string;
-  readonly header: SpecHeader;
-  readonly sections: readonly SpecSection[];
-  readonly lines: readonly SourceLine[];
-  readonly roots: readonly SpecLineNode[];
-  readonly declarations: readonly StableDeclaration[];
-  readonly references: readonly StableReference[];
-  readonly requirements: readonly Requirement[];
-  readonly openItems: readonly OpenItem[];
-  readonly modelDefinitions: readonly ModelDeclaration[];
-  readonly invariants: readonly Invariant[];
-  readonly operations: readonly Operation[];
-  readonly composition?: CompositionModel;
-  readonly coverage: readonly CoverageRow[];
-  readonly attacks: readonly Attack[];
-  readonly tests: readonly SpecTest[];
-  readonly owners: readonly { readonly name: string; readonly line: number }[];
-}
 
 const sectionNames = new Set([
   "requirements",
@@ -352,7 +232,7 @@ function flattenNode(node: SpecLineNode): string[] {
   return [node.content.trim(), ...node.children.flatMap(flattenNode)];
 }
 
-export function buildSpecModel(layout: ParsedLayout): SpecModel {
+function projectSpecModel(layout: ParsedLayout): unknown {
   const roots = lineTree(layout.lines);
   const specHeaders = matches(roots, /^spec\s+([A-Za-z][A-Za-z0-9_-]*)\s*$/);
   const sections = roots.flatMap((root) => {
@@ -575,9 +455,17 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     : undefined;
 
   const references: StableReference[] = [
-    ...requirements.flatMap((requirement) =>
-      localStableReferences(requirement.supersedes, requirement.line, "supersedes"),
-    ),
+    ...requirements.flatMap((requirement) => {
+      const record = section("requirements")?.entries.find(
+        (entry) => entry.line === requirement.line,
+      );
+      return (record?.children ?? []).flatMap((node) => {
+        const field = parseField(node.content);
+        return field?.key === "supersedes"
+          ? localStableReferences(targetsFromArray(field.value), node.line, "supersedes")
+          : [];
+      });
+    }),
     ...invariants.flatMap((invariant) =>
       localStableReferences(invariant.requirementRefs, invariant.line, "invariant citation"),
     ),
@@ -609,4 +497,86 @@ export function buildSpecModel(layout: ParsedLayout): SpecModel {
     tests,
     owners,
   };
+}
+
+export interface SpecModelSchemaDiagnostic {
+  readonly code: "SPEC_MODEL_SCHEMA";
+  readonly line: number;
+  readonly message: string;
+}
+
+export interface SpecModelBuildResult {
+  readonly model: SpecModel;
+  readonly diagnostics: readonly SpecModelSchemaDiagnostic[];
+}
+
+interface FormattedSchemaIssue {
+  readonly path: readonly PropertyKey[];
+  readonly message: string;
+}
+
+function formattedSchemaIssues(
+  issue: SchemaIssue.Issue,
+  path: readonly PropertyKey[] = [],
+): FormattedSchemaIssue[] {
+  switch (issue._tag) {
+    case "Pointer":
+      return formattedSchemaIssues(issue.issue, [...path, ...issue.path]);
+    case "Composite":
+    case "AnyOf":
+      return issue.issues.flatMap((child) => formattedSchemaIssues(child, path));
+    case "Filter":
+    case "Encoding":
+      return formattedSchemaIssues(issue.issue, path);
+    default:
+      return [{ path, message: SchemaIssue.makeFormatterDefault()(issue) }];
+  }
+}
+
+function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): number {
+  if (typeof projection !== "object" || projection === null) return 1;
+
+  let current: unknown = projection;
+  let line = 1;
+  const lines = "lines" in projection ? projection.lines : undefined;
+  if (Array.isArray(lines) && typeof lines[0]?.number === "number") line = lines[0].number;
+
+  for (const part of path) {
+    if (typeof current !== "object" || current === null || !(part in current)) break;
+    current = (current as Record<PropertyKey, unknown>)[part];
+    if (typeof current !== "object" || current === null) continue;
+    const sourceLine = "line" in current ? current.line : undefined;
+    const physicalLine = "number" in current ? current.number : undefined;
+    if (typeof sourceLine === "number" && Number.isFinite(sourceLine)) line = sourceLine;
+    else if (typeof physicalLine === "number" && Number.isFinite(physicalLine)) line = physicalLine;
+  }
+  return line;
+}
+
+function displaySchemaPath(path: readonly PropertyKey[]): string {
+  return path.reduce<string>(
+    (formatted, part) =>
+      typeof part === "number" ? `${formatted}[${part}]` : `${formatted}.${String(part)}`,
+    "model",
+  );
+}
+
+export function decodeSpecModelProjection(projection: unknown): SpecModelBuildResult {
+  const decoded = Schema.decodeUnknownResult(SpecModelSchema)(projection);
+  if (Result.isSuccess(decoded)) return { model: decoded.success, diagnostics: [] };
+
+  const diagnostics = formattedSchemaIssues(decoded.failure.issue).map(({ path, message }) => ({
+    code: "SPEC_MODEL_SCHEMA" as const,
+    line: diagnosticLine(projection, path),
+    message: `${message} at ${displaySchemaPath(path)}.`,
+  }));
+  return { model: projection as SpecModel, diagnostics };
+}
+
+export function buildSpecModelWithDiagnostics(layout: ParsedLayout): SpecModelBuildResult {
+  return decodeSpecModelProjection(projectSpecModel(layout));
+}
+
+export function buildSpecModel(layout: ParsedLayout): SpecModel {
+  return buildSpecModelWithDiagnostics(layout).model;
 }
