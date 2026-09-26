@@ -41,7 +41,7 @@ export interface SpecIndexRepairResult {
   readonly written: boolean;
 }
 
-interface RepositoryFile {
+export interface RepositoryFile {
   readonly absolutePath: string;
   readonly path: string;
 }
@@ -98,6 +98,18 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
 
   await visit(root, "");
   return files.sort((left, right) => comparePaths(left.path, right.path));
+}
+
+/** List repository files using the same symlink and pruned-directory policy as discovery. */
+export async function listRepositoryFiles(
+  rootDirectory: string,
+): Promise<readonly RepositoryFile[]> {
+  const root = resolve(rootDirectory);
+  const rootDetails = await lstat(root);
+  if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
+    throw new Error(`Repository root must be a real directory: ${rootDirectory}`);
+  }
+  return repositoryFiles(root);
 }
 
 function toRepositoryDiagnostics(
