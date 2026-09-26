@@ -3,7 +3,27 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "nub@0.7.5",
+  "scripts": {
+    "generate": "langium generate",
+    "build": "nub run generate && tsc -p tsconfig.json",
+    "test": "nub run build && node --test dist/test/*.test.js",
+    "parse": "nub run build && node dist/cli.js parse",
+    "check": "vp check",
+    "check:cli": "nub run build && node dist/cli.js check",
+    "fmt": "vp fmt",
+    "fmt:check": "vp fmt --check",
+    "lint": "vp lint",
+    "format": "nub run build && node dist/cli.js format"
+  },
+  "dependencies": {
+    "langium": "4.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.2.0",
+    "langium-cli": "4.4.0",
+    "typescript": "7.0.2",
+    "vite-plus": "0.3.1"
+  },
   "devEngines": {
     "packageManager": {
       "name": "nub",
@@ -14,20 +34,5 @@
   "engines": {
     "node": ">=22.18.0"
   },
-  "scripts": {
-    "generate": "langium generate",
-    "build": "nub run generate && tsc -p tsconfig.json",
-    "test": "nub run build && node --test dist/test/*.test.js",
-    "parse": "nub run build && node dist/cli.js parse",
-    "check": "nub run build && node dist/cli.js check",
-    "format": "nub run build && node dist/cli.js format"
-  },
-  "dependencies": {
-    "langium": "4.4.0"
-  },
-  "devDependencies": {
-    "@types/node": "26.2.0",
-    "langium-cli": "4.4.0",
-    "typescript": "7.0.2"
-  }
+  "packageManager": "nub@0.7.5"
 }
