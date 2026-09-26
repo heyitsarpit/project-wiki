@@ -1,0 +1,10 @@
+phase P1
+    title Referenced cleanup candidate
+    tasks
+        T1
+            title Retain while a Markdown spec references it
+            status tombstone
+            priority P4
+            deletion-reason
+                A Markdown spec still references this tombstone.
+            cleanup-when-unreferenced true
