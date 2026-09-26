@@ -65,7 +65,6 @@ test("surfaces an aggregate error when rollback itself fails", async (t) => {
   await writeFile(join(root, "a.txt"), "original a");
   await writeFile(join(root, "b.txt"), "original b");
 
-  let renameCalls = 0;
   let linkCalls = 0;
   await assert.rejects(
     applyFileTransaction(
@@ -75,16 +74,11 @@ test("surfaces an aggregate error when rollback itself fails", async (t) => {
         { path: "b.txt", expected: "original b", content: "changed b" },
       ],
       {
-        renameFile: async (from, to) => {
-          renameCalls += 1;
-          if (renameCalls === 4) {
-            throw new Error("injected rename failure");
-          }
-          await rename(from, to);
-        },
         linkFile: async (from, to) => {
           linkCalls += 1;
-          if (linkCalls === 2) throw new Error("injected install failure");
+          if (linkCalls === 2 || linkCalls === 4) {
+            throw new Error("injected install or restore failure");
+          }
           await link(from, to);
         },
       },
@@ -202,6 +196,46 @@ test("does not overwrite an external file created after backup but before stage 
     (await readdir(root)).some((path) => path.endsWith(".tmp")),
     false,
   );
+});
+
+test("does not overwrite an external file created after rollback checks target absence", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-restore-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const targetPath = join(root, "a.txt");
+  await writeFile(targetPath, "original a");
+
+  let injected = false;
+  let transactionError: unknown;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [{ path: "a.txt", expected: "original a", content: "committed a" }],
+      {
+        linkFile: async (from, to) => {
+          if (from.endsWith(".tmp")) throw new Error("injected install failure");
+          if (from.endsWith(".bak") && to === targetPath) {
+            injected = true;
+            await writeFile(targetPath, "concurrent edit");
+          }
+          await link(from, to);
+        },
+      },
+    ),
+    (error: unknown) => {
+      transactionError = error;
+      return true;
+    },
+  );
+
+  assert.equal(injected, true);
+  assert.equal(await readFile(targetPath, "utf8"), "concurrent edit");
+  assert.ok(transactionError instanceof AggregateError);
+  assert.match(transactionError.message, /rollback was incomplete/);
+  const backup = (await readdir(root)).find(
+    (path) => path.startsWith("a.txt.codex-") && path.endsWith(".bak"),
+  );
+  assert.ok(backup);
+  assert.equal(await readFile(join(root, backup), "utf8"), "original a");
 });
 
 test("rolls back task deletion when an unchanged Markdown reference changes during commit", async (t) => {
@@ -585,7 +619,9 @@ test("preserves concurrent content and reports incomplete cleanup of a created p
           }
         },
         linkFile: async (from, to) => {
-          if (to.endsWith("/z.txt")) throw new Error("injected later install failure");
+          if (from.endsWith(".tmp") && to.endsWith("/z.txt")) {
+            throw new Error("injected later install failure");
+          }
           await link(from, to);
         },
       },

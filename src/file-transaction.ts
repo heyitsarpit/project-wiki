@@ -56,7 +56,7 @@ export interface FileTransactionResult {
 }
 
 export type FileTransactionRename = (from: string, to: string) => Promise<void>;
-/** Installs a same-directory staged file without replacing an existing target. */
+/** Creates a same-directory hard link and fails rather than replacing an existing target. */
 export type FileTransactionLink = (from: string, to: string) => Promise<void>;
 export type FileTransactionRemove = (path: string) => Promise<void>;
 export type FileTransactionDirectoryChmod = (path: string, mode: number) => Promise<void>;
@@ -378,10 +378,11 @@ async function discardStages(
 }
 
 /**
- * Stage a validated file set, then move originals to backups and install stages with exclusive
- * same-directory hard links. The exclusive install fails if another writer creates the target
- * after backup, avoiding overwrite. Caught commit failures trigger best-effort rollback. A
- * process crash or power loss between path changes is not crash-atomic; this helper has no journal.
+ * Stage a validated file set, move originals to backups, then install stages and restore backups
+ * with exclusive same-directory hard links. Those links fail if another writer creates the target
+ * in the gap after an absence check, avoiding overwrite. Caught commit failures trigger best-effort
+ * rollback. A process crash or power loss between path changes is not crash-atomic; this helper has
+ * no journal.
  * Opt-in new parent directories are created only after preflight and are removed on rollback only
  * when empty; concurrent content makes rollback incomplete and is preserved. Requested directory
  * modes are applied after file installs; a chmod failure triggers best-effort rollback.
@@ -406,7 +407,7 @@ export async function applyFileTransaction(
     };
     /** Replace the same-directory rename operation to verify rollback behavior. */
     readonly renameFile?: FileTransactionRename;
-    /** Replace staged-file install; implementations must preserve exclusive no-clobber semantics. */
+    /** Replace the exclusive same-directory link used for staged installs and backup restores. */
     readonly linkFile?: FileTransactionLink;
     /** Replace final created-directory chmod to verify rollback after mode-application failures. */
     readonly chmodDirectory?: FileTransactionDirectoryChmod;
@@ -615,7 +616,8 @@ export async function applyFileTransaction(
             null,
             `Rollback conflict at ${entry.preview.path}; a target exists, so its backup was retained.`,
           );
-          await renameFile(entry.backupPath, entry.absolutePath);
+          await linkFile(entry.backupPath, entry.absolutePath);
+          await rm(entry.backupPath);
           entry.backupPath = undefined;
         } catch (error) {
           rollbackErrors.push(error);
