@@ -105,6 +105,7 @@ function parseCliInvocation(args: readonly string[]): CliInvocation {
 
 interface PreparedWriteTarget {
   readonly absoluteFile: string;
+  readonly displayFile: string;
   readonly repositoryRoot: string;
 }
 
@@ -138,6 +139,7 @@ async function prepareWriteTarget(fileArgument: string): Promise<PreparedWriteTa
   const absoluteFile = join(canonicalDirectory, basename(requestedFile));
   return {
     absoluteFile,
+    displayFile: requestedFile,
     repositoryRoot: await repositoryRootForTargetDirectory(canonicalDirectory),
   };
 }
@@ -153,8 +155,9 @@ async function runCliUnlocked(
     return 2;
   }
 
-  const absoluteFile = preparedWriteTarget?.absoluteFile ?? resolve(fileArgument);
-  const source = await readFile(absoluteFile, "utf8");
+  const absoluteFile = preparedWriteTarget?.displayFile ?? resolve(fileArgument);
+  const targetFile = preparedWriteTarget?.absoluteFile ?? absoluteFile;
+  const source = await readFile(targetFile, "utf8");
   const document = parseDocument(source, sourceKind(absoluteFile));
   const documentIssues = document.documentIssues.map((issue) => ({
     code: issue.code,
@@ -214,7 +217,7 @@ async function runCliUnlocked(
         if (root === undefined) {
           throw new Error("A repository lock is required before formatting a file in place.");
         }
-        const targetPath = relative(root, absoluteFile).split(sep).join("/");
+        const targetPath = relative(root, targetFile).split(sep).join("/");
         await applyFileTransaction(root, [
           { path: targetPath, expected: source, content: formatted },
         ]);
