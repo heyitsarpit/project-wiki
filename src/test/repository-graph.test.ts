@@ -262,6 +262,38 @@ test("Epic inherited blockers remain part of effective-cycle validation", async 
   }
 });
 
+test("duplicate Epic IDs retain first-artifact blocker semantics during cycle validation", () => {
+  const firstPath = "workflow/tasks/Alpha/epic.task";
+  const duplicatePath = "workflow/tasks/Copy/epic.task";
+  const first = parseEpicTask(epicSource("Alpha"), firstPath);
+  const duplicate = parseEpicTask(
+    epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Alpha.T1]"),
+    firstPath,
+  );
+  const phases: RepositoryDiscovery["phases"][number][] = [];
+  addLargeGraphPhase(phases, "Alpha", queryTaskSource("T1", "open", "P1"));
+
+  assert.deepEqual(
+    validateRepository({
+      plans: [],
+      epics: [
+        { path: firstPath, model: first.model, diagnostics: first.diagnostics },
+        { path: duplicatePath, model: duplicate.model, diagnostics: duplicate.diagnostics },
+      ],
+      phases,
+      specs: [],
+    }),
+    [
+      {
+        code: "DUPLICATE_EPIC_ID",
+        filePath: duplicatePath,
+        line: 1,
+        message: `Epic ID Alpha is already declared in ${firstPath}.`,
+      },
+    ],
+  );
+});
+
 test("task readiness fails closed when a parent reference is unresolved", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-invalid-parent-query-"));
   try {
