@@ -2,9 +2,8 @@ import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { validateRepository } from "./repository-graph.js";
 import { discoverRepository, type RepositoryDiagnostic } from "./repository.js";
-import { compareRepositoryText } from "./repository-order.js";
+import { buildRepositoryCheckResult } from "./repository-check.js";
 
 export const workflowFamilies = ["check", "write", "query", "repair", "data"] as const;
 type WorkflowFamily = (typeof workflowFamilies)[number];
@@ -113,14 +112,6 @@ async function assertRootDirectory(root: string | undefined): Promise<void> {
   }
 }
 
-function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
-  return (
-    compareRepositoryText(left.filePath, right.filePath) ||
-    left.line - right.line ||
-    compareRepositoryText(left.code, right.code)
-  );
-}
-
 async function specIndexDiagnostic(
   root: string,
   discoveredPaths: readonly string[],
@@ -178,27 +169,25 @@ async function runCheck(args: readonly string[], options: CommandOptions): Promi
   const root = resolve(options.root ?? args[0] ?? process.cwd());
   await assertRootDirectory(root);
   const discovery = await discoverRepository(root);
-  const diagnostics = validateRepository(discovery);
   const indexDiagnostic = await specIndexDiagnostic(
     root,
     discovery.specs.map(({ path }) => path),
   );
-  if (indexDiagnostic) diagnostics.push(indexDiagnostic);
-  diagnostics.sort(compareDiagnostics);
+  const check = buildRepositoryCheckResult(discovery, indexDiagnostic ? [indexDiagnostic] : []);
 
   const result = {
-    ok: diagnostics.length === 0,
+    ok: check.ok,
     command: "check",
     root,
-    diagnostics,
+    diagnostics: check.diagnostics,
   };
-  const human = diagnostics.length
-    ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
+  const human = check.diagnostics.length
+    ? `Repository check found ${check.diagnostics.length} ${check.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${check.diagnostics
         .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
         .join("\n")}\n`
     : "Repository is valid.\n";
   writeWorkflowResult(result, { json: options.json, human });
-  return result.ok ? 0 : 1;
+  return check.ok ? 0 : 1;
 }
 
 async function runRepair(args: readonly string[], options: CommandOptions): Promise<number> {
