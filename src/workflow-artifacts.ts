@@ -23,6 +23,7 @@ export interface PlanObject {
 export interface PlanModel {
   readonly kind: "plan";
   readonly id: string;
+  readonly line: number;
   readonly filePath: string;
   readonly title: string;
   readonly status?: string;
@@ -362,6 +363,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
   const model: PlanModel = {
     kind: "plan",
     id,
+    line: headerLine?.number ?? 1,
     filePath,
     title,
     ...(status !== undefined ? { status } : {}),
@@ -424,6 +426,7 @@ export type WorkflowReference = WorkflowPlanReference | WorkflowTaskReference;
 export interface EpicModel {
   readonly kind: "epic";
   readonly id: string;
+  readonly line: number;
   readonly filePath: string;
   readonly title: string;
   readonly status: string;
@@ -464,6 +467,7 @@ export interface PhaseTasksModel {
   readonly kind: "phase-tasks";
   readonly epicId: string;
   readonly id: string;
+  readonly line: number;
   readonly filePath: string;
   readonly title: string;
   readonly tasks: readonly TaskModel[];
@@ -809,6 +813,7 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
   const model: EpicModel = {
     kind: "epic",
     id,
+    line: headerLine?.number ?? 1,
     filePath,
     title,
     status,
@@ -1316,6 +1321,7 @@ function internalPhaseTasks(
     kind: "phase-tasks",
     epicId,
     id: phaseId,
+    line: headerLine?.number ?? 1,
     filePath,
     title,
     tasks,

@@ -157,7 +157,7 @@ function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnosti
   addDuplicateIdentityDiagnostics(
     discovery.plans,
     (model) => model.id,
-    () => 1,
+    (model) => model.line,
     "DUPLICATE_PLAN_ID",
     "Plan ID",
     diagnostics,
@@ -173,7 +173,7 @@ function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnosti
   addDuplicateIdentityDiagnostics(
     discovery.epics,
     (model) => model.id,
-    () => 1,
+    (model) => model.line,
     "DUPLICATE_EPIC_ID",
     "Epic ID",
     diagnostics,
@@ -188,7 +188,7 @@ function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnosti
     if (firstPhasePath) {
       diagnosed(
         diagnostics,
-        { filePath: phase.path, line: 1 },
+        { filePath: phase.path, line: phase.model.line },
         "DUPLICATE_PHASE_ID",
         `Phase ${phase.model.epicId}.${phase.model.id} is already declared in ${firstPhasePath}.`,
       );
@@ -198,7 +198,7 @@ function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnosti
     if (!epicIds.has(phase.model.epicId)) {
       diagnosed(
         diagnostics,
-        { filePath: phase.path, line: 1 },
+        { filePath: phase.path, line: phase.model.line },
         "UNRESOLVED_EPIC",
         `Phase ${phase.model.id} belongs to missing Epic ${phase.model.epicId}.`,
       );
