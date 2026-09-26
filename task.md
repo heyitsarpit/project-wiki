@@ -27,7 +27,7 @@ Tests should exercise user-facing file and CLI behavior, not private implementat
 ## Stage 1 — Core grammar and infrastructure
 
 - [x] T0 — Reconcile the accepted artifact, reference, lifecycle, cardinality, and relationship schema across BUILD_PLAN.md and design/. Docs only; no source implementation.
-- [ ] T1 — Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the repository's check and test commands while retaining Langium generation. Keep the eventual published CLI package for Stage 2.
+- [x] T1 — Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the repository's check and test commands while retaining Langium generation. Keep the eventual published CLI package for Stage 2.
 - [ ] T1A — Define workflow artifact models and validation over the shared generic line parser. Specify and implement plan, Epic, phase, and task structures from the T0 schema; keep task and phase insertion IDs stable and ordered.
 - [ ] T1B — Parse and format workflow artifacts. Support four-space nesting, arrays, and multiline content. Add paired fixtures under the existing input/expected convention.
 - [ ] T1C — Upgrade .spec reference parsing and formatting. Validate qualified local @spec references and local declaration targets, including local test targets in coverage.proven-by; preserve Markdown and path metadata. Parse and preserve top-level DERIVES_FROM arrays without cross-file lookup. The regular reader accepts only the upgraded syntax.
