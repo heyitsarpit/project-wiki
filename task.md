@@ -37,10 +37,10 @@ Tests should exercise user-facing file and CLI behavior, not private implementat
 
 ## Stage 2 — workflow CLI, built on the core
 
-- [ ] T3 — Add the unified CLI foundation. Expose check, format, and index repair; keep readable output by default and support JSON for agent use.
-- [ ] T3A — Add create, edit, and link operations. Cover plans, Epics, phases, tasks, and specs; support multiline values, reference arrays, claims, priority, labels, comments, and atomic writes.
-- [ ] T3B — Add list, show, and next queries. Support search and filters, trees, readiness explanations, and Epic/phase progress. next selects a ready leaf by priority then task key.
-- [ ] T3C — Add cleanup, migration, and portability commands. Sweep eligible tombstones; expose .spec migration and one-time JSON import/export.
+- [ ] T3 — Add the unified `workflow` CLI foundation. Expose `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and `workflow repair index [--dry-run]`; keep readable output by default and support JSON for agent use. The top-level families are check, write, query, repair, and data; exact nested spellings and flags remain proposals.
+- [ ] T3A — Add `workflow write create <kind>`, `workflow write edit <@id> [fields]`, and `workflow write link add|remove <source> <target> --type <kind>`. Cover plans, Epics, phases, tasks, and specs; support multiline values, reference arrays, claims, priority, labels, comments, and atomic writes.
+- [ ] T3B — Add `workflow query list [kind] [filters]`, `workflow query show <@id> [--tree|--why]`, and `workflow query next [filters]`. Support search, trees, readiness explanations, and Epic/phase progress; next selects a ready leaf by priority then task key.
+- [ ] T3C — Add `workflow repair cleanup [--dry-run]`, `workflow repair migrate spec-refs [--dry-run]`, and `workflow data import|export [--dry-run]`. Sweep eligible tombstones; expose .spec migration and one-time JSON import/export.
 - [ ] T4 — Create the CLI package. Package the workflow executable with Vite+ after command behavior and the repository model are stable.
 
 ## Coordination notes

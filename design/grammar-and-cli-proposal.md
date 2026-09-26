@@ -110,30 +110,21 @@ T1C parses and formats qualified references, validates local declarations and th
 
 ## Compact workflow CLI
 
-Use one command namespace and shared operations. Avoid separate epic, phase, task, plan, and spec command trees where the artifact type can be an argument. Human-readable output is the default; every read command supports --json, with diagnostics on stderr. Multiline edits accept stdin or a value file. Mutations are atomic, and bulk or risky changes support --dry-run.
+Use one command namespace and shared operations. Keep five top-level `workflow` command families: `check`, `write`, `query`, `repair`, and `data`. The exact nested subcommand, argument, and flag spellings below are proposals. Avoid separate epic, phase, task, plan, and spec command trees where the artifact type can be an argument. Human-readable output is the default; every read command supports `--json`, with diagnostics on stderr. Multiline edits accept stdin or a value file. Mutations are atomic, and bulk or risky changes support `--dry-run`.
 
-| Command | Features |
+| Command family | Proposed invocations and features |
 |---|---|
-| workflow check [path] | Validate syntax, required fields, IDs, reference direction, missing references, graph rules, and index consistency. |
-| workflow format [path] [--check|--write] | Canonical formatting for one or all supported files; --check does not write. |
-| workflow index repair [--dry-run] | Discover candidate specs independently of spec.index and rewrite it as sorted POSIX relative paths. Parse/local-schema errors or duplicate spec IDs prevent all writes; same basenames are allowed. |
-| workflow list [kind] [filters] | List plans, Epics, phases, tasks, or specs; filter or search by text, status, Epic, phase, assignee, priority, label, ready, or blocked. |
-| workflow show <@id> [--tree\|--why] | Show an artifact, its hierarchy, references, progress, and why a task is or is not ready. |
-| workflow create <kind> [options] | Create a plan, Epic, phase, task, or spec from a valid template; suggest the next stable key where applicable. |
-| workflow edit <@id> [fields] | Update title, status, priority, fields, the single-valued assignee/claim, labels, defer date, dated comments, and reference arrays. Tombstone tasks here with optional cleanup. Supports multiline input. |
-| workflow link <add\|remove> <source> <target> --type <parent\|blocked-by\|derives-from\|satisfies\|spec-trace> | Add/remove one finite named relationship; validate direction, cardinality, and relevant cycles. Type spellings are proposals and cannot add custom edge kinds. |
-| workflow next [filters] | Return the highest-priority ready leaf task, then stable task-key order. list --ready returns the full queue. |
-| workflow cleanup [--dry-run] | Purge cleanup-marked tombstones with no incoming references; normal link removals also purge newly eligible tombstones. |
-| workflow migrate spec-refs [--dry-run] | One-time upgrade to qualified .spec references and arrays. Refuse the entire write if any case is ambiguous. |
-| workflow data <import\|export> [--dry-run] | One-time JSON portability; import previews changes before writing. Not a live sync mechanism. |
+| `check` | `workflow check [path]` validates syntax, required fields, IDs, reference direction, missing references, graph rules, and index consistency. |
+| `write` | `workflow write create <kind> [options]` creates a plan, Epic, phase, task, or spec from a valid template and suggests the next stable key where applicable. `workflow write edit <@id> [fields]` updates title, status, priority, assignee/claim, labels, defer dates, dated comments, arrays, and tombstones; `--cleanup` opts a tombstone into automatic purge. Multiline values accept stdin or a value file. `workflow write link <add\|remove> <source> <target> --type <parent\|blocked-by\|derives-from\|satisfies\|spec-trace>` changes one finite named relationship and validates direction, cardinality, and relevant cycles; custom relationship kinds are not supported. |
+| `query` | `workflow query list [kind] [filters]` lists artifacts and supports text, status, Epic, phase, assignee, priority, label, ready, and blocked filters. `workflow query show <@id> [--tree\|--why]` shows an artifact, hierarchy, references, progress, and readiness explanation. `workflow query next [filters]` returns the highest-priority ready leaf, then stable task-key order; `workflow query list --ready` returns the full queue. |
+| `repair` | `workflow repair format [path] [--check\|--write]` canonicalizes supported files (`--check` does not write). `workflow repair index [--dry-run]` discovers candidate specs independently of spec.index and rewrites sorted POSIX relative paths; parse/local-schema errors or duplicate spec IDs prevent all writes, and same basenames are allowed. `workflow repair cleanup [--dry-run]` purges cleanup-marked tombstones with no incoming references. `workflow repair migrate spec-refs [--dry-run]` upgrades qualified .spec references and arrays, refusing the entire write if any case is ambiguous. |
+| `data` | `workflow data <import\|export> [--dry-run]` provides one-time JSON portability; import previews changes before writing. It is not a live sync mechanism. |
 
-Commands intentionally folded into shared operations:
+Behavior shared across command families:
 
-- list filters replace separate ready, blocked, search, phase-status, and Epic-status commands.
-- show --tree and show --why replace separate tree, graph, refs, and blocker-explanation commands.
-- edit handles status changes, assignee claims, labels, priority, dated comments, array edits, and task tombstones; --cleanup opts a tombstone into automatic purge. There are no separate claim/release/close/reopen/delete command families. Claims use the assignee field and have no lease or renewal fields in v1.
-- link handles add/remove for each relationship kind; reverse links are derived.
-- cleanup is the recovery sweep for eligible tombstones; normal edits purge them as soon as the last incoming reference is removed.
-- Progress is computed from unfinished leaf tasks and shown by list and show.
+- Query filters replace separate ready, blocked, search, phase-status, and Epic-status commands; query show `--tree` and `--why` replace separate tree, graph, refs, and blocker-explanation commands.
+- Write edit handles status changes, assignee claims, labels, priority, dated comments, array edits, and task tombstones. There are no separate claim/release/close/reopen/delete families. Claims use the assignee field and have no lease or renewal fields in v1.
+- Write link handles add/remove for each relationship kind; reverse links are derived. Repair cleanup is the recovery sweep for eligible tombstones; normal edits purge them as soon as the last incoming reference is removed.
+- Progress is computed from unfinished leaf tasks and shown by query list and show.
 
 The basic graph follows Beads' distinctions between parent/child grouping, blocking dependencies, and non-blocking provenance/context edges; readiness and Epic progress are queries over that graph. Relationship kinds are the finite set in BUILD_PLAN.md; there is no open-ended link registry. Conditional workflow gates, wait-for-all behavior, external integrations, and ongoing sync are deferred. See the [Beads dependency and execution model](https://github.com/gastownhall/beads/blob/main/docs/MOLECULES.md), [Epic commands](https://github.com/gastownhall/beads/blob/main/plugins/beads/skills/beads/commands/epic.md), and [FAQ](https://github.com/gastownhall/beads/blob/main/docs/reference/faq.md).
