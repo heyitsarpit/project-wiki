@@ -252,6 +252,22 @@ test("workflow repair cleanup removes only unreferenced marked tombstones and ke
 });
 
 test("cleanup and migration print exact human success output", async (t) => {
+  await t.test("cleanup dry-run", async (subtest) => {
+    const context = await createContext(subtest, "repair-cleanup-repository");
+    const before = await snapshotFiles(context.root);
+    const actual = runCli(context, ["repair", "cleanup", "--dry-run", "--root", "$ROOT"]);
+    assertCliOutput(
+      actual,
+      {
+        status: 0,
+        stdout: "Would remove 2 tombstones.\n",
+        stderr: "",
+      },
+      "cleanup human dry-run output",
+    );
+    assert.deepEqual(await snapshotFiles(context.root), before);
+  });
+
   await t.test("cleanup", async (subtest) => {
     const context = await createContext(subtest, "repair-cleanup-repository");
     const actual = runCli(context, ["repair", "cleanup", "--root", "$ROOT"]);
