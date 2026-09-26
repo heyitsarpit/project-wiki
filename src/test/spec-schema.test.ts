@@ -130,6 +130,62 @@ test("Spec models decode through the runtime schema and map nested failures to s
   assert.deepEqual(repeatedMultipleValidation.diagnostics, multipleValidation.diagnostics);
 });
 
+test("same-line diagnostics use locale-independent code ordering", () => {
+  const source = [
+    "spec StableDiagnosticOrder",
+    "status proposed",
+    "basis inferred",
+    "location design/spec.md",
+    "requirements",
+    "    R1",
+    "        source one source line",
+    "        must keep diagnostic lines stable",
+    "tests",
+    "    T1 verifies diagnostic order",
+  ].join("\n");
+  const layout = parseLayout(source);
+  const model = buildSpecModel(layout);
+  const requirementSection = model.roots.find((root) => root.content === "requirements")!;
+  const requirement = requirementSection.children[0]!;
+  const declaration = model.declarations.find((item) => item.kind === "R" && item.id === "R1")!;
+  const projection = {
+    ...model,
+    roots: model.roots.map((root) =>
+      root === requirementSection
+        ? {
+            ...root,
+            children: root.children.map((entry) =>
+              entry === requirement
+                ? {
+                    ...entry,
+                    children: [
+                      ...entry.children,
+                      { content: "surprise unknown field", line: 7, indentation: 8, children: [] },
+                    ],
+                  }
+                : entry,
+            ),
+          }
+        : root,
+    ),
+    declarations: [...model.declarations, { ...declaration, line: 7 }],
+  };
+
+  const localeCompare = String.prototype.localeCompare;
+  String.prototype.localeCompare = () => {
+    throw new Error("diagnostic ordering must not consult the runtime locale");
+  };
+  try {
+    const diagnostics = validateSpecProjection(layout, projection).diagnostics;
+    assert.deepEqual(
+      diagnostics.filter((diagnostic) => diagnostic.line === 7).map(({ code }) => code),
+      ["DUPLICATE_ID", "UNKNOWN_RECORD_FIELD"],
+    );
+  } finally {
+    String.prototype.localeCompare = localeCompare;
+  }
+});
+
 test("CRLF Markdown fixture retains the unresolved reference source path and line", async () => {
   const relativePath = "test/fixtures/fuzz/schema-diagnostics/input/unresolved-supersedes.md";
   const inputPath = fileURLToPath(new URL(`../../${relativePath}`, import.meta.url));
