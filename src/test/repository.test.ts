@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -214,6 +224,34 @@ test("index repair dry run previews a stale index without changing its bytes", a
     },
   ]);
   assert.equal(await readFile(join(root, "spec.index"), "utf8"), oldIndex);
+});
+
+test("index repair returns cleanup warnings and retains a recovery backup", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-cleanup-warning-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  const oldIndex = "specs/Removed.spec\n";
+  await writeRepositoryFile(root, "src/Existing.spec", spec);
+  await writeRepositoryFile(root, "spec.index", oldIndex);
+
+  const options = {
+    transactionOptions: {
+      removeBackup: async () => {
+        throw new Error("injected backup cleanup failure");
+      },
+    },
+  } as unknown as Parameters<typeof repairSpecIndex>[1];
+  const result = await repairSpecIndex(root, options);
+  const cleanupWarnings = (result as typeof result & { cleanupWarnings: readonly string[] })
+    .cleanupWarnings;
+
+  assert.equal(result.written, true);
+  assert.equal(cleanupWarnings.length, 1);
+  assert.match(cleanupWarnings[0]!, /Committed spec\.index, but could not remove backup/);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "src/Existing.spec\n");
+  const backup = (await readdir(root)).find((name) => name.endsWith(".bak"));
+  assert.ok(backup, "the committed index backup remains visible for recovery");
+  assert.equal(await readFile(join(root, backup), "utf8"), oldIndex);
 });
 
 test("index repair rejects duplicate spec IDs before writing", async () => {
