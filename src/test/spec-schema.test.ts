@@ -171,18 +171,24 @@ test("same-line diagnostics use locale-independent code ordering", () => {
     declarations: [...model.declarations, { ...declaration, line: 7 }],
   };
 
-  const localeCompare = String.prototype.localeCompare;
-  String.prototype.localeCompare = () => {
-    throw new Error("diagnostic ordering must not consult the runtime locale");
-  };
+  const localeCompareDescriptor = Object.getOwnPropertyDescriptor(
+    String.prototype,
+    "localeCompare",
+  )!;
   try {
+    Object.defineProperty(String.prototype, "localeCompare", {
+      ...localeCompareDescriptor,
+      value: () => {
+        throw new Error("diagnostic ordering must not consult the runtime locale");
+      },
+    });
     const diagnostics = validateSpecProjection(layout, projection).diagnostics;
     assert.deepEqual(
       diagnostics.filter((diagnostic) => diagnostic.line === 7).map(({ code }) => code),
       ["DUPLICATE_ID", "UNKNOWN_RECORD_FIELD"],
     );
   } finally {
-    String.prototype.localeCompare = localeCompare;
+    Object.defineProperty(String.prototype, "localeCompare", localeCompareDescriptor);
   }
 });
 
