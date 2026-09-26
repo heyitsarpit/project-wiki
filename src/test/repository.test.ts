@@ -1,0 +1,159 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+import { discoverRepository, repairSpecIndex } from "../repository.js";
+
+function fixture(path: string): string {
+  return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
+}
+
+async function writeRepositoryFile(
+  root: string,
+  relativePath: string,
+  source: string,
+): Promise<void> {
+  const absolutePath = join(root, relativePath);
+  await mkdir(dirname(absolutePath), { recursive: true });
+  await writeFile(absolutePath, source, "utf8");
+}
+
+test("repository discovery finds sorted distributed specs and workflow files independent of the index", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-repository-discovery-"));
+  const external = `${root}-outside`;
+  try {
+    const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    const plan = await readFile(fixture("workflow/expected/plans/RebuildWorkflow.plan"), "utf8");
+    const epic = await readFile(
+      fixture("workflow/expected/tasks/RebuildWorkflow/epic.task"),
+      "utf8",
+    );
+    const phase = await readFile(
+      fixture("workflow/expected/tasks/RebuildWorkflow/P1.task"),
+      "utf8",
+    );
+
+    await writeRepositoryFile(root, "z/Shared.spec", spec);
+    await writeRepositoryFile(root, "a/Shared.spec", spec);
+    await writeRepositoryFile(root, "workflow/plans/RebuildWorkflow.plan", plan);
+    await writeRepositoryFile(root, "workflow/plans/archive/Legacy.plan", plan);
+    await writeRepositoryFile(root, "workflow/tasks/RebuildWorkflow/epic.task", epic);
+    await writeRepositoryFile(root, "workflow/tasks/RebuildWorkflow/P1.task", phase);
+    await writeRepositoryFile(root, "workflow/tasks/RebuildWorkflow/archive/P3.task", phase);
+    await writeRepositoryFile(root, "spec.index", "stale/Removed.spec\n");
+    await writeRepositoryFile(root, ".git/hidden.spec", spec);
+    await writeRepositoryFile(root, "node_modules/vendor/hidden.spec", spec);
+    await writeRepositoryFile(root, "dist/hidden.spec", spec);
+    await writeRepositoryFile(root, "src/language/generated/hidden.spec", spec);
+    await writeRepositoryFile(root, "test/fixtures/input/hidden.spec", spec);
+    await writeRepositoryFile(
+      root,
+      "docs/embedded.md",
+      `before\n\`\`\`spec\n${spec}\`\`\`\nafter\n`,
+    );
+    await mkdir(external, { recursive: true });
+    await writeFile(join(external, "external.spec"), spec, "utf8");
+    await symlink(external, join(root, "linked"), "dir");
+
+    const discovered = await discoverRepository(root);
+
+    assert.deepEqual(
+      discovered.specs.map(({ path }) => path),
+      ["a/Shared.spec", "z/Shared.spec"],
+    );
+    assert.deepEqual(
+      discovered.plans.map(({ path }) => path),
+      ["workflow/plans/RebuildWorkflow.plan", "workflow/plans/archive/Legacy.plan"],
+    );
+    assert.deepEqual(
+      discovered.epics.map(({ path }) => path),
+      ["workflow/tasks/RebuildWorkflow/epic.task"],
+    );
+    assert.deepEqual(
+      discovered.phases.map(({ path }) => path),
+      ["workflow/tasks/RebuildWorkflow/P1.task", "workflow/tasks/RebuildWorkflow/archive/P3.task"],
+    );
+  } finally {
+    await Promise.all([
+      rm(root, { recursive: true, force: true }),
+      rm(external, { recursive: true, force: true }),
+    ]);
+  }
+});
+
+test("index repair preflights every spec and preserves the existing index bytes on errors", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-preflight-"));
+  const originalIndex = Buffer.from("old.spec\r\nopaque\0bytes\n", "utf8");
+  try {
+    await writeRepositoryFile(root, "src/broken.spec", "spec Broken\n\tstatus proposed\n");
+    await writeRepositoryFile(root, "docs/incomplete.spec", "spec Incomplete\n");
+    await writeRepositoryFile(root, "spec.index", originalIndex.toString("utf8"));
+
+    const result = await repairSpecIndex(root);
+
+    assert.equal(result.written, false);
+    assert.ok(
+      result.diagnostics.some(({ code }) => code === "SYNTAX_PARSER" || code === "SYNTAX_LEXER"),
+    );
+    assert.ok(
+      result.diagnostics.some(({ code }) => code !== "SYNTAX_PARSER" && code !== "SYNTAX_LEXER"),
+    );
+    assert.deepEqual(await readFile(join(root, "spec.index")), originalIndex);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("index repair rejects duplicate spec IDs before writing", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-duplicate-"));
+  const originalIndex = Buffer.from("keep this index\n", "utf8");
+  try {
+    const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    await writeRepositoryFile(root, "src/first/Shared.spec", spec);
+    await writeRepositoryFile(root, "src/second/Shared.spec", spec);
+    await writeRepositoryFile(root, "spec.index", originalIndex.toString("utf8"));
+
+    const result = await repairSpecIndex(root);
+
+    assert.equal(result.written, false);
+    assert.equal(result.diagnostics.filter(({ code }) => code === "DUPLICATE_SPEC_ID").length, 1);
+    assert.deepEqual(await readFile(join(root, "spec.index")), originalIndex);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("index repair writes sorted POSIX paths only and is idempotent", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-repair-"));
+  try {
+    const first = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    const second = first.replaceAll("QualifiedReferences", "SecondReferences");
+    await writeRepositoryFile(root, "src/z/Shared.spec", first);
+    await writeRepositoryFile(root, "src/a/Shared.spec", second);
+    await writeRepositoryFile(root, "docs/guide.md", `\`\`\`spec\n${first}\`\`\`\n`);
+    await writeRepositoryFile(root, "spec.index", "stale\n");
+
+    const firstRepair = await repairSpecIndex(root);
+
+    assert.deepEqual(firstRepair.diagnostics, []);
+    assert.equal(firstRepair.written, true);
+    assert.deepEqual(firstRepair.paths, ["src/a/Shared.spec", "src/z/Shared.spec"]);
+    assert.equal(
+      await readFile(join(root, "spec.index"), "utf8"),
+      "src/a/Shared.spec\nsrc/z/Shared.spec\n",
+    );
+
+    const secondRepair = await repairSpecIndex(root);
+    assert.deepEqual(secondRepair.diagnostics, []);
+    assert.equal(secondRepair.written, false);
+    assert.equal(
+      await readFile(join(root, "spec.index"), "utf8"),
+      "src/a/Shared.spec\nsrc/z/Shared.spec\n",
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
