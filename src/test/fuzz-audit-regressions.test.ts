@@ -10,7 +10,9 @@ import {
   createCaseRandom,
   graphOracle,
   shrinkFuzzInput,
+  expectedTreeAfterChanges,
   snapshotTree,
+  assertCompleteTreeState,
   transactionRollbackOperations,
   verifyTransactionScenarioForShrinking,
   type GeneratedTask,
@@ -35,11 +37,14 @@ test("tree snapshots observe empty directories, file modes, and symlink targets"
   const nestedDirectory = join(root, "nested");
   const filePath = join(nestedDirectory, "record.txt");
   const linkPath = join(root, "record-link");
+  const protoPath = join(root, "__proto__");
   await mkdir(emptyDirectory);
   await mkdir(nestedDirectory);
   await writeFile(filePath, "snapshot payload\n", "utf8");
   await chmod(filePath, 0o640);
   await symlink("nested/record.txt", linkPath);
+  await writeFile(protoPath, "prototype-shaped filename\n", "utf8");
+  await chmod(protoPath, 0o644);
 
   const baseline = await snapshotTree(root);
   assert.equal(baseline.empty?.kind, "directory");
@@ -55,6 +60,12 @@ test("tree snapshots observe empty directories, file modes, and symlink targets"
   assert.deepEqual(baseline["record-link"], {
     kind: "symlink",
     target: "nested/record.txt",
+  });
+  assert.equal(Object.hasOwn(baseline, "__proto__"), true);
+  assert.deepEqual(baseline["__proto__"], {
+    kind: "file",
+    mode: 0o644,
+    content: "prototype-shaped filename\n",
   });
 
   await chmod(filePath, 0o600);
@@ -79,6 +90,56 @@ test("tree snapshots observe empty directories, file modes, and symlink targets"
   assert.deepEqual(changedLinkTarget["record-link"], {
     kind: "symlink",
     target: "nested/other.txt",
+  });
+});
+
+test("complete transaction snapshots reject mode, directory, symlink, and extra-entry drift", () => {
+  const expected = {
+    "empty-directory": { kind: "directory", mode: 0o755 },
+    "record.txt": { kind: "file", mode: 0o640, content: "stable\n" },
+    "record-link": { kind: "symlink", target: "record.txt" },
+  } as const;
+  assert.doesNotThrow(() => assertCompleteTreeState(expected, expected));
+  assert.throws(() => {
+    const { "empty-directory": _omitted, ...actual } = expected;
+    assertCompleteTreeState(actual, expected);
+  });
+  assert.throws(() =>
+    assertCompleteTreeState(
+      { ...expected, "record.txt": { kind: "file", mode: 0o600, content: "stable\n" } },
+      expected,
+    ),
+  );
+  assert.throws(() =>
+    assertCompleteTreeState(
+      { ...expected, "record-link": { kind: "symlink", target: "other.txt" } },
+      expected,
+    ),
+  );
+  assert.throws(() =>
+    assertCompleteTreeState(
+      { ...expected, "unexpected-link": { kind: "symlink", target: "missing" } },
+      expected,
+    ),
+  );
+});
+
+test("transaction expectations preserve prototype-shaped POSIX target names", () => {
+  const empty = {};
+  const expected = expectedTreeAfterChanges(empty, [
+    { path: "__proto__", expected: null, content: "prototype-named file", mode: 0o600 },
+    { path: "constructor", expected: null, content: "constructor-named file", mode: 0o640 },
+  ]);
+  assert.equal(Object.hasOwn(expected, "__proto__"), true);
+  assert.deepEqual(expected["__proto__"], {
+    kind: "file",
+    mode: 0o600,
+    content: "prototype-named file",
+  });
+  assert.deepEqual(expected.constructor, {
+    kind: "file",
+    mode: 0o640,
+    content: "constructor-named file",
   });
 });
 
@@ -180,6 +241,35 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
   };
   assert.deepEqual(validateRepository(discovery), []);
   assert.equal(getNextTask(discovery, "2026-09-26")?.task.id, "T1");
+});
+
+test("graph oracle derives readiness reasons and effective blockers for every task", () => {
+  const tasks: readonly GeneratedTask[] = [
+    { id: "T1", status: "open", priority: "P2", blockers: [2] },
+    { id: "T1A", status: "open", priority: "P1", parentIndex: 0, blockers: [3] },
+    { id: "T2", status: "done", priority: "P3", blockers: [] },
+    { id: "T10", status: "open", priority: "P0", blockers: [], deferUntil: "2026-09-27" },
+  ];
+  assert.deepEqual(graphOracle(tasks), {
+    progress: {
+      totalLeafTasks: 3,
+      unfinishedLeafTasks: 2,
+      finishedLeafTasks: 1,
+      tombstoneLeafTasks: 0,
+      statusCounts: { open: 2, done: 1 },
+    },
+    readinessByTask: [
+      { taskId: "T1", ready: false, reasons: ["not-leaf"], unresolvedBlockers: [] },
+      {
+        taskId: "T1A",
+        ready: false,
+        reasons: ["unresolved-blocker"],
+        unresolvedBlockers: ["@task.FuzzEpic.T10"],
+      },
+      { taskId: "T2", ready: false, reasons: ["task-not-open"], unresolvedBlockers: [] },
+      { taskId: "T10", ready: false, reasons: ["deferred"], unresolvedBlockers: [] },
+    ],
+  });
 });
 
 test("deterministic transaction rollback modes include create, delete, and mixed changes", () => {

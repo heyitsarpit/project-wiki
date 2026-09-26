@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
   link,
   mkdir,
   mkdtemp,
@@ -540,6 +541,10 @@ function assertWorkflowSchemaScenario(scenario: WorkflowSchemaScenario): void {
   const repeated = decode();
   assert.deepEqual(repeated, result, "schema diagnostics must be repeatable");
   assert.equal(result.admitted, scenario.expected.admitted);
+  if (scenario.expected.admitted) {
+    assert.ok(result.admitted);
+    assert.deepEqual(result.model, scenario.projection, "valid schema decoding must preserve model data");
+  }
   assert.deepEqual(
     result.diagnostics.map(({ code, filePath, line, message }) => ({
       code,
@@ -1333,6 +1338,28 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
     assert.deepEqual(scenario.expected, expected);
     assert.equal(getNextTask(discovery, "2026-09-26")?.task.id, expected.nextTaskId);
     assert.deepEqual(getEpicProgress(discovery, "FuzzEpic"), expected.progress);
+    for (const expectedReadiness of expected.readinessByTask) {
+      const actual = getTaskReadiness(
+        discovery,
+        "FuzzEpic",
+        expectedReadiness.taskId,
+        "2026-09-26",
+      );
+      assert.ok(actual, `generated task ${expectedReadiness.taskId} should resolve`);
+      assert.deepEqual(
+        {
+          ready: actual.ready,
+          reasons: actual.reasons,
+          unresolvedBlockers: actual.unresolvedBlockers,
+        },
+        {
+          ready: expectedReadiness.ready,
+          reasons: expectedReadiness.reasons,
+          unresolvedBlockers: expectedReadiness.unresolvedBlockers,
+        },
+        `readiness oracle mismatch for ${expectedReadiness.taskId}`,
+      );
+    }
     return;
   }
 
@@ -1450,6 +1477,12 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
     readonly tombstoneLeafTasks: number;
     readonly statusCounts: Record<string, number>;
   };
+  readonly readinessByTask: readonly {
+    readonly taskId: string;
+    readonly ready: boolean;
+    readonly reasons: readonly string[];
+    readonly unresolvedBlockers: readonly string[];
+  }[];
 } {
   const children = new Set(
     tasks.flatMap((task) => (task.parentIndex === undefined ? [] : [task.parentIndex])),
@@ -1466,30 +1499,42 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
     (index) => tasks[index]!.status === "tombstone",
   ).length;
   const nonTombstoneLeaves = leafIndices.filter((index) => tasks[index]!.status !== "tombstone");
-  const ready = tasks
-    .map((task, index) => ({ task, index }))
-    .filter(({ task, index }) => {
-      if (task.status !== "open" || children.has(index)) return false;
-      if (task.deferUntil && task.deferUntil > "2026-09-26") return false;
-      const blockers = new Set<number>(task.blockers);
-      let parentIndex = task.parentIndex;
-      while (parentIndex !== undefined) {
-        for (const blocker of tasks[parentIndex]!.blockers) blockers.add(blocker);
-        parentIndex = tasks[parentIndex]!.parentIndex;
-      }
-      return [...blockers].every((blocker) => {
+  const readinessByTask = tasks.map((task, index) => {
+    const reasons: string[] = [];
+    if (task.status !== "open") reasons.push("task-not-open");
+    if (children.has(index)) reasons.push("not-leaf");
+    if (task.deferUntil && task.deferUntil > "2026-09-26") reasons.push("deferred");
+    const effectiveBlockers = new Set<number>();
+    let cursor: number | undefined = index;
+    while (cursor !== undefined) {
+      const current: GeneratedTask = tasks[cursor]!;
+      for (const blocker of current.blockers) effectiveBlockers.add(blocker);
+      cursor = current.parentIndex;
+    }
+    const unresolvedBlockers = [...effectiveBlockers]
+      .filter((blocker) => {
         const status = tasks[blocker]!.status;
-        return status === "done" || status === "tombstone";
-      });
-    })
+        return status !== "done" && status !== "tombstone";
+      })
+      .map((blocker) => `@task.FuzzEpic.${tasks[blocker]!.id}`);
+    if (unresolvedBlockers.length > 0) reasons.push("unresolved-blocker");
+    return {
+      taskId: task.id,
+      ready: reasons.length === 0,
+      reasons,
+      unresolvedBlockers,
+    };
+  });
+  const ready = tasks
+    .filter((_, index) => readinessByTask[index]!.ready)
     .sort(
       (left, right) =>
-        Number(left.task.priority.slice(1)) - Number(right.task.priority.slice(1)) ||
-        compareNaturalTaskIds(left.task.id, right.task.id),
+        Number(left.priority.slice(1)) - Number(right.priority.slice(1)) ||
+        compareNaturalTaskIds(left.id, right.id),
     );
 
   return {
-    ...(ready[0] ? { nextTaskId: ready[0].task.id } : {}),
+    ...(ready[0] ? { nextTaskId: ready[0].id } : {}),
     progress: {
       totalLeafTasks: nonTombstoneLeaves.length,
       unfinishedLeafTasks: nonTombstoneLeaves.filter((index) => tasks[index]!.status !== "done")
@@ -1499,6 +1544,7 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
       tombstoneLeafTasks,
       statusCounts,
     },
+    readinessByTask,
   };
 }
 
@@ -2025,16 +2071,16 @@ export async function snapshotTree(root: string): Promise<Record<string, FuzzTre
       const absolutePath = join(directory, entry.name);
       const metadata = await lstat(absolutePath);
       if (metadata.isSymbolicLink()) {
-        result[path] = { kind: "symlink", target: await readlink(absolutePath) };
+        setTreeSnapshotEntry(result, path, { kind: "symlink", target: await readlink(absolutePath) });
       } else if (metadata.isDirectory()) {
-        result[path] = { kind: "directory", mode: metadata.mode & 0o7777 };
+        setTreeSnapshotEntry(result, path, { kind: "directory", mode: metadata.mode & 0o7777 });
         await visit(absolutePath, path);
       } else if (metadata.isFile()) {
-        result[path] = {
+        setTreeSnapshotEntry(result, path, {
           kind: "file",
           mode: metadata.mode & 0o7777,
           content: await readFile(absolutePath, "utf8"),
-        };
+        });
       }
     }
   }
@@ -2042,14 +2088,78 @@ export async function snapshotTree(root: string): Promise<Record<string, FuzzTre
   return result;
 }
 
-function snapshotFileContents(
+export function assertCompleteTreeState(
+  actual: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
+  expected: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
+): void {
+  assert.deepEqual(actual, expected, "filesystem tree differs by path, kind, mode, content, or link target");
+}
+
+function cloneTreeSnapshot(
   snapshot: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(snapshot).flatMap(([path, entry]) =>
-      entry.kind === "file" ? [[path, entry.content]] : [],
-    ),
-  );
+): Record<string, FuzzTreeEntrySnapshot> {
+  return Object.fromEntries(Object.entries(snapshot));
+}
+
+function setTreeSnapshotEntry(
+  snapshot: Record<string, FuzzTreeEntrySnapshot>,
+  path: string,
+  entry: FuzzTreeEntrySnapshot,
+): void {
+  Object.defineProperty(snapshot, path, {
+    value: entry,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
+export function expectedTreeAfterChanges(
+  before: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
+  changes: readonly FileChange[],
+): Record<string, FuzzTreeEntrySnapshot> {
+  const expected = cloneTreeSnapshot(before);
+  const defaultFileMode = 0o666 & ~process.umask();
+  for (const change of changes) {
+    if (change.content === null) {
+      delete expected[change.path];
+      continue;
+    }
+    const previous = Object.hasOwn(before, change.path) ? before[change.path] : undefined;
+    assert.ok(!previous || previous.kind === "file", `transaction target ${change.path} is not a file`);
+    setTreeSnapshotEntry(expected, change.path, {
+      kind: "file",
+      mode:
+        previous?.kind === "file"
+          ? previous.mode
+          : change.mode !== undefined
+            ? change.mode
+            : defaultFileMode,
+      content: change.content,
+    });
+  }
+  return expected;
+}
+
+function assertTargetFileContents(
+  snapshot: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
+  contents: Readonly<Record<string, string>>,
+): void {
+  for (const [path, content] of Object.entries(contents)) {
+    assert.ok(Object.hasOwn(snapshot, path), `transaction target ${path} should be present`);
+    assert.equal(snapshot[path]?.kind, "file", `transaction target ${path} should be a file`);
+    assert.equal(snapshotFileContent(snapshot, path), content, `transaction target ${path} content`);
+  }
+}
+
+async function prepareTransactionSentinels(root: string): Promise<void> {
+  const emptyDirectory = join(root, "__fuzz_sentinel_empty");
+  const modeFile = join(root, "__fuzz_sentinel_mode.txt");
+  await mkdir(emptyDirectory);
+  await chmod(emptyDirectory, 0o750);
+  await writeFile(modeFile, "preserve sentinel mode\n", "utf8");
+  await chmod(modeFile, 0o600);
+  await symlink("__fuzz_sentinel_mode.txt", join(root, "__fuzz_sentinel_link"));
 }
 
 function snapshotFileContent(
@@ -2064,6 +2174,7 @@ async function prepareTransactionScenario(
   scenario: Record<string, unknown>,
   root: string,
 ): Promise<void> {
+  await prepareTransactionSentinels(root);
   const changes = scenario.changes as FileChange[];
   const parents = new Set(changes.map(({ path }) => dirname(join(root, path))));
   for (const parent of parents) {
@@ -2074,7 +2185,49 @@ async function prepareTransactionScenario(
     const absolute = join(root, path);
     await mkdir(dirname(absolute), { recursive: true });
     await writeFile(absolute, content, "utf8");
+    await chmod(absolute, 0o640);
   }
+}
+
+function assertTransactionRollbackTree(
+  actual: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
+  before: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
+  changes: readonly FileChange[],
+  options: { readonly conflictPath?: string; readonly incompleteRollback?: boolean } = {},
+): void {
+  const expected = cloneTreeSnapshot(before);
+  const exceptionalPath = options.conflictPath ?? (options.incompleteRollback
+    ? changes
+        .filter(({ expected: expectedContent }) => expectedContent !== null)
+        .map(({ path }) => path)
+        .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+        .at(-1)
+    : undefined);
+  if (!exceptionalPath) {
+    assertCompleteTreeState(actual, expected);
+    return;
+  }
+
+  const backupPaths = Object.keys(actual).filter(
+    (path) => path.startsWith(`${exceptionalPath}.codex-`) && path.endsWith(".bak"),
+  );
+  assert.equal(backupPaths.length, 1, `expected exactly one recovery backup for ${exceptionalPath}`);
+  const backupPath = backupPaths[0]!;
+  const originalEntry = Object.hasOwn(before, exceptionalPath)
+    ? before[exceptionalPath]
+    : undefined;
+  assert.ok(originalEntry?.kind === "file", `expected ${exceptionalPath} to have a file baseline`);
+  setTreeSnapshotEntry(expected, backupPath, originalEntry);
+
+  if (options.incompleteRollback) {
+    delete expected[exceptionalPath];
+  } else {
+    setTreeSnapshotEntry(expected, exceptionalPath, {
+      ...originalEntry,
+      content: "fuzz external concurrent edit",
+    });
+  }
+  assertCompleteTreeState(actual, expected);
 }
 
 async function assertTransactionScenarioOutcome(
@@ -2088,6 +2241,8 @@ async function assertTransactionScenarioOutcome(
     readonly path: string;
     readonly action: string;
   }[];
+  const before = await snapshotTree(root);
+  assertTargetFileContents(before, expectedBefore);
 
   const failure = recordValue(scenario.failure);
   if (!failure) {
@@ -2099,7 +2254,9 @@ async function assertTransactionScenarioOutcome(
       result.preview.map(({ path, action }) => ({ path, action })),
       expectedActions,
     );
-    assert.deepEqual(snapshotFileContents(await snapshotTree(root)), expectedAfter);
+    const actual = await snapshotTree(root);
+    assertCompleteTreeState(actual, expectedTreeAfterChanges(before, changes));
+    assertTargetFileContents(actual, expectedAfter);
     return;
   }
 
@@ -2173,43 +2330,10 @@ async function assertTransactionScenarioOutcome(
     },
   );
   const actual = await snapshotTree(root);
-  if (incompleteRollback) {
-    const failedPath = changes
-      .filter(({ expected }) => expected !== null)
-      .map(({ path }) => path)
-      .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
-      .at(-1)!;
-    const backupPaths = Object.keys(actual).filter(
-      (path) => path.startsWith(`${failedPath}.codex-`) && path.endsWith(".bak"),
-    );
-    assert.equal(backupPaths.length, 1);
-    assert.equal(actual[backupPaths[0]!]?.kind, "file");
-    assert.equal(snapshotFileContent(actual, backupPaths[0]!), expectedBefore[failedPath]);
-    const withoutBackup = Object.fromEntries(
-      Object.entries(actual).filter(([path]) => path !== backupPaths[0]),
-    );
-    const expectedRollback = { ...expectedBefore };
-    delete expectedRollback[failedPath];
-    assert.deepEqual(snapshotFileContents(withoutBackup), expectedRollback);
-  } else if (conflictPath) {
-    assert.equal(actual[conflictPath]?.kind, "file");
-    assert.equal(snapshotFileContent(actual, conflictPath), "fuzz external concurrent edit");
-    const backupPath = Object.keys(actual).find(
-      (path) => path.startsWith(`${conflictPath}.codex-`) && path.endsWith(".bak"),
-    );
-    assert.ok(backupPath);
-    assert.equal(actual[backupPath]?.kind, "file");
-    assert.equal(snapshotFileContent(actual, backupPath), expectedBefore[conflictPath]);
-    const withoutBackup = Object.fromEntries(
-      Object.entries(actual).filter(([path]) => path !== backupPath),
-    );
-    assert.deepEqual(snapshotFileContents(withoutBackup), {
-      ...expectedBefore,
-      [conflictPath]: "fuzz external concurrent edit",
-    });
-  } else {
-    assert.deepEqual(snapshotFileContents(actual), expectedBefore);
-  }
+  assertTransactionRollbackTree(actual, before, changes, {
+    ...(conflictPath ? { conflictPath } : {}),
+    ...(incompleteRollback ? { incompleteRollback: true } : {}),
+  });
 }
 
 async function transactionScenarioStillFails(
@@ -2338,6 +2462,7 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
   const caseRoot = join(context.sandboxRoot!, `case-${context.caseIndex}`);
   await mkdir(caseRoot);
   try {
+    await prepareTransactionSentinels(caseRoot);
     // The three routine seed windows span all ten operation/fault modes.
     const routineSeedIndex = ROUTINE_SEEDS.indexOf(context.seed as (typeof ROUTINE_SEEDS)[number]);
     const modeOffset = routineSeedIndex >= 0 ? routineSeedIndex * 4 : context.seed % 10;
@@ -2388,11 +2513,17 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
                 : "none");
       if (operation === "delete" || operation === "update") {
         await writeFile(join(caseRoot, path), oldContent, "utf8");
+        await chmod(join(caseRoot, path), 0o640);
         before[path] = oldContent;
       }
       if (operation === "create") {
         after[path] = newContent;
-        changes.push({ path, expected: null, content: newContent });
+        changes.push({
+          path,
+          expected: null,
+          content: newContent,
+          mode: context.random.pick([0o600, 0o640, 0o644] as const),
+        });
       } else if (operation === "delete") {
         changes.push({ path, expected: oldContent, content: null });
       } else if (operation === "update") {
@@ -2418,6 +2549,8 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
         action: change.content === null ? "delete" : change.expected === null ? "create" : "update",
       }))
       .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+    const beforeTree = await snapshotTree(caseRoot);
+    assertTargetFileContents(beforeTree, before);
     const scenario = {
       mode: faultMode,
       changes,
@@ -2449,7 +2582,9 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
         result.preview.map(({ path, action }) => ({ path, action })),
         expectedActions,
       );
-      assert.deepEqual(snapshotFileContents(await snapshotTree(caseRoot)), after);
+      const actual = await snapshotTree(caseRoot);
+      assertCompleteTreeState(actual, expectedTreeAfterChanges(beforeTree, changes));
+      assertTargetFileContents(actual, after);
     } else {
       let stageInstallCalls = 0;
       let backupRenameCalls = 0;
@@ -2521,41 +2656,13 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
 
       const actual = await snapshotTree(caseRoot);
       if (incompleteRollback) {
-        const failedPath = changes
-          .filter(({ expected }) => expected !== null)
-          .map(({ path }) => path)
-          .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
-          .at(-1)!;
-        const backupPaths = Object.keys(actual).filter(
-          (path) => path.startsWith(`${failedPath}.codex-`) && path.endsWith(".bak"),
-        );
-        assert.equal(backupPaths.length, 1);
-        assert.equal(actual[backupPaths[0]!]?.kind, "file");
-        assert.equal(snapshotFileContent(actual, backupPaths[0]!), before[failedPath]);
-        const withoutRecoveryBackup = Object.fromEntries(
-          Object.entries(actual).filter(([path]) => path !== backupPaths[0]),
-        );
-        const expectedAfterRollback = { ...before };
-        delete expectedAfterRollback[failedPath];
-        assert.deepEqual(snapshotFileContents(withoutRecoveryBackup), expectedAfterRollback);
+        assertTransactionRollbackTree(actual, beforeTree, changes, { incompleteRollback: true });
       } else if (rollbackConflict) {
-        assert.equal(actual[conflictPath!]?.kind, "file");
-        assert.equal(snapshotFileContent(actual, conflictPath!), "fuzz external concurrent edit");
-        const backupPath = Object.keys(actual).find(
-          (path) => path.startsWith(`${conflictPath}.codex-`) && path.endsWith(".bak"),
-        );
-        assert.ok(backupPath, "the original backup must survive an external rollback conflict");
-        assert.equal(actual[backupPath]?.kind, "file");
-        assert.equal(snapshotFileContent(actual, backupPath), before[conflictPath!]);
-        const withoutBackup = Object.fromEntries(
-          Object.entries(actual).filter(([path]) => path !== backupPath),
-        );
-        assert.deepEqual(snapshotFileContents(withoutBackup), {
-          ...before,
-          [conflictPath!]: "fuzz external concurrent edit",
+        assertTransactionRollbackTree(actual, beforeTree, changes, {
+          conflictPath: conflictPath!,
         });
       } else {
-        assert.deepEqual(snapshotFileContents(actual), before);
+        assertTransactionRollbackTree(actual, beforeTree, changes);
       }
     }
   } finally {
