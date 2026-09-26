@@ -6,7 +6,13 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { discoverRepository } from "../repository.js";
-import { validateRepository } from "../repository-graph.js";
+import {
+  getEpicProgress,
+  getNextTask,
+  getPhaseProgress,
+  getTaskReadiness,
+  validateRepository,
+} from "../repository-graph.js";
 
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
@@ -182,6 +188,174 @@ test("repository validation rejects parent, direct blocker, and inherited blocke
           line === 28,
       ),
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+function queryTaskSource(
+  id: string,
+  status: string,
+  priority: string,
+  relationships: readonly string[] = [],
+): string[] {
+  return [
+    `        ${id}`,
+    "            title Example task",
+    `            status ${status}`,
+    `            priority ${priority}`,
+    ...relationships.map((line) => `            ${line}`),
+  ];
+}
+
+function planSource(): string {
+  return [
+    "plan AlphaPlan",
+    "    title Example",
+    "    goal",
+    "        Example goal.",
+    "    outcomes",
+    "        O1 Example outcome.",
+    "    decisions",
+    "        D1 Example decision.",
+    "",
+  ].join("\n");
+}
+
+test("task readiness applies inherited blockers, tombstones, active Epics, and inclusive defer dates", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-readiness-"));
+  try {
+    const alphaTasks = [
+      ...queryTaskSource("T1", "open", "P1", ["BLOCKED_BY [@task.Alpha.T9]"]),
+      ...queryTaskSource("T1A", "open", "P1", [
+        "PARENT [@task.Alpha.T1]",
+        "DERIVES_FROM [@plan.AlphaPlan.D1]",
+        "SATISFIES [@plan.AlphaPlan.O1]",
+      ]),
+      ...queryTaskSource("T1B", "open", "P1", [
+        "PARENT [@task.Alpha.T1]",
+        "defer-until 2026-09-27",
+      ]),
+      ...queryTaskSource("T2", "open", "P1", ["BLOCKED_BY [@task.Alpha.T10]"]),
+      ...queryTaskSource("T3", "draft", "P1"),
+      ...queryTaskSource("T8", "tombstone", "P4", [
+        "deletion-reason",
+        "                Removed from active work.",
+      ]),
+      ...queryTaskSource("T9", "done", "P4"),
+      ...queryTaskSource("T10", "in_progress", "P4"),
+      ...queryTaskSource("T11", "tombstone", "P4", [
+        "deletion-reason",
+        "                Replaced by a retained successor.",
+      ]),
+      ...queryTaskSource("T12", "in_progress", "P1", ["BLOCKED_BY [@task.Alpha.T10]"]),
+      ...queryTaskSource("T12A", "open", "P1", ["PARENT [@task.Alpha.T12]"]),
+    ];
+    await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", planSource());
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Alpha.T8]"),
+    );
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", alphaTasks));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Beta/epic.task",
+      epicSource("Beta").replace("status active", "status paused"),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Beta/P1.task",
+      phaseSource("P1", queryTaskSource("T1", "open", "P0")),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Gamma/epic.task",
+      epicSource("Gamma").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Alpha.T10]"),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Gamma/P1.task",
+      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+    );
+
+    const discovery = await discoverRepository(root);
+
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T1A", "2026-09-26")?.ready, true);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-27")?.ready, true);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T2", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T3", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T8", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T11", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Alpha", "T12A", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Beta", "T1", "2026-09-26")?.ready, false);
+    assert.equal(getTaskReadiness(discovery, "Gamma", "T1", "2026-09-26")?.ready, false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("next task orders ready leaves by priority and numeric OrderedKey segments", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-"));
+  try {
+    const tasks = [
+      ...queryTaskSource("T1", "open", "P1"),
+      ...queryTaskSource("T1A10", "open", "P0"),
+      ...queryTaskSource("T1A2", "open", "P0"),
+      ...queryTaskSource("T2", "open", "P0"),
+      ...queryTaskSource("T10", "open", "P0"),
+    ];
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", tasks));
+
+    const next = getNextTask(await discoverRepository(root), "2026-09-26");
+
+    assert.equal(next?.task.id, "T1A2");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Epic and phase progress count non-tombstone leaf tasks once across phases", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-progress-"));
+  try {
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", [
+        ...queryTaskSource("T1", "open", "P1"),
+        ...queryTaskSource("T2", "done", "P2"),
+        ...queryTaskSource("T3", "tombstone", "P4", [
+          "deletion-reason",
+          "                Removed from active work.",
+        ]),
+      ]),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P2.task",
+      phaseSource("P2", queryTaskSource("T1A", "open", "P1", ["PARENT [@task.Alpha.T1]"])),
+    );
+
+    const discovery = await discoverRepository(root);
+    const epicProgress = getEpicProgress(discovery, "Alpha");
+    const parentPhaseProgress = getPhaseProgress(discovery, "Alpha", "P1");
+    const childPhaseProgress = getPhaseProgress(discovery, "Alpha", "P2");
+
+    assert.deepEqual(epicProgress, {
+      totalLeafTasks: 2,
+      unfinishedLeafTasks: 1,
+      finishedLeafTasks: 1,
+      tombstoneLeafTasks: 1,
+      statusCounts: { open: 1, done: 1 },
+    });
+    assert.equal(parentPhaseProgress?.totalLeafTasks, 1);
+    assert.equal(parentPhaseProgress?.finishedLeafTasks, 1);
+    assert.equal(childPhaseProgress?.totalLeafTasks, 1);
+    assert.equal(childPhaseProgress?.unfinishedLeafTasks, 1);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

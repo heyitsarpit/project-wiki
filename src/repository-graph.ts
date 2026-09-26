@@ -6,6 +6,7 @@ import type {
   RepositoryDiscovery,
 } from "./repository.js";
 import type {
+  EpicModel,
   PlanModel,
   TaskModel,
   WorkflowPlanReference,
@@ -224,6 +225,7 @@ function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnosti
 
 interface TaskEntry {
   readonly epicId: string;
+  readonly phaseId: string;
   readonly path: string;
   readonly task: TaskModel;
 }
@@ -244,6 +246,7 @@ function taskIndex(discovery: RepositoryDiscovery): Map<string, TaskEntry> {
       if (!result.has(taskKey)) {
         result.set(taskKey, {
           epicId: phase.model.epicId,
+          phaseId: phase.model.id,
           path: phase.path,
           task,
         });
@@ -483,4 +486,276 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
 /** Resolve all cross-artifact references against one repository discovery snapshot. */
 export function validateRepository(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
   return validateReferences(discovery);
+}
+
+export type TaskReadinessReason =
+  | "ambiguous-task"
+  | "task-not-open"
+  | "not-leaf"
+  | "epic-not-active"
+  | "deferred"
+  | "unresolved-blocker";
+
+export interface TaskReadiness {
+  readonly epicId: string;
+  readonly phaseId: string;
+  readonly filePath: string;
+  readonly task: TaskModel;
+  readonly ready: boolean;
+  readonly reasons: readonly TaskReadinessReason[];
+  readonly unresolvedBlockers: readonly string[];
+}
+
+export interface TaskProgress {
+  /** Non-tombstone leaf tasks, including completed tasks. */
+  readonly totalLeafTasks: number;
+  readonly unfinishedLeafTasks: number;
+  readonly finishedLeafTasks: number;
+  readonly tombstoneLeafTasks: number;
+  /** Status counts for non-tombstone leaf tasks. */
+  readonly statusCounts: Readonly<Record<string, number>>;
+}
+
+interface QueryIndex {
+  readonly tasks: ReadonlyMap<string, TaskEntry>;
+  readonly taskCounts: ReadonlyMap<string, number>;
+  readonly children: ReadonlySet<string>;
+  readonly epics: ReadonlyMap<string, EpicModel>;
+  readonly epicCounts: ReadonlyMap<string, number>;
+}
+
+function countBy<T>(values: readonly T[], keyOf: (value: T) => string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const value of values) {
+    const key = keyOf(value);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function queryIndex(discovery: RepositoryDiscovery): QueryIndex {
+  const tasks = taskIndex(discovery);
+  const taskCounts = countBy(
+    discovery.phases.flatMap(({ model }) => model.tasks.map((task) => key(model.epicId, task.id))),
+    (value) => value,
+  );
+  const epicCounts = countBy(
+    discovery.epics.map(({ model }) => model.id),
+    (value) => value,
+  );
+  const children = new Set<string>();
+  for (const phase of discovery.phases) {
+    for (const task of phase.model.tasks) {
+      for (const parent of task.parent) {
+        if (parent.epicId === phase.model.epicId) {
+          children.add(key(parent.epicId, parent.taskId));
+        }
+      }
+    }
+  }
+  return {
+    tasks,
+    taskCounts,
+    children,
+    epics: indexBy(discovery.epics, (model) => model.id),
+    epicCounts,
+  };
+}
+
+function asOfDate(asOf?: string): string {
+  const value = asOf ?? new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new RangeError(`asOf must be an ISO date: ${value}`);
+  }
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new RangeError(`asOf must be a valid ISO date: ${value}`);
+  }
+  return value;
+}
+
+interface EffectiveBlocker {
+  readonly reference: WorkflowTaskReference;
+}
+
+function effectiveBlockers(entry: TaskEntry, index: QueryIndex): EffectiveBlocker[] {
+  const blockers: EffectiveBlocker[] = entry.task.blockedBy.map((reference) => ({ reference }));
+  const visitedParents = new Set([key(entry.epicId, entry.task.id)]);
+  let parentReference = entry.task.parent[0];
+  while (parentReference) {
+    if (parentReference.epicId !== entry.epicId) break;
+    const parentKey = key(parentReference.epicId, parentReference.taskId);
+    if (visitedParents.has(parentKey) || index.taskCounts.get(parentKey) !== 1) break;
+    visitedParents.add(parentKey);
+    const parent = index.tasks.get(parentKey);
+    if (!parent) break;
+    blockers.push(...parent.task.blockedBy.map((reference) => ({ reference })));
+    parentReference = parent.task.parent[0];
+  }
+  for (const reference of index.epics.get(entry.epicId)?.blockedBy ?? []) {
+    blockers.push({ reference });
+  }
+  return blockers;
+}
+
+function isSatisfiedBlocker(reference: WorkflowTaskReference, index: QueryIndex): boolean {
+  const taskKey = key(reference.epicId, reference.taskId);
+  if (index.taskCounts.get(taskKey) !== 1) return false;
+  const blocker = index.tasks.get(taskKey)?.task;
+  return blocker?.status === "done" || blocker?.status === "tombstone";
+}
+
+function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskReadiness {
+  const reasons: TaskReadinessReason[] = [];
+  const taskKey = key(entry.epicId, entry.task.id);
+  if (index.taskCounts.get(taskKey) !== 1) reasons.push("ambiguous-task");
+  if (entry.task.status !== "open") reasons.push("task-not-open");
+  if (index.children.has(taskKey)) reasons.push("not-leaf");
+  const epic = index.epics.get(entry.epicId);
+  if (index.epicCounts.get(entry.epicId) !== 1 || epic?.status !== "active") {
+    reasons.push("epic-not-active");
+  }
+  if (entry.task.deferUntil && entry.task.deferUntil > asOf) reasons.push("deferred");
+
+  const unresolvedBlockers = [
+    ...new Set(
+      effectiveBlockers(entry, index)
+        .filter(({ reference }) => !isSatisfiedBlocker(reference, index))
+        .map(({ reference }) => reference.value),
+    ),
+  ];
+  if (unresolvedBlockers.length > 0) reasons.push("unresolved-blocker");
+
+  return {
+    epicId: entry.epicId,
+    phaseId: entry.phaseId,
+    filePath: entry.path,
+    task: entry.task,
+    ready: reasons.length === 0,
+    reasons,
+    unresolvedBlockers,
+  };
+}
+
+/**
+ * v1 query defaults are implementation policy and remain revisable without changing the artifact
+ * schema: only open leaf tasks can be ready; blockers need done/tombstone targets; only active
+ * Epics release ready work; defer-until is inclusive of asOf; parent status does not gate children.
+ */
+export function getTaskReadiness(
+  discovery: RepositoryDiscovery,
+  epicId: string,
+  taskId: string,
+  asOf?: string,
+): TaskReadiness | undefined {
+  const index = queryIndex(discovery);
+  const entry = index.tasks.get(key(epicId, taskId));
+  if (!entry) return undefined;
+  return readinessFor(entry, index, asOfDate(asOf));
+}
+
+function compareIntegerSegments(left: string, right: string): number {
+  const normalizedLeft = left.replace(/^0+(?=\d)/, "");
+  const normalizedRight = right.replace(/^0+(?=\d)/, "");
+  return (
+    normalizedLeft.length - normalizedRight.length ||
+    (normalizedLeft < normalizedRight ? -1 : normalizedLeft > normalizedRight ? 1 : 0)
+  );
+}
+
+function compareOrderedTaskIds(left: string, right: string): number {
+  const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
+  const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
+  const sharedLength = Math.min(leftSegments.length, rightSegments.length);
+  for (let index = 0; index < sharedLength; index += 1) {
+    const leftSegment = leftSegments[index]!;
+    const rightSegment = rightSegments[index]!;
+    const leftIsNumber = /^\d+$/.test(leftSegment);
+    const rightIsNumber = /^\d+$/.test(rightSegment);
+    const comparison =
+      leftIsNumber && rightIsNumber
+        ? compareIntegerSegments(leftSegment, rightSegment)
+        : leftSegment < rightSegment
+          ? -1
+          : leftSegment > rightSegment
+            ? 1
+            : 0;
+    if (comparison !== 0) return comparison;
+  }
+  return leftSegments.length - rightSegments.length;
+}
+
+function compareReadiness(left: TaskReadiness, right: TaskReadiness): number {
+  return (
+    Number(left.task.priority.slice(1)) - Number(right.task.priority.slice(1)) ||
+    compareOrderedTaskIds(left.task.id, right.task.id) ||
+    left.epicId.localeCompare(right.epicId)
+  );
+}
+
+/** Return the first ready leaf task by P0-P4 priority, then OrderedKey, then Epic ID. */
+export function getNextTask(
+  discovery: RepositoryDiscovery,
+  asOf?: string,
+): TaskReadiness | undefined {
+  // Capture the default UTC date once so a query cannot straddle midnight.
+  const date = asOfDate(asOf);
+  const index = queryIndex(discovery);
+  return [...index.tasks.values()]
+    .map((entry) => readinessFor(entry, index, date))
+    .filter(({ ready }) => ready)
+    .sort(compareReadiness)[0];
+}
+
+function progressFor(entries: readonly TaskEntry[], index: QueryIndex): TaskProgress {
+  const leafTasks = entries.filter(({ epicId, task }) => !index.children.has(key(epicId, task.id)));
+  const statusCounts: Record<string, number> = {};
+  let unfinishedLeafTasks = 0;
+  let finishedLeafTasks = 0;
+  let tombstoneLeafTasks = 0;
+  for (const { task } of leafTasks) {
+    if (task.status === "tombstone") {
+      tombstoneLeafTasks += 1;
+      continue;
+    }
+    statusCounts[task.status] = (statusCounts[task.status] ?? 0) + 1;
+    if (task.status === "done") finishedLeafTasks += 1;
+    else unfinishedLeafTasks += 1;
+  }
+  return {
+    totalLeafTasks: leafTasks.length - tombstoneLeafTasks,
+    unfinishedLeafTasks,
+    finishedLeafTasks,
+    tombstoneLeafTasks,
+    statusCounts,
+  };
+}
+
+/** Counts leaf work once; tombstones are reported separately and excluded from active totals. */
+export function getEpicProgress(
+  discovery: RepositoryDiscovery,
+  epicId: string,
+): TaskProgress | undefined {
+  const index = queryIndex(discovery);
+  if (index.epicCounts.get(epicId) !== 1) return undefined;
+  const entries = [...index.tasks.values()].filter((entry) => entry.epicId === epicId);
+  return progressFor(entries, index);
+}
+
+/** Phase progress uses repository-wide parent links, including children in other phases. */
+export function getPhaseProgress(
+  discovery: RepositoryDiscovery,
+  epicId: string,
+  phaseId: string,
+): TaskProgress | undefined {
+  const matchingPhases = discovery.phases.filter(
+    ({ model }) => model.epicId === epicId && model.id === phaseId,
+  );
+  if (matchingPhases.length !== 1) return undefined;
+  const index = queryIndex(discovery);
+  if (index.epicCounts.get(epicId) !== 1) return undefined;
+  const entries = [...index.tasks.values()].filter(
+    (entry) => entry.epicId === epicId && entry.phaseId === phaseId,
+  );
+  return progressFor(entries, index);
 }
