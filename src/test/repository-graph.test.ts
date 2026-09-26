@@ -11,6 +11,7 @@ import {
   getNextTask,
   getPhaseProgress,
   getTaskReadiness,
+  InvalidRepositoryError,
   validateRepository,
 } from "../repository-graph.js";
 
@@ -193,6 +194,69 @@ test("repository validation rejects parent, direct blocker, and inherited blocke
   }
 });
 
+test("task readiness fails closed when a parent reference is unresolved", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-invalid-parent-query-"));
+  try {
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", [...taskSource("T1", ["PARENT [@task.Alpha.T404]"])]),
+    );
+
+    const discovery = await discoverRepository(root);
+
+    assert.ok(
+      validateRepository(discovery).some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"),
+    );
+    assert.throws(
+      () => getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26"),
+      (error: unknown) =>
+        error instanceof InvalidRepositoryError &&
+        error.diagnostics.some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("all task queries fail closed when duplicate task IDs make progress ambiguous", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-duplicate-query-"));
+  try {
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P2.task",
+      phaseSource("P2", queryTaskSource("T1", "done", "P2")),
+    );
+
+    const discovery = await discoverRepository(root);
+
+    assert.ok(validateRepository(discovery).some(({ code }) => code === "DUPLICATE_TASK_ID"));
+    const queries = [
+      () => getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26"),
+      () => getNextTask(discovery, "2026-09-26"),
+      () => getEpicProgress(discovery, "Alpha"),
+      () => getPhaseProgress(discovery, "Alpha", "P1"),
+    ];
+    for (const query of queries) {
+      assert.throws(
+        query,
+        (error: unknown) =>
+          error instanceof InvalidRepositoryError &&
+          error.diagnostics.some(({ code }) => code === "DUPLICATE_TASK_ID"),
+      );
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function queryTaskSource(
   id: string,
   status: string,
@@ -255,7 +319,7 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/epic.task",
-      epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Alpha.T8]"),
+      epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Delta.T8]"),
     );
     await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", alphaTasks));
     await writeRepositoryFile(
@@ -278,9 +342,22 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
       "workflow/tasks/Gamma/P1.task",
       phaseSource("P1", queryTaskSource("T1", "open", "P1")),
     );
+    await writeRepositoryFile(root, "workflow/tasks/Delta/epic.task", epicSource("Delta"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Delta/P1.task",
+      phaseSource(
+        "P1",
+        queryTaskSource("T8", "tombstone", "P4", [
+          "deletion-reason",
+          "                Removed from active work.",
+        ]),
+      ),
+    );
 
     const discovery = await discoverRepository(root);
 
+    assert.deepEqual(validateRepository(discovery), []);
     assert.equal(getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26")?.ready, false);
     assert.equal(getTaskReadiness(discovery, "Alpha", "T1A", "2026-09-26")?.ready, true);
     assert.equal(getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-26")?.ready, false);

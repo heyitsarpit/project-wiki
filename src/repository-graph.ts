@@ -488,6 +488,19 @@ export function validateRepository(discovery: RepositoryDiscovery): RepositoryDi
   return validateReferences(discovery);
 }
 
+export class InvalidRepositoryError extends Error {
+  override readonly name = "InvalidRepositoryError";
+
+  constructor(readonly diagnostics: readonly RepositoryDiagnostic[]) {
+    super(`Repository validation failed with ${diagnostics.length} diagnostic(s).`);
+  }
+}
+
+function requireValidRepository(discovery: RepositoryDiscovery): void {
+  const diagnostics = validateRepository(discovery);
+  if (diagnostics.length > 0) throw new InvalidRepositoryError(diagnostics);
+}
+
 export type TaskReadinessReason =
   | "ambiguous-task"
   | "task-not-open"
@@ -648,6 +661,7 @@ export function getTaskReadiness(
   taskId: string,
   asOf?: string,
 ): TaskReadiness | undefined {
+  requireValidRepository(discovery);
   const index = queryIndex(discovery);
   const entry = index.tasks.get(key(epicId, taskId));
   if (!entry) return undefined;
@@ -698,6 +712,7 @@ export function getNextTask(
   discovery: RepositoryDiscovery,
   asOf?: string,
 ): TaskReadiness | undefined {
+  requireValidRepository(discovery);
   // Capture the default UTC date once so a query cannot straddle midnight.
   const date = asOfDate(asOf);
   const index = queryIndex(discovery);
@@ -736,6 +751,7 @@ export function getEpicProgress(
   discovery: RepositoryDiscovery,
   epicId: string,
 ): TaskProgress | undefined {
+  requireValidRepository(discovery);
   const index = queryIndex(discovery);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
   const entries = [...index.tasks.values()].filter((entry) => entry.epicId === epicId);
@@ -748,6 +764,7 @@ export function getPhaseProgress(
   epicId: string,
   phaseId: string,
 ): TaskProgress | undefined {
+  requireValidRepository(discovery);
   const matchingPhases = discovery.phases.filter(
     ({ model }) => model.epicId === epicId && model.id === phaseId,
   );
