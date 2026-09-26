@@ -1,6 +1,5 @@
 import { parseLayout, type ParsedLayout } from "./parser.js";
 import type { SpecLineNode, SpecModel } from "./spec-model.js";
-import { buildSpecModel } from "./spec-model.js";
 import type { SpecDocument } from "./document.js";
 import type { Diagnostic } from "./validator.js";
 import { validateSpec } from "./validator.js";
@@ -97,8 +96,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     "basis",
     "location",
     "realized-by",
-    "implements",
-    "depends",
+    "DERIVES_FROM",
     "provides",
   ]);
   const metadata = model.roots.flatMap((node) => {
@@ -292,7 +290,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         break;
       }
       case "coverage": {
-        const rows = matching(entries, /^R\d+\b/);
+        const rows = matching(entries, /^@spec\.[^\s]+(?:\s|$)/);
         separate(rows);
         for (const row of rows) {
           setLine(row, 4);

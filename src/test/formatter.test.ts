@@ -241,7 +241,13 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       error.diagnostics.some((item) => item.code === "SECTION_ORDER"),
   );
   assert.throws(
-    () => formatSpec(source.replace("proven-by    T1", "proven-by    T99")),
+    () =>
+      formatSpec(
+        source.replace(
+          "proven-by    [@spec.TransactionExecution.T1]",
+          "proven-by    [@spec.TransactionExecution.T99]",
+        ),
+      ),
     (error: unknown) =>
       error instanceof SpecValidationError &&
       error.diagnostics.some((item) => item.code === "UNRESOLVED_REFERENCE"),
@@ -249,7 +255,10 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
   assert.throws(
     () =>
       formatSpec(
-        source.replace("        proven-by    T1", "        proven-by    T1\n        open-by RK1"),
+        source.replace(
+          "        proven-by    [@spec.TransactionExecution.T1]",
+          "        proven-by    [@spec.TransactionExecution.T1]\n        open-by      [@spec.TransactionExecution.RK1]",
+        ),
       ),
     (error: unknown) =>
       error instanceof SpecValidationError &&

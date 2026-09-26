@@ -12,7 +12,6 @@ realized-by packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts
             packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts
             packages/flow-state-rewrite/src/runtime-next/test/actors.test.ts
             packages/flow-state-rewrite/src/runtime-next/test/lifecycle.test.ts
-implements R1 R2 R3 R4 R5
 provides dispose
 requirements
  R1
@@ -57,11 +56,11 @@ owner ActorLease
  lifetime one exposed actor lease; the claim lasts for the lease's lifetime
  state fixed actor value, Idle or Claimed with one shared settlement
  invariants
-   I1 a failed preflight cannot claim an Idle lease [R2]
-   I2 at most one cleanup worker is started for one lease [R3]
-   I3 every caller arriving after the claim awaits the same completion [R3]
-   I4 retirement is not invoked after cleanup failure [R4]
-   I5 the worker belongs to the lease owner lifetime, not to the caller that won the claim [R5]
+   I1 a failed preflight cannot claim an Idle lease [@spec.ActorLeaseDisposal.R2]
+   I2 at most one cleanup worker is started for one lease [@spec.ActorLeaseDisposal.R3]
+   I3 every caller arriving after the claim awaits the same completion [@spec.ActorLeaseDisposal.R3]
+   I4 retirement is not invoked after cleanup failure [@spec.ActorLeaseDisposal.R4]
+   I5 the worker belongs to the lease owner lifetime, not to the caller that won the claim [@spec.ActorLeaseDisposal.R5]
 operations
  makeActorLease(actor, ownerLifetime, preflight, cleanup, retire) -> ActorLease
    ensures exposes the supplied actor and one disposal authority
@@ -134,21 +133,21 @@ realization effect-v4
  lifetime    Scope.Scope owns the cleanup worker independently of caller waiters
  masking     uninterruptibleMask makes claim and settlement publication indivisible while restoring callbacks and waits
 coverage
- R1
+ @spec.ActorLeaseDisposal.R1
    enforced-by inert disposal-program construction in makeActorLease
-   proven-by T1
- R2
+   proven-by [@spec.ActorLeaseDisposal.T1]
+ @spec.ActorLeaseDisposal.R2
    enforced-by failed preflight rejects only while the atomic re-read remains Idle
-   proven-by T1 T2
- R3
-   enforced-by I2 I3 and the single shared settlement
-   proven-by T3
- R4
-   enforced-by I4 and cleanup-before-retirement sequencing
-   proven-by T4 T5
- R5
+   proven-by [@spec.ActorLeaseDisposal.T1, @spec.ActorLeaseDisposal.T2]
+ @spec.ActorLeaseDisposal.R3
+   enforced-by [@spec.ActorLeaseDisposal.I2, @spec.ActorLeaseDisposal.I3], and the single shared settlement
+   proven-by [@spec.ActorLeaseDisposal.T3]
+ @spec.ActorLeaseDisposal.R4
+   enforced-by [@spec.ActorLeaseDisposal.I4], and cleanup-before-retirement sequencing
+   proven-by [@spec.ActorLeaseDisposal.T4, @spec.ActorLeaseDisposal.T5]
+ @spec.ActorLeaseDisposal.R5
    enforced-by owner-lifetime worker and restored waiter interruption
-   proven-by T3 T6
+   proven-by [@spec.ActorLeaseDisposal.T3, @spec.ActorLeaseDisposal.T6]
 attacks
  A1 two callers both pass the initial Idle read
    blocked-by the atomic claim re-read makes one start and the other join

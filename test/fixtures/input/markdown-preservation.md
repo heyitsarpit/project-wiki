@@ -7,7 +7,6 @@ spec MarkdownFence
 location   tests/specs/markdown
 status proposed
 basis inferred from the explicit source
-implements R1
 requirements
  R1
    source compact fence fixture with punctuation: "row 1" -> "row 2"
@@ -19,8 +18,8 @@ model
   Accepted{value}
   Rejected{reason: Failure | Interrupted}
 coverage
- R1
+ @spec.MarkdownFence.R1
   enforced-by verifyMarkdownRoundTrip
-  open-by RK1
+  open-by [@spec.MarkdownFence.RK1]
 ```
 tail with punctuation: done

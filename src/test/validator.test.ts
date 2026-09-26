@@ -54,17 +54,17 @@ test("duplicate stable IDs are rejected", async () => {
   assert.ok(result.diagnostics.some((diagnostic) => diagnostic.code === "DUPLICATE_ID"));
 });
 
-test("explicit references must resolve", async () => {
+test("qualified local references must resolve", async () => {
   const source = (await canonicalSource()).replace(
-    /^implements\s+R1 R2 R3 R4$/m,
-    "implements R1 R2 R3 R99",
+    /(proven-by\s+)\[@spec\.TransactionExecution\.T1\]/,
+    "$1[@spec.TransactionExecution.T99]",
   );
   const result = validateSpec(parseLayout(source));
 
   assert.ok(
     result.diagnostics.some(
       (diagnostic) =>
-        diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("R99"),
+        diagnostic.code === "UNRESOLVED_REFERENCE" && diagnostic.message.includes("T99"),
     ),
   );
 });
@@ -84,7 +84,7 @@ test("coverage may expose one proposed open obligation instead of a proof", asyn
   const row = result.model.coverage.find((item) => item.requirementId === "R4");
 
   assert.deepEqual(result.diagnostics, []);
-  assert.deepEqual(row?.openBy, ["RK2"]);
+  assert.deepEqual(row?.openBy, ["@spec.ContextLineage.RK2"]);
   assert.deepEqual(row?.provenBy, []);
 });
 
@@ -93,16 +93,16 @@ test("coverage cannot claim both evidence lanes or neither", async () => {
   const both = validateSpec(
     parseLayout(
       source.replace(
-        "        open-by      RK2",
-        "        proven-by    T7\n        open-by      RK2",
+        /^(\s*)open-by\s+\[@spec\.ContextLineage\.RK2\]$/m,
+        "$1proven-by [@spec.ContextLineage.T7]\n$1open-by [@spec.ContextLineage.RK2]",
       ),
     ),
   );
   const neither = validateSpec(
     parseLayout(
       source.replace(
-        "        open-by      RK2",
-        "        enforced-by  I5, reconcileOwnedContextDebtBatch step 2",
+        /^(\s*)open-by\s+\[@spec\.ContextLineage\.RK2\]$/m,
+        "$1enforced-by [@spec.ContextLineage.I5], reconcileOwnedContextDebtBatch step 2",
       ),
     ),
   );
@@ -114,7 +114,9 @@ test("coverage cannot claim both evidence lanes or neither", async () => {
 test("open coverage references resolve and remain proposed-only", async () => {
   const source = await lineageSource();
   const unresolved = validateSpec(
-    parseLayout(source.replace("open-by      RK2", "open-by      RK99")),
+    parseLayout(
+      source.replace(/(open-by\s+)\[@spec\.ContextLineage\.RK2\]/, "$1[@spec.ContextLineage.RK99]"),
+    ),
   );
   const accepted = validateSpec(
     parseLayout(source.replace(/^status\s+proposed$/m, "status       accepted")),

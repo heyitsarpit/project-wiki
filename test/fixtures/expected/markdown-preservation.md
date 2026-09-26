@@ -4,10 +4,9 @@ before fence punctuation: a:b -> c?
 
 ```spec
 spec MarkdownFence
-location    tests/specs/markdown
-status      proposed
-basis       inferred from the explicit source
-implements  R1
+location  tests/specs/markdown
+status    proposed
+basis     inferred from the explicit source
 
 requirements
     R1
@@ -23,8 +22,8 @@ model
         | Rejected{reason: Failure | Interrupted}
 
 coverage
-    R1
+    @spec.MarkdownFence.R1
         enforced-by  verifyMarkdownRoundTrip
-        open-by      RK1
+        open-by      [@spec.MarkdownFence.RK1]
 ```
 tail with punctuation: done

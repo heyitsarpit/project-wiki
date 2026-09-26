@@ -129,6 +129,19 @@ export async function runCli(args: readonly string[]): Promise<number> {
       writeDiagnostics(absoluteFile, [...documentIssues, ...syntaxIssues]);
       return 1;
     }
+    const readerDiagnostics = validateDocument(document).diagnostics.filter((diagnostic) =>
+      [
+        "UNKNOWN_TOP_LEVEL",
+        "UNQUALIFIED_REFERENCE",
+        "REFERENCE_SYNTAX",
+        "REFERENCE_TARGET",
+        "REFERENCE_SCOPE",
+      ].includes(diagnostic.code),
+    );
+    if (readerDiagnostics.length) {
+      writeDiagnostics(absoluteFile, readerDiagnostics);
+      return 1;
+    }
     process.stdout.write(
       `${JSON.stringify(modelJson(buildSpecModel(document.layout)), null, 2)}\n`,
     );

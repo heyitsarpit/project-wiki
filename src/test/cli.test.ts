@@ -16,6 +16,7 @@ const fixtureNames = [
   "actor-lifecycle",
   "context-lineage",
   "submission-overlap",
+  "qualified-references",
 ] as const;
 
 const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
@@ -79,6 +80,134 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
         await rm(directory, { recursive: true, force: true });
       }
     });
+  }
+});
+
+test("qualified reference arrays retain their full targets and reject legacy IDs at the CLI boundary", async () => {
+  const expectedPath = fixture("qualified-references", "expected");
+  const expected = await readFile(expectedPath, "utf8");
+  const parsed = invoke("parse", expectedPath);
+  assert.equal(parsed.status, 0, parsed.stderr);
+  const model = JSON.parse(parsed.stdout) as {
+    header: { derivesFrom: string[] };
+    requirements: { id: string; supersedes: string[] }[];
+    invariants: { requirementRefs: string[] }[];
+    coverage: {
+      requirementRef: string;
+      enforcedBy: string[];
+      provenBy: string[];
+      openBy: string[];
+    }[];
+  };
+  assert.deepEqual(model.header.derivesFrom, [
+    "@plan.RebuildWorkflow.O1",
+    "@task.RebuildWorkflow.T1A",
+  ]);
+  assert.equal(model.requirements[0]?.id, "R1");
+  assert.deepEqual(model.requirements[1]?.supersedes, ["@spec.QualifiedReferences.R1"]);
+  assert.deepEqual(model.invariants[0]?.requirementRefs, [
+    "@spec.QualifiedReferences.R1",
+    "@spec.QualifiedReferences.R2",
+  ]);
+  assert.equal(model.coverage[0]?.requirementRef, "@spec.QualifiedReferences.R1");
+  assert.deepEqual(model.coverage[0]?.enforcedBy, ["@spec.QualifiedReferences.I1"]);
+  assert.deepEqual(model.coverage[0]?.provenBy, ["@spec.QualifiedReferences.T1"]);
+  assert.deepEqual(model.coverage[1]?.openBy, ["@spec.QualifiedReferences.Q1"]);
+  assert.equal(invoke("check", expectedPath).status, 0);
+  assert.equal(invoke("format", expectedPath).stdout, expected);
+
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-legacy-ref-"));
+  try {
+    const legacySources = [
+      expected.replace("[@spec.QualifiedReferences.R1, @spec.QualifiedReferences.R2]", "[R1 R2]"),
+      expected.replace(/supersedes\s+\[@spec\.QualifiedReferences\.R1\]/, "supersedes [R1]"),
+      expected.replace("enforced-by  [@spec.QualifiedReferences.I1]", "enforced-by  [I1]"),
+      expected.replace("proven-by    [@spec.QualifiedReferences.T1]", "proven-by    [T1]"),
+      expected.replace("open-by      [@spec.QualifiedReferences.Q1]", "open-by      [Q1]"),
+      expected.replace(/^    @spec\.QualifiedReferences\.R1$/m, "    R1"),
+    ];
+    for (const [index, legacySource] of legacySources.entries()) {
+      assert.notEqual(
+        legacySource,
+        expected,
+        `legacy mutation ${index} did not change the fixture`,
+      );
+      const legacyPath = join(directory, `legacy-${index}.spec`);
+      await writeFile(legacyPath, legacySource, "utf8");
+      const result = invoke("parse", legacyPath);
+      assert.equal(
+        result.status,
+        1,
+        `parse unexpectedly accepted unqualified reference mutation ${index}`,
+      );
+      assert.match(result.stderr, /UNQUALIFIED_REFERENCE/);
+    }
+    const wrongLocalTargets = [
+      {
+        source: expected.replace(
+          /supersedes\s+\[@spec\.QualifiedReferences\.R1\]/,
+          "supersedes [@spec.Other.R1]",
+        ),
+        diagnostic: /REFERENCE_SCOPE/,
+      },
+      {
+        source: expected.replace(
+          /supersedes\s+\[@spec\.QualifiedReferences\.R1\]/,
+          "supersedes [@spec.QualifiedReferences.I1]",
+        ),
+        diagnostic: /REFERENCE_TARGET/,
+      },
+    ];
+    for (const [index, item] of wrongLocalTargets.entries()) {
+      assert.notEqual(
+        item.source,
+        expected,
+        `wrong local target mutation ${index} did not change the fixture`,
+      );
+      const targetPath = join(directory, `wrong-target-${index}.spec`);
+      await writeFile(targetPath, item.source, "utf8");
+      const result = invoke("parse", targetPath);
+      assert.equal(
+        result.status,
+        1,
+        `parse unexpectedly accepted wrong local target mutation ${index}`,
+      );
+      assert.match(result.stderr, item.diagnostic);
+    }
+    const legacyPath = join(directory, "legacy-invariant.spec");
+    await writeFile(legacyPath, legacySources[0]!, "utf8");
+    for (const command of ["check", "format"] as const) {
+      const result = invoke(command, legacyPath);
+      assert.equal(
+        result.status,
+        1,
+        `${command} unexpectedly accepted an unqualified invariant reference`,
+      );
+      assert.match(result.stderr, /UNQUALIFIED_REFERENCE/);
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+
+  const removedFieldDirectory = await mkdtemp(join(tmpdir(), "code-spec-cli-removed-field-"));
+  const removedFieldPath = join(removedFieldDirectory, "removed-field.spec");
+  try {
+    await writeFile(
+      removedFieldPath,
+      expected.replace("\n\nrequirements\n", "\nimplements R1\n\nrequirements\n"),
+      "utf8",
+    );
+    for (const command of ["parse", "check", "format"] as const) {
+      const result = invoke(command, removedFieldPath);
+      assert.equal(
+        result.status,
+        1,
+        `${command} unexpectedly accepted the removed implements field`,
+      );
+      assert.match(result.stderr, /UNKNOWN_TOP_LEVEL/);
+    }
+  } finally {
+    await rm(removedFieldDirectory, { recursive: true, force: true });
   }
 });
 
@@ -166,7 +295,7 @@ test("format --write leaves invalid sources byte-identical", async () => {
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-invalid-"));
   const target = join(directory, "invalid.spec");
   const invalid =
-    "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    R1\n        enforced-by code\n        proven-by T99\n";
+    "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    @spec.Example.R1\n        enforced-by implementation code\n        proven-by [@spec.Example.T99]\n";
   try {
     await writeFile(target, invalid, "utf8");
     const result = invoke("format", "--write", target);

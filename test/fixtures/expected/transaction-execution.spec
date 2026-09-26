@@ -6,7 +6,6 @@ realized-by  EVM/executeTransaction.ts
              SVM/executeTransaction.ts
              TVM/executeTransaction.ts
              utils/repeatInterval.ts
-implements   R1 R2 R3 R4
 provides     execute
 
 requirements
@@ -80,12 +79,12 @@ owner ExecutionRun
     state     current step index, current StepStatus, active confirmation
 
     invariants
-        I1 every step before the current step is Succeeded                 [R1 R2]
-        I2 every step after the current step is Idle or Preparing          [R1 R2]
-        I3 at most one wallet or chain operation is active                 [R1]
-        I4 a Failed step is terminal for the entire plan                   [R2 R4]
-        I5 ExecutionSuccess returns exactly when every step succeeded      [R4]
-        I6 bounded confirmation cannot leave a step permanently Confirming [R3]
+        I1 every step before the current step is Succeeded                 [@spec.TransactionExecution.R1, @spec.TransactionExecution.R2]
+        I2 every step after the current step is Idle or Preparing          [@spec.TransactionExecution.R1, @spec.TransactionExecution.R2]
+        I3 at most one wallet or chain operation is active                 [@spec.TransactionExecution.R1]
+        I4 a Failed step is terminal for the entire plan                   [@spec.TransactionExecution.R2, @spec.TransactionExecution.R4]
+        I5 ExecutionSuccess returns exactly when every step succeeded      [@spec.TransactionExecution.R4]
+        I6 bounded confirmation cannot leave a step permanently Confirming [@spec.TransactionExecution.R3]
 
 operations
     execute(plan: TransactionPlan, progress: TransactionProgress) -> ExecutionSuccess
@@ -229,22 +228,22 @@ realization effect-v4
         the UI translates ExecutionFailure into display text once
 
 coverage
-    R1
-        enforced-by  I1 I2 I3, execute steps 1-3
-        proven-by    T1
+    @spec.TransactionExecution.R1
+        enforced-by  [@spec.TransactionExecution.I1, @spec.TransactionExecution.I2, @spec.TransactionExecution.I3], execute steps 1-3
+        proven-by    [@spec.TransactionExecution.T1]
 
-    R2
-        enforced-by  I1 I2 I4, execute step 3
-        proven-by    T2
+    @spec.TransactionExecution.R2
+        enforced-by  [@spec.TransactionExecution.I1, @spec.TransactionExecution.I2, @spec.TransactionExecution.I4], execute step 3
+        proven-by    [@spec.TransactionExecution.T2]
 
-    R3
-        enforced-by  I6, both variant algorithms, publishStepStatus,
+    @spec.TransactionExecution.R3
+        enforced-by  [@spec.TransactionExecution.I6], both variant algorithms, publishStepStatus,
                      bounded confirmation, interruption rule
-        proven-by    T3 T4 T5
+        proven-by    [@spec.TransactionExecution.T3, @spec.TransactionExecution.T4, @spec.TransactionExecution.T5]
 
-    R4
-        enforced-by  I4 I5, execute step 4
-        proven-by    T2 T3
+    @spec.TransactionExecution.R4
+        enforced-by  [@spec.TransactionExecution.I4, @spec.TransactionExecution.I5], execute step 4
+        proven-by    [@spec.TransactionExecution.T2, @spec.TransactionExecution.T3]
 
 attacks
     A1 start step two before step one succeeds

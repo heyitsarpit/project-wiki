@@ -1,6 +1,14 @@
 import type { ParsedLayout } from "./parser.js";
 import type { SpecLineNode, SpecModel } from "./spec-model.js";
 import { buildSpecModel } from "./spec-model.js";
+import {
+  containsUnqualifiedStableId,
+  parseQualifiedReference,
+  parseReferenceArray,
+  parseReferenceArrayPrefix,
+  type QualifiedReference,
+  type SpecObjectKind,
+} from "./spec-references.js";
 
 export interface Diagnostic {
   readonly code: string;
@@ -14,8 +22,7 @@ const metadataNames = [
   "basis",
   "location",
   "realized-by",
-  "implements",
-  "depends",
+  "DERIVES_FROM",
   "provides",
 ] as const;
 
@@ -70,6 +77,205 @@ function validateRecordFields(
 
 function push(diagnostics: Diagnostic[], code: string, line: number, message: string): void {
   diagnostics.push({ code, severity: "error", line, message });
+}
+
+function fieldValue(node: SpecLineNode): string {
+  const field = lineField(node);
+  return field ? node.content.slice(field.length).trim() : "";
+}
+
+function referenceSyntaxDiagnostic(
+  diagnostics: Diagnostic[],
+  line: number,
+  field: string,
+  value: string,
+): void {
+  if (containsUnqualifiedStableId(value)) {
+    push(
+      diagnostics,
+      "UNQUALIFIED_REFERENCE",
+      line,
+      `${field} contains an unqualified legacy object ID.`,
+    );
+  } else {
+    push(
+      diagnostics,
+      "REFERENCE_SYNTAX",
+      line,
+      `${field} must use qualified @ references in the required array shape.`,
+    );
+  }
+}
+
+function validateLocalReferenceTarget(
+  reference: QualifiedReference,
+  expected: readonly SpecObjectKind[],
+  specId: string,
+  line: number,
+  field: string,
+  diagnostics: Diagnostic[],
+): void {
+  if (reference.artifactKind !== "spec" || !reference.objectId || !reference.specObjectKind) {
+    push(
+      diagnostics,
+      "REFERENCE_TARGET",
+      line,
+      `${field} accepts only local spec object references.`,
+    );
+    return;
+  }
+  if (reference.artifactId !== specId) {
+    push(diagnostics, "REFERENCE_SCOPE", line, `${field} must target the current spec ${specId}.`);
+  }
+  if (!expected.includes(reference.specObjectKind)) {
+    push(
+      diagnostics,
+      "REFERENCE_TARGET",
+      line,
+      `${field} does not accept ${reference.specObjectKind} references.`,
+    );
+  }
+}
+
+function validateLocalArray(
+  value: string,
+  line: number,
+  field: string,
+  expected: readonly SpecObjectKind[],
+  specId: string,
+  diagnostics: Diagnostic[],
+  allowSuffix = false,
+  allowProse = false,
+): void {
+  const parsed = allowSuffix ? parseReferenceArrayPrefix(value) : undefined;
+  const references = parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(value));
+  if (!references) {
+    if (allowProse && !value.trim().startsWith("[") && !containsUnqualifiedStableId(value)) return;
+    referenceSyntaxDiagnostic(diagnostics, line, field, value);
+    return;
+  }
+  for (const reference of references) {
+    validateLocalReferenceTarget(reference, expected, specId, line, field, diagnostics);
+  }
+}
+
+function validateReferenceSyntax(model: SpecModel, diagnostics: Diagnostic[]): void {
+  const specId = model.name;
+  for (const node of model.roots.filter((root) => lineField(root) === "DERIVES_FROM")) {
+    const references = parseReferenceArray(fieldValue(node));
+    if (!references) {
+      referenceSyntaxDiagnostic(diagnostics, node.line, "DERIVES_FROM", fieldValue(node));
+      continue;
+    }
+    for (const reference of references) {
+      if (reference.artifactKind !== "plan" && reference.artifactKind !== "task") {
+        push(
+          diagnostics,
+          "REFERENCE_TARGET",
+          node.line,
+          "DERIVES_FROM accepts plan and task references.",
+        );
+      }
+    }
+  }
+
+  const requirements = model.sections.find((section) => section.kind === "requirements");
+  for (const requirement of requirements?.entries ?? []) {
+    for (const field of requirement.children.filter((child) => lineField(child) === "supersedes")) {
+      validateLocalArray(fieldValue(field), field.line, "supersedes", ["R"], specId, diagnostics);
+    }
+  }
+
+  for (const owner of model.roots.filter((root) => lineField(root) === "owner")) {
+    const invariantGroups = owner.children.filter((child) => child.content.trim() === "invariants");
+    for (const invariant of invariantGroups.flatMap((group) => group.children)) {
+      const citation = /\[[^\]]*\]\s*$/.exec(invariant.content.trim());
+      if (!citation) continue;
+      validateLocalArray(
+        citation[0],
+        invariant.line,
+        "invariant citation",
+        ["R"],
+        specId,
+        diagnostics,
+      );
+    }
+  }
+
+  const coverage = model.sections.find((section) => section.kind === "coverage");
+  for (const entry of coverage?.entries ?? []) {
+    const value = entry.content.trim();
+    const reference = parseQualifiedReference(value.split(/\s+/, 1)[0]!);
+    if (!reference) {
+      if (containsUnqualifiedStableId(value)) {
+        push(
+          diagnostics,
+          "UNQUALIFIED_REFERENCE",
+          entry.line,
+          "coverage contains an unqualified legacy requirement ID.",
+        );
+      } else if (value.startsWith("@")) {
+        push(
+          diagnostics,
+          "REFERENCE_SYNTAX",
+          entry.line,
+          "coverage must use one qualified local requirement reference.",
+        );
+      }
+      continue;
+    }
+    validateLocalReferenceTarget(reference, ["R"], specId, entry.line, "coverage", diagnostics);
+    for (const field of entry.children) {
+      const name = lineField(field);
+      if (name === "enforced-by") {
+        for (const value of [
+          fieldValue(field),
+          ...field.children.map((child) => child.content.trim()),
+        ].filter(Boolean)) {
+          validateLocalArray(
+            value,
+            field.line,
+            "enforced-by",
+            ["I"],
+            specId,
+            diagnostics,
+            true,
+            true,
+          );
+        }
+      } else if (name === "proven-by") {
+        for (const value of [
+          fieldValue(field),
+          ...field.children.map((child) => child.content.trim()),
+        ].filter(Boolean)) {
+          validateLocalArray(value, field.line, "proven-by", ["T"], specId, diagnostics);
+          if (parseReferenceArray(value)?.length === 0) {
+            push(
+              diagnostics,
+              "COVERAGE_TEST_IDS",
+              field.line,
+              "proven-by must contain at least one local spec test reference.",
+            );
+          }
+        }
+      } else if (name === "open-by") {
+        for (const value of [
+          fieldValue(field),
+          ...field.children.map((child) => child.content.trim()),
+        ].filter(Boolean)) {
+          validateLocalArray(value, field.line, "open-by", ["Q", "FB", "RK"], specId, diagnostics);
+          if (parseReferenceArray(value)?.length === 0) {
+            push(
+              diagnostics,
+              "COVERAGE_OPEN_IDS",
+              field.line,
+              "open-by must contain at least one local Q, FB, or RK reference.",
+            );
+          }
+        }
+      }
+    }
+  }
 }
 
 function validateLayout(layout: ParsedLayout, model: SpecModel, diagnostics: Diagnostic[]) {
@@ -249,12 +455,12 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
 
   const coverage = model.sections.find((section) => section.kind === "coverage");
   for (const entry of coverage?.entries ?? []) {
-    if (!/^R\d+(?:\s+.*)?$/.test(entry.content.trim())) {
+    if (!/^@spec\.[^\s]+(?:\s+.*)?$/.test(entry.content.trim())) {
       push(
         diagnostics,
         "COVERAGE_ENTRY",
         entry.line,
-        "Expected a requirement ID heading in `coverage`.",
+        "Expected a qualified local requirement reference in `coverage`.",
       );
     }
   }
@@ -283,22 +489,6 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
         "COVERAGE_OPEN_STATUS",
         row.line,
         "open-by evidence is permitted only while the Spec is proposed.",
-      );
-    }
-    if (row.openByText.some((value) => !/^(?:(?:Q|FB|RK)\d+)(?:\s+(?:Q|FB|RK)\d+)*$/.test(value))) {
-      push(
-        diagnostics,
-        "COVERAGE_OPEN_IDS",
-        row.line,
-        `${row.requirementId} open-by must contain only Q, FB, or RK IDs.`,
-      );
-    }
-    if (row.provenByText.some((value) => !/^(?:T\d+)(?:\s+T\d+)*$/.test(value))) {
-      push(
-        diagnostics,
-        "COVERAGE_TEST_IDS",
-        row.line,
-        `${row.requirementId} proven-by must contain only T IDs.`,
       );
     }
   }
@@ -607,6 +797,7 @@ export function validateSpec(layout: ParsedLayout): {
   const diagnostics: Diagnostic[] = [];
   validateLayout(layout, model, diagnostics);
   validateRecordSyntax(model, diagnostics);
+  validateReferenceSyntax(model, diagnostics);
   validateReferences(model, diagnostics);
   return { model, diagnostics: sortDiagnostics(diagnostics) };
 }
