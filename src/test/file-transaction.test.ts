@@ -16,6 +16,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { applyFileTransaction, FileTransactionPreflightError } from "../file-transaction.js";
+import { assertRepositorySourceSnapshot, captureRepositorySourceSnapshot } from "../repository.js";
 
 test("preflights the whole set and rolls back caught rename failures; crashes are not atomic", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-"));
@@ -148,6 +149,137 @@ test("rechecks each target after preflight and rolls back an intervening externa
   assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
   assert.equal(await readFile(join(root, "b.txt"), "utf8"), "external change");
   assert.deepEqual((await readdir(root)).sort(), ["a.txt", "b.txt"]);
+});
+
+test("rolls back task deletion when an unchanged Markdown reference changes during commit", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-reference-snapshot-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const phaseOnePath = join(root, "workflow/tasks/Demo/P1.task");
+  const phaseTwoPath = join(root, "workflow/tasks/Demo/P2.task");
+  const specPath = join(root, "specs/ref.spec");
+  const markdownPath = join(root, "notes/ref.md");
+  const phaseOne =
+    "phase P1\n    title One\n    tasks\n" +
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                Wait for reference checks.\n            cleanup-when-unreferenced true\n";
+  const phaseOneAfterDelete = "phase P1\n    title One\n    tasks\n";
+  const phaseTwo =
+    "phase P2\n    title Two\n    tasks\n" +
+    "        T2\n            title Other task\n            status open\n            priority P1\n";
+  const spec = "spec Ref\nstatus proposed\nbasis inferred\nlocation tests\n";
+  const markdown = "# Notes\n\nNo references yet.\n";
+  await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
+  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "notes"), { recursive: true });
+  await writeFile(phaseOnePath, phaseOne);
+  await writeFile(phaseTwoPath, phaseTwo);
+  await writeFile(specPath, spec);
+  await writeFile(markdownPath, markdown);
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  const changedMarkdown =
+    "# Notes\n\n```spec\nspec Ref\nstatus proposed\nbasis inferred\nlocation docs\nDERIVES_FROM [@task.Demo.T1]\n```\n";
+
+  let changedReference = false;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        {
+          path: "workflow/tasks/Demo/P1.task",
+          expected: phaseOne,
+          content: phaseOneAfterDelete,
+        },
+        {
+          path: "workflow/tasks/Demo/P2.task",
+          expected: phaseTwo,
+          content: phaseTwo.replace("Other task", "Other task updated"),
+        },
+      ],
+      {
+        assertReadSnapshot: () =>
+          assertRepositorySourceSnapshot(
+            root,
+            snapshot,
+            new Set(["workflow/tasks/Demo/P1.task", "workflow/tasks/Demo/P2.task"]),
+          ),
+        renameFile: async (from, to) => {
+          await rename(from, to);
+          if (!changedReference && to === phaseOnePath && from.endsWith(".tmp")) {
+            changedReference = true;
+            await writeFile(markdownPath, changedMarkdown);
+          }
+        },
+      },
+    ),
+    /Repository source changed after preflight: notes\/ref\.md/,
+  );
+
+  assert.equal(changedReference, true);
+  assert.equal(await readFile(phaseOnePath, "utf8"), phaseOne);
+  assert.equal(await readFile(phaseTwoPath, "utf8"), phaseTwo);
+  assert.equal(await readFile(specPath, "utf8"), spec);
+  assert.equal(await readFile(markdownPath, "utf8"), changedMarkdown);
+});
+
+test("rolls back task deletion when a new spec candidate appears during commit", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-reference-inventory-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const phaseOnePath = join(root, "workflow/tasks/Demo/P1.task");
+  const phaseTwoPath = join(root, "workflow/tasks/Demo/P2.task");
+  const newSpecPath = join(root, "specs/new-ref.spec");
+  const phaseOne =
+    "phase P1\n    title One\n    tasks\n" +
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                Wait for reference checks.\n            cleanup-when-unreferenced true\n";
+  const phaseOneAfterDelete = "phase P1\n    title One\n    tasks\n";
+  const phaseTwo =
+    "phase P2\n    title Two\n    tasks\n" +
+    "        T2\n            title Other task\n            status open\n            priority P1\n";
+  await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
+  await writeFile(phaseOnePath, phaseOne);
+  await writeFile(phaseTwoPath, phaseTwo);
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  const newSpec =
+    "spec NewReference\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@task.Demo.T1]\n";
+
+  let addedReference = false;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        {
+          path: "workflow/tasks/Demo/P1.task",
+          expected: phaseOne,
+          content: phaseOneAfterDelete,
+        },
+        {
+          path: "workflow/tasks/Demo/P2.task",
+          expected: phaseTwo,
+          content: phaseTwo.replace("Other task", "Other task updated"),
+        },
+      ],
+      {
+        assertReadSnapshot: () =>
+          assertRepositorySourceSnapshot(
+            root,
+            snapshot,
+            new Set(["workflow/tasks/Demo/P1.task", "workflow/tasks/Demo/P2.task"]),
+          ),
+        renameFile: async (from, to) => {
+          await rename(from, to);
+          if (!addedReference && to === phaseOnePath && from.endsWith(".tmp")) {
+            addedReference = true;
+            await mkdir(join(root, "specs"), { recursive: true });
+            await writeFile(newSpecPath, newSpec);
+          }
+        },
+      },
+    ),
+    /Repository source inventory changed after preflight/,
+  );
+
+  assert.equal(addedReference, true);
+  assert.equal(await readFile(phaseOnePath, "utf8"), phaseOne);
+  assert.equal(await readFile(phaseTwoPath, "utf8"), phaseTwo);
+  assert.equal(await readFile(newSpecPath, "utf8"), newSpec);
 });
 
 test("commits file creation and deletion together", async (t) => {

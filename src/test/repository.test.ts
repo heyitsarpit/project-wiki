@@ -5,7 +5,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { discoverRepository, repairSpecIndex } from "../repository.js";
+import {
+  assertRepositorySourceSnapshot,
+  captureRepositorySourceSnapshot,
+  discoverRepository,
+  repairSpecIndex,
+} from "../repository.js";
 
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
@@ -82,6 +87,56 @@ test("repository discovery finds sorted distributed specs and workflow files ind
       rm(external, { recursive: true, force: true }),
     ]);
   }
+});
+
+test("captured discovery bytes reject a phase edit before source-span preparation", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-repository-source-snapshot-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const originalPhase =
+    "phase P1\n    title Cleanup\n    tasks\n        T1\n            title Tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                It is eligible for cleanup.\n            cleanup-when-unreferenced true\n";
+  const phasePath = join(root, "workflow/tasks/Demo/P1.task");
+  await writeRepositoryFile(root, "workflow/tasks/Demo/P1.task", originalPhase);
+
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  const discovery = await discoverRepository(root, snapshot);
+  assert.equal(discovery.phases[0]?.model.tasks[0]?.line, 4);
+  assert.equal(snapshot.contents.get("workflow/tasks/Demo/P1.task"), originalPhase);
+
+  const changedPhase = `\n${originalPhase}`;
+  await writeFile(phasePath, changedPhase);
+
+  await assert.rejects(
+    assertRepositorySourceSnapshot(root, snapshot),
+    /Repository source changed after preflight: workflow\/tasks\/Demo\/P1\.task/,
+  );
+  assert.equal(await readFile(phasePath, "utf8"), changedPhase);
+  assert.match(await readFile(phasePath, "utf8"), /\n        T1\n/);
+});
+
+test("repository snapshots detect newly added spec and Markdown candidates", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-repository-source-inventory-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  await writeRepositoryFile(
+    root,
+    "notes/new-reference.md",
+    "# Note\n\n```spec\nspec NewReference\nstatus proposed\nbasis inferred\nlocation docs\nDERIVES_FROM [@task.Demo.T1]\n```\n",
+  );
+
+  await assert.rejects(
+    assertRepositorySourceSnapshot(root, snapshot),
+    /Repository source inventory changed after preflight/,
+  );
 });
 
 test("index repair preflights every spec and preserves the existing index bytes on errors", async () => {

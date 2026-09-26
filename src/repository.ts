@@ -46,6 +46,12 @@ export interface RepositoryFile {
   readonly path: string;
 }
 
+/** Exact bytes and candidate paths used to parse one repository snapshot. */
+export interface RepositorySourceSnapshot {
+  readonly files: readonly RepositoryFile[];
+  readonly contents: ReadonlyMap<string, string>;
+}
+
 function comparePaths(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
@@ -112,6 +118,55 @@ export async function listRepositoryFiles(
   return repositoryFiles(root);
 }
 
+function isSourceCandidate(path: string): boolean {
+  return (
+    extname(path) === ".spec" ||
+    extname(path) === ".md" ||
+    (path.startsWith("workflow/plans/") && extname(path) === ".plan") ||
+    (path.startsWith("workflow/tasks/") && extname(path) === ".task")
+  );
+}
+
+/** Capture all bytes that can declare or reference a repository artifact. */
+export async function captureRepositorySourceSnapshot(
+  rootDirectory: string,
+): Promise<RepositorySourceSnapshot> {
+  const files = (await listRepositoryFiles(rootDirectory)).filter(({ path }) =>
+    isSourceCandidate(path),
+  );
+  const contents = new Map<string, string>();
+  for (const file of files) contents.set(file.path, await readFile(file.absolutePath, "utf8"));
+  return { files, contents };
+}
+
+/** Fail if artifact bytes or the artifact-candidate inventory changed after capture. */
+export async function assertRepositorySourceSnapshot(
+  rootDirectory: string,
+  snapshot: RepositorySourceSnapshot,
+  mutablePaths: ReadonlySet<string> = new Set(),
+): Promise<void> {
+  const root = resolve(rootDirectory);
+  const currentFiles = (await listRepositoryFiles(root)).filter(({ path }) =>
+    isSourceCandidate(path),
+  );
+  const expectedPaths = snapshot.files.map(({ path }) => path);
+  const currentPaths = currentFiles.map(({ path }) => path);
+  if (
+    expectedPaths.length !== currentPaths.length ||
+    expectedPaths.some((path, index) => path !== currentPaths[index])
+  ) {
+    throw new Error("Repository source inventory changed after preflight.");
+  }
+  for (const file of currentFiles) {
+    if (mutablePaths.has(file.path)) continue;
+    const expected = snapshot.contents.get(file.path);
+    const actual = await readFile(file.absolutePath, "utf8");
+    if (actual !== expected) {
+      throw new Error(`Repository source changed after preflight: ${file.path}`);
+    }
+  }
+}
+
 function toRepositoryDiagnostics(
   filePath: string,
   diagnostics: readonly WorkflowArtifactDiagnostic[],
@@ -119,8 +174,7 @@ function toRepositoryDiagnostics(
   return diagnostics.map(({ code, line, message }) => ({ code, filePath, line, message }));
 }
 
-async function discoverSpec(file: RepositoryFile): Promise<DiscoveredArtifact<SpecModel>> {
-  const source = await readFile(file.absolutePath, "utf8");
+function discoverSpec(file: RepositoryFile, source: string): DiscoveredArtifact<SpecModel> {
   const document = parseDocument(source, "spec");
   const validation = validateDocument(document);
   const diagnostics: RepositoryDiagnostic[] = [
@@ -146,7 +200,10 @@ async function discoverSpec(file: RepositoryFile): Promise<DiscoveredArtifact<Sp
   return { path: file.path, model: validation.model, diagnostics };
 }
 
-export async function discoverRepository(rootDirectory: string): Promise<RepositoryDiscovery> {
+export async function discoverRepository(
+  rootDirectory: string,
+  sourceSnapshot?: RepositorySourceSnapshot,
+): Promise<RepositoryDiscovery> {
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
@@ -158,14 +215,18 @@ export async function discoverRepository(rootDirectory: string): Promise<Reposit
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
   const specs: DiscoveredArtifact<SpecModel>[] = [];
 
-  for (const file of await repositoryFiles(root)) {
+  for (const file of sourceSnapshot?.files ?? (await repositoryFiles(root))) {
+    const readSource = async () =>
+      sourceSnapshot
+        ? sourceSnapshot.contents.get(file.path)!
+        : await readFile(file.absolutePath, "utf8");
     if (extname(file.path) === ".spec") {
-      specs.push(await discoverSpec(file));
+      specs.push(discoverSpec(file, await readSource()));
       continue;
     }
 
     if (file.path.startsWith("workflow/plans/") && extname(file.path) === ".plan") {
-      const source = await readFile(file.absolutePath, "utf8");
+      const source = await readSource();
       const parsed = parsePlan(source, file.path);
       plans.push({
         path: file.path,
@@ -176,7 +237,7 @@ export async function discoverRepository(rootDirectory: string): Promise<Reposit
     }
 
     if (file.path.startsWith("workflow/tasks/") && extname(file.path) === ".task") {
-      const source = await readFile(file.absolutePath, "utf8");
+      const source = await readSource();
       if (basename(file.path) === "epic.task") {
         const parsed = parseEpicTask(source, file.path);
         epics.push({

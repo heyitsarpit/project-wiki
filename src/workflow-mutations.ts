@@ -6,11 +6,14 @@ import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { validateRepository } from "./repository-graph.js";
 import { applySourceEdits, sourceLineSpan } from "./source-edits.js";
 import {
+  assertRepositorySourceSnapshot,
+  captureRepositorySourceSnapshot,
   discoverRepository,
   listRepositoryFiles,
   type DiscoveredArtifact,
   type RepositoryDiagnostic,
   type RepositoryDiscovery,
+  type RepositorySourceSnapshot,
 } from "./repository.js";
 import { parseReferenceArray } from "./spec-references.js";
 import type { SpecModel } from "./spec-model.js";
@@ -280,13 +283,16 @@ function specPlanReferenceLines(model: SpecModel, planId: string, objectId?: str
 
 async function markdownSpecModels(
   rootDirectory: string,
+  sourceSnapshot?: RepositorySourceSnapshot,
 ): Promise<{ readonly path: string; readonly source: string; readonly model: SpecModel }[]> {
   const root = resolve(rootDirectory);
-  const files = await listRepositoryFiles(root);
+  const files = sourceSnapshot?.files ?? (await listRepositoryFiles(root));
   const results: { path: string; source: string; model: SpecModel }[] = [];
   for (const file of files) {
     if (extname(file.path) !== ".md") continue;
-    const source = await readFile(file.absolutePath, "utf8");
+    const source = sourceSnapshot
+      ? sourceSnapshot.contents.get(file.path)!
+      : await readFile(file.absolutePath, "utf8");
     if (!/^```spec[ \t]*$/m.test(source)) continue;
     const document = parseDocument(source, "markdown");
     const parsed = validateDocument(document);
@@ -426,6 +432,19 @@ function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
   return diagnostics.length > 0
     ? diagnostics
     : [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
+}
+
+function repositorySnapshotDiagnostics(error: unknown): MutationDiagnostic[] {
+  const message = error instanceof Error ? error.message : String(error);
+  const changedPath = /^Repository source changed after preflight: (.*)$/.exec(message)?.[1];
+  return [
+    {
+      code: "REPOSITORY_SOURCE_CHANGED",
+      filePath: changedPath ?? "",
+      line: 1,
+      message,
+    },
+  ];
 }
 
 function addFileChange(
@@ -1292,10 +1311,11 @@ export async function cleanupTombstones(
   rootDirectory: string,
   options: { readonly dryRun?: boolean } = {},
 ): Promise<MutationResult> {
-  const discovery = await discoverRepository(rootDirectory);
+  const repositorySnapshot = await captureRepositorySourceSnapshot(rootDirectory);
+  const discovery = await discoverRepository(rootDirectory, repositorySnapshot);
   let markdownSpecs: Awaited<ReturnType<typeof markdownSpecModels>>;
   try {
-    markdownSpecs = await markdownSpecModels(rootDirectory);
+    markdownSpecs = await markdownSpecModels(rootDirectory, repositorySnapshot);
   } catch (error) {
     return {
       preview: [],
@@ -1355,11 +1375,21 @@ export async function cleanupTombstones(
     taskIdsByPath.set(candidate.path, taskIds);
   }
 
+  try {
+    await assertRepositorySourceSnapshot(rootDirectory, repositorySnapshot);
+  } catch (error) {
+    return {
+      preview: [],
+      diagnostics: repositorySnapshotDiagnostics(error),
+      written: false,
+    };
+  }
+
   const changes = new Map<string, FileChange>();
   for (const [path, taskIds] of taskIdsByPath) {
     try {
       const artifact = sourceSnapshot.phases.find((phase) => phase.path === path)!;
-      const source = await readFile(join(rootDirectory, path), "utf8");
+      const source = repositorySnapshot.contents.get(path)!;
       addFileChange(changes, path, source, removeTaskRecords(source, artifact.model, taskIds));
     } catch (error) {
       return {
@@ -1385,6 +1415,10 @@ export async function cleanupTombstones(
 
   const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
     dryRun: options.dryRun,
+    // The task phases are transaction targets; their exact expected bytes are checked by the
+    // transaction. Every other source and the complete candidate-path inventory stay guarded.
+    assertReadSnapshot: () =>
+      assertRepositorySourceSnapshot(rootDirectory, repositorySnapshot, new Set(changes.keys())),
   });
   return { ...transaction, diagnostics: [], written: transaction.written };
 }

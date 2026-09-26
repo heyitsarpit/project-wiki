@@ -397,6 +397,12 @@ export async function applyFileTransaction(
     readonly chmodDirectory?: FileTransactionDirectoryChmod;
     /** Replace backup removal to verify that cleanup errors do not hide committed writes. */
     readonly removeBackup?: FileTransactionRemove;
+    /**
+     * Recheck read-only inputs after preflight/staging, before and after each install, and before
+     * commit cleanup. Callers must exclude transaction targets whose expected bytes are checked
+     * separately by this transaction. Snapshot drift aborts and rolls back caught renames.
+     */
+    readonly assertReadSnapshot?: () => Promise<void>;
   } = {},
 ): Promise<FileTransactionResult> {
   const root = resolve(rootDirectory);
@@ -412,6 +418,7 @@ export async function applyFileTransaction(
       options.createDirectoryMode,
       options.temporarilyWritableDirectory,
     );
+  await options.assertReadSnapshot?.();
   const preview = prepared.map(({ preview: entry }) => entry);
   if (options.dryRun || prepared.length === 0) {
     return { preview, written: false, cleanupWarnings: [] };
@@ -458,6 +465,7 @@ export async function applyFileTransaction(
     }
 
     for (const entry of prepared) {
+      await options.assertReadSnapshot?.();
       await assertTargetExpected(root, entry);
     }
 
@@ -491,6 +499,7 @@ export async function applyFileTransaction(
       } else {
         entry.installed = true;
       }
+      await options.assertReadSnapshot?.();
     }
 
     if (createDirectoryMode !== undefined) {
@@ -512,6 +521,7 @@ export async function applyFileTransaction(
         throw new Error(`Could not apply requested directory mode to ${directory}.`);
       }
     }
+    await options.assertReadSnapshot?.();
   } catch (cause) {
     const rollbackErrors: unknown[] = [];
     for (const directory of [...createdDirectories].reverse()) {
