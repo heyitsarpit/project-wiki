@@ -117,7 +117,12 @@ async function preflight(root: string, changes: readonly FileChange[]): Promise<
   );
 }
 
-async function assertTargetExpected(root: string, entry: PreflightChange): Promise<void> {
+async function assertTargetContent(
+  root: string,
+  entry: PreflightChange,
+  expectedContent: string | null,
+  changedMessage: string,
+): Promise<void> {
   await checkParents(root, entry.absolutePath);
   let actualContent: string | null = null;
   try {
@@ -129,9 +134,18 @@ async function assertTargetExpected(root: string, entry: PreflightChange): Promi
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
   }
-  if (actualContent !== entry.change.expected) {
-    throw new Error(`File changed after preflight: ${entry.preview.path}`);
+  if (actualContent !== expectedContent) {
+    throw new Error(changedMessage);
   }
+}
+
+async function assertTargetExpected(root: string, entry: PreflightChange): Promise<void> {
+  await assertTargetContent(
+    root,
+    entry,
+    entry.change.expected,
+    `File changed after preflight: ${entry.preview.path}`,
+  );
 }
 
 async function discardStages(
@@ -215,17 +229,42 @@ export async function applyFileTransaction(
   } catch (cause) {
     const rollbackErrors: unknown[] = [];
     for (const entry of [...prepared].reverse()) {
+      let safeToRestoreBackup = true;
       if (entry.installed && entry.change.content !== null) {
         try {
+          await assertTargetContent(
+            root,
+            entry,
+            entry.change.content,
+            `Rollback conflict at ${entry.preview.path}; the committed target changed, so its backup was retained.`,
+          );
           await checkParents(root, entry.absolutePath);
           await rm(entry.absolutePath, { force: true });
         } catch (error) {
           rollbackErrors.push(error);
+          safeToRestoreBackup = false;
+        }
+      } else if (entry.installed) {
+        try {
+          await assertTargetContent(
+            root,
+            entry,
+            null,
+            `Rollback conflict at ${entry.preview.path}; a target was recreated after deletion, so its backup was retained.`,
+          );
+        } catch (error) {
+          rollbackErrors.push(error);
+          safeToRestoreBackup = false;
         }
       }
-      if (entry.backupPath) {
+      if (entry.backupPath && safeToRestoreBackup) {
         try {
-          await checkParents(root, entry.absolutePath);
+          await assertTargetContent(
+            root,
+            entry,
+            null,
+            `Rollback conflict at ${entry.preview.path}; a target exists, so its backup was retained.`,
+          );
           await renameFile(entry.backupPath, entry.absolutePath);
           entry.backupPath = undefined;
         } catch (error) {

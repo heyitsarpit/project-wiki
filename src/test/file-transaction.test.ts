@@ -189,3 +189,41 @@ test("rolls back file creation and deletion when a later rename fails", async (t
   await assert.rejects(readFile(join(root, "new.txt"), "utf8"), { code: "ENOENT" });
   assert.deepEqual((await readdir(root)).sort(), ["a.txt", "delete.txt"]);
 });
+
+test("preserves an external write and backup when rollback finds a changed committed target", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-rollback-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "b.txt"), "original b");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "committed a" },
+        { path: "b.txt", expected: "original b", content: "new b" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 4) throw new Error("injected later install failure");
+          await rename(from, to);
+          if (renameCalls === 3) await writeFile(join(root, "a.txt"), "external a");
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      return true;
+    },
+  );
+
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "external a");
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
+  assert.equal(
+    (await readdir(root)).some((path) => path.startsWith("a.txt.codex-") && path.endsWith(".bak")),
+    true,
+  );
+});
