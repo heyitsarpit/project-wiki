@@ -72,7 +72,7 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 - [ ] T4 — Package the `workflow` CLI with Vite+ after the core and all CLI routes are stable.
   - **Scope:** Configure Vite+ `pack.entry` for `src/cli.ts` and an ESM Node package. Run Langium generation before `vp pack`; keep `langium` as a runtime dependency when the bundle externalizes it. Preserve a Node shebang in the CLI entry and map the `workflow` bin to the packed file. Add an explicit `files` allowlist for runtime output and required package metadata. Verify the manifest with `nub pack --dry-run --json --ignore-scripts`, create an inspectable tarball with `nub pack --pack-destination /private/tmp`, install it into a scratch consumer, and invoke the installed `workflow` bin. Keep `private: true`; do not publish or write to a registry. Package-name and license metadata may be finalized for release and are not blockers for local tarball verification.
   - **TDD/verification cases:** Confirm dry-run and tarball contents match the allowlist, the generated ESM entry resolves all runtime dependencies, the installed executable has a working shebang/bin mapping, and representative CLI help/check commands run from outside the repository. Ensure the Langium generation step precedes packing.
-  - **Depends/reference:** T3, T3A, T3B, and T3C. `/Users/arpit/Developer/flow-state/package.json`, `/Users/arpit/Developer/flow-state/packages/flow-state/vite.config.ts`, and `/Users/arpit/Developer/flow-state/packages/flow-state-rewrite/vite.config.ts`.
+  - **Depends/reference:** T3, T3A, T3B, and T3C. `/Users/arpit/Developer/flow-state/package.json` and `/Users/arpit/Developer/flow-state/packages/flow-state-rewrite/vite.config.ts`.
 
 ## Coordination notes
 
