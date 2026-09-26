@@ -101,7 +101,7 @@ test("qualified reference arrays retain their full targets and reject legacy IDs
   };
   assert.deepEqual(model.header.derivesFrom, [
     "@plan.RebuildWorkflow.O1",
-    "@task.RebuildWorkflow.T1A",
+    "@task.RebuildWorkflow.T1A23",
   ]);
   assert.equal(model.requirements[0]?.id, "R1");
   assert.deepEqual(model.requirements[1]?.supersedes, ["@spec.QualifiedReferences.R1"]);

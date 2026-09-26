@@ -12,7 +12,7 @@ export interface QualifiedReference {
 const identifier = "[A-Za-z][A-Za-z0-9_-]*";
 const specObjectId = "(?:FB|RK|ST|R|Q|I|A|T)\\d+";
 const planObjectId = "(?:O|D|C|Q)\\d+";
-const orderedKey = "\\d+(?:[A-Za-z]\\d?)*";
+const orderedKey = "\\d+(?:[A-Za-z]\\d*)*";
 
 export function parseQualifiedReference(value: string): QualifiedReference | undefined {
   const target = value.trim();

@@ -2,7 +2,7 @@ spec QualifiedReferences
 status        proposed
 basis         inferred
 location      references
-DERIVES_FROM  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A]
+DERIVES_FROM  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A23]
 
 requirements
     R1
