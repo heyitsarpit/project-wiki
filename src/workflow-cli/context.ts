@@ -34,10 +34,12 @@ export const helpText =
   "Families: check, write, query, repair, data\n";
 
 export const checkUsage = "Usage: workflow check [path] [--json] [--root <dir>]";
-export const repairUsage = "Usage: workflow repair <format|index> ...";
+export const repairUsage = "Usage: workflow repair <format|index|cleanup> ...";
 export const formatRepairUsage =
   "Usage: workflow repair format [path] [--check|--write] [--json] [--root <dir>]";
 export const indexRepairUsage = "Usage: workflow repair index [--dry-run] [--json] [--root <dir>]";
+export const cleanupRepairUsage =
+  "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]";
 
 /** Write one command result according to the shared human or JSON stdout contract. */
 export function writeWorkflowResult(

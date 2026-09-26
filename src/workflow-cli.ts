@@ -12,6 +12,7 @@ import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
 import { makeWriteCommand } from "./workflow-cli/commands/write.js";
 import {
   checkUsage,
+  cleanupRepairUsage,
   formatRepairUsage,
   helpText,
   indexRepairUsage,
@@ -100,6 +101,7 @@ function usageForPath(path: readonly string[], error: unknown): string {
   if (family === "repair") {
     if (path[2] === "format") return `${formatRepairUsage}\n${helpText}`;
     if (path[2] === "index") return `${indexRepairUsage}\n${helpText}`;
+    if (path[2] === "cleanup") return `${cleanupRepairUsage}\n${helpText}`;
     const detail = errorDetails(error)[0];
     if (detail?._tag === "UnknownSubcommand") return `${repairUsage}\n${helpText}`;
   }

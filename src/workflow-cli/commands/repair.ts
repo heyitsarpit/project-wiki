@@ -5,8 +5,11 @@ import { Argument, Command, Flag } from "effect/unstable/cli";
 
 import type { FileTransactionOptions } from "../../file-transaction.js";
 import { repairSpecIndex } from "../../repository.js";
+import { parsePhaseTasks } from "../../workflow-artifacts.js";
+import { cleanupTombstones } from "../../workflow-mutations.js";
 import { formatWorkflowError, formatWorkflowRepository } from "../repair-format.js";
 import {
+  cleanupRepairUsage,
   formatRepairUsage,
   indexRepairUsage,
   repairUsage,
@@ -35,7 +38,7 @@ function cleanupWarningFields(
 
 function repairHelp(options: { readonly json: boolean }, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
-    { ok: true, command: "repair help", subcommands: ["format", "index"] },
+    { ok: true, command: "repair help", subcommands: ["format", "index", "cleanup"] },
     options,
     `${repairUsage}\n`,
   );
@@ -63,6 +66,107 @@ function indexHelp(options: WorkflowOptions, state: CliExecutionState): void {
     { ok: true, command: "repair index help", usage },
     options,
     `${indexRepairUsage}\n`,
+  );
+}
+
+function cleanupHelp(options: WorkflowOptions, state: CliExecutionState): void {
+  const usage = cleanupRepairUsage.slice("Usage: ".length);
+  state.exitCode = writeHelpResult(
+    { ok: true, command: "repair cleanup help", usage },
+    options,
+    `${cleanupRepairUsage}\n`,
+  );
+}
+
+function removedTaskCount(
+  preview: readonly {
+    readonly path: string;
+    readonly before: string | null;
+    readonly after: string | null;
+  }[],
+): number {
+  let count = 0;
+  for (const change of preview) {
+    if (
+      change.before === null ||
+      !change.path.endsWith(".task") ||
+      change.path.endsWith("/epic.task")
+    ) {
+      continue;
+    }
+    const before = parsePhaseTasks(change.before, change.path).model;
+    const remainingIds = new Set(
+      change.after === null
+        ? []
+        : parsePhaseTasks(change.after, change.path).model.tasks.map(({ id }) => id),
+    );
+    count += before.tasks.filter(({ id }) => !remainingIds.has(id)).length;
+  }
+  return count;
+}
+
+function diagnosticHuman(
+  label: string,
+  diagnostics: readonly {
+    readonly filePath: string;
+    readonly line: number;
+    readonly code: string;
+    readonly message: string;
+  }[],
+): string {
+  return `${label} found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
+    .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+    .join("\n")}\n`;
+}
+
+function cleanupRepairHandler(
+  input: { readonly dryRun: boolean },
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
+  if (versionOrHelp(options, state, () => cleanupHelp(options, state))) return Effect.void;
+  const rootFlag = Option.getOrUndefined(options.root);
+  if (rootFlag === "") {
+    return Effect.sync(() => {
+      state.exitCode = usageError("--root requires a directory path.");
+    });
+  }
+
+  const rootDirectory = resolve(rootFlag ?? process.cwd());
+  return Effect.tryPromise({
+    try: () => cleanupTombstones(rootDirectory, { dryRun: input.dryRun }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(`${formatWorkflowError(error)}\n`);
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        const ok = result.diagnostics.length === 0;
+        const cleanupWarnings = result.cleanupWarnings ?? [];
+        const warningFields = cleanupWarningFields(cleanupWarnings, options);
+        const count = removedTaskCount(result.preview);
+        const human = ok
+          ? result.written
+            ? `Cleanup removed ${count} tombstone${count === 1 ? "" : "s"}.\n`
+            : input.dryRun && count > 0
+              ? `Would remove ${count} tombstone${count === 1 ? "" : "s"}.\n`
+              : "No eligible tombstones to remove.\n"
+          : diagnosticHuman("Cleanup", result.diagnostics);
+        writeWorkflowResult(
+          {
+            ok,
+            command: "repair cleanup",
+            root: rootDirectory,
+            ...result,
+            ...warningFields,
+          },
+          { json: options.json, human },
+        );
+        state.exitCode = ok ? 0 : 1;
+      },
+    }),
   );
 }
 
@@ -225,6 +329,16 @@ export function makeRepairCommand(state: CliExecutionState, services: RepairComm
       }),
   );
 
+  const repairCleanup = Command.make(
+    "cleanup",
+    { dryRun: Flag.boolean("dry-run").pipe(Flag.withDefault(false)) },
+    (input) =>
+      Effect.gen(function* () {
+        const options = yield* workflow;
+        yield* cleanupRepairHandler(input, options, state);
+      }),
+  );
+
   return Command.make("repair", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
@@ -232,6 +346,6 @@ export function makeRepairCommand(state: CliExecutionState, services: RepairComm
     }),
   ).pipe(
     Command.withDescription("Repair derived repository files."),
-    Command.withSubcommands([repairFormat, repairIndex]),
+    Command.withSubcommands([repairFormat, repairIndex, repairCleanup]),
   );
 }
