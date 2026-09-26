@@ -338,8 +338,9 @@ async function assertTargetContent(
   entry: PreflightChange,
   expectedContent: string | null,
   changedMessage: string,
+  allowedMissingParents?: ReadonlySet<string>,
 ): Promise<void> {
-  await checkParents(root, entry.absolutePath);
+  await checkParents(root, entry.absolutePath, allowedMissingParents);
   let actualContent: string | null = null;
   try {
     const details = await lstat(entry.absolutePath);
@@ -355,12 +356,17 @@ async function assertTargetContent(
   }
 }
 
-async function assertTargetExpected(root: string, entry: PreflightChange): Promise<void> {
+async function assertTargetExpected(
+  root: string,
+  entry: PreflightChange,
+  allowedMissingParents?: ReadonlySet<string>,
+): Promise<void> {
   await assertTargetContent(
     root,
     entry,
     entry.change.expected,
     `File changed after preflight: ${entry.preview.path}`,
+    allowedMissingParents,
   );
 }
 
@@ -489,6 +495,7 @@ export async function applyFileTransaction(
     );
   const writes = prepared.filter(({ noOp }) => !noOp);
   const noOpTargets = prepared.filter(({ noOp }) => noOp);
+  const allowedMissingParents = new Set(directories);
   const assertNoOpTargets = async () => {
     for (const entry of noOpTargets) await assertTargetExpected(root, entry);
   };
@@ -496,7 +503,9 @@ export async function applyFileTransaction(
   const preview = writes.map(({ preview: entry }) => entry);
   if (options.dryRun || writes.length === 0) {
     await options.assertReadSnapshot?.();
-    for (const entry of prepared) await assertTargetExpected(root, entry);
+    for (const entry of prepared) {
+      await assertTargetExpected(root, entry, allowedMissingParents);
+    }
     return { preview, written: false, cleanupWarnings: [] };
   }
   const renameFile = options.renameFile ?? rename;
