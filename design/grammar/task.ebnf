@@ -1,0 +1,86 @@
+(* Proposed task layout:
+   workflow/tasks/<epic-id>/epic.task
+   workflow/tasks/<epic-id>/<phase-id>.task
+   The directory supplies the Epic ID to each contained task file. *)
+
+EpicMetadataFile = "epic", Space, EpicId, Newline, { EpicField4 } ;
+EpicField4       = Indent4, "title", Space, SingleLineText, Newline
+                 | Indent4, "status", Space, TaskStatus, Newline
+                 | Indent4, "description", Newline, TextBlock8
+                 | Indent4, "DERIVES_FROM", Space, ObjectRefArray, Newline ;
+
+PhaseTaskFile   = "phase", Space, PhaseId, Newline,
+                  PhaseTitle4, Tasks4 ;
+PhaseTitle4     = Indent4, "title", Space, SingleLineText, Newline ;
+Tasks4          = Indent4, "tasks", Newline, { TaskRecord(8) } ;
+
+(* Task kind and phase are implied by the containing Epic directory and phase
+   file. A short ID heading keeps long titles on their own field line. *)
+TaskRecord(n)   = Indent(n), TaskId, Newline,
+                  { TaskField(n + 4) } ;
+
+TaskField(m)    = Indent(m), "title", Space, SingleLineText, Newline
+                 | Indent(m), "status", Space, TaskStatus, Newline
+                 | Indent(m), "PARENT", Space, TaskRefArray, Newline
+                 | Indent(m), "BLOCKED_BY", Space, TaskRefArray, Newline
+                 | Indent(m), "DERIVES_FROM", Space, ObjectRefArray, Newline
+                 | Indent(m), "SATISFIES", Space, PlanRefArray, Newline
+                 | Indent(m), "priority", Space, Priority, Newline
+                 | Indent(m), "work-type", Space, Identifier, Newline
+                 | Indent(m), "assignee", Space, Identifier, Newline
+                 | Indent(m), "label", Space, Identifier, Newline
+                 | Indent(m), "defer-until", Space, Date, Newline
+                 | Indent(m), "description", Newline, TextBlock(m + 4)
+                 | Indent(m), "acceptance", Newline, TextBlock(m + 4)
+                 | Indent(m), "comment", Newline, TextBlock(m + 4)
+                 | Indent(m), "deleted-at", Space, Timestamp, Newline
+                 | Indent(m), "deletion-reason", Newline, TextBlock(m + 4)
+                 | Indent(m), "cleanup-when-unreferenced", Space, Boolean, Newline
+                 | Indent(m), LinkField(m) ;
+
+LinkField(m)    = Indent(m), "link", Space, LinkKind, Space, ObjectRefArray, Newline ;
+LinkKind        = Identifier ; (* registry-controlled, non-blocking edge kinds *)
+
+(* Semantic constraints:
+   - Each directory names one Epic; each phase file names one phase.
+   - Each task belongs to that Epic and phase and has exactly one title.
+   - PARENT is array-shaped but accepts at most one task reference.
+   - PARENT targets a task in the same Epic; parent cycles are invalid.
+   - BLOCKED_BY gates readiness; parent/Epic blockers gate descendants.
+   - Ordering keys never imply a dependency. *)
+
+TaskStatus      = "draft" | "open" | "in_progress" | "review" | "done" | "tombstone" ;
+Priority        = "P0" | "P1" | "P2" | "P3" | "P4" ;
+Boolean         = "true" | "false" ;
+Date            = ? ISO-8601 date ? ;
+Timestamp       = ? ISO-8601 timestamp ? ;
+EpicId          = Identifier ;
+TaskId          = "T", OrderedKey ;
+PhaseId         = "P", OrderedKey ;
+OrderedKey      = Integer, { Letter, [Integer] } ;
+TaskRefArray    = "[", [ TaskRef, { ",", Space, TaskRef } ], "]" ;
+PlanRefArray    = "[", [ PlanRef, { ",", Space, PlanRef } ], "]" ;
+ObjectRefArray  = "[", [ ObjectRef, { ",", Space, ObjectRef } ], "]" ;
+TaskRef         = "@task.", EpicId, ".", TaskId ;
+PlanRef         = "@plan.", PlanId, [".", PlanObjectId] ;
+ObjectRef       = "@", ArtifactKind, ".", Identifier, { ".", Identifier } ;
+ArtifactKind    = "plan" | "task" | "spec" ;
+PlanId          = Identifier ;
+PlanObjectId    = Identifier ;
+
+(* Text block contents are literal. Each content line is four spaces deeper
+   than the field, with blank lines preserved and no formatter reflow. *)
+TextBlock(n)    = { Indent(n), TextLine, Newline | BlankLine } ;
+TextBlock8      = TextBlock(8) ;
+SingleLineText  = { Character - Newline } ;
+TextLine        = { Character - Newline } ;
+Indent(n)       = { " " } ; (* exactly n spaces *)
+Indent4         = "    " ;
+BlankLine       = Newline ;
+Newline         = ? LF or CRLF ? ;
+Space           = " ", { " " } ;
+Identifier      = Letter, { Letter | Digit | "_" | "-" } ;
+Integer         = Digit, { Digit } ;
+Letter          = ? ASCII letter ? ;
+Digit           = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+Character       = ? any Unicode character ? ;

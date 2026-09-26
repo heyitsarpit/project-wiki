@@ -1,0 +1,37 @@
+(* Proposed .spec layout/reference grammar. The physical-line rule matches the
+   repository's existing generic Langium line grammar; the TypeScript semantic
+   model assigns meaning to sections, declarations, fields, and references. *)
+
+SpecFile       = SpecHeader, { PhysicalLine } ;
+SpecHeader     = "spec", Space, SpecId, Newline ;
+
+(* Canonical formatting uses four spaces per nesting level. The parser retains
+   the complete line tree; semantic productions below validate known fields. *)
+PhysicalLine   = Indentation, LineContent, Newline | BlankLine ;
+Indentation    = { " " } ;
+LineContent    = { Character - Newline } ;
+BlankLine      = Newline ;
+
+ReferenceField = FieldName, Space, ReferenceValue, Newline ;
+ReferenceValue = ObjectRef | ReferenceArray ;
+ReferenceArray = "[", [ ObjectRef, { ",", Space, ObjectRef } ], "]" ;
+ObjectRef      = "@", ArtifactKind, ".", Identifier,
+                 { ".", Identifier } ;
+ArtifactKind   = "plan" | "task" | "spec" ;
+
+(* Semantic constraints: reference-bearing fields accept only qualified
+   ObjectRef values; fields that allow multiple targets require ReferenceArray.
+   A local declaration is referenced as @spec.<spec-id>.<declaration-id>.
+   Legacy bare IDs are diagnosed and are never resolved as references. Path
+   metadata such as location and realized-by remains path-valued. *)
+
+(* Multi-line prose is represented by child lines in the generic line tree.
+   Four additional spaces indicate a nested child; continuation lines and
+   blank lines are preserved verbatim and are not reflowed by the formatter. *)
+
+Identifier     = Letter, { Letter | Digit | "_" | "-" } ;
+Character      = ? any Unicode character ? ;
+Letter         = ? ASCII letter ? ;
+Digit          = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+Newline        = ? LF or CRLF ? ;
+Space          = " ", { " " } ;

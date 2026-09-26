@@ -1,0 +1,45 @@
+spec TaskClaims
+status        proposed
+DERIVES_FROM  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A]
+
+requirements
+    R1
+        source  Agents and humans need to follow a task claim across workflow records.
+                Moving a spec file must not change the claim's logical identity.
+        must    Every task claim has one stable logical identity.
+                References use that identity instead of embedding a file path.
+
+    R2
+        source  A local requirement may be cited by another declaration in this spec.
+        must    Local references use the same qualified @ syntax as cross-file references.
+
+owner TaskClaims
+    invariants
+        I1 Every task claim has one stable identity [@spec.TaskClaims.R1, @spec.TaskClaims.R2]
+
+operations
+    resolveClaim(reference) -> Claim
+        ensures  returns the claim identified by the qualified logical reference
+        fails    UnknownReference
+
+algorithm
+    resolve-reference
+        1. Parse the artifact kind, stable ID, and optional local object ID.
+            Preserve every qualifier so a local reference has the same form as a cross-file reference.
+            Reject unqualified legacy references instead of guessing which file or declaration they mean.
+        2. Resolve the target through repository discovery for its artifact kind.
+            Use the workflow folders for plans and tasks, and `spec.index` for distributed specs.
+        3. Check the source-to-target direction and return the target or a diagnostic.
+            The diagnostic names both the source and target logical IDs.
+
+    argument
+        Logical references remain stable when a file moves.
+        Repository discovery supplies the physical path without storing it in the reference.
+
+coverage
+    @spec.TaskClaims.R1
+        enforced-by [@spec.TaskClaims.I1]
+        proven-by [@task.RebuildWorkflow.T1A]
+    @spec.TaskClaims.R2
+        enforced-by [@spec.TaskClaims.I1]
+        proven-by [@task.RebuildWorkflow.T1A]

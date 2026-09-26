@@ -1,0 +1,45 @@
+(* Proposed .plan syntax. Four spaces represent one structural indentation level. *)
+
+PlanFile       = "plan", Space, PlanId, Newline,
+                 { PlanField } ;
+
+PlanField      = Indent4, "title", Space, SingleLineText, Newline
+               | Indent4, "status", Space, PlanStatus, Newline
+               | Indent4, "goal", Newline, TextBlock8
+               | PlanSection ;
+
+PlanSection    = Indent4, "outcomes", Newline, { PlanItem8 }
+               | Indent4, "decisions", Newline, { PlanItem8 }
+               | Indent4, "constraints", Newline, { PlanItem8 }
+               | Indent4, "questions", Newline, { PlanItem8 } ;
+
+PlanItem8      = Indent8, PlanObjectId, Space, SingleLineText, Newline,
+                 [ TextBlock12 ] ;
+
+PlanObjectId   = OutcomeId | DecisionId | ConstraintId | QuestionId ;
+OutcomeId      = "O", Integer ;
+DecisionId     = "D", Integer ;
+ConstraintId   = "C", Integer ;
+QuestionId     = "Q", Integer ;
+PlanStatus     = "draft" | "active" | "complete" | "archived" ;
+PlanId         = Identifier ;
+
+(* A TextBlock belongs to its immediately preceding field/item. All lines at
+   its content indentation are literal prose, even if a line resembles a
+   field name. Blank lines are retained; formatting never wraps/reflows them. *)
+TextBlock8     = { Indent8, TextLine, Newline | BlankLine } ;
+TextBlock12    = { Indent12, TextLine, Newline | BlankLine } ;
+SingleLineText = { Character - Newline } ;
+TextLine       = { Character - Newline } ;
+
+Indent4        = "    " ;
+Indent8        = Indent4, Indent4 ;
+Indent12       = Indent8, Indent4 ;
+BlankLine      = Newline ;
+Newline        = ? LF or CRLF ? ;
+Space          = " ", { " " } ;
+Identifier     = Letter, { Letter | Digit | "_" | "-" } ;
+Integer        = Digit, { Digit } ;
+Letter         = ? ASCII letter ? ;
+Digit          = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+Character      = ? any Unicode character ? ;
