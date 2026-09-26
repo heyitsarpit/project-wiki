@@ -4,7 +4,15 @@
     "ok": true,
     "command": "repair index",
     "paths": ["specs/One.spec"],
-    "written": false
+    "written": false,
+    "preview": [
+      {
+        "path": "spec.index",
+        "action": "update",
+        "before": "specs/Removed.spec\n",
+        "after": "specs/One.spec\n"
+      }
+    ]
   },
   "repositoryState": "unchanged"
 }

@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { afterEach, beforeEach } from "node:test";
 
 import {
   assertRepositorySourceSnapshot,
@@ -15,6 +15,25 @@ import {
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
 }
+
+let previousStateHome: string | undefined;
+let temporaryStateHome: string | undefined;
+
+beforeEach(async () => {
+  previousStateHome = process.env.XDG_STATE_HOME;
+  temporaryStateHome = await mkdtemp(join(tmpdir(), "code-spec-repository-lock-state-"));
+  process.env.XDG_STATE_HOME = temporaryStateHome;
+});
+
+afterEach(async () => {
+  if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+  else process.env.XDG_STATE_HOME = previousStateHome;
+  if (temporaryStateHome !== undefined) {
+    await rm(temporaryStateHome, { recursive: true, force: true });
+  }
+  previousStateHome = undefined;
+  temporaryStateHome = undefined;
+});
 
 async function writeRepositoryFile(
   root: string,
@@ -162,11 +181,13 @@ test("index repair preflights every spec and preserves the existing index bytes 
   }
 });
 
-test("index repair dry run reports the proposed paths without creating spec.index", async (t) => {
+test("index repair dry run previews a stale index without changing its bytes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-index-dry-run-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  const oldIndex = "specs/Removed.spec\n";
   await writeRepositoryFile(root, "src/Existing.spec", spec);
+  await writeRepositoryFile(root, "spec.index", oldIndex);
 
   const options = { dryRun: true } as Parameters<typeof repairSpecIndex>[1];
   const result = await repairSpecIndex(root, options);
@@ -174,7 +195,25 @@ test("index repair dry run reports the proposed paths without creating spec.inde
   assert.deepEqual(result.diagnostics, []);
   assert.deepEqual(result.paths, ["src/Existing.spec"]);
   assert.equal(result.written, false);
-  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+  const preview = (
+    result as typeof result & {
+      preview: readonly {
+        path: string;
+        action: "create" | "update" | "delete";
+        before: string | null;
+        after: string | null;
+      }[];
+    }
+  ).preview;
+  assert.deepEqual(preview, [
+    {
+      path: "spec.index",
+      action: "update",
+      before: oldIndex,
+      after: "src/Existing.spec\n",
+    },
+  ]);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), oldIndex);
 });
 
 test("index repair rejects duplicate spec IDs before writing", async () => {

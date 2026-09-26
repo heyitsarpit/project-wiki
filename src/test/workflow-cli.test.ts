@@ -318,10 +318,18 @@ async function assertFinalRepositoryState(
 
 test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve repositories", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-argv-fuzz-"));
+  const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-argv-state-"));
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
   const sentinel = join(sandbox, "keep.txt");
   await writeFile(sentinel, "preserve this repository file\n", "utf8");
   const before = await snapshotFiles(sandbox);
-  t.after(async () => rm(sandbox, { recursive: true, force: true }));
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(stateHome, { recursive: true, force: true });
+    await rm(sandbox, { recursive: true, force: true });
+  });
 
   for (const seed of [1, 24301, 12648430]) {
     let state = seed >>> 0;
