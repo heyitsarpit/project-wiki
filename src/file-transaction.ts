@@ -13,6 +13,21 @@ export interface FileChange {
   readonly mode?: number;
 }
 
+export type FileTransactionPreflightCode =
+  | "CREATE_DIRECTORY_COUNT_UNSUPPORTED"
+  | "CREATE_DIRECTORY_NESTED"
+  | "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT";
+
+export class FileTransactionPreflightError extends Error {
+  constructor(
+    readonly code: FileTransactionPreflightCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "FileTransactionPreflightError";
+  }
+}
+
 export interface FileChangePreview {
   readonly path: string;
   readonly action: "create" | "update" | "delete";
@@ -81,6 +96,12 @@ async function checkParents(
         error.code === "ENOENT" &&
         allowedMissingParents?.has(current)
       ) {
+        if (current !== parentPath) {
+          throw new FileTransactionPreflightError(
+            "CREATE_DIRECTORY_NESTED",
+            `Only the immediate target parent may be created: ${current}`,
+          );
+        }
         return;
       }
       throw error;
@@ -96,6 +117,12 @@ async function preflight(
   changes: readonly FileChange[],
   createDirectories: readonly string[],
 ): Promise<{ readonly prepared: PreflightChange[]; readonly directories: readonly string[] }> {
+  if (createDirectories.length > 1) {
+    throw new FileTransactionPreflightError(
+      "CREATE_DIRECTORY_COUNT_UNSUPPORTED",
+      "A file transaction may create at most one directory.",
+    );
+  }
   const directoryPaths = new Set<string>();
   const directories: string[] = [];
   for (const directory of createDirectories) {
@@ -114,6 +141,30 @@ async function preflight(
       if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
     }
     directories.push(absolutePath);
+  }
+  const requestedDirectory = directories[0];
+  const requestedRelativeDirectory = createDirectories[0];
+  if (requestedDirectory !== undefined && requestedRelativeDirectory !== undefined) {
+    const targetParents = changes.map(({ path }) =>
+      dirname(resolve(root, ...relativePath(path).split("/"))),
+    );
+    if (!targetParents.includes(requestedDirectory)) {
+      const hasNestedTargetParent = targetParents.some((targetParent) => {
+        const relativeTargetParent = relative(requestedDirectory, targetParent);
+        return (
+          relativeTargetParent !== ".." &&
+          !relativeTargetParent.startsWith(`..${sep}`) &&
+          !isAbsolute(relativeTargetParent)
+        );
+      });
+      const code = hasNestedTargetParent
+        ? "CREATE_DIRECTORY_NESTED"
+        : "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT";
+      const message = hasNestedTargetParent
+        ? `Only the immediate target parent may be created: ${requestedRelativeDirectory}`
+        : `A transaction-created directory must be the immediate parent of a changed file: ${requestedRelativeDirectory}`;
+      throw new FileTransactionPreflightError(code, message);
+    }
   }
   const allowedMissingParents = new Set(directories);
   const seen = new Set<string>();
@@ -231,7 +282,11 @@ export async function applyFileTransaction(
   changes: readonly FileChange[],
   options: {
     readonly dryRun?: boolean;
-    /** Repository-relative directories that must be absent and should be created transactionally. */
+    /**
+     * Optionally create one absent repository-relative directory transactionally. It must be
+     * the immediate parent of at least one changed file; nested/multiple directory creation is
+     * unsupported and rejected during preflight.
+     */
     readonly createDirectories?: readonly string[];
     /** Replace the same-directory rename operation to verify rollback behavior. */
     readonly renameFile?: FileTransactionRename;

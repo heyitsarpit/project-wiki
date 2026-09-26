@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { applyFileTransaction } from "../file-transaction.js";
+import { applyFileTransaction, FileTransactionPreflightError } from "../file-transaction.js";
 
 test("preflights the whole set and rolls back caught rename failures; crashes are not atomic", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-"));
@@ -473,4 +473,67 @@ test("preserves file mode when replacing a source path with a new path", async (
 
   await assert.rejects(lstat(join(root, "old/source.txt")), { code: "ENOENT" });
   assert.equal((await lstat(join(root, "new/destination.txt"))).mode & 0o777, 0o640);
+});
+
+test("rejects unrequested nested parents below an opt-in directory", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-unrequested-parent-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        {
+          path: "workflow/tasks/NewEpic/nested/P1.task",
+          expected: null,
+          content: "phase P1\n",
+        },
+      ],
+      {
+        dryRun: true,
+        createDirectories: ["workflow/tasks/NewEpic"],
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof FileTransactionPreflightError);
+      assert.equal(error.code, "CREATE_DIRECTORY_NESTED");
+      assert.match(error.message, /Only the immediate target parent may be created/);
+      return true;
+    },
+  );
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+});
+
+test("rejects multiple or unused transaction-created directories with coded preflight errors", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-directory-scope-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [{ path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" }],
+      { createDirectories: ["workflow/tasks/NewEpic", "workflow/tasks/OtherEpic"] },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof FileTransactionPreflightError);
+      assert.equal(error.code, "CREATE_DIRECTORY_COUNT_UNSUPPORTED");
+      return true;
+    },
+  );
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [{ path: "workflow/tasks/P1.task", expected: null, content: "phase P1\n" }],
+      { createDirectories: ["workflow/tasks/NewEpic"] },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof FileTransactionPreflightError);
+      assert.equal(error.code, "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT");
+      return true;
+    },
+  );
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
 });
