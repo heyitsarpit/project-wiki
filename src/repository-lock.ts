@@ -48,7 +48,10 @@ async function prepareLockPath(path: string): Promise<void> {
   await chmod(directory, 0o700);
 }
 
-function waitForLock(fileDescriptor: number): Effect.Effect<void, unknown> {
+function waitForLock(
+  fileDescriptor: number,
+  onContended?: () => void,
+): Effect.Effect<void, unknown> {
   return Effect.gen(function* () {
     let retryDelay = retryDelayMs;
     while (true) {
@@ -64,6 +67,7 @@ function waitForLock(fileDescriptor: number): Effect.Effect<void, unknown> {
       );
       if (result.acquired) return;
       if (!isContended(result.error)) return yield* Effect.fail(result.error);
+      if (onContended) yield* Effect.sync(onContended);
       yield* Effect.sleep(retryDelay);
       retryDelay = Math.min(retryDelay * 2, 250);
     }
@@ -72,6 +76,8 @@ function waitForLock(fileDescriptor: number): Effect.Effect<void, unknown> {
 
 export interface RepositoryLockOptions {
   readonly signal?: AbortSignal;
+  /** Called after a non-blocking OS lock attempt confirms another writer owns the lock. */
+  readonly onContended?: () => void;
 }
 
 /**
@@ -118,7 +124,7 @@ export function withRepositoryLock<A>(
       }
 
       yield* Effect.acquireRelease(
-        waitForLock(handle.fd),
+        waitForLock(handle.fd, options.onContended),
         () =>
           Effect.promise(async () => {
             try {

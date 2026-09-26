@@ -468,21 +468,50 @@ test("format --write waits for the canonical target repository lock across direc
 
       let lockRoot: string | undefined;
       let operationEntered = false;
-      let signalLockRequest!: () => void;
-      const lockRequested = new Promise<void>((resolve) => (signalLockRequest = resolve));
+      let signalLockContended!: () => void;
+      const lockContended = new Promise<void>((resolve) => (signalLockContended = resolve));
       let write: Promise<number> | undefined;
       let heldLockAssertion: unknown;
+      let writeSettled:
+        | Promise<
+            | { readonly kind: "contended" }
+            | { readonly kind: "settled"; readonly result: PromiseSettledResult<number> }
+          >
+        | undefined;
       try {
         assert.equal(await waitForLine(holder), "LOCKED");
         write = runCli(["format", "--write", target], (root, operation) => {
           lockRoot = root;
-          signalLockRequest();
-          return withRepositoryLock(root, async () => {
-            operationEntered = true;
-            return operation();
-          });
+          return withRepositoryLock(
+            root,
+            async () => {
+              operationEntered = true;
+              return operation();
+            },
+            { onContended: signalLockContended },
+          );
         });
-        await lockRequested;
+        writeSettled = write.then(
+          (value) => ({
+            kind: "settled" as const,
+            result: { status: "fulfilled" as const, value },
+          }),
+          (reason: unknown) => ({
+            kind: "settled" as const,
+            result: { status: "rejected" as const, reason },
+          }),
+        );
+        const state = await Promise.race([
+          lockContended.then(() => ({ kind: "contended" as const })),
+          writeSettled,
+        ]);
+        if (state.kind !== "contended") {
+          throw state.result.status === "rejected"
+            ? state.result.reason
+            : new Error(
+                `Writer settled before lock contention was observed (exit ${state.result.value}).`,
+              );
+        }
         assert.equal(lockRoot, canonicalRoot);
         assert.equal(
           operationEntered,
@@ -498,7 +527,14 @@ test("format --write waits for the canonical target repository lock across direc
       }
 
       assert.ok(write);
-      const writeResult = await write;
+      assert.ok(writeSettled);
+      const writerOutcome = await writeSettled;
+      assert.equal(writerOutcome.kind, "settled");
+      if (writerOutcome.kind !== "settled") {
+        throw new Error("Writer is still waiting after lock release.");
+      }
+      if (writerOutcome.result.status === "rejected") throw writerOutcome.result.reason;
+      const writeResult = writerOutcome.result.value;
       assert.equal(writeResult, 0);
       assert.equal(operationEntered, true);
       assert.equal(await readFile(target, "utf8"), expected);
