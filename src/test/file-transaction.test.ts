@@ -227,3 +227,82 @@ test("preserves an external write and backup when rollback finds a changed commi
     true,
   );
 });
+
+test("preserves an externally changed created target during rollback", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-create-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "z.txt"), "original z");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "changed a" },
+        { path: "new.txt", expected: null, content: "created" },
+        { path: "z.txt", expected: "original z", content: "changed z" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 5) throw new Error("injected later install failure");
+          await rename(from, to);
+          if (renameCalls === 4) await writeFile(join(root, "new.txt"), "external create edit");
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      return true;
+    },
+  );
+
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(root, "new.txt"), "utf8"), "external create edit");
+  assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
+});
+
+test("preserves an externally recreated deleted target and retains its backup during rollback", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-delete-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "a.txt"), "original a");
+  await writeFile(join(root, "delete.txt"), "original delete");
+  await writeFile(join(root, "z.txt"), "original z");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "changed a" },
+        { path: "delete.txt", expected: "original delete", content: null },
+        { path: "z.txt", expected: "original z", content: "changed z" },
+      ],
+      {
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 5) throw new Error("injected later install failure");
+          await rename(from, to);
+          if (renameCalls === 4) await writeFile(join(root, "delete.txt"), "external recreate");
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      return true;
+    },
+  );
+
+  assert.equal(await readFile(join(root, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(root, "delete.txt"), "utf8"), "external recreate");
+  assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
+  assert.equal(
+    (await readdir(root)).some(
+      (path) => path.startsWith("delete.txt.codex-") && path.endsWith(".bak"),
+    ),
+    true,
+  );
+});
