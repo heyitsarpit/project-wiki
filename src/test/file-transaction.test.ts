@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -564,4 +565,147 @@ test("rejects multiple or unused transaction-created directories with coded pref
     },
   );
   await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+});
+
+test("installs files before applying a restrictive created-directory mode", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-directory-mode-"));
+  const directory = join(root, "workflow/tasks/NewEpic");
+  t.after(async () => {
+    try {
+      await chmod(directory, 0o700);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+
+  await applyFileTransaction(
+    root,
+    [{ path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" }],
+    { createDirectories: ["workflow/tasks/NewEpic"], createDirectoryMode: 0o555 },
+  );
+
+  assert.equal(await readFile(join(directory, "P1.task"), "utf8"), "phase P1\n");
+  assert.equal((await lstat(directory)).mode & 0o777, 0o555);
+});
+
+test("rolls back installed files if the final created-directory chmod fails", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-directory-mode-failure-"));
+  const directory = join(root, "workflow/tasks/NewEpic");
+  t.after(async () => {
+    try {
+      await chmod(directory, 0o700);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [{ path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" }],
+      {
+        createDirectories: ["workflow/tasks/NewEpic"],
+        createDirectoryMode: 0o555,
+        chmodDirectory: async (path: string, mode: number) => {
+          await chmod(path, mode);
+          throw new Error("injected directory chmod failure");
+        },
+      },
+    ),
+    /injected directory chmod failure/,
+  );
+
+  await assert.rejects(lstat(directory), { code: "ENOENT" });
+  await assert.rejects(readFile(join(directory, "P1.task"), "utf8"), { code: "ENOENT" });
+});
+
+test("restores a temporarily writable source directory after preflight and commit failures", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-source-directory-mode-"));
+  const sourceDirectory = join(root, "source");
+  const destinationDirectory = join(root, "destination");
+  t.after(async () => {
+    try {
+      await chmod(sourceDirectory, 0o700);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+  await mkdir(sourceDirectory);
+  await writeFile(join(sourceDirectory, "old.txt"), "original source");
+  await writeFile(join(root, "z.txt"), "original z");
+  await chmod(sourceDirectory, 0o555);
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "destination/new.txt", expected: null, content: "new file" },
+        { path: "source/old.txt", expected: "original source", content: null },
+        { path: "z.txt", expected: "original z", content: "changed z" },
+      ],
+      {
+        createDirectories: ["destination"],
+        createDirectoryMode: 0o555,
+        temporarilyWritableDirectory: { path: "source", expectedMode: 0o555 },
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 4) throw new Error("injected later install failure");
+          await rename(from, to);
+        },
+      },
+    ),
+    /injected later install failure/,
+  );
+
+  assert.equal(await readFile(join(sourceDirectory, "old.txt"), "utf8"), "original source");
+  assert.equal((await lstat(sourceDirectory)).mode & 0o777, 0o555);
+  assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
+  await assert.rejects(lstat(destinationDirectory), { code: "ENOENT" });
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "destination-mode-failure/new.txt", expected: null, content: "new file" },
+        { path: "source/old.txt", expected: "original source", content: null },
+      ],
+      {
+        createDirectories: ["destination-mode-failure"],
+        createDirectoryMode: 0o555,
+        temporarilyWritableDirectory: { path: "source", expectedMode: 0o555 },
+        chmodDirectory: async (path, mode) => {
+          await chmod(path, mode);
+          throw new Error("injected final directory mode failure");
+        },
+      },
+    ),
+    /injected final directory mode failure/,
+  );
+  assert.equal(await readFile(join(sourceDirectory, "old.txt"), "utf8"), "original source");
+  assert.equal((await lstat(sourceDirectory)).mode & 0o777, 0o555);
+  await assert.rejects(lstat(join(root, "destination-mode-failure")), { code: "ENOENT" });
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "preflight-failure/new.txt", expected: null, content: "new file" },
+        { path: "source/old.txt", expected: "stale", content: null },
+      ],
+      {
+        createDirectories: ["preflight-failure"],
+        createDirectoryMode: 0o555,
+        temporarilyWritableDirectory: { path: "source", expectedMode: 0o555 },
+      },
+    ),
+    /File changed after preflight/,
+  );
+  assert.equal((await lstat(sourceDirectory)).mode & 0o777, 0o555);
+  await assert.rejects(lstat(join(root, "preflight-failure")), { code: "ENOENT" });
 });

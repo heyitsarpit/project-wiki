@@ -712,11 +712,13 @@ async function renameEpicId(
   const destinationDirectoryRelative = `workflow/tasks/${request.newId}`;
   const sourceDirectory = join(root, sourceDirectoryRelative);
   const destinationDirectory = join(root, destinationDirectoryRelative);
+  let sourceDirectoryMode: number | undefined;
   try {
     const sourceDetails = await lstat(sourceDirectory);
     if (sourceDetails.isSymbolicLink() || !sourceDetails.isDirectory()) {
       throw new Error("Epic source path is not a real directory.");
     }
+    sourceDirectoryMode = sourceDetails.mode & 0o777;
   } catch (error) {
     return {
       preview: [],
@@ -866,6 +868,11 @@ async function renameEpicId(
   const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
     dryRun: request.dryRun,
     createDirectories: [destinationDirectoryRelative],
+    createDirectoryMode: sourceDirectoryMode,
+    temporarilyWritableDirectory: {
+      path: sourceDirectoryRelative,
+      expectedMode: sourceDirectoryMode!,
+    },
   });
   if (!transaction.written) return { ...transaction, diagnostics: [], written: false };
   const cleanupWarnings = [...transaction.cleanupWarnings];

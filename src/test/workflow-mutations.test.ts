@@ -396,7 +396,16 @@ test("Plan ID rename preserves the source file mode at its new path", async (t) 
 
 test("Epic rename previews and moves its files, rewrites typed task namespaces, and preserves modes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2b-epic-rename-"));
-  t.after(async () => rm(root, { recursive: true, force: true }));
+  t.after(async () => {
+    for (const directory of ["OldEpic", "NewEpic"]) {
+      try {
+        await chmod(join(root, "workflow/tasks", directory), 0o700);
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      }
+    }
+    await rm(root, { recursive: true, force: true });
+  });
   await writeFixture(
     root,
     "workflow/tasks/OldEpic/epic.task",
@@ -437,8 +446,11 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   await writeFixture(root, "spec.index", indexSource);
 
   const oldEpicPath = join(root, "workflow/tasks/OldEpic/epic.task");
+  const oldEpicDirectory = join(root, "workflow/tasks/OldEpic");
   const oldPhaseOnePath = join(root, "workflow/tasks/OldEpic/P1.task");
   const oldPhaseTwoPath = join(root, "workflow/tasks/OldEpic/P2.task");
+  const epicDirectoryMode = 0o555;
+  await chmod(oldEpicDirectory, epicDirectoryMode);
   await chmod(oldEpicPath, 0o640);
   await chmod(oldPhaseOnePath, 0o604);
   await chmod(oldPhaseTwoPath, 0o600);
@@ -521,6 +533,7 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     ),
     [0o640, 0o604, 0o600],
   );
+  assert.equal((await lstat(join(root, "workflow/tasks/NewEpic"))).mode & 0o777, epicDirectoryMode);
   await assert.rejects(lstat(join(root, "workflow/tasks/OldEpic")), { code: "ENOENT" });
 });
 
