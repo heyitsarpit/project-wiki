@@ -423,7 +423,7 @@ test("next task orders ready leaves by priority and numeric OrderedKey segments"
 test("next task breaks a readiness tie by code-point Epic ID under every locale", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-epic-order-"));
   try {
-    for (const epicId of ["I-alpha", "i-beta"]) {
+    for (const epicId of ["AI-zeta", "Ai-alpha"]) {
       await writeRepositoryFile(root, `workflow/tasks/${epicId}/epic.task`, epicSource(epicId));
       await writeRepositoryFile(
         root,
@@ -453,7 +453,7 @@ test("next task breaks a readiness tie by code-point Epic ID under every locale"
       );
 
       assert.equal(result.status, 0, `readiness subprocess under ${locale}: ${result.stderr}`);
-      assert.equal(result.stdout, '"I-alpha"', `Epic ID tie-break under ${locale}`);
+      assert.equal(result.stdout, '"AI-zeta"', `Epic ID tie-break under ${locale}`);
     }
   } finally {
     await rm(root, { recursive: true, force: true });
