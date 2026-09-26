@@ -29,6 +29,29 @@ nub run test  # includes format(format(input)) === format(input) for all fixture
 nub --node dist/cli.js format --write "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
 ```
 
-`format --write` uses an atomic replacement and refuses symbolic links. Formatting
-preserves prose and declaration order; it does not reflow prose or repair semantic
-errors.
+When formatted output differs, `format --write` acquires the repository lock before
+reading the file, then uses `applyFileTransaction` with the source bytes as its expected
+snapshot. It refuses symbolic links. Formatting preserves prose and declaration order;
+it does not reflow prose or repair semantic errors.
+
+## Transaction recovery
+
+File transactions attempt best-effort rollback when a commit failure is caught. They
+recheck target snapshots and do not overwrite external edits. If rollback conflicts or
+cannot finish, the operation reports failure and preserves the external content and any
+needed backup. Dry runs and transactions with no changed bytes do not write.
+
+Transactions have no journal and are not crash-atomic across multiple paths. Process
+termination or power loss can leave a partial update, with sibling stage files named
+`<target>.codex-<uuid>.tmp` or backup files named `<target>.codex-<uuid>.bak`. There is
+no automatic crash-recovery command.
+
+After an interrupted transaction:
+
+1. Stop repository writes until the affected files are coherent.
+2. Inspect each affected target and its `<target>.codex-*.tmp` and
+   `<target>.codex-*.bak` siblings against version control or a known pre-transaction
+   copy. Preserve unexplained or externally changed content; do not delete recovery
+   files as routine cleanup.
+3. Restore a target only from bytes whose origin and contents you have verified, then
+   validate the repository before resuming writes.
