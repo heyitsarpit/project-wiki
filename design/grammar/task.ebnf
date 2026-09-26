@@ -8,9 +8,11 @@
 EpicMetadataFile = "epic", Space, EpicId, Newline, { EpicField4 } ;
 EpicField4       = Indent4, "title", Space, SingleLineText, Newline
                  | Indent4, "status", Space, EpicStatus, Newline
-                 | Indent4, "description", Newline, TextBlock8
+                 | EpicDescription
                  | Indent4, "BLOCKED_BY", Space, TaskRefArray, Newline
                  | Indent4, "DERIVES_FROM", Space, PlanRefArray, Newline ;
+EpicDescription  = Indent4, "description", Space, SingleLineText, Newline
+                 | Indent4, "description", Newline, TextBlock8 ;
 
 PhaseTaskFile   = "phase", Space, PhaseId, Newline,
                   PhaseTitle4, Tasks4 ;
@@ -33,23 +35,28 @@ TaskField(m)    = Indent(m), "title", Space, SingleLineText, Newline
                  | Indent(m), "assignee", Space, Identifier, Newline
                  | Indent(m), "label", Space, Identifier, Newline
                  | Indent(m), "defer-until", Space, Date, Newline
-                 | Indent(m), "description", Newline, TextBlock(m + 4)
+                 | TaskDescription(m)
                  | Indent(m), "acceptance", Newline, TextBlock(m + 4)
                  | Indent(m), "comment", Space, Timestamp, Newline,
                    TextBlock(m + 4)
                  | Indent(m), "deleted-at", Space, Timestamp, Newline
                  | Indent(m), "deletion-reason", Newline, TextBlock(m + 4)
                  | Indent(m), "cleanup-when-unreferenced", Space, Boolean, Newline ;
+TaskDescription(m) = Indent(m), "description", Space, SingleLineText, Newline
+                   | Indent(m), "description", Newline, TextBlock(m + 4) ;
 
 (* Semantic constraints:
    - Each directory names one Epic; each phase file names one phase.
    - The EpicId in epic.task matches its containing directory. Epic IDs do
      not nest. Epic records have exactly one title and status; description
      and each relationship field occur at most once.
-   - EpicStatus is a recommended proposal separate from TaskStatus. The
-     proposed values are active, closed, and archived; active Epics may have
-     ready descendants while closed/archived Epics have none. Epic lifecycle
-     changes do not rewrite task statuses. An Epic with tasks is not removed.
+   - Epic status is required and non-empty. The recommended values active,
+     closed, and archived, and the proposed readiness behavior, are described
+     in BUILD_PLAN.md; they are recommendations, not an enforced enum or
+     lifecycle transition rule here. Epic status remains separate from the
+     exact six-value TaskStatus set. An Epic with tasks is not removed.
+   - Epic and task descriptions may be inline or indented multiline text, but
+     the same description field cannot combine both forms.
    - Each task belongs to that Epic and phase, has a unique task ID within
      that Epic, and has exactly one title, status, and priority.
    - Every other scalar task field occurs at most once. label and dated
@@ -65,8 +72,9 @@ TaskField(m)    = Indent(m), "title", Space, SingleLineText, Newline
      targets plan outcomes only. No task or Epic field targets a spec.
    - Ordering keys never imply a dependency. *)
 
-TaskStatus      = "draft" | "open" | "in_progress" | "review" | "done" | "tombstone" ;
-EpicStatus      = "active" | "closed" | "archived" ; (* recommended proposal *)
+TaskStatus      = "draft" | "open" | "in_progress" | "review" | "done" | "tombstone" ; (* enforced values *)
+EpicStatus      = NonEmptyStatusValue ; (* proposal value, not an enforced enum *)
+NonEmptyStatusValue = ? non-empty, trimmed single-line text ? ;
 Priority        = "P0" | "P1" | "P2" | "P3" | "P4" ;
 Boolean         = "true" | "false" ;
 Date            = ? ISO-8601 date ? ;

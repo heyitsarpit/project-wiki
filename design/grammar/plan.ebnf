@@ -23,7 +23,8 @@ OutcomeId      = "O", Integer ;
 DecisionId     = "D", Integer ;
 ConstraintId   = "C", Integer ;
 QuestionId     = "Q", Integer ;
-PlanStatus     = "draft" | "active" | "complete" | "archived" ;
+PlanStatus     = NonEmptyStatusValue ; (* proposal value, not an enforced enum *)
+NonEmptyStatusValue = ? non-empty, trimmed single-line text ? ;
 PlanId         = Identifier ;
 
 (* Semantic constraints:
@@ -33,8 +34,9 @@ PlanId         = Identifier ;
      occurs at most once and may be empty.
    - Object IDs are unique within their O, D, C, or Q namespace in this plan
      and remain stable when text or meaning changes.
-   - Plans contain no references to tasks or specs. PlanStatus spellings are
-     proposals; no lifecycle transition rules are settled here. *)
+   - Plans contain no references to tasks or specs. Plan status, when present,
+     must be non-empty. Its accepted values are proposals, not an enforced
+     enum; no lifecycle transition rules are settled here. *)
 
 (* A TextBlock belongs to its immediately preceding field/item. All lines at
    its content indentation are literal prose, even if a line resembles a
