@@ -1,0 +1,14 @@
+import { Effect } from "effect";
+import { Command } from "effect/unstable/cli";
+
+import { unimplementedHandler, workflow } from "../context.js";
+import type { CliExecutionState } from "../context.js";
+
+export function makeWriteCommand(state: CliExecutionState) {
+  return Command.make("write", {}, () =>
+    Effect.gen(function* () {
+      const options = yield* workflow;
+      yield* unimplementedHandler("write", options, state);
+    }),
+  ).pipe(Command.withDescription("Create or edit workflow artifacts."));
+}
