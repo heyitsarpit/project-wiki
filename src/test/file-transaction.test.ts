@@ -1,5 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -305,4 +315,107 @@ test("preserves an externally recreated deleted target and retains its backup du
     ),
     true,
   );
+});
+
+test("previews and creates explicitly requested repository-relative parent directories", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-new-parent-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  const changes = [
+    { path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" },
+  ];
+
+  const preview = await applyFileTransaction(root, changes, {
+    dryRun: true,
+    createDirectories: ["workflow/tasks/NewEpic"],
+  });
+
+  assert.equal(preview.written, false);
+  assert.deepEqual(
+    preview.preview.map(({ action }) => action),
+    ["create"],
+  );
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+
+  const result = await applyFileTransaction(root, changes, {
+    createDirectories: ["workflow/tasks/NewEpic"],
+  });
+  assert.equal(result.written, true);
+  assert.equal(await readFile(join(root, "workflow/tasks/NewEpic/P1.task"), "utf8"), "phase P1\n");
+});
+
+test("rejects symlinked ancestors when preflighting an opt-in directory", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-parent-symlink-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const externalDirectory = join(root, "external");
+  await mkdir(externalDirectory);
+  await mkdir(join(root, "workflow"));
+  await symlink(externalDirectory, join(root, "workflow/tasks"));
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [{ path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" }],
+      { createDirectories: ["workflow/tasks/NewEpic"] },
+    ),
+    /Mutation parent must be a real directory/,
+  );
+  await assert.rejects(lstat(join(externalDirectory, "NewEpic")), { code: "ENOENT" });
+});
+
+test("preserves concurrent content and reports incomplete cleanup of a created parent", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-parent-rollback-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await writeFile(join(root, "z.txt"), "original z");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        {
+          path: "workflow/tasks/NewEpic/P1.task",
+          expected: null,
+          content: "phase P1\n",
+        },
+        { path: "z.txt", expected: "original z", content: "changed z" },
+      ],
+      {
+        createDirectories: ["workflow/tasks/NewEpic"],
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 3) throw new Error("injected later install failure");
+          await rename(from, to);
+          if (renameCalls === 1) {
+            await writeFile(
+              join(root, "workflow/tasks/NewEpic/external.txt"),
+              "concurrent content",
+            );
+          }
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      assert.ok(
+        error.errors.some(
+          (cause) =>
+            cause instanceof Error &&
+            /Could not remove transaction-created directory/.test(cause.message),
+        ),
+      );
+      return true;
+    },
+  );
+
+  assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/NewEpic/external.txt"), "utf8"),
+    "concurrent content",
+  );
+  await assert.rejects(readFile(join(root, "workflow/tasks/NewEpic/P1.task"), "utf8"), {
+    code: "ENOENT",
+  });
 });

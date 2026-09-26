@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export interface FileChange {
@@ -48,7 +48,11 @@ function relativePath(path: string): string {
   return path;
 }
 
-async function checkParents(root: string, absolutePath: string): Promise<void> {
+async function checkParents(
+  root: string,
+  absolutePath: string,
+  allowedMissingParents?: ReadonlySet<string>,
+): Promise<void> {
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
     throw new Error(`Transaction root changed before commit: ${root}`);
@@ -65,14 +69,51 @@ async function checkParents(root: string, absolutePath: string): Promise<void> {
   let current = root;
   for (const segment of relativeParent.split(sep).filter(Boolean)) {
     current = join(current, segment);
-    const details = await lstat(current);
+    let details;
+    try {
+      details = await lstat(current);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT" &&
+        allowedMissingParents?.has(current)
+      ) {
+        return;
+      }
+      throw error;
+    }
     if (details.isSymbolicLink() || !details.isDirectory()) {
       throw new Error(`Mutation parent must be a real directory: ${current}`);
     }
   }
 }
 
-async function preflight(root: string, changes: readonly FileChange[]): Promise<PreflightChange[]> {
+async function preflight(
+  root: string,
+  changes: readonly FileChange[],
+  createDirectories: readonly string[],
+): Promise<{ readonly prepared: PreflightChange[]; readonly directories: readonly string[] }> {
+  const directoryPaths = new Set<string>();
+  const directories: string[] = [];
+  for (const directory of createDirectories) {
+    const path = relativePath(directory);
+    if (directoryPaths.has(path)) throw new Error(`Duplicate transaction directory: ${path}`);
+    directoryPaths.add(path);
+    const absolutePath = resolve(root, ...path.split("/"));
+    await checkParents(root, absolutePath);
+    try {
+      const details = await lstat(absolutePath);
+      if (details.isSymbolicLink() || !details.isDirectory()) {
+        throw new Error(`Transaction directory must be a real directory: ${path}`);
+      }
+      throw new Error(`Transaction directory must be absent before creation: ${path}`);
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    directories.push(absolutePath);
+  }
+  const allowedMissingParents = new Set(directories);
   const seen = new Set<string>();
   const prepared: PreflightChange[] = [];
   for (const change of changes) {
@@ -80,7 +121,7 @@ async function preflight(root: string, changes: readonly FileChange[]): Promise<
     if (seen.has(path)) throw new Error(`Duplicate transaction path: ${path}`);
     seen.add(path);
     const absolutePath = resolve(root, ...path.split("/"));
-    await checkParents(root, absolutePath);
+    await checkParents(root, absolutePath, allowedMissingParents);
     let existingContent: string | null = null;
     let originalMode: number | undefined;
     try {
@@ -112,9 +153,12 @@ async function preflight(root: string, changes: readonly FileChange[]): Promise<
       preview: { path, action, before: existingContent, after: change.content },
     });
   }
-  return prepared.sort((left, right) =>
-    left.preview.path < right.preview.path ? -1 : left.preview.path > right.preview.path ? 1 : 0,
-  );
+  return {
+    prepared: prepared.sort((left, right) =>
+      left.preview.path < right.preview.path ? -1 : left.preview.path > right.preview.path ? 1 : 0,
+    ),
+    directories,
+  };
 }
 
 async function assertTargetContent(
@@ -171,12 +215,16 @@ async function discardStages(
  * Stage a validated file set, then replace each path with same-directory atomic renames.
  * Caught commit failures trigger best-effort rollback of completed renames. A process crash or
  * power loss between path renames is not crash-atomic; this helper has no persistent journal.
+ * Opt-in new parent directories are created only after preflight and are removed on rollback only
+ * when empty; concurrent content makes rollback incomplete and is preserved.
  */
 export async function applyFileTransaction(
   rootDirectory: string,
   changes: readonly FileChange[],
   options: {
     readonly dryRun?: boolean;
+    /** Repository-relative directories that must be absent and should be created transactionally. */
+    readonly createDirectories?: readonly string[];
     /** Replace the same-directory rename operation to verify rollback behavior. */
     readonly renameFile?: FileTransactionRename;
     /** Replace backup removal to verify that cleanup errors do not hide committed writes. */
@@ -188,14 +236,20 @@ export async function applyFileTransaction(
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
     throw new Error(`Transaction root must be a real directory: ${rootDirectory}`);
   }
-  const prepared = await preflight(root, changes);
+  const { prepared, directories } = await preflight(root, changes, options.createDirectories ?? []);
   const preview = prepared.map(({ preview: entry }) => entry);
   if (options.dryRun || prepared.length === 0) {
     return { preview, written: false, cleanupWarnings: [] };
   }
   const renameFile = options.renameFile ?? rename;
+  const createdDirectories: string[] = [];
 
   try {
+    for (const directory of directories) {
+      await checkParents(root, directory);
+      await mkdir(directory);
+      createdDirectories.push(directory);
+    }
     for (const entry of prepared) {
       if (entry.change.content === null) continue;
       await checkParents(root, entry.absolutePath);
@@ -273,6 +327,26 @@ export async function applyFileTransaction(
       }
     }
     rollbackErrors.push(...(await discardStages(root, prepared)));
+    for (const directory of [...createdDirectories].reverse()) {
+      try {
+        await checkParents(root, directory);
+        const details = await lstat(directory);
+        if (details.isSymbolicLink() || !details.isDirectory()) {
+          throw new Error(`Transaction-created directory changed type: ${directory}`);
+        }
+        await rmdir(directory);
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+        rollbackErrors.push(
+          new Error(
+            `Could not remove transaction-created directory ${directory}; preserving its content.`,
+            {
+              cause: error,
+            },
+          ),
+        );
+      }
+    }
     if (rollbackErrors.length) {
       throw new AggregateError(
         [cause, ...rollbackErrors],
