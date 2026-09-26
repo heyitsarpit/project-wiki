@@ -86,6 +86,36 @@ test("treats an equal-content change as a no-op without staging or probing", asy
   assert.deepEqual(await readdir(root), ["unchanged.txt"]);
 });
 
+test("rechecks an equal-content target after installing other transaction files", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-no-op-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const noOpPath = join(root, "a-noop.txt");
+  const updatePath = join(root, "b-update.txt");
+  await writeFile(noOpPath, "expected no-op");
+  await writeFile(updatePath, "original update");
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a-noop.txt", expected: "expected no-op", content: "expected no-op" },
+        { path: "b-update.txt", expected: "original update", content: "committed update" },
+      ],
+      {
+        linkFile: async (from, to) => {
+          await link(from, to);
+          if (from.endsWith(".tmp")) await writeFile(noOpPath, "external edit");
+        },
+      },
+    ),
+    /File changed after preflight: a-noop\.txt/,
+  );
+
+  assert.equal(await readFile(noOpPath, "utf8"), "external edit");
+  assert.equal(await readFile(updatePath, "utf8"), "original update");
+  assert.deepEqual((await readdir(root)).sort(), ["a-noop.txt", "b-update.txt"]);
+});
+
 test("dry-runs mixed file changes without touching repository state", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-dry-run-"));
   t.after(async () => rm(root, { recursive: true, force: true }));

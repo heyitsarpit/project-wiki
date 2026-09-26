@@ -69,6 +69,7 @@ interface PreflightChange {
   readonly absolutePath: string;
   readonly originalMode?: number;
   readonly preview: FileChangePreview;
+  readonly noOp: boolean;
   stagePath?: string;
   backupPath?: string;
   installed?: boolean;
@@ -311,13 +312,14 @@ async function preflight(
     if (change.content === null && existingContent === null) {
       throw new Error(`Cannot delete missing file: ${path}`);
     }
-    if (existingContent !== null && existingContent === change.content) continue;
+    const noOp = existingContent !== null && existingContent === change.content;
     const action =
       existingContent === null ? "create" : change.content === null ? "delete" : "update";
     prepared.push({
       change,
       absolutePath,
       ...(originalMode !== undefined ? { originalMode } : {}),
+      noOp,
       preview: { path, action, before: existingContent, after: change.content },
     });
   }
@@ -485,9 +487,15 @@ export async function applyFileTransaction(
       options.createDirectoryMode,
       options.temporarilyWritableDirectory,
     );
+  const writes = prepared.filter(({ noOp }) => !noOp);
+  const noOpTargets = prepared.filter(({ noOp }) => noOp);
+  const assertNoOpTargets = async () => {
+    for (const entry of noOpTargets) await assertTargetExpected(root, entry);
+  };
   await options.assertReadSnapshot?.();
-  const preview = prepared.map(({ preview: entry }) => entry);
-  if (options.dryRun || prepared.length === 0) {
+  await assertNoOpTargets();
+  const preview = writes.map(({ preview: entry }) => entry);
+  if (options.dryRun || writes.length === 0) {
     return { preview, written: false, cleanupWarnings: [] };
   }
   const renameFile = options.renameFile ?? rename;
@@ -536,7 +544,7 @@ export async function applyFileTransaction(
         temporarilyWritableDirectory.writableMode,
       );
     }
-    for (const entry of prepared) {
+    for (const entry of writes) {
       if (entry.change.content === null) continue;
       await checkParents(root, entry.absolutePath);
       entry.stagePath = `${entry.absolutePath}.codex-${randomUUID()}.tmp`;
@@ -549,7 +557,7 @@ export async function applyFileTransaction(
     }
 
     const targetParents = [
-      ...new Set(prepared.map(({ absolutePath }) => dirname(absolutePath))),
+      ...new Set(writes.map(({ absolutePath }) => dirname(absolutePath))),
     ].sort(compareRepositoryText);
     for (const directoryPath of targetParents) {
       await checkParents(root, join(directoryPath, "hard-link-probe"));
@@ -570,7 +578,9 @@ export async function applyFileTransaction(
       await assertTargetExpected(root, entry);
     }
 
-    for (const entry of prepared) {
+    for (const entry of writes) {
+      await options.assertReadSnapshot?.();
+      await assertNoOpTargets();
       await assertTargetExpected(root, entry);
       if (entry.change.expected !== null) {
         const backupPath = `${entry.absolutePath}.codex-${randomUUID()}.bak`;
@@ -586,6 +596,7 @@ export async function applyFileTransaction(
         entry.installed = true;
       }
       await options.assertReadSnapshot?.();
+      await assertNoOpTargets();
     }
 
     if (createDirectoryMode !== undefined) {
@@ -608,6 +619,7 @@ export async function applyFileTransaction(
       }
     }
     await options.assertReadSnapshot?.();
+    await assertNoOpTargets();
   } catch (cause) {
     const rollbackErrors: unknown[] = [];
     for (const directory of [...createdDirectories].reverse()) {
