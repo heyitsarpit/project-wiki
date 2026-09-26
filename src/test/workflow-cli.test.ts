@@ -411,3 +411,90 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
     "adversarial argv must not mutate the repository",
   );
 });
+
+test("repair CLI reports committed backup cleanup warnings without hiding recovery files", async (t) => {
+  type RepairTransactionOptions = {
+    readonly repairTransactionOptions: {
+      readonly removeBackup: (path: string) => Promise<void>;
+    };
+  };
+  const runWithRepairTransactionOptions = runWorkflowCli as unknown as (
+    args: readonly string[],
+    options: RepairTransactionOptions,
+  ) => Promise<number>;
+  const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-state-"));
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  const jsonRoot = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-json-"));
+  const humanRoot = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-human-"));
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(stateHome, { recursive: true, force: true });
+    await rm(jsonRoot, { recursive: true, force: true });
+    await rm(humanRoot, { recursive: true, force: true });
+  });
+
+  const source = await readFile(
+    new URL("../../test/fixtures/input/actor-lifecycle.spec", import.meta.url),
+    "utf8",
+  );
+  for (const root of [jsonRoot, humanRoot]) {
+    await mkdir(join(root, "specs"));
+    await writeFile(join(root, "specs/Actor.spec"), source, "utf8");
+  }
+
+  const invoke = async (args: readonly string[]) => {
+    let stdout = "";
+    let stderr = "";
+    const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+    const originalStderrWrite = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const status = await runWithRepairTransactionOptions(args, {
+        repairTransactionOptions: {
+          removeBackup: async () => {
+            throw new Error("injected backup cleanup failure");
+          },
+        },
+      });
+      return { status, stdout, stderr };
+    } finally {
+      process.stdout.write = originalStdoutWrite;
+      process.stderr.write = originalStderrWrite;
+    }
+  };
+
+  const json = await invoke([
+    "repair",
+    "format",
+    "--write",
+    "--json",
+    "--root",
+    jsonRoot,
+  ]);
+  assert.equal(json.status, 0);
+  assert.equal(json.stderr, "");
+  const result = JSON.parse(json.stdout) as { warnings?: string[]; written?: boolean };
+  assert.equal(result.written, true);
+  assert.equal(result.warnings?.length, 1);
+  assert.match(result.warnings![0]!, /Committed specs\/Actor\.spec, but could not remove backup/);
+  const jsonBackup = (await readdir(join(jsonRoot, "specs"))).find((name) => name.endsWith(".bak"));
+  assert.ok(jsonBackup, "JSON invocation retains a visible recovery backup");
+  assert.equal(await readFile(join(jsonRoot, "specs", jsonBackup), "utf8"), source);
+
+  const human = await invoke(["repair", "format", "--write", "--root", humanRoot]);
+  assert.equal(human.status, 0);
+  assert.equal(human.stdout, "Formatted 1 file.\n");
+  assert.match(human.stderr, /Warning: Committed specs\/Actor\.spec, but could not remove backup/);
+  const humanBackup = (await readdir(join(humanRoot, "specs"))).find((name) => name.endsWith(".bak"));
+  assert.ok(humanBackup, "human invocation retains a visible recovery backup");
+  assert.equal(await readFile(join(humanRoot, "specs", humanBackup), "utf8"), source);
+});
