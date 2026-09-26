@@ -606,3 +606,147 @@ test("Epic rename collision and invalid repository preflight leave every source 
   );
   await assert.rejects(lstat(join(invalidRoot, "workflow/tasks/NewEpic")), { code: "ENOENT" });
 });
+
+test("phase ID rename previews a path move and preserves its tasks, siblings, and file mode", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-phase-rename-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const source =
+    "phase P1\n    title Build\n    tasks\n        T1\n            title Preserve this task\n            status open\n            priority P1\n            description Keep these authored bytes.\n";
+  const sibling =
+    "phase P2\n    title Verify\n    tasks\n        T2\n            title Keep this sibling stable\n            status open\n            priority P2\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", source);
+  await writeFixture(root, "workflow/tasks/Demo/P2.task", sibling);
+  const oldPath = join(root, "workflow/tasks/Demo/P1.task");
+  const newPath = join(root, "workflow/tasks/Demo/P1A.task");
+  const siblingPath = join(root, "workflow/tasks/Demo/P2.task");
+  await chmod(oldPath, 0o640);
+  const siblingMode = (await lstat(siblingPath)).mode & 0o777;
+  const updated = source.replace("phase P1\n", "phase P1A\n");
+
+  const preview = await renameLogicalId(root, {
+    kind: "phase",
+    epicId: "Demo",
+    oldId: "P1",
+    newId: "P1A",
+    dryRun: true,
+  });
+
+  assert.deepEqual(preview.diagnostics, []);
+  assert.equal(preview.written, false);
+  assert.deepEqual(
+    preview.preview.map(({ path, action }) => [path, action]),
+    [
+      ["workflow/tasks/Demo/P1.task", "delete"],
+      ["workflow/tasks/Demo/P1A.task", "create"],
+    ],
+  );
+  assert.equal(
+    preview.preview.find(({ path }) => path === "workflow/tasks/Demo/P1A.task")?.after,
+    updated,
+  );
+  assert.equal(await readFile(oldPath, "utf8"), source);
+  await assert.rejects(lstat(newPath), { code: "ENOENT" });
+  assert.equal(await readFile(siblingPath, "utf8"), sibling);
+
+  const result = await renameLogicalId(root, {
+    kind: "phase",
+    epicId: "Demo",
+    oldId: "P1",
+    newId: "P1A",
+  });
+
+  assert.equal(result.written, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(await readFile(newPath, "utf8"), updated);
+  await assert.rejects(lstat(oldPath), { code: "ENOENT" });
+  assert.equal((await lstat(newPath)).mode & 0o777, 0o640);
+  assert.equal(await readFile(siblingPath, "utf8"), sibling);
+  assert.equal((await lstat(siblingPath)).mode & 0o777, siblingMode);
+});
+
+test("phase rename rejects invalid, missing, same, colliding, and case-only IDs without writes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-phase-preflight-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phases = new Map([
+    ["P1", "phase P1\n    title First\n    tasks\n"],
+    ["P2", "phase P2\n    title Second\n    tasks\n"],
+    ["P1A", "phase P1A\n    title Case source\n    tasks\n"],
+  ]);
+  for (const [id, source] of phases) {
+    await writeFixture(root, `workflow/tasks/Demo/${id}.task`, source);
+  }
+
+  const attempts = [
+    { oldId: "P1", newId: "Pbad", code: "INVALID_PHASE_RENAME" },
+    { oldId: "P9", newId: "P3", code: "INVALID_PHASE_RENAME" },
+    { oldId: "P1", newId: "P1", code: "INVALID_PHASE_RENAME" },
+    { oldId: "P1", newId: "P2", code: "PHASE_RENAME_COLLISION" },
+    { oldId: "P1A", newId: "P1a", code: "CASE_ONLY_PHASE_RENAME" },
+  ] as const;
+  for (const attempt of attempts) {
+    const result = await renameLogicalId(root, {
+      kind: "phase",
+      epicId: "Demo",
+      oldId: attempt.oldId,
+      newId: attempt.newId,
+    });
+    assert.equal(result.written, false);
+    assert.deepEqual(result.preview, []);
+    assert.equal(result.diagnostics[0]?.code, attempt.code);
+  }
+
+  for (const [id, source] of phases) {
+    assert.equal(await readFile(join(root, `workflow/tasks/Demo/${id}.task`), "utf8"), source);
+  }
+  await assert.rejects(lstat(join(root, "workflow/tasks/Demo/P3.task")), { code: "ENOENT" });
+  const originalCasePath = join(root, "workflow/tasks/Demo/P1A.task");
+  const originalCaseDetails = await lstat(originalCasePath);
+  let lowercaseCaseDetails;
+  try {
+    lowercaseCaseDetails = await lstat(join(root, "workflow/tasks/Demo/P1a.task"));
+  } catch (error) {
+    assert.ok(error instanceof Error && "code" in error && error.code === "ENOENT");
+  }
+  if (lowercaseCaseDetails) {
+    assert.equal(lowercaseCaseDetails.dev, originalCaseDetails.dev);
+    assert.equal(lowercaseCaseDetails.ino, originalCaseDetails.ino);
+  }
+});
+
+test("phase rename validates the full repository before writing", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-phase-invalid-repository-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const source = "phase P1\n    title First\n    tasks\n";
+  const malformed = "phase P2\n    title Missing tasks section\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", source);
+  await writeFixture(root, "workflow/tasks/Demo/P2.task", malformed);
+
+  const result = await renameLogicalId(root, {
+    kind: "phase",
+    epicId: "Demo",
+    oldId: "P1",
+    newId: "P1A",
+  });
+
+  assert.equal(result.written, false);
+  assert.deepEqual(result.preview, []);
+  assert.ok(result.diagnostics.length > 0);
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), source);
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P2.task"), "utf8"), malformed);
+  await assert.rejects(lstat(join(root, "workflow/tasks/Demo/P1A.task")), { code: "ENOENT" });
+});

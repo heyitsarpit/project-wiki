@@ -51,6 +51,13 @@ export type LogicalIdRenameRequest =
       readonly oldId: string;
       readonly newId: string;
       readonly dryRun?: boolean;
+    }
+  | {
+      readonly kind: "phase";
+      readonly epicId: string;
+      readonly oldId: string;
+      readonly newId: string;
+      readonly dryRun?: boolean;
     };
 
 interface PlanRenameRequest {
@@ -70,6 +77,14 @@ interface PlanObjectRenameRequest {
 
 interface EpicRenameRequest {
   readonly kind: "epic";
+  readonly oldId: string;
+  readonly newId: string;
+  readonly dryRun?: boolean;
+}
+
+interface PhaseRenameRequest {
+  readonly kind: "phase";
+  readonly epicId: string;
   readonly oldId: string;
   readonly newId: string;
   readonly dryRun?: boolean;
@@ -891,6 +906,141 @@ async function renameEpicId(
   };
 }
 
+async function renamePhaseId(
+  rootDirectory: string,
+  discovery: RepositoryDiscovery,
+  request: PhaseRenameRequest,
+): Promise<MutationResult> {
+  const identityPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
+  const sourcePhases = discovery.phases.filter(
+    ({ model }) => model.epicId === request.epicId && model.id === request.oldId,
+  );
+  const sourcePath = `workflow/tasks/${request.epicId}/${request.oldId}.task`;
+  if (
+    !identityPattern.test(request.oldId) ||
+    !identityPattern.test(request.newId) ||
+    request.oldId === request.newId ||
+    sourcePhases.length !== 1
+  ) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "INVALID_PHASE_RENAME",
+          filePath: sourcePath,
+          line: sourcePhases[0]?.model.line ?? 1,
+          message: "Phase rename requires one existing phase and a different valid P-prefixed ID.",
+        },
+      ],
+      written: false,
+    };
+  }
+  if (request.oldId.toLowerCase() === request.newId.toLowerCase()) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "CASE_ONLY_PHASE_RENAME",
+          filePath: sourcePath,
+          line: sourcePhases[0]!.model.line,
+          message:
+            "Case-only phase ID renames are unsupported because repository filesystems may be case-insensitive.",
+        },
+      ],
+      written: false,
+    };
+  }
+  if (
+    discovery.phases.some(
+      ({ model }) => model.epicId === request.epicId && model.id === request.newId,
+    )
+  ) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "PHASE_RENAME_COLLISION",
+          filePath: sourcePath,
+          line: sourcePhases[0]!.model.line,
+          message: `Phase ID ${request.newId} already exists in Epic ${request.epicId}.`,
+        },
+      ],
+      written: false,
+    };
+  }
+
+  const root = resolve(rootDirectory);
+  const sourceAbsolutePath = join(root, sourcePath);
+  const destinationPath = `workflow/tasks/${request.epicId}/${request.newId}.task`;
+  const destinationAbsolutePath = join(root, destinationPath);
+  let sourceMode: number;
+  try {
+    const details = await lstat(sourceAbsolutePath);
+    if (details.isSymbolicLink() || !details.isFile()) {
+      throw new Error("Phase source path is not a regular file.");
+    }
+    sourceMode = details.mode & 0o777;
+  } catch (error) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "PHASE_RENAME_SOURCE_PATH",
+          filePath: sourcePath,
+          line: sourcePhases[0]!.model.line,
+          message: error instanceof Error ? error.message : "Phase source file is unavailable.",
+        },
+      ],
+      written: false,
+    };
+  }
+  try {
+    await lstat(destinationAbsolutePath);
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "PHASE_RENAME_COLLISION",
+          filePath: destinationPath,
+          line: 1,
+          message: `Destination phase file ${destinationPath} already exists.`,
+        },
+      ],
+      written: false,
+    };
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+
+  const source = await readFile(sourceAbsolutePath, "utf8");
+  const phase = sourcePhases[0]!;
+  const updated = replaceLine(source, phase.model.line, (line) => {
+    const header = new RegExp(`^(\\s*phase\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`);
+    if (!header.test(line)) throw new Error(`Could not find phase header ${request.oldId}.`);
+    return line.replace(header, `$1${request.newId}`);
+  });
+  const changes = new Map<string, FileChange>();
+  changes.set(sourcePath, { path: sourcePath, expected: source, content: null });
+  changes.set(destinationPath, {
+    path: destinationPath,
+    expected: null,
+    content: updated,
+    mode: sourceMode,
+  });
+
+  // The create side of this path move is not in the current discovery snapshot; include it in
+  // replaceProposedArtifacts so validation checks the new header against the new filename.
+  const proposed = replaceProposedArtifacts(discovery, changes, []);
+  const proposedDiagnostics = validateRepository(proposed);
+  if (proposedDiagnostics.length > 0) {
+    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+  }
+  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
+    dryRun: request.dryRun,
+  });
+  return { ...transaction, diagnostics: [], written: transaction.written };
+}
+
 export async function renameLogicalId(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
@@ -903,6 +1053,7 @@ export async function renameLogicalId(
   if (request.kind === "plan") return renamePlanId(rootDirectory, discovery, request);
   if (request.kind === "plan-object") return renamePlanObjectId(rootDirectory, discovery, request);
   if (request.kind === "epic") return renameEpicId(rootDirectory, discovery, request);
+  if (request.kind === "phase") return renamePhaseId(rootDirectory, discovery, request);
   if (!/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) || request.oldId === request.newId) {
     return {
       preview: [],
