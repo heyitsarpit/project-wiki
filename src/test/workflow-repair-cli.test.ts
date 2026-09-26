@@ -226,7 +226,11 @@ test("workflow repair cleanup removes only unreferenced marked tombstones and ke
   const context = await createContext(t, "repair-cleanup-repository");
   const oracle = await cleanupOracle(context, "repair-cleanup-repository");
 
-  assert.equal(oracle.diagnostics.length, 0);
+  assert.deepEqual(
+    oracle.diagnostics,
+    [],
+    "an unrelated fenced Markdown spec must not be projected twice during cleanup",
+  );
   assert.equal(oracle.written, true);
   assert.deepEqual(
     oracle.preview.map(({ path, action }) => [path, action]),
@@ -245,6 +249,44 @@ test("workflow repair cleanup removes only unreferenced marked tombstones and ke
   const check = runCli(context, ["check", "--root", "$ROOT", "--json"]);
   assertCliOutput(check, checkOutput(context.root), "post-cleanup repository check");
   await assertInvocationCwdUnchanged(context);
+});
+
+test("cleanup and migration print exact human success output", async (t) => {
+  await t.test("cleanup", async (subtest) => {
+    const context = await createContext(subtest, "repair-cleanup-repository");
+    const actual = runCli(context, ["repair", "cleanup", "--root", "$ROOT"]);
+    assertCliOutput(
+      actual,
+      {
+        status: 0,
+        stdout: "Cleanup removed 2 tombstones.\n",
+        stderr: "",
+      },
+      "cleanup human output",
+    );
+    assert.deepEqual(
+      await snapshotFiles(context.root),
+      await snapshotFiles(fixture("expected/repair-cleanup-repository")),
+    );
+  });
+
+  await t.test("spec-reference migration", async (subtest) => {
+    const context = await createContext(subtest, "repair-migrate-repository");
+    const actual = runCli(context, ["repair", "migrate", "spec-refs", "--root", "$ROOT"]);
+    assertCliOutput(
+      actual,
+      {
+        status: 0,
+        stdout: "Migrated spec references in 2 files.\n",
+        stderr: "",
+      },
+      "migration human output",
+    );
+    assert.deepEqual(
+      await snapshotFiles(context.root),
+      await snapshotFiles(fixture("expected/repair-migrate-repository")),
+    );
+  });
 });
 
 test("workflow repair cleanup retains a tombstone referenced from a fenced Markdown spec", async (t) => {
