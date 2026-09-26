@@ -3,11 +3,8 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { validateRepository } from "./repository-graph.js";
-import {
-  compareRepositoryText,
-  discoverRepository,
-  type RepositoryDiagnostic,
-} from "./repository.js";
+import { discoverRepository, type RepositoryDiagnostic } from "./repository.js";
+import { compareRepositoryText } from "./repository-order.js";
 
 export const workflowFamilies = ["check", "write", "query", "repair", "data"] as const;
 type WorkflowFamily = (typeof workflowFamilies)[number];

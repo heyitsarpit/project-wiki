@@ -1,6 +1,7 @@
 import type { ParsedLayout } from "./parser.js";
 import type { SpecLineNode, SpecModel } from "./spec-model.js";
 import { buildSpecModel } from "./spec-model.js";
+import { compareRepositoryText } from "./repository-order.js";
 import {
   containsUnqualifiedStableId,
   parseQualifiedReference,
@@ -801,7 +802,7 @@ function validateReferences(model: SpecModel, diagnostics: Diagnostic[]) {
 
 function sortDiagnostics(diagnostics: Diagnostic[]): Diagnostic[] {
   return diagnostics.sort(
-    (left, right) => left.line - right.line || left.code.localeCompare(right.code),
+    (left, right) => left.line - right.line || compareRepositoryText(left.code, right.code),
   );
 }
 

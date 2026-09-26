@@ -1,0 +1,11 @@
+{
+  "args": ["check", "--root", "$ROOT", "--json"],
+  "locales": ["en_US.UTF-8", "tr_TR.UTF-8"],
+  "files": {
+    "workflow/tasks/Alpha/epic.task": "epic Alpha\n    title Example\n    status active\n    BLOCKED_BY []\n",
+    "workflow/tasks/Alpha/P1.task": {
+      "fixture": "./cycles/AlphaP1.task"
+    },
+    "spec.index": ""
+  }
+}

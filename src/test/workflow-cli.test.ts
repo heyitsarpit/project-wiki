@@ -6,6 +6,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
+import { compareRepositoryText } from "../repository-order.js";
+
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const scenarioNames = [
   "usage",
@@ -33,6 +35,7 @@ const scenarioNames = [
   "check-valid-human",
   "check-valid-json",
   "check-valid-positional",
+  "check-cycle-order-locale",
   "check-unicode-diagnostic-order",
   "check-positional-selects-root",
   "check-root-selects-root",
@@ -56,6 +59,7 @@ for (const name of scenarioNames) {
       args: string[];
       files?: Record<string, string | { fixture: string }>;
       selectedFiles?: Record<string, string | { fixture: string }>;
+      locales?: string[];
     };
     const golden = JSON.parse(await readFile(expected, "utf8")) as {
       status: number;
@@ -82,18 +86,25 @@ for (const name of scenarioNames) {
     const args = scenario.args
       .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
       .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
-    const result = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
-    const actualRoot = await readdir(cwd);
-
-    assert.equal(result.status, golden.status);
     const expectedStdout = golden.stdout
       .replaceAll("$ROOT", canonicalRoot)
       .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
     const expectedStderr = golden.stderr
       .replaceAll("$ROOT", canonicalRoot)
       .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
-    assert.equal(result.stdout, expectedStdout);
-    assert.equal(result.stderr, expectedStderr);
+    for (const locale of scenario.locales ?? [undefined]) {
+      const env = locale ? { ...process.env, LANG: locale, LC_ALL: locale } : process.env;
+      const result = spawnSync(process.execPath, [cli, ...args], {
+        cwd,
+        encoding: "utf8",
+        env,
+      });
+
+      assert.equal(result.status, golden.status, `exit status under ${locale ?? "host locale"}`);
+      assert.equal(result.stdout, expectedStdout, `stdout under ${locale ?? "host locale"}`);
+      assert.equal(result.stderr, expectedStderr, `stderr under ${locale ?? "host locale"}`);
+    }
+    const actualRoot = await readdir(cwd);
     if (golden.repositoryState === "unchanged") {
       assert.deepEqual(
         await snapshotFiles(cwd),
@@ -130,7 +141,7 @@ async function snapshotFiles(root: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
   async function visit(directory: string, prefix = ""): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((left, right) => left.name.localeCompare(right.name));
+    entries.sort((left, right) => compareRepositoryText(left.name, right.name));
     for (const entry of entries) {
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolutePath = join(directory, entry.name);

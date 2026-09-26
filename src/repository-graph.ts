@@ -1,6 +1,6 @@
 import { parseReferenceArray } from "./spec-references.js";
 import type { QualifiedReference } from "./spec-references.js";
-import { compareRepositoryText } from "./repository.js";
+import { compareRepositoryText } from "./repository-order.js";
 import type {
   DiscoveredArtifact,
   RepositoryDiagnostic,
@@ -281,7 +281,9 @@ function cycles(edges: readonly TaskEdge[]): TaskEdge[][] {
     outgoing.set(edge.from, children);
   }
   for (const children of outgoing.values()) {
-    children.sort((left, right) => left.to.localeCompare(right.to) || left.line - right.line);
+    children.sort(
+      (left, right) => compareRepositoryText(left.to, right.to) || left.line - right.line,
+    );
   }
 
   const state = new Map<string, "visiting" | "visited">();
@@ -704,7 +706,7 @@ function compareReadiness(left: TaskReadiness, right: TaskReadiness): number {
   return (
     Number(left.task.priority.slice(1)) - Number(right.task.priority.slice(1)) ||
     compareOrderedTaskIds(left.task.id, right.task.id) ||
-    left.epicId.localeCompare(right.epicId)
+    compareRepositoryText(left.epicId, right.epicId)
   );
 }
 

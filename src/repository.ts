@@ -4,6 +4,7 @@ import { chmod, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 
 import { parseDocument, validateDocument } from "./document.js";
+import { compareRepositoryText } from "./repository-order.js";
 import {
   parseEpicTask,
   parsePhaseTasks,
@@ -50,11 +51,6 @@ export interface RepositoryFile {
 export interface RepositorySourceSnapshot {
   readonly files: readonly RepositoryFile[];
   readonly contents: ReadonlyMap<string, string>;
-}
-
-/** Compare repository paths and diagnostic text with locale-independent code-point order. */
-export function compareRepositoryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
 }
 
 function isPrunedDirectory(path: string): boolean {

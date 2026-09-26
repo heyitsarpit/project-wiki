@@ -1,0 +1,23 @@
+phase P1
+    title Locale ordering
+    tasks
+        T1
+            title Root task
+            status open
+            priority P1
+            BLOCKED_BY [@task.Alpha.T2I, @task.Alpha.T2i]
+        T2I
+            title Uppercase branch
+            status open
+            priority P1
+            BLOCKED_BY [@task.Alpha.T3]
+        T2i
+            title Lowercase branch
+            status open
+            priority P1
+            BLOCKED_BY [@task.Alpha.T3]
+        T3
+            title Shared closing node
+            status open
+            priority P1
+            BLOCKED_BY [@task.Alpha.T1]
