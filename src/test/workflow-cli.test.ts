@@ -493,3 +493,66 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
   assert.ok(humanBackup, "human invocation retains a visible recovery backup");
   assert.equal(await readFile(join(humanRoot, "specs", humanBackup), "utf8"), source);
 });
+
+test("repair index dry run refuses a target race and preserves the competing index bytes", async (t) => {
+  type RepairIndexSnapshotOptions = {
+    readonly repairIndexSnapshot: () => Promise<void>;
+  };
+  const runWithRepairIndexSnapshot = runWorkflowCli as unknown as (
+    args: readonly string[],
+    options: RepairIndexSnapshotOptions,
+  ) => Promise<number>;
+  const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-index-race-state-"));
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  const root = await mkdtemp(join(tmpdir(), "workflow-cli-index-race-"));
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(stateHome, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const spec = await readFile(
+    new URL("../../test/fixtures/expected/qualified-references.spec", import.meta.url),
+    "utf8",
+  );
+  await mkdir(join(root, "src"));
+  await writeFile(join(root, "src/Existing.spec"), spec, "utf8");
+  const indexPath = join(root, "spec.index");
+  await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
+  const competingIndex = "concurrent writer's index\n";
+
+  let stdout = "";
+  let stderr = "";
+  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+  const originalStderrWrite = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stderr.write;
+  let status: number;
+  try {
+    status = await runWithRepairIndexSnapshot(
+      ["repair", "index", "--dry-run", "--json", "--root", root],
+      { repairIndexSnapshot: async () => writeFile(indexPath, competingIndex, "utf8") },
+    );
+  } finally {
+    process.stdout.write = originalStdoutWrite;
+    process.stderr.write = originalStderrWrite;
+  }
+
+  assert.equal(status, 1);
+  assert.equal(stdout, "", "a stale preview is never printed");
+  assert.equal(stderr, "File changed after preflight: spec.index\n");
+  assert.equal(await readFile(indexPath, "utf8"), competingIndex);
+  assert.equal(await readFile(join(root, "src/Existing.spec"), "utf8"), spec);
+  assert.deepEqual(
+    (await readdir(root)).filter((path) => path.endsWith(".tmp") || path.endsWith(".bak")),
+    [],
+  );
+});

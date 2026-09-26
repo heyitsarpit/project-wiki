@@ -254,6 +254,31 @@ test("index repair returns cleanup warnings and retains a recovery backup", asyn
   assert.equal(await readFile(join(root, backup), "utf8"), oldIndex);
 });
 
+test("index dry run rejects a target race without replacing competing bytes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-dry-run-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  await writeRepositoryFile(root, "src/Existing.spec", spec);
+  const indexPath = join(root, "spec.index");
+  await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
+  const competingIndex = "concurrent writer's index\n";
+
+  await assert.rejects(
+    repairSpecIndex(root, {
+      dryRun: true,
+      assertReadSnapshot: async () => writeFile(indexPath, competingIndex, "utf8"),
+    }),
+    /File changed after preflight: spec\.index/,
+  );
+
+  assert.equal(await readFile(indexPath, "utf8"), competingIndex);
+  assert.equal(await readFile(join(root, "src/Existing.spec"), "utf8"), spec);
+  assert.deepEqual(
+    (await readdir(root)).filter((path) => path.endsWith(".tmp") || path.endsWith(".bak")),
+    [],
+  );
+});
+
 test("index repair rejects duplicate spec IDs before writing", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-index-duplicate-"));
   const originalIndex = Buffer.from("keep this index\n", "utf8");
