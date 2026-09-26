@@ -492,10 +492,10 @@ export async function applyFileTransaction(
   const assertNoOpTargets = async () => {
     for (const entry of noOpTargets) await assertTargetExpected(root, entry);
   };
-  await options.assertReadSnapshot?.();
   await assertNoOpTargets();
   const preview = writes.map(({ preview: entry }) => entry);
   if (options.dryRun || writes.length === 0) {
+    await options.assertReadSnapshot?.();
     return { preview, written: false, cleanupWarnings: [] };
   }
   const renameFile = options.renameFile ?? rename;
@@ -573,10 +573,8 @@ export async function applyFileTransaction(
       }
     }
 
-    for (const entry of prepared) {
-      await options.assertReadSnapshot?.();
-      await assertTargetExpected(root, entry);
-    }
+    await options.assertReadSnapshot?.();
+    for (const entry of prepared) await assertTargetExpected(root, entry);
 
     for (const entry of writes) {
       await options.assertReadSnapshot?.();
