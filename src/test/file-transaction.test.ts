@@ -187,6 +187,33 @@ test("dry-run rechecks targets under explicitly requested missing parents", asyn
   await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
 });
 
+test("dry-run rejects a requested parent created after preflight", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-dry-run-parent-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  const requestedParent = join(root, "workflow/tasks/NewEpic");
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [{ path: "workflow/tasks/NewEpic/P1.task", expected: null, content: "phase P1\n" }],
+      {
+        dryRun: true,
+        createDirectories: ["workflow/tasks/NewEpic"],
+        assertReadSnapshot: async () => {
+          await mkdir(requestedParent);
+          await writeFile(join(requestedParent, "external.txt"), "competing writer\n");
+        },
+      },
+    ),
+    /Transaction directory must be absent before creation: workflow\/tasks\/NewEpic/,
+  );
+
+  assert.equal(await readFile(join(requestedParent, "external.txt"), "utf8"), "competing writer\n");
+  await assert.rejects(lstat(join(requestedParent, "P1.task")), { code: "ENOENT" });
+  assert.deepEqual((await readdir(requestedParent)).sort(), ["external.txt"]);
+});
+
 test("returns a no-write result for an empty change set", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-empty-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
