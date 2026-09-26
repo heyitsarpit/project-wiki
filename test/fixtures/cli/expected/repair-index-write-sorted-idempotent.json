@@ -1,34 +1,16 @@
 {
-  "results": [
-    {
-      "status": 0,
-      "stdoutJson": {
-        "ok": true,
-        "command": "repair index",
-        "paths": [
-          "specs/A/Shared.spec",
-          "specs/_/Shared.spec",
-          "specs/b/Shared.spec",
-          "specs/ä/Shared.spec"
-        ],
-        "written": true
-      }
-    },
-    {
-      "status": 0,
-      "stdoutJson": {
-        "ok": true,
-        "command": "repair index",
-        "paths": [
-          "specs/A/Shared.spec",
-          "specs/_/Shared.spec",
-          "specs/b/Shared.spec",
-          "specs/ä/Shared.spec"
-        ],
-        "written": false
-      }
-    }
-  ],
+  "status": 0,
+  "stdoutJson": {
+    "ok": true,
+    "command": "repair index",
+    "paths": [
+      "specs/A/Shared.spec",
+      "specs/_/Shared.spec",
+      "specs/b/Shared.spec",
+      "specs/ä/Shared.spec"
+    ],
+    "written": true
+  },
   "finalFiles": {
     "spec.index": "specs/A/Shared.spec\nspecs/_/Shared.spec\nspecs/b/Shared.spec\nspecs/ä/Shared.spec\n"
   },
