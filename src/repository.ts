@@ -5,6 +5,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 
 import { parseDocument, validateDocument } from "./document.js";
 import { compareRepositoryText } from "./repository-order.js";
+import { withRepositoryLock } from "./repository-lock.js";
 import {
   parseEpicTask,
   parsePhaseTasks,
@@ -290,7 +291,7 @@ async function replaceIndexAtomically(indexPath: string, contents: string): Prom
   }
 }
 
-export async function repairSpecIndex(rootDirectory: string): Promise<SpecIndexRepairResult> {
+async function repairSpecIndexUnlocked(rootDirectory: string): Promise<SpecIndexRepairResult> {
   const root = resolve(rootDirectory);
   const discovery = await discoverRepository(root);
   const paths = discovery.specs.map(({ path }) => path);
@@ -318,4 +319,8 @@ export async function repairSpecIndex(rootDirectory: string): Promise<SpecIndexR
 
   const written = await replaceIndexAtomically(join(root, "spec.index"), indexContents(paths));
   return { paths, diagnostics: [], written };
+}
+
+export function repairSpecIndex(rootDirectory: string): Promise<SpecIndexRepairResult> {
+  return withRepositoryLock(rootDirectory, () => repairSpecIndexUnlocked(rootDirectory));
 }

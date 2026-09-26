@@ -8,6 +8,7 @@ import {
   type FileChangePreview,
 } from "./file-transaction.js";
 import { listRepositoryFiles, type RepositoryDiagnostic } from "./repository.js";
+import { withRepositoryLock } from "./repository-lock.js";
 import { compareRepositoryText } from "./repository-order.js";
 import { applySourceEdits, sourceLineSpan, type SourceEdit } from "./source-edits.js";
 import { buildSpecModel, type SpecLineNode, type SpecModel } from "./spec-model.js";
@@ -566,7 +567,7 @@ function preview(changes: readonly FileChange[]): FileChangePreview[] {
 }
 
 /** Upgrade unambiguous legacy local .spec references across a repository atomically. */
-export async function migrateSpecReferences(
+async function migrateSpecReferencesUnlocked(
   rootDirectory: string,
   options: MigrateSpecReferencesOptions = {},
 ): Promise<SpecReferenceMigrationResult> {
@@ -648,4 +649,13 @@ export async function migrateSpecReferences(
   }
   const result = await applyFileTransaction(root, changes, { dryRun: options.dryRun });
   return { ...result, diagnostics: [], cleanupWarnings: result.cleanupWarnings };
+}
+
+export function migrateSpecReferences(
+  rootDirectory: string,
+  options: MigrateSpecReferencesOptions = {},
+): Promise<SpecReferenceMigrationResult> {
+  return withRepositoryLock(rootDirectory, () =>
+    migrateSpecReferencesUnlocked(rootDirectory, options),
+  );
 }

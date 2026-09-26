@@ -16,6 +16,8 @@
     "format": "nub run build && node dist/cli.js format"
   },
   "dependencies": {
+    "effect": "4.0.0-rc.112",
+    "fs-ext": "2.1.1",
     "langium": "4.4.0"
   },
   "devDependencies": {
@@ -34,5 +36,8 @@
   "engines": {
     "node": ">=22.18.0"
   },
-  "packageManager": "nub@0.7.5"
+  "packageManager": "nub@0.7.5",
+  "allowBuilds": {
+    "fs-ext": true
+  }
 }

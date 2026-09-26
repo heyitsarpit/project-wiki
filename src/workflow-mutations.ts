@@ -16,6 +16,7 @@ import {
   type RepositorySourceSnapshot,
 } from "./repository.js";
 import { parseReferenceArray } from "./spec-references.js";
+import { withRepositoryLock } from "./repository-lock.js";
 import type { SpecModel } from "./spec-model.js";
 import {
   parsePlan,
@@ -1185,7 +1186,7 @@ async function renamePhaseId(
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
-export async function renameLogicalId(
+async function renameLogicalIdUnlocked(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
 ): Promise<MutationResult> {
@@ -1303,11 +1304,18 @@ export async function renameLogicalId(
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
+export function renameLogicalId(
+  rootDirectory: string,
+  request: LogicalIdRenameRequest,
+): Promise<MutationResult> {
+  return withRepositoryLock(rootDirectory, () => renameLogicalIdUnlocked(rootDirectory, request));
+}
+
 /**
  * Remove only cleanup-marked tombstones with no incoming typed task references.
  * All repository and reference validation completes before one atomic file transaction.
  */
-export async function cleanupTombstones(
+async function cleanupTombstonesUnlocked(
   rootDirectory: string,
   options: { readonly dryRun?: boolean } = {},
 ): Promise<MutationResult> {
@@ -1421,6 +1429,13 @@ export async function cleanupTombstones(
       assertRepositorySourceSnapshot(rootDirectory, repositorySnapshot, new Set(changes.keys())),
   });
   return { ...transaction, diagnostics: [], written: transaction.written };
+}
+
+export function cleanupTombstones(
+  rootDirectory: string,
+  options: { readonly dryRun?: boolean } = {},
+): Promise<MutationResult> {
+  return withRepositoryLock(rootDirectory, () => cleanupTombstonesUnlocked(rootDirectory, options));
 }
 
 function replaceTaskHeading(
