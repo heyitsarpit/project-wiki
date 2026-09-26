@@ -1,5 +1,17 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  readlink,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -50,6 +62,18 @@ const scenarioNames = [
   "check-duplicate-spec-json",
   "check-unresolved-ref-json",
   "check-mixed-derives-json",
+  "repair-format-write-all",
+  "repair-format-check-needed",
+  "repair-format-target-scope",
+  "repair-format-refuse-no-partial",
+  "repair-format-refuse-symlink",
+  "repair-index-missing-dry-run",
+  "repair-index-missing-write-idempotent",
+  "repair-index-stale-dry-run",
+  "repair-index-stale-write",
+  "repair-index-write-sorted-idempotent",
+  "repair-index-duplicate-no-partial",
+  "repair-index-refuse-symlink",
 ] as const;
 
 for (const name of scenarioNames) {
@@ -61,53 +85,119 @@ for (const name of scenarioNames) {
       new URL(`../../test/fixtures/cli/expected/${name}.json`, import.meta.url),
     );
     const scenario = JSON.parse(await readFile(input, "utf8")) as {
-      args: string[];
+      args?: string[];
+      runs?: string[][];
       files?: Record<string, string | { fixture: string }>;
       selectedFiles?: Record<string, string | { fixture: string }>;
+      fileModes?: Record<string, number>;
+      symlinks?: Record<string, string>;
       locales?: string[];
     };
     const golden = JSON.parse(await readFile(expected, "utf8")) as {
-      status: number;
-      stdout: string;
-      stderr: string;
+      status?: number;
+      stdout?: string;
+      stdoutContains?: string[];
+      stderr?: string;
+      stdoutJson?: Record<string, unknown>;
+      stderrNonEmpty?: boolean;
+      stderrContains?: string[];
+      results?: Array<{
+        status: number;
+        stdout?: string;
+        stdoutContains?: string[];
+        stderr?: string;
+        stdoutJson?: Record<string, unknown>;
+        stderrNonEmpty?: boolean;
+        stderrContains?: string[];
+      }>;
       repositoryState?: "unchanged";
+      finalFiles?: Record<string, string | { fixture: string }>;
+      finalFileModes?: Record<string, number>;
     };
     const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-dispatch-"));
     const cwd = join(sandbox, "cwd");
     const selectedRoot = join(sandbox, "selected-root");
-    await mkdir(cwd);
-    await mkdir(selectedRoot);
     const sentinel = join(cwd, "keep.txt");
     const original = "preserve this repository file\n";
     t.after(async () => rm(sandbox, { recursive: true, force: true }));
-    await writeFile(sentinel, original, "utf8");
-    await writeScenarioFiles(cwd, scenario.files, input);
-    await writeScenarioFiles(selectedRoot, scenario.selectedFiles, input);
+
+    const resetScenario = async () => {
+      await rm(cwd, { recursive: true, force: true });
+      await rm(selectedRoot, { recursive: true, force: true });
+      await mkdir(cwd);
+      await mkdir(selectedRoot);
+      await writeFile(sentinel, original, "utf8");
+      await writeScenarioFiles(cwd, scenario.files, input);
+      await writeScenarioFiles(selectedRoot, scenario.selectedFiles, input);
+      await writeScenarioModes(cwd, scenario.fileModes);
+      await writeScenarioSymlinks(cwd, scenario.symlinks);
+    };
+
+    await resetScenario();
     const beforeCwd = await snapshotFiles(cwd);
     const beforeSelectedRoot = await snapshotFiles(selectedRoot);
 
     const canonicalRoot = await realpath(cwd);
     const canonicalSelectedRoot = await realpath(selectedRoot);
-    const args = scenario.args
-      .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
-      .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
-    const expectedStdout = golden.stdout
-      .replaceAll("$ROOT", canonicalRoot)
-      .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
-    const expectedStderr = golden.stderr
-      .replaceAll("$ROOT", canonicalRoot)
-      .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
-    for (const locale of scenario.locales ?? [undefined]) {
-      const env = locale ? { ...process.env, LANG: locale, LC_ALL: locale } : process.env;
-      const result = spawnSync(process.execPath, [cli, ...args], {
-        cwd,
-        encoding: "utf8",
-        env,
-      });
+    const invocations = scenario.runs ?? [scenario.args ?? []];
+    const expectedRuns = golden.results ?? [golden];
+    assert.equal(invocations.length, expectedRuns.length, "fixture invocation/result counts match");
+    for (const [localeIndex, locale] of (scenario.locales ?? [undefined]).entries()) {
+      if (localeIndex > 0) await resetScenario();
+      for (const [invocationIndex, invocation] of invocations.entries()) {
+        const args = invocation
+          .map((arg) => arg.replaceAll("$ROOT", canonicalRoot))
+          .map((arg) => arg.replaceAll("$SELECTED_ROOT", canonicalSelectedRoot));
+        const expectedRun = expectedRuns[invocationIndex]!;
+        const env = {
+          ...process.env,
+          XDG_STATE_HOME: join(sandbox, "state"),
+          ...(locale ? { LANG: locale, LC_ALL: locale } : {}),
+        };
+        const result = spawnSync(process.execPath, [cli, ...args], {
+          cwd,
+          encoding: "utf8",
+          env,
+        });
 
-      assert.equal(result.status, golden.status, `exit status under ${locale ?? "host locale"}`);
-      assert.equal(result.stdout, expectedStdout, `stdout under ${locale ?? "host locale"}`);
-      assert.equal(result.stderr, expectedStderr, `stderr under ${locale ?? "host locale"}`);
+        assert.equal(
+          result.status,
+          expectedRun.status,
+          `exit status for invocation ${invocationIndex + 1} under ${locale ?? "host locale"}`,
+        );
+        if (expectedRun.stdout !== undefined) {
+          const expectedStdout = expectedRun.stdout
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.equal(result.stdout, expectedStdout, `stdout under ${locale ?? "host locale"}`);
+        }
+        for (const expectedText of expectedRun.stdoutContains ?? []) {
+          const text = expectedText
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.ok(result.stdout.includes(text), `stdout contains ${JSON.stringify(text)}`);
+        }
+        if (expectedRun.stderr !== undefined) {
+          const expectedStderr = expectedRun.stderr
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.equal(result.stderr, expectedStderr, `stderr under ${locale ?? "host locale"}`);
+        }
+        if (expectedRun.stderrNonEmpty)
+          assert.ok(result.stderr.length > 0, "error output is present");
+        for (const expectedText of expectedRun.stderrContains ?? []) {
+          const text = expectedText
+            .replaceAll("$ROOT", canonicalRoot)
+            .replaceAll("$SELECTED_ROOT", canonicalSelectedRoot);
+          assert.ok(result.stderr.includes(text), `stderr contains ${JSON.stringify(text)}`);
+        }
+        if (expectedRun.stdoutJson) {
+          const actualJson = JSON.parse(result.stdout) as Record<string, unknown>;
+          for (const [key, value] of Object.entries(expectedRun.stdoutJson)) {
+            assert.deepEqual(actualJson[key], value, `JSON stdout field ${key}`);
+          }
+        }
+      }
     }
     const actualRoot = await readdir(cwd);
     if (golden.repositoryState === "unchanged") {
@@ -121,6 +211,9 @@ for (const name of scenarioNames) {
         beforeSelectedRoot,
         "CLI must leave selected repository state unchanged",
       );
+    }
+    if (golden.finalFiles) {
+      await assertFinalRepositoryState(cwd, beforeCwd, golden, expected);
     }
     assert.ok(actualRoot.includes("keep.txt"), "isolated cwd must contain its sentinel");
   });
@@ -142,28 +235,101 @@ async function writeScenarioFiles(
   }
 }
 
-async function snapshotFiles(root: string): Promise<Record<string, string>> {
-  const files: Record<string, string> = {};
+async function writeScenarioModes(root: string, modes: Record<string, number> | undefined) {
+  for (const [relativePath, mode] of Object.entries(modes ?? {})) {
+    await chmod(join(root, relativePath), mode);
+  }
+}
+
+async function writeScenarioSymlinks(root: string, links: Record<string, string> | undefined) {
+  for (const [relativePath, target] of Object.entries(links ?? {})) {
+    const linkPath = join(root, relativePath);
+    await mkdir(join(linkPath, ".."), { recursive: true });
+    await symlink(target, linkPath);
+  }
+}
+
+type SnapshotEntry =
+  | { readonly kind: "directory"; readonly mode: number }
+  | { readonly kind: "file"; readonly mode: number; readonly bytes: string }
+  | { readonly kind: "symlink"; readonly mode: number; readonly target: string };
+
+async function snapshotFiles(root: string): Promise<Record<string, SnapshotEntry>> {
+  const files: Record<string, SnapshotEntry> = {};
   async function visit(directory: string, prefix = ""): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
     entries.sort((left, right) => compareRepositoryText(left.name, right.name));
     for (const entry of entries) {
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolutePath = join(directory, entry.name);
-      if (entry.isDirectory()) await visit(absolutePath, relativePath);
-      else if (entry.isFile()) files[relativePath] = await readFile(absolutePath, "utf8");
+      const details = await lstat(absolutePath);
+      if (details.isSymbolicLink()) {
+        files[relativePath] = {
+          kind: "symlink",
+          mode: details.mode & 0o777,
+          target: await readlink(absolutePath),
+        };
+      } else if (details.isDirectory()) {
+        files[relativePath] = { kind: "directory", mode: details.mode & 0o777 };
+        await visit(absolutePath, relativePath);
+      } else if (details.isFile()) {
+        files[relativePath] = {
+          kind: "file",
+          mode: details.mode & 0o777,
+          bytes: (await readFile(absolutePath)).toString("base64"),
+        };
+      }
     }
   }
   await visit(root);
   return files;
 }
 
+async function assertFinalRepositoryState(
+  root: string,
+  before: Record<string, SnapshotEntry>,
+  expected: {
+    finalFiles?: Record<string, string | { fixture: string }>;
+    finalFileModes?: Record<string, number>;
+  },
+  expectedPath: string,
+): Promise<void> {
+  const after = await snapshotFiles(root);
+  const changedPaths = new Set(Object.keys(expected.finalFiles ?? {}));
+  for (const [relativePath, value] of Object.entries(expected.finalFiles ?? {})) {
+    const content =
+      typeof value === "string"
+        ? value
+        : await readFile(new URL(value.fixture, pathToFileURL(expectedPath)), "utf8");
+    const actual = after[relativePath];
+    assert.ok(actual && actual.kind === "file", `${relativePath} is a regular file`);
+    assert.equal(actual.bytes, Buffer.from(content, "utf8").toString("base64"), relativePath);
+    const expectedMode = expected.finalFileModes?.[relativePath] ?? before[relativePath]?.mode;
+    if (expectedMode !== undefined) assert.equal(actual.mode, expectedMode, `${relativePath} mode`);
+  }
+  const beforeUntouched = Object.fromEntries(
+    Object.entries(before).filter(([path]) => !changedPaths.has(path)),
+  );
+  const afterUntouched = Object.fromEntries(
+    Object.entries(after).filter(([path]) => !changedPaths.has(path)),
+  );
+  assert.deepEqual(afterUntouched, beforeUntouched, "all unlisted filesystem state is unchanged");
+}
+
 test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve repositories", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-argv-fuzz-"));
+  const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-argv-state-"));
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(stateHome, { recursive: true, force: true });
+    await rm(sandbox, { recursive: true, force: true });
+  });
   const sentinel = join(sandbox, "keep.txt");
   await writeFile(sentinel, "preserve this repository file\n", "utf8");
   const before = await snapshotFiles(sandbox);
-  t.after(async () => rm(sandbox, { recursive: true, force: true }));
 
   for (const seed of [1, 24301, 12648430]) {
     let state = seed >>> 0;
@@ -191,7 +357,7 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
                   : choice === 4
                     ? ["repair", "unknown", ...suffix]
                     : choice === 5
-                      ? ["repair", "index", ...suffix]
+                      ? ["repair", "index", "--dry-run", "--root", sandbox, ...suffix]
                       : choice === 6
                         ? ["write", ...suffix]
                         : ["--", "check", "--help", ...suffix];
@@ -243,5 +409,133 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
     await snapshotFiles(sandbox),
     before,
     "adversarial argv must not mutate the repository",
+  );
+});
+
+test("repair CLI reports committed backup cleanup warnings without hiding recovery files", async (t) => {
+  const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-state-"));
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  const jsonRoot = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-json-"));
+  const humanRoot = await mkdtemp(join(tmpdir(), "workflow-cli-cleanup-warning-human-"));
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(stateHome, { recursive: true, force: true });
+    await rm(jsonRoot, { recursive: true, force: true });
+    await rm(humanRoot, { recursive: true, force: true });
+  });
+
+  const source = await readFile(
+    new URL("../../test/fixtures/input/actor-lifecycle.spec", import.meta.url),
+    "utf8",
+  );
+  for (const root of [jsonRoot, humanRoot]) {
+    await mkdir(join(root, "specs"));
+    await writeFile(join(root, "specs/Actor.spec"), source, "utf8");
+  }
+
+  const invoke = async (args: readonly string[]) => {
+    let stdout = "";
+    let stderr = "";
+    const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+    const originalStderrWrite = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      const status = await runWorkflowCli(args, {
+        repairTransactionOptions: {
+          removeBackup: async () => {
+            throw new Error("injected backup cleanup failure");
+          },
+        },
+      });
+      return { status, stdout, stderr };
+    } finally {
+      process.stdout.write = originalStdoutWrite;
+      process.stderr.write = originalStderrWrite;
+    }
+  };
+
+  const json = await invoke(["repair", "format", "--write", "--json", "--root", jsonRoot]);
+  assert.equal(json.status, 0);
+  assert.equal(json.stderr, "");
+  const result = JSON.parse(json.stdout) as { warnings?: string[]; written?: boolean };
+  assert.equal(result.written, true);
+  assert.equal(result.warnings?.length, 1);
+  assert.match(result.warnings![0]!, /Committed specs\/Actor\.spec, but could not remove backup/);
+  const jsonBackup = (await readdir(join(jsonRoot, "specs"))).find((name) => name.endsWith(".bak"));
+  assert.ok(jsonBackup, "JSON invocation retains a visible recovery backup");
+  assert.equal(await readFile(join(jsonRoot, "specs", jsonBackup), "utf8"), source);
+
+  const human = await invoke(["repair", "format", "--write", "--root", humanRoot]);
+  assert.equal(human.status, 0);
+  assert.equal(human.stdout, "Formatted 1 file.\n");
+  assert.match(human.stderr, /Warning: Committed specs\/Actor\.spec, but could not remove backup/);
+  const humanBackup = (await readdir(join(humanRoot, "specs"))).find((name) =>
+    name.endsWith(".bak"),
+  );
+  assert.ok(humanBackup, "human invocation retains a visible recovery backup");
+  assert.equal(await readFile(join(humanRoot, "specs", humanBackup), "utf8"), source);
+});
+
+test("repair index dry run refuses a target race and preserves the competing index bytes", async (t) => {
+  const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-index-race-state-"));
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  const root = await mkdtemp(join(tmpdir(), "workflow-cli-index-race-"));
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(stateHome, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  });
+
+  const spec = await readFile(
+    new URL("../../test/fixtures/expected/qualified-references.spec", import.meta.url),
+    "utf8",
+  );
+  await mkdir(join(root, "src"));
+  await writeFile(join(root, "src/Existing.spec"), spec, "utf8");
+  const indexPath = join(root, "spec.index");
+  await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
+  const competingIndex = "concurrent writer's index\n";
+
+  let stdout = "";
+  let stderr = "";
+  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+  const originalStderrWrite = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stderr.write;
+  let status: number;
+  try {
+    status = await runWorkflowCli(["repair", "index", "--dry-run", "--json", "--root", root], {
+      repairIndexSnapshot: async () => writeFile(indexPath, competingIndex, "utf8"),
+    });
+  } finally {
+    process.stdout.write = originalStdoutWrite;
+    process.stderr.write = originalStderrWrite;
+  }
+
+  assert.equal(status, 1);
+  assert.equal(stdout, "", "a stale preview is never printed");
+  assert.equal(stderr, "File changed after preflight: spec.index\n");
+  assert.equal(await readFile(indexPath, "utf8"), competingIndex);
+  assert.equal(await readFile(join(root, "src/Existing.spec"), "utf8"), spec);
+  assert.deepEqual(
+    (await readdir(root)).filter((path) => path.endsWith(".tmp") || path.endsWith(".bak")),
+    [],
   );
 });

@@ -1,0 +1,12 @@
+{
+  "status": 0,
+  "stdoutJson": { "ok": true, "command": "repair format" },
+  "finalFiles": {
+    "specs/ActorLeaseDisposal.spec": {
+      "fixture": "../../expected/actor-lifecycle.spec"
+    }
+  },
+  "finalFileModes": {
+    "specs/ActorLeaseDisposal.spec": 416
+  }
+}

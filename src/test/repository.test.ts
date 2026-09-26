@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { afterEach, beforeEach } from "node:test";
 
 import {
   assertRepositorySourceSnapshot,
@@ -15,6 +25,25 @@ import {
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
 }
+
+let previousStateHome: string | undefined;
+let temporaryStateHome: string | undefined;
+
+beforeEach(async () => {
+  previousStateHome = process.env.XDG_STATE_HOME;
+  temporaryStateHome = await mkdtemp(join(tmpdir(), "code-spec-repository-lock-state-"));
+  process.env.XDG_STATE_HOME = temporaryStateHome;
+});
+
+afterEach(async () => {
+  if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+  else process.env.XDG_STATE_HOME = previousStateHome;
+  if (temporaryStateHome !== undefined) {
+    await rm(temporaryStateHome, { recursive: true, force: true });
+  }
+  previousStateHome = undefined;
+  temporaryStateHome = undefined;
+});
 
 async function writeRepositoryFile(
   root: string,
@@ -160,6 +189,82 @@ test("index repair preflights every spec and preserves the existing index bytes 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("index repair dry run previews a stale index without changing its bytes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-dry-run-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  const oldIndex = "specs/Removed.spec\n";
+  await writeRepositoryFile(root, "src/Existing.spec", spec);
+  await writeRepositoryFile(root, "spec.index", oldIndex);
+
+  const options = { dryRun: true } as Parameters<typeof repairSpecIndex>[1];
+  const result = await repairSpecIndex(root, options);
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(result.paths, ["src/Existing.spec"]);
+  assert.equal(result.written, false);
+  assert.deepEqual(result.preview, [
+    {
+      path: "spec.index",
+      action: "update",
+      before: oldIndex,
+      after: "src/Existing.spec\n",
+    },
+  ]);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), oldIndex);
+});
+
+test("index repair returns cleanup warnings and retains a recovery backup", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-cleanup-warning-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  const oldIndex = "specs/Removed.spec\n";
+  await writeRepositoryFile(root, "src/Existing.spec", spec);
+  await writeRepositoryFile(root, "spec.index", oldIndex);
+
+  const options = {
+    transactionOptions: {
+      removeBackup: async () => {
+        throw new Error("injected backup cleanup failure");
+      },
+    },
+  } satisfies Parameters<typeof repairSpecIndex>[1];
+  const result = await repairSpecIndex(root, options);
+
+  assert.equal(result.written, true);
+  assert.equal(result.cleanupWarnings.length, 1);
+  assert.match(result.cleanupWarnings[0]!, /Committed spec\.index, but could not remove backup/);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "src/Existing.spec\n");
+  const backup = (await readdir(root)).find((name) => name.endsWith(".bak"));
+  assert.ok(backup, "the committed index backup remains visible for recovery");
+  assert.equal(await readFile(join(root, backup), "utf8"), oldIndex);
+});
+
+test("index dry run rejects a target race without replacing competing bytes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-dry-run-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  await writeRepositoryFile(root, "src/Existing.spec", spec);
+  const indexPath = join(root, "spec.index");
+  await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
+  const competingIndex = "concurrent writer's index\n";
+
+  await assert.rejects(
+    repairSpecIndex(root, {
+      dryRun: true,
+      assertReadSnapshot: async () => writeFile(indexPath, competingIndex, "utf8"),
+    }),
+    /File changed after preflight: spec\.index/,
+  );
+
+  assert.equal(await readFile(indexPath, "utf8"), competingIndex);
+  assert.equal(await readFile(join(root, "src/Existing.spec"), "utf8"), spec);
+  assert.deepEqual(
+    (await readdir(root)).filter((path) => path.endsWith(".tmp") || path.endsWith(".bak")),
+    [],
+  );
 });
 
 test("index repair rejects duplicate spec IDs before writing", async () => {

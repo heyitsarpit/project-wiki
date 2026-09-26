@@ -1,0 +1,10 @@
+{
+  "args": ["repair", "index", "--json"],
+  "files": {
+    "specs/Existing.spec": "spec Existing\nstatus proposed\nbasis inferred\nlocation docs/existing\n",
+    "outside.index": "operator-owned index\n"
+  },
+  "symlinks": {
+    "spec.index": "outside.index"
+  }
+}

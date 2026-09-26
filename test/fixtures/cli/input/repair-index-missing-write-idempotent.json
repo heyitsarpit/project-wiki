@@ -1,0 +1,9 @@
+{
+  "runs": [
+    ["repair", "index", "--json"],
+    ["repair", "index", "--json"]
+  ],
+  "files": {
+    "specs/One.spec": "spec One\nstatus proposed\nbasis inferred\nlocation docs/one\n"
+  }
+}

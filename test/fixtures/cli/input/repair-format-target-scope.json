@@ -1,0 +1,14 @@
+{
+  "args": ["repair", "format", "specs/ActorLeaseDisposal.spec", "--write", "--json"],
+  "files": {
+    "specs/ActorLeaseDisposal.spec": {
+      "fixture": "../../input/actor-lifecycle.spec"
+    },
+    "specs/LeaveAsIs.spec": "spec Untouched\nstatus proposed\nbasis inferred\nlocation docs/untouched\n",
+    "notes/keep.txt": "outside the formatter target scope\n"
+  },
+  "fileModes": {
+    "specs/ActorLeaseDisposal.spec": 416,
+    "specs/LeaveAsIs.spec": 384
+  }
+}

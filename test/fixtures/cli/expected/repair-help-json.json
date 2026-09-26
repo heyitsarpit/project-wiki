@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "{\"ok\":true,\"command\":\"repair help\",\"subcommands\":[\"format\",\"index\"]}\n",
+  "stdout": "{\"ok\":true,\"command\":\"repair help\",\"subcommands\":[\"format\",\"index\",\"cleanup\",\"migrate\"]}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

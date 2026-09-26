@@ -1,0 +1,11 @@
+{
+  "args": ["repair", "format", "specs/Linked.spec", "--write"],
+  "files": {
+    "specs/Target.spec": {
+      "fixture": "../../input/actor-lifecycle.spec"
+    }
+  },
+  "symlinks": {
+    "specs/Linked.spec": "Target.spec"
+  }
+}

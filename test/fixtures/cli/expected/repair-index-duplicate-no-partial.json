@@ -1,0 +1,17 @@
+{
+  "status": 1,
+  "stdoutJson": {
+    "ok": false,
+    "command": "repair index",
+    "written": false,
+    "diagnostics": [
+      {
+        "code": "DUPLICATE_SPEC_ID",
+        "filePath": "specs/z/Shared.spec",
+        "line": 1,
+        "message": "Spec ID Duplicate is already declared in specs/a/Shared.spec."
+      }
+    ]
+  },
+  "repositoryState": "unchanged"
+}

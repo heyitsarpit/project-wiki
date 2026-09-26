@@ -1,0 +1,10 @@
+{
+  "args": ["repair", "format", "--write", "--root", "$ROOT"],
+  "files": {
+    "specs/AValid.spec": {
+      "fixture": "../../input/actor-lifecycle.spec"
+    },
+    "specs/ZInvalid.spec": "spec Invalid\nstatus not-a-status\nbasis inferred\nlocation docs/invalid\n",
+    "notes/keep.txt": "preserve on preflight refusal\n"
+  }
+}

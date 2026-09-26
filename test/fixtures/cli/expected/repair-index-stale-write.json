@@ -1,0 +1,15 @@
+{
+  "status": 0,
+  "stdoutJson": {
+    "ok": true,
+    "command": "repair index",
+    "paths": ["specs/One.spec"],
+    "written": true
+  },
+  "finalFiles": {
+    "spec.index": "specs/One.spec\n"
+  },
+  "finalFileModes": {
+    "spec.index": 416
+  }
+}
