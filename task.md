@@ -38,24 +38,24 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 ## Stage 2 — workflow CLI, built on the core
 
 - [ ] T3 — Add the unified `workflow` CLI foundation: one dispatcher with exactly five families (`check`, `write`, `query`, `repair`, `data`).
-  - **Scope:** Implement `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and `workflow repair index [--dry-run]`. Check the repository, format supported files, and preflight discovery before atomically rebuilding the path-only index. Human-readable output is default; read results support JSON and diagnostics go to stderr.
+  - **Scope:** Implement `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and `workflow repair index [--dry-run]`. Check the repository, format supported files, and preflight discovery before atomically rebuilding the path-only index. Human-readable output is default. `--json` writes one machine-readable result to stdout, including check diagnostics; usage and operational errors go to stderr.
   - **Revisable defaults:** Current directory is the repository root; `--root <dir>` selects another root; omitted format path means the whole repository. Exact flags and nested spellings remain proposals.
-  - **Slices:** T3.1 dispatcher and shared output/error contract; T3.2 repository check; T3.3 format and index repair routes.
-  - **TDD cases:** Paired CLI input/expected fixtures cover valid and invalid repositories, formatter check/write, missing or stale index, duplicate spec IDs, and refusal without writes.
+  - **Slices:** T3.1 dispatcher and shared output/error contract; T3.2 repository check; T3.3 format repair; T3.4 index repair.
+  - **TDD cases:** Paired CLI input/expected fixtures cover human and JSON checks (including diagnostics on stdout), usage/operational errors on stderr, formatter check/write, missing or stale index, duplicate spec IDs, and refusal without writes.
   - **Depends/contracts:** T2 and T2A. BUILD_PLAN.md “Files and discovery”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
 - [ ] T3A — Implement CLI mutations for plans, Epics, phases, tasks, and distributed specs.
   - **Scope:** Add `write create <kind>`, `write edit <@id> [fields]`, and `write link add|remove <source> <target> --type <kind>`. Support title/status/priority, assignee claims, labels, defer dates, dated comments, tombstones/cleanup opt-in, multiline values, and the finite link types `parent`, `blocked-by`, `derives-from`, `satisfies`, and `spec-trace`. Validate and write atomically. `.spec DERIVES_FROM` remains one mixed `@plan`/`@task` array.
   - **Revisable defaults:** Require plan/Epic IDs; choose the next stable phase/task key unless `--id` is given; require a repository-relative path for distributed spec creation. Use repeated `--set field=value` for scalar values and `--file field=path` (or `-` for stdin) for multiline values.
-  - **Slices:** T3A.1 create; T3A.2 edit; T3A.3 link add/remove. Keep each verb family independently testable and reviewable.
+  - **Slices:** T3A.1a plan/Epic create; T3A.1b phase/task create; T3A.1c distributed spec create; T3A.2 edit; T3A.3 link add/remove. Keep each artifact-model/verb slice independently testable and reviewable.
   - **TDD cases:** Temporary-repository input/expected cases cover create/edit by artifact kind, multiline edits, add/remove for each supported link, and invalid direction/cardinality/cycle, path/ID collision, and no-partial-write refusal.
-  - **Depends/contracts:** T2B. BUILD_PLAN.md “References and graph behavior”, “.spec upgrade”, and “Task model”; design/grammar-and-cli-proposal.md “Compact workflow CLI” and artifact examples.
+  - **Depends/contracts:** T3 and T2B. BUILD_PLAN.md “References and graph behavior”, “.spec upgrade”, and “Task model”; design/grammar-and-cli-proposal.md “Compact workflow CLI” and artifact examples.
 - [ ] T3B — Implement read queries with human-readable and JSON output.
   - **Scope:** Add `query list`, `query show <@id> [--tree|--why]`, and `query next`. List filters cover text/status/Epic/phase/assignee/priority/label/ready/blocked. Show covers artifact/task trees, readiness explanations, and Epic/phase progress. `list --ready` returns all ready work; `next` returns one ready leaf by priority, then stable task key.
   - **Slices:** T3B.1 list and show; T3B.2 next/ready ordering.
   - **TDD cases:** Paired temporary-repository scenarios cover filters, cross-phase parent/child tasks, direct/inherited blockers, progress/status counts, empty results, ordering ties, `--tree`, `--why`, and equivalent JSON results.
-  - **Depends/contracts:** T2A. BUILD_PLAN.md “References and graph behavior”, “Task model”, and “Revisable implementation defaults”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
+  - **Depends/contracts:** T3 and T2A. BUILD_PLAN.md “References and graph behavior”, “Task model”, and “Revisable implementation defaults”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
 - [ ] T3C — Expose tombstone cleanup, spec-reference migration, and one-time JSON portability.
-  - **Scope:** Add `repair cleanup [--dry-run]`, `repair migrate spec-refs [--dry-run]`, and `data import|export [--dry-run]`. Cleanup removes only cleanup-marked tombstones with no incoming references. Migration exposes T2B’s all-or-nothing .spec migration.
+  - **Scope:** Add `repair cleanup [--dry-run]`, `repair migrate spec-refs [--dry-run]`, and `data import [--dry-run] | export`. Cleanup removes only cleanup-marked tombstones with no incoming references. Migration exposes T2B’s all-or-nothing .spec migration.
   - **Revisable JSON defaults:** `{format, version, files:[{path, content}]}`; omit `spec.index`; export to stdout unless `--output` is set; import from stdin. Import adds files, treats identical paths as no-ops, refuses path/content or duplicate-ID conflicts before writing, then validates and regenerates the index.
   - **Slices:** T3C.1 cleanup route; T3C.2 spec migration route; T3C.3 JSON import/export.
   - **TDD cases:** Input/expected fixtures cover cleanup and migration previews/results and import/export round trips. Temporary repositories cover incoming-reference retention, ambiguous migration, conflicts, duplicate IDs, dry-run no-change, and transaction refusal.
