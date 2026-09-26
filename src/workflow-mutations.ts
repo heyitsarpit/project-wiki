@@ -303,6 +303,131 @@ async function markdownSpecModels(
   return results;
 }
 
+function taskAddress(epicId: string, taskId: string): string {
+  return `${epicId}\u0000${taskId}`;
+}
+
+function taskReferenceAddress(
+  reference: unknown,
+): { readonly epicId: string; readonly taskId: string } | undefined {
+  if (
+    typeof reference !== "object" ||
+    reference === null ||
+    !("kind" in reference) ||
+    reference.kind !== "task" ||
+    !("epicId" in reference) ||
+    typeof reference.epicId !== "string" ||
+    !("taskId" in reference) ||
+    typeof reference.taskId !== "string"
+  ) {
+    return undefined;
+  }
+  return { epicId: reference.epicId, taskId: reference.taskId };
+}
+
+function incomingTaskReferenceSources(
+  discovery: RepositoryDiscovery,
+): Map<string, Set<string | null>> {
+  const sourcesByTarget = new Map<string, Set<string | null>>();
+  const add = (epicId: string, taskId: string | undefined, source: string | null) => {
+    if (!taskId) return;
+    const target = taskAddress(epicId, taskId);
+    const sources = sourcesByTarget.get(target) ?? new Set<string | null>();
+    sources.add(source);
+    sourcesByTarget.set(target, sources);
+  };
+  for (const { model } of discovery.phases) {
+    for (const task of model.tasks) {
+      const source = taskAddress(model.epicId, task.id);
+      for (const reference of [
+        ...task.parent,
+        ...task.blockedBy,
+        ...task.derivesFrom,
+        ...task.satisfies,
+      ]) {
+        const target = taskReferenceAddress(reference);
+        if (target) add(target.epicId, target.taskId, source);
+      }
+    }
+  }
+  for (const { model } of discovery.epics) {
+    for (const reference of [...model.blockedBy, ...model.derivesFrom]) {
+      const target = taskReferenceAddress(reference);
+      if (target) add(target.epicId, target.taskId, null);
+    }
+  }
+  for (const { model } of discovery.specs) {
+    for (const root of model.roots) {
+      const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+      if (!field) continue;
+      for (const reference of parseReferenceArray(field[1]!) ?? []) {
+        if (reference.artifactKind === "task") {
+          add(reference.artifactId, reference.objectId, null);
+        }
+      }
+    }
+  }
+  return sourcesByTarget;
+}
+
+function removeTaskRecords(
+  source: string,
+  model: PhaseTasksModel,
+  taskIds: ReadonlySet<string>,
+): string {
+  const tasks = [...model.tasks].sort((left, right) => left.line - right.line);
+  const physicalLineCount = source.split("\n").length;
+  const edits = tasks.flatMap((task, index) => {
+    if (!taskIds.has(task.id)) return [];
+    const start = sourceLineSpan(source, task.line);
+    if (!start) throw new Error(`Cannot find task ${task.id} in ${model.filePath}.`);
+    let lastRecordLine = (tasks[index + 1]?.line ?? physicalLineCount + 1) - 1;
+    while (lastRecordLine >= task.line) {
+      const line = sourceLineSpan(source, lastRecordLine);
+      if (!line) {
+        lastRecordLine -= 1;
+        continue;
+      }
+      if (source.slice(line.start, line.end).trim()) break;
+      lastRecordLine -= 1;
+    }
+    if (lastRecordLine < task.line) {
+      throw new Error(`Cannot find task record boundary for ${task.id} in ${model.filePath}.`);
+    }
+    const lastContent = sourceLineSpan(source, lastRecordLine);
+    if (!lastContent) throw new Error(`Cannot find final task line for ${task.id}.`);
+    const newline = source.indexOf("\n", lastContent.end);
+    return [
+      {
+        start: start.start,
+        end: newline < 0 ? source.length : newline + 1,
+        replacement: "",
+      },
+    ];
+  });
+  return applySourceEdits(source, edits);
+}
+
+function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
+  const message = error instanceof Error ? error.message : String(error);
+  const diagnostics = message.split("\n").flatMap((line): MutationDiagnostic[] => {
+    const match = /^(.*):(\d+) ([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
+    return match
+      ? [
+          {
+            filePath: match[1]!,
+            line: Number(match[2]),
+            code: match[3]!,
+            message: match[4]!,
+          },
+        ]
+      : [];
+  });
+  return diagnostics.length > 0
+    ? diagnostics
+    : [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
+}
+
 function addFileChange(
   changes: Map<string, FileChange>,
   path: string,
@@ -1155,6 +1280,111 @@ export async function renameLogicalId(
 
   const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
     dryRun: request.dryRun,
+  });
+  return { ...transaction, diagnostics: [], written: transaction.written };
+}
+
+/**
+ * Remove only cleanup-marked tombstones with no incoming typed task references.
+ * All repository and reference validation completes before one atomic file transaction.
+ */
+export async function cleanupTombstones(
+  rootDirectory: string,
+  options: { readonly dryRun?: boolean } = {},
+): Promise<MutationResult> {
+  const discovery = await discoverRepository(rootDirectory);
+  let markdownSpecs: Awaited<ReturnType<typeof markdownSpecModels>>;
+  try {
+    markdownSpecs = await markdownSpecModels(rootDirectory);
+  } catch (error) {
+    return {
+      preview: [],
+      diagnostics: markdownFailureDiagnostics(error),
+      written: false,
+    };
+  }
+
+  const sourceSnapshot = replaceProposedArtifacts(discovery, new Map(), markdownSpecs);
+  const sourceDiagnostics = validateRepository(sourceSnapshot);
+  if (sourceDiagnostics.length > 0) {
+    return { preview: [], diagnostics: mutationDiagnostics(sourceDiagnostics), written: false };
+  }
+
+  const incoming = incomingTaskReferenceSources(sourceSnapshot);
+  const cleanupCandidates = new Map<
+    string,
+    {
+      readonly path: string;
+      readonly task: PhaseTasksModel["tasks"][number];
+    }
+  >();
+  for (const { path, model } of sourceSnapshot.phases) {
+    for (const task of model.tasks) {
+      if (task.status === "tombstone" && task.cleanupWhenUnreferenced === true) {
+        cleanupCandidates.set(taskAddress(model.epicId, task.id), { path, task });
+      }
+    }
+  }
+
+  // Resolve cleanup cascades from leaves inward. Non-candidate tasks and external
+  // artifacts remain live reference sources and keep their targets in place.
+  const removed = new Set<string>();
+  let madeProgress = true;
+  while (madeProgress) {
+    madeProgress = false;
+    for (const address of cleanupCandidates.keys()) {
+      if (removed.has(address)) continue;
+      const sources = incoming.get(address) ?? new Set<string | null>();
+      const hasLiveIncoming = [...sources].some(
+        (source) => source === null || !removed.has(source),
+      );
+      if (!hasLiveIncoming) {
+        removed.add(address);
+        madeProgress = true;
+      }
+    }
+  }
+
+  if (removed.size === 0) return { preview: [], diagnostics: [], written: false };
+
+  const taskIdsByPath = new Map<string, Set<string>>();
+  for (const address of removed) {
+    const candidate = cleanupCandidates.get(address)!;
+    const taskIds = taskIdsByPath.get(candidate.path) ?? new Set<string>();
+    taskIds.add(candidate.task.id);
+    taskIdsByPath.set(candidate.path, taskIds);
+  }
+
+  const changes = new Map<string, FileChange>();
+  for (const [path, taskIds] of taskIdsByPath) {
+    try {
+      const artifact = sourceSnapshot.phases.find((phase) => phase.path === path)!;
+      const source = await readFile(join(rootDirectory, path), "utf8");
+      addFileChange(changes, path, source, removeTaskRecords(source, artifact.model, taskIds));
+    } catch (error) {
+      return {
+        preview: [],
+        diagnostics: [
+          {
+            code: "TOMBSTONE_CLEANUP_EDIT",
+            filePath: path,
+            line: 1,
+            message: error instanceof Error ? error.message : String(error),
+          },
+        ],
+        written: false,
+      };
+    }
+  }
+
+  const proposed = replaceProposedArtifacts(sourceSnapshot, changes, markdownSpecs);
+  const proposedDiagnostics = validateRepository(proposed);
+  if (proposedDiagnostics.length > 0) {
+    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+  }
+
+  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
+    dryRun: options.dryRun,
   });
   return { ...transaction, diagnostics: [], written: transaction.written };
 }

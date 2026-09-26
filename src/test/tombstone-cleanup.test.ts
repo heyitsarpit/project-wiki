@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { cleanupTombstones } from "../workflow-mutations.js";
+
+async function writeFixture(root: string, path: string, source: string): Promise<void> {
+  const absolutePath = join(root, path);
+  await mkdir(join(absolutePath, ".."), { recursive: true });
+  await writeFile(absolutePath, source);
+}
+
+test("cleanup previews eligible tombstone record removal and preserves all other phase bytes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-cleanup-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const tombstoneRecord =
+    "        T1\r\n            title Remove this task\r\n            status tombstone\r\n            priority P4\r\n            deletion-reason\r\n                No longer needed.\r\n            cleanup-when-unreferenced true\r\n            comment 2026-09-26T12:00:00Z\r\n                First nested comment line.\r\n                Second nested comment line.\r\n";
+  const completedRecord =
+    "        T2\r\n            title Keep completed task\r\n            status done\r\n            priority P2\r\n            cleanup-when-unreferenced true\r\n";
+  const unflaggedTombstoneRecord =
+    "        T3\r\n            title Keep unflagged tombstone\r\n            status tombstone\r\n            priority P4\r\n            deletion-reason\r\n                Retain unless explicitly cleanup marked.\r\n            cleanup-when-unreferenced false\r\n";
+  const phaseSource =
+    "phase P1\r\n    title Build\r\n    tasks\r\n" +
+    tombstoneRecord +
+    "\r\n" +
+    completedRecord +
+    unflaggedTombstoneRecord;
+  const expectedPhase =
+    "phase P1\r\n    title Build\r\n    tasks\r\n\r\n" + completedRecord + unflaggedTombstoneRecord;
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+
+  const preview = await cleanupTombstones(root, { dryRun: true });
+
+  assert.equal(preview.written, false);
+  assert.deepEqual(preview.diagnostics, []);
+  assert.deepEqual(
+    preview.preview.map(({ path, action, after }) => [path, action, after]),
+    [["workflow/tasks/Demo/P1.task", "update", expectedPhase]],
+  );
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+
+  const result = await cleanupTombstones(root);
+
+  assert.equal(result.written, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), expectedPhase);
+});
+
+test("cleanup cascades tombstones and keeps the now-empty phase file", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-cascade-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phaseSource =
+    "phase P1\n    title Cascade\n    tasks\n" +
+    "        T1\n            title Parent tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                Parent can be removed after its child.\n            cleanup-when-unreferenced true\n" +
+    "        T2\n            title Child tombstone\n            status tombstone\n            priority P4\n            PARENT [@task.Demo.T1]\n            deletion-reason\n                Child is the first cascade leaf.\n            cleanup-when-unreferenced true\n";
+  const expectedPhase = "phase P1\n    title Cascade\n    tasks\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+
+  const preview = await cleanupTombstones(root, { dryRun: true });
+
+  assert.equal(preview.written, false);
+  assert.deepEqual(preview.diagnostics, []);
+  assert.deepEqual(
+    preview.preview.map(({ path, action, after }) => [path, action, after]),
+    [["workflow/tasks/Demo/P1.task", "update", expectedPhase]],
+  );
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+
+  const result = await cleanupTombstones(root);
+
+  assert.equal(result.written, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), expectedPhase);
+});
+
+test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown Specs", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-references-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const epicSource =
+    "epic Outside\n    title Outside\n    status active\n    BLOCKED_BY [@task.Demo.T3]\n";
+  const candidate = (id: string) =>
+    `        ${id}\n            title Keep referenced ${id}\n            status tombstone\n            priority P4\n            deletion-reason\n                Preserve this referenced tombstone.\n            cleanup-when-unreferenced true\n`;
+  const phaseOne =
+    "phase P1\n    title Cleanup targets\n    tasks\n" +
+    candidate("T1") +
+    candidate("T2") +
+    candidate("T3") +
+    candidate("T4") +
+    candidate("T5");
+  const phaseTwo =
+    "phase P2\n    title Cross-phase references\n    tasks\n" +
+    "        T10\n            title Child in another phase\n            status open\n            priority P1\n            PARENT [@task.Demo.T1]\n" +
+    "        T11\n            title Blocked task\n            status open\n            priority P1\n            BLOCKED_BY [@task.Demo.T2]\n";
+  const planSource =
+    "plan Workflow\n    title Workflow\n    goal\n        Keep mixed provenance targets valid.\n    outcomes\n        O1 Preserve IDs.\n";
+  const specSource =
+    "spec CleanupSpec\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@plan.Workflow.O1, @task.Demo.T4]\n";
+  const markdownSource =
+    "# Cleanup notes\r\n\r\n```spec\r\nspec CleanupMarkdown\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nDERIVES_FROM [@plan.Workflow.O1, @task.Demo.T5]\r\n```\r\n";
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  await writeFixture(root, "workflow/tasks/Outside/epic.task", epicSource);
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseOne);
+  await writeFixture(root, "workflow/tasks/Demo/P2.task", phaseTwo);
+  await writeFixture(root, "workflow/plans/Workflow.plan", planSource);
+  await writeFixture(root, "specs/cleanup.spec", specSource);
+  await writeFixture(root, "notes/cleanup.md", markdownSource);
+
+  const result = await cleanupTombstones(root);
+
+  assert.equal(result.written, false);
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(result.preview, []);
+  assert.equal(await readFile(join(root, "workflow/tasks/Outside/epic.task"), "utf8"), epicSource);
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseOne);
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P2.task"), "utf8"), phaseTwo);
+  assert.equal(await readFile(join(root, "specs/cleanup.spec"), "utf8"), specSource);
+  assert.equal(await readFile(join(root, "notes/cleanup.md"), "utf8"), markdownSource);
+});
+
+test("malformed workflow, .spec, or fenced references refuse the entire cleanup", async (t) => {
+  const malformedInputs = [
+    {
+      filePath: "workflow/tasks/Demo/P1.task",
+      contents:
+        "phase P1\n    title Cleanup\n    tasks\n" +
+        "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n" +
+        "        T2\n            title Malformed task ref\n            status open\n            priority P1\n            BLOCKED_BY [@task.Demo]\n",
+    },
+    {
+      filePath: "workflow/tasks/Demo/P1.task",
+      contents:
+        "phase P1\n    title Cleanup\n    tasks\n" +
+        "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n" +
+        "        T2\n            title Invalid provenance target\n            status open\n            priority P1\n            DERIVES_FROM [@task.Demo.T1]\n" +
+        "        T3\n            title Invalid satisfaction target\n            status open\n            priority P1\n            SATISFIES [@task.Demo.T1]\n",
+    },
+    {
+      filePath: "specs/bad.spec",
+      contents:
+        "spec BadReference\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@task.Demo]\n",
+    },
+    {
+      filePath: "notes/bad.md",
+      contents:
+        "# Notes\n\n```spec\nspec BadMarkdownReference\nstatus proposed\nbasis inferred\nlocation docs\nDERIVES_FROM [@task.Demo]\n```\n",
+    },
+  ] as const;
+
+  for (const malformed of malformedInputs) {
+    const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-malformed-"));
+    t.after(async () => rm(root, { recursive: true, force: true }));
+    const phase =
+      "phase P1\n    title Cleanup\n    tasks\n" +
+      "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n";
+    await writeFixture(
+      root,
+      "workflow/tasks/Demo/epic.task",
+      "epic Demo\n    title Demo\n    status active\n",
+    );
+    await writeFixture(root, "workflow/tasks/Demo/P1.task", phase);
+    await writeFixture(root, malformed.filePath, malformed.contents);
+    const phaseBefore = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+
+    const result = await cleanupTombstones(root);
+
+    assert.equal(result.written, false);
+    assert.deepEqual(result.preview, []);
+    assert.ok(result.diagnostics.length > 0);
+    assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseBefore);
+  }
+});
+
+test("cleanup refuses unresolved typed references before selecting tombstones", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-unresolved-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phaseSource =
+    "phase P1\n    title Cleanup\n    tasks\n" +
+    "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n" +
+    "        T2\n            title Unresolved task edge\n            status open\n            priority P1\n            BLOCKED_BY [@task.Demo.T404]\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+
+  const result = await cleanupTombstones(root);
+
+  assert.equal(result.written, false);
+  assert.deepEqual(result.preview, []);
+  assert.ok(result.diagnostics.some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"));
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+});
+
+test("cleanup refuses a cyclic tombstone component without writing", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-cycle-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phaseSource =
+    "phase P1\n    title Cycle\n    tasks\n" +
+    "        T1\n            title First tombstone\n            status tombstone\n            priority P4\n            PARENT [@task.Demo.T2]\n            deletion-reason\n                In a parent cycle.\n            cleanup-when-unreferenced true\n" +
+    "        T2\n            title Second tombstone\n            status tombstone\n            priority P4\n            PARENT [@task.Demo.T1]\n            deletion-reason\n                In a parent cycle.\n            cleanup-when-unreferenced true\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+
+  const result = await cleanupTombstones(root);
+
+  assert.equal(result.written, false);
+  assert.deepEqual(result.preview, []);
+  assert.ok(result.diagnostics.some(({ code }) => code === "TASK_PARENT_CYCLE"));
+  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+});
