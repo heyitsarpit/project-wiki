@@ -28,23 +28,25 @@ PlanQuestionId = "Q", Integer ;
 SpecObjectId   = StableSpecObjectId ;
 
 (* Semantic constraints:
-   - A .spec may reference declarations in itself, plans, and tasks. Its
-     @spec reference uses the source spec ID; references to other specs are
-     not allowed. Plan references may address a plan or typed O/D/C/Q objects.
-     Task references include the Epic ID and stable task ID.
-   - Local spec declarations are referenced as @spec.<spec-id>.<local-id>.
-     StableSpecObjectId covers the existing R, Q, FB, RK, ST, I, A, and T
-     declaration namespaces.
+   - A .spec has at most one optional top-level DERIVES_FROM array. It may
+     mix @plan and @task references. This is the .spec cross-artifact relation.
+     Plan references may address a plan or typed O/D/C/Q objects. Task
+     references include the Epic ID and stable task ID.
+   - Local declaration references use @spec.<source-spec-id>.<local-id>;
+     references to other specs are not allowed. StableSpecObjectId covers
+     the existing R, Q, FB, RK, ST, I, A, and T declaration namespaces.
+     coverage.proven-by contains only local @spec-qualified test references.
    - Cross-artifact directions are fixed: plans reference neither tasks nor
      specs; task and Epic provenance fields reference plans; task satisfaction
      fields reference plan outcomes; task parent/blocker and Epic blocker
      fields reference tasks. No task or Epic field references a spec.
      Path-valued metadata such as location and realized-by does not accept
      ObjectRef.
-   - Reference-bearing fields are explicitly typed in the semantic model.
-     Single-target fields accept one ObjectRef; multi-target fields require
-     ReferenceArray, even for one target. Field names shown in the proposal
-     remain syntax proposals.
+   - These productions describe reference and array syntax over the shared
+     line tree; they do not assign cardinality to every .spec field. Only the
+     top-level DERIVES_FROM array rule and local-only coverage.proven-by target
+     kind above are settled here. Other field names and cardinalities remain
+     proposals.
    - Legacy bare IDs are diagnosed and are never resolved as references. *)
 
 (* Multi-line prose is represented by child lines in the generic line tree.

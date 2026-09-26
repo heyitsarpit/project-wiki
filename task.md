@@ -24,18 +24,18 @@
 
 Tests should exercise user-facing file and CLI behavior, not private implementation details.
 
-## P1 — Core grammar and infrastructure
+## Stage 1 — Core grammar and infrastructure
 
 - [x] T0 — Reconcile the accepted artifact, reference, lifecycle, cardinality, and relationship schema across BUILD_PLAN.md and design/. Docs only; no source implementation.
-- [ ] T1 — Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the repository's check and test commands while retaining Langium generation. Keep the eventual published CLI package for P2.
+- [ ] T1 — Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the repository's check and test commands while retaining Langium generation. Keep the eventual published CLI package for Stage 2.
 - [ ] T1A — Define workflow artifact models and validation over the shared generic line parser. Specify and implement plan, Epic, phase, and task structures from the T0 schema; keep task and phase insertion IDs stable and ordered.
 - [ ] T1B — Parse and format workflow artifacts. Support four-space nesting, arrays, and multiline content. Add paired fixtures under the existing input/expected convention.
-- [ ] T1C — Upgrade .spec references. Resolve qualified local and cross-artifact @ references and arrays; preserve Markdown and path metadata. The regular reader accepts only the upgraded syntax.
-- [ ] T2 — Add repository discovery and spec.index repair. Discover included workflow folders and distributed specs; list repository-relative spec file paths and repair the index atomically.
-- [ ] T2A — Implement graph validation and queries. Enforce stable-ID uniqueness, allowed reference direction, hierarchy and cycle rules; calculate readiness, blockers, task/phase/Epic progress, and priority order.
+- [ ] T1C — Upgrade .spec reference parsing and formatting. Validate qualified local @spec references and local declaration targets, including local test targets in coverage.proven-by; preserve Markdown and path metadata. Parse and preserve top-level DERIVES_FROM arrays without cross-file lookup. The regular reader accepts only the upgraded syntax.
+- [ ] T2 — Add repository discovery and spec.index repair. Scan candidate .spec files independently of spec.index; exclude .git, node_modules, generated output, and test/fixtures. Allow same basenames because paths identify files. Preflight parsing/local-schema validation and duplicate spec IDs, then atomically write sorted POSIX repository-relative paths.
+- [ ] T2A — Implement cross-file reference validation, graph validation, and queries. Resolve .spec DERIVES_FROM plan/task targets after T2 discovery; enforce cross-file direction, stable-ID uniqueness, hierarchy and cycle rules; calculate readiness, blockers, task/phase/Epic progress, and priority order.
 - [ ] T2B — Add safe graph mutations and migration. Implement atomic reference/ID updates, task tombstones and cleanup eligibility, phase rename rules, and all-or-nothing migration of unambiguous legacy .spec references.
 
-## P2 — workflow CLI, built on the core
+## Stage 2 — workflow CLI, built on the core
 
 - [ ] T3 — Add the unified CLI foundation. Expose check, format, and index repair; keep readable output by default and support JSON for agent use.
 - [ ] T3A — Add create, edit, and link operations. Cover plans, Epics, phases, tasks, and specs; support multiline values, reference arrays, claims, priority, labels, comments, and atomic writes.
@@ -47,5 +47,5 @@ Tests should exercise user-facing file and CLI behavior, not private implementat
 
 - T1 and all source implementation are gated by completed T0. T1A and T1C may proceed in parallel after T1 if agents keep workflow models separate from .spec semantic files; do not add a second physical-line parser.
 - T2 depends on the artifact and reference contracts from T1A/T1B/T1C. T2A and T2B depend on T2.
-- P2 tasks depend on P1 behavior. T3A and T3B can proceed in parallel only after command and model contracts are stable.
+- Stage 2 tasks depend on Stage 1 behavior. T3A and T3B can proceed in parallel only after command and model contracts are stable.
 - Do not implement extra relationship kinds or Beads workflow gates without a concrete requirement.

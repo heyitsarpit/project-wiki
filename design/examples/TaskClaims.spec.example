@@ -27,9 +27,11 @@ algorithm
         1. Parse the artifact kind, stable ID, and optional local object ID.
             Preserve every qualifier so a local reference has the same form as a cross-file reference.
             Reject unqualified legacy references instead of guessing which file or declaration they mean.
-        2. Resolve the target through repository discovery for its artifact kind.
-            Use the workflow folders for plans and tasks, and `spec.index` for distributed specs.
-        3. Check the source-to-target direction and return the target or a diagnostic.
+        2. Resolve local @spec references against declarations in this file.
+            Check that coverage.proven-by points only to local test declarations.
+        3. Preserve top-level DERIVES_FROM references for repository lookup after discovery.
+            T2 discovers workflow artifacts and specs; T2A resolves the plan/task targets.
+        4. Check local target kinds and return a local target or a diagnostic.
             The diagnostic names both the source and target logical IDs.
 
     argument
@@ -39,7 +41,10 @@ algorithm
 coverage
     @spec.TaskClaims.R1
         enforced-by [@spec.TaskClaims.I1]
-        proven-by [@task.RebuildWorkflow.T1A]
+        proven-by [@spec.TaskClaims.T1]
     @spec.TaskClaims.R2
         enforced-by [@spec.TaskClaims.I1]
-        proven-by [@task.RebuildWorkflow.T1A]
+        proven-by [@spec.TaskClaims.T1]
+
+tests
+    T1 Resolves the local claim identity and rejects unknown local declarations.

@@ -30,8 +30,8 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Plans live at workflow/plans/<plan-id>.plan.
 - Each Epic is a directory at workflow/tasks/<epic-id>/, with an epic.task metadata file.
 - Each phase has one task file containing all tasks in that Epic phase: workflow/tasks/<epic-id>/<phase-id>.task.
-- .spec files remain distributed beside relevant code.
-- The repository root spec.index contains only newline-separated, repository-relative file paths. It contains no IDs or other metadata. workflow index repair discovers specs and writes the index deterministically. If any discovered spec is invalid or has a duplicate logical ID, repair reports diagnostics and leaves the index unchanged.
+- .spec files remain distributed beside relevant code. Discovery scans candidate .spec files independently of spec.index, pruning .git, node_modules, generated output, and test/fixtures. Same-basename specs are allowed because paths, not basenames, identify files.
+- The repository root spec.index contains only sorted, newline-separated, POSIX repository-relative file paths. It contains no IDs or other metadata. Index repair preflights candidate specs for parse/local-schema errors and duplicate spec IDs, then writes atomically; any preflight error leaves the index unchanged. Cross-file reference lookup and graph validation belong to T2A.
 - A reference resolves by logical ID through repository discovery, not by embedding the source file path.
 
 ### Grammar and examples
@@ -80,6 +80,9 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Keep the spec Name header, local declaration IDs, section structure, four-space nesting, and surrounding Markdown behavior.
 - References to local objects become qualified, such as @spec.TaskClaims.R1. Cross-artifact references use @plan... and @task....
 - Reference collections use arrays where multiple targets are allowed.
+- A .spec has one optional top-level DERIVES_FROM array. Its entries may mix qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
+- Local declaration links use @spec-qualified references or arrays of them. coverage.proven-by contains only local @spec-qualified test references.
+- Other .spec field cardinalities remain syntax proposals unless listed here.
 - Preserve path metadata such as location and realized-by as paths, not logical object references.
 - Do not support the legacy reference syntax in the normal parser.
 - Provide a one-time migration. It recognizes unambiguous existing references, previews every file, and refuses all writes if any reference is ambiguous. Migration writes atomically.
@@ -113,8 +116,8 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 
 1. Specify the typed models and serialized grammar for plans, Epics, phases, tasks, and upgraded specs, including arrays and multiline text.
 2. Implement parsing and canonical formatting for plan and task files; upgrade spec reference parsing and formatting without a legacy reader.
-3. Implement repository discovery for included workflow folders and distributed specs; make spec.index repair sorted, path-based, and atomic.
-4. Implement stable ID lookup, qualified reference resolution, relationship validation, direction rules, uniqueness, and cycle diagnostics.
+3. Implement repository discovery for included workflow folders and distributed specs; scan candidate .spec files independently of spec.index, apply the discovery exclusions above, preflight parse/local-schema validity and duplicate spec IDs, and make spec.index repair sorted, POSIX-path-based, and atomic.
+4. Implement stable ID lookup, cross-file reference resolution, relationship validation, direction rules, uniqueness, and cycle diagnostics.
 5. Implement task graph calculations for parent/child structure, blockers, readiness, claims, priorities, tombstones, and leaf-based progress.
 6. Implement safe ID/phase renames and the one-time spec-reference migration with preview and all-or-nothing writes.
 
