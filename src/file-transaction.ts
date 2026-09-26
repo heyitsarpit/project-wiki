@@ -11,6 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { compareRepositoryText } from "./repository-order.js";
 
 export interface FileChange {
   /** POSIX repository-relative path. */
@@ -321,7 +322,7 @@ async function preflight(
   }
   return {
     prepared: prepared.sort((left, right) =>
-      left.preview.path < right.preview.path ? -1 : left.preview.path > right.preview.path ? 1 : 0,
+      compareRepositoryText(left.preview.path, right.preview.path),
     ),
     directories,
     ...(createDirectoryMode !== undefined ? { createDirectoryMode } : {}),
@@ -548,7 +549,7 @@ export async function applyFileTransaction(
 
     const targetParents = [
       ...new Set(prepared.map(({ absolutePath }) => dirname(absolutePath))),
-    ].sort();
+    ].sort(compareRepositoryText);
     for (const directoryPath of targetParents) {
       await checkParents(root, join(directoryPath, "hard-link-probe"));
       try {

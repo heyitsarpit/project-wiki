@@ -279,6 +279,65 @@ test("preflights hard-link support in every target parent before moving original
   assert.deepEqual(await readdir(secondParent), ["b.txt"]);
 });
 
+test("orders preview paths by Unicode scalar value regardless of input order", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-unicode-preview-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "🧭"));
+  await mkdir(join(root, "\uE000"));
+
+  const changes = [
+    { path: "🧭/compass.txt", expected: null, content: "compass" },
+    { path: "\uE000/private.txt", expected: null, content: "private" },
+  ] as const;
+
+  for (const orderedChanges of [changes, [...changes].reverse()]) {
+    const result = await applyFileTransaction(root, orderedChanges, { dryRun: true });
+    assert.deepEqual(
+      result.preview.map(({ path }) => path),
+      ["\uE000/private.txt", "🧭/compass.txt"],
+    );
+  }
+});
+
+test("probes target parents in Unicode scalar order and reports the first failure", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-unicode-probe-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const compassParent = join(root, "🧭");
+  const privateParent = join(root, "\uE000");
+  await mkdir(compassParent);
+  await mkdir(privateParent);
+  await writeFile(join(compassParent, "compass.txt"), "old compass");
+  await writeFile(join(privateParent, "private.txt"), "old private");
+
+  const changes = [
+    { path: "🧭/compass.txt", expected: "old compass", content: "new compass" },
+    { path: "\uE000/private.txt", expected: "old private", content: "new private" },
+  ] as const;
+
+  for (const orderedChanges of [changes, [...changes].reverse()]) {
+    const probedParents: string[] = [];
+    await assert.rejects(
+      applyFileTransaction(root, orderedChanges, {
+        probeHardLinkSupport: async (directoryPath) => {
+          probedParents.push(directoryPath);
+          throw Object.assign(new Error("operation not supported"), { code: "ENOTSUP" });
+        },
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof FileTransactionPreflightError);
+        assert.equal(error.code, "HARD_LINK_UNSUPPORTED");
+        assert.equal(error.message, "Hard links are not supported in target directory \uE000.");
+        return true;
+      },
+    );
+    assert.deepEqual(probedParents, [privateParent]);
+    assert.equal(await readFile(join(compassParent, "compass.txt"), "utf8"), "old compass");
+    assert.equal(await readFile(join(privateParent, "private.txt"), "utf8"), "old private");
+    assert.deepEqual((await readdir(compassParent)).sort(), ["compass.txt"]);
+    assert.deepEqual((await readdir(privateParent)).sort(), ["private.txt"]);
+  }
+});
+
 test("rolls back task deletion when an unchanged Markdown reference changes during commit", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-reference-snapshot-race-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
