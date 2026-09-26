@@ -43,6 +43,7 @@ export interface SpecIndexRepairResult {
 }
 
 export interface SpecIndexRepairOptions {
+  readonly dryRun?: boolean;
   /** Additional caller-owned state check run at each transaction snapshot boundary. */
   readonly assertReadSnapshot?: () => Promise<void>;
 }
@@ -353,6 +354,7 @@ async function repairSpecIndexUnlocked(
     return { paths, diagnostics: [], written: false };
   }
   const transaction = await applyFileTransaction(root, change, {
+    dryRun: options.dryRun,
     assertReadSnapshot,
   });
   return { paths, diagnostics: [], written: transaction.written };
