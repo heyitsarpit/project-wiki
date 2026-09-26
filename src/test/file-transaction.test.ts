@@ -59,6 +59,162 @@ test("preflights the whole set and rolls back caught install failures; crashes a
   assert.deepEqual((await readdir(root)).sort(), ["a.txt", "b.txt"]);
 });
 
+test("treats an equal-content change as a no-op without staging or probing", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-no-op-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const targetPath = join(root, "unchanged.txt");
+  await writeFile(targetPath, "same content");
+  const before = await lstat(targetPath);
+
+  const result = await applyFileTransaction(
+    root,
+    [{ path: "unchanged.txt", expected: "same content", content: "same content" }],
+    {
+      linkFile: async () => {
+        throw new Error("no-op transaction must not install a stage");
+      },
+      probeHardLinkSupport: async () => {
+        throw new Error("no-op transaction must not probe hard links");
+      },
+    },
+  );
+
+  const after = await lstat(targetPath);
+  assert.deepEqual(result, { preview: [], written: false, cleanupWarnings: [] });
+  assert.equal(after.ino, before.ino);
+  assert.equal(after.mode & 0o777, before.mode & 0o777);
+  assert.deepEqual(await readdir(root), ["unchanged.txt"]);
+});
+
+test("dry-runs mixed file changes without touching repository state", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-dry-run-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "update.txt"), "before update");
+  await writeFile(join(root, "delete.txt"), "before delete");
+
+  const result = await applyFileTransaction(
+    root,
+    [
+      { path: "update.txt", expected: "before update", content: "after update" },
+      { path: "new.txt", expected: null, content: "new file" },
+      { path: "delete.txt", expected: "before delete", content: null },
+    ],
+    {
+      dryRun: true,
+      renameFile: async () => {
+        throw new Error("dry-run must not move originals");
+      },
+      linkFile: async () => {
+        throw new Error("dry-run must not install stages");
+      },
+      probeHardLinkSupport: async () => {
+        throw new Error("dry-run must not probe hard links");
+      },
+      removeBackup: async () => {
+        throw new Error("dry-run must not remove backups");
+      },
+    },
+  );
+
+  assert.deepEqual(result, {
+    preview: [
+      { path: "delete.txt", action: "delete", before: "before delete", after: null },
+      { path: "new.txt", action: "create", before: null, after: "new file" },
+      { path: "update.txt", action: "update", before: "before update", after: "after update" },
+    ],
+    written: false,
+    cleanupWarnings: [],
+  });
+  assert.deepEqual(await readdir(root), ["delete.txt", "update.txt"]);
+  assert.equal(await readFile(join(root, "delete.txt"), "utf8"), "before delete");
+  assert.equal(await readFile(join(root, "update.txt"), "utf8"), "before update");
+});
+
+test("returns a no-write result for an empty change set", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-empty-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "kept.txt"), "unchanged");
+
+  const result = await applyFileTransaction(root, [], {
+    linkFile: async () => {
+      throw new Error("empty transaction must not install stages");
+    },
+    probeHardLinkSupport: async () => {
+      throw new Error("empty transaction must not probe hard links");
+    },
+  });
+
+  assert.deepEqual(result, { preview: [], written: false, cleanupWarnings: [] });
+  assert.deepEqual(await readdir(root), ["kept.txt"]);
+  assert.equal(await readFile(join(root, "kept.txt"), "utf8"), "unchanged");
+});
+
+test("seeded transaction faults leave the no-op target alone and roll back changed targets", async (t) => {
+  for (const seed of [1, 24301, 12648430]) {
+    for (const caseIndex of [0, 1, 2, 3]) {
+      await t.test(`seed ${seed}, case ${caseIndex}`, async (t) => {
+        const root = await mkdtemp(join(tmpdir(), "workflow-file-transaction-fuzz-"));
+        t.after(async () => rm(root, { recursive: true, force: true }));
+        const suffix = `${seed}-${caseIndex}`;
+        const paths = ["a-noop.txt", "b-one.txt", "c-two.txt", "d-three.txt"] as const;
+        const before = new Map<string, string>([
+          [paths[0], `same content ${suffix}`],
+          [paths[1], `before one ${suffix}`],
+          [paths[2], `before two ${suffix}`],
+          [paths[3], `before three ${suffix}`],
+        ]);
+        for (const [path, content] of before) await writeFile(join(root, path), content);
+        const noOpBefore = await lstat(join(root, paths[0]));
+        const changedPaths = paths.slice(1);
+        const changes = [
+          {
+            path: paths[0],
+            expected: before.get(paths[0])!,
+            content: before.get(paths[0])!,
+          },
+          ...changedPaths.map((path) => ({
+            path,
+            expected: before.get(path)!,
+            content: `after ${path} ${suffix}`,
+          })),
+        ];
+        const rotation = (seed + caseIndex) % changes.length;
+        const inputOrder = [...changes.slice(rotation), ...changes.slice(0, rotation)];
+        const failOnInstall = (caseIndex % changedPaths.length) + 1;
+        let installCount = 0;
+        let failedTarget: string | undefined;
+
+        await assert.rejects(
+          applyFileTransaction(root, inputOrder, {
+            linkFile: async (from, to) => {
+              if (from.endsWith(".tmp")) {
+                installCount += 1;
+                if (installCount === failOnInstall) {
+                  failedTarget = to;
+                  throw new Error(`injected transaction-fault seed=${seed} case=${caseIndex}`);
+                }
+              }
+              await link(from, to);
+            },
+          }),
+          new RegExp(`injected transaction-fault seed=${seed} case=${caseIndex}`),
+        );
+
+        assert.equal(
+          failedTarget,
+          join(root, changedPaths[failOnInstall - 1]!),
+          `transaction-fault seed=${seed} case=${caseIndex}`,
+        );
+        for (const [path, content] of before) {
+          assert.equal(await readFile(join(root, path), "utf8"), content);
+        }
+        assert.equal((await lstat(join(root, paths[0]))).ino, noOpBefore.ino);
+        assert.deepEqual((await readdir(root)).sort(), [...paths].sort());
+      });
+    }
+  }
+});
+
 test("surfaces an aggregate error when rollback itself fails", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-rollback-error-"));
   t.after(async () => rm(root, { recursive: true, force: true }));

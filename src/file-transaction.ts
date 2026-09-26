@@ -311,6 +311,7 @@ async function preflight(
     if (change.content === null && existingContent === null) {
       throw new Error(`Cannot delete missing file: ${path}`);
     }
+    if (existingContent !== null && existingContent === change.content) continue;
     const action =
       existingContent === null ? "create" : change.content === null ? "delete" : "update";
     prepared.push({
