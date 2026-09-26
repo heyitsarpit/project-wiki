@@ -150,6 +150,7 @@ test("migration rolls back earlier targets when a later target is edited during 
   const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-multi-file-race-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const firstInput = await readFile(inputFixture, "utf8");
+  const firstExpected = await readFile(expectedFixture, "utf8");
   const secondInput = firstInput.replaceAll("MigrationSlice", "OtherMigrationSlice");
   const firstPath = join(root, "src/A.spec");
   const secondPath = join(root, "src/B.spec");
@@ -157,16 +158,17 @@ test("migration rolls back earlier targets when a later target is edited during 
   await writeRepositoryFile(root, "src/B.spec", secondInput);
   const concurrentSecond = `${secondInput}\n# external edit\n`;
 
-  let snapshotChecks = 0;
+  let externalEditApplied = false;
   const migration = migrateSpecReferences(root, {
     assertReadSnapshot: async () => {
-      snapshotChecks += 1;
-      if (snapshotChecks === 4) await writeFile(secondPath, concurrentSecond, "utf8");
+      if (externalEditApplied || (await readFile(firstPath, "utf8")) !== firstExpected) return;
+      externalEditApplied = true;
+      await writeFile(secondPath, concurrentSecond, "utf8");
     },
   });
 
   await assert.rejects(migration, /File changed after preflight: src\/B\.spec/);
-  assert.equal(snapshotChecks, 4);
+  assert.equal(externalEditApplied, true);
   assert.equal(await readFile(firstPath, "utf8"), firstInput);
   assert.equal(await readFile(secondPath, "utf8"), concurrentSecond);
 });
