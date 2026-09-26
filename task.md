@@ -47,10 +47,10 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 
 ## Stage 2 — workflow CLI, built on the core
 
-- [ ] T3 — Implement the first `workflow` routes on the five-family dispatcher (`check`, `write`, `query`, `repair`, `data`).
+- [x] T3 — Implement the first `workflow` routes on the five-family dispatcher (`check`, `write`, `query`, `repair`, `data`).
   - **Scope:** Implement `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and `workflow repair index [--dry-run]`. Check the repository, format supported files, and preflight discovery before atomically rebuilding the path-only index. Human-readable output is default. `--json` writes one machine-readable result to stdout, including check diagnostics; usage and operational errors go to stderr.
   - **Revisable defaults:** Current directory is the repository root; `--root <dir>` selects another root; omitted format path means the whole repository. Exact flags and nested spellings remain proposals.
-  - **Slices:** [x] T3.1 five-family dispatcher and shared output/error contract (bootstrap); [x] T3.2 repository check; [ ] T3.3 format repair; [ ] T3.4 index repair. T2C.6 later refactors the dispatcher and migrates T3.2 to Effect CLI.
+  - **Slices:** [x] T3.1 five-family dispatcher and shared output/error contract (bootstrap); [x] T3.2 repository check; [x] T3.3 format repair; [x] T3.4 index repair. T2C.6 later refactors the dispatcher and migrates T3.2 to Effect CLI.
   - **TDD cases:** T3.2 fixtures cover help/version and successful check exit `0`; invalid repository/content returns `1` while JSON check diagnostics stay on stdout; malformed/unknown commands and invalid/missing arguments return `2`. The shared exit contract also assigns `1` to lock/transaction/other operational failures, conflicts, and `repair format --check` finding changes. Cover human/JSON checks, stderr routing, missing/stale index, duplicate spec IDs, and refusal without writes.
   - **Depends/contracts:** T2 and T2A. T3.1 precedes the T3.2 bootstrap; T3.2's initial read-only check integration precedes T2C.4 extraction. T2C.6 then refactors T3.1 and routes T3.2 through typed commands before T3.3/T3.4. T2C gates all mutating routes. BUILD_PLAN.md “Files and discovery”, “Schema and parser ownership”, “Repository consistency and write guarantees”, and “CLI construction”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
 - [ ] T3A — Implement CLI mutations for plans, Epics, phases, tasks, and distributed specs.
