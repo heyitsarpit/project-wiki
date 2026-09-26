@@ -393,3 +393,203 @@ test("Plan ID rename preserves the source file mode at its new path", async (t) 
   assert.equal(result.written, true);
   assert.equal((await lstat(join(root, "workflow/plans/NewPlan.plan"))).mode & 0o777, 0o640);
 });
+
+test("Epic rename previews and moves its files, rewrites typed task namespaces, and preserves modes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-epic-rename-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/OldEpic/epic.task",
+    "epic OldEpic\n    title Old Epic\n    status active\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/OldEpic/P1.task",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n        T2\n            title Second\n            status open\n            priority P1\n            PARENT [@task.OldEpic.T1]\n            BLOCKED_BY [@task.OldEpic.T1]\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/OldEpic/P2.task",
+    "phase P2\n    title Verify\n    tasks\n        T3\n            title Third\n            status open\n            priority P2\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/Consumer/epic.task",
+    "epic Consumer\n    title Consumer\n    status active\n    BLOCKED_BY [@task.OldEpic.T1]\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/Consumer/P1.task",
+    "phase P1\n    title Consume\n    tasks\n        T9\n            title Consumer task\n            status open\n            priority P2\n            BLOCKED_BY [@task.OldEpic.T2]\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/plans/Workflow.plan",
+    "plan Workflow\n    title Workflow\n    goal\n        Preserve valid provenance.\n    outcomes\n        O1 Keep plan references stable.\n",
+  );
+  const specSource =
+    "spec EpicMigrationSpec\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@plan.Workflow.O1, @task.OldEpic.T2]\n";
+  await writeFixture(root, "specs/distributed.spec", specSource);
+  const markdownSource =
+    "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nDERIVES_FROM [@task.OldEpic.T3]\r\n```\r\n\r\nKeep this suffix.\r\n";
+  await writeFixture(root, "notes/trace.md", markdownSource);
+  const indexSource = "specs/distributed.spec\n";
+  await writeFixture(root, "spec.index", indexSource);
+
+  const oldEpicPath = join(root, "workflow/tasks/OldEpic/epic.task");
+  const oldPhaseOnePath = join(root, "workflow/tasks/OldEpic/P1.task");
+  const oldPhaseTwoPath = join(root, "workflow/tasks/OldEpic/P2.task");
+  await chmod(oldEpicPath, 0o640);
+  await chmod(oldPhaseOnePath, 0o604);
+  await chmod(oldPhaseTwoPath, 0o600);
+  const originalFiles = await Promise.all(
+    [oldEpicPath, oldPhaseOnePath, oldPhaseTwoPath].map((path) => readFile(path, "utf8")),
+  );
+
+  const preview = await renameLogicalId(root, {
+    kind: "epic",
+    oldId: "OldEpic",
+    newId: "NewEpic",
+    dryRun: true,
+  });
+
+  assert.deepEqual(preview.diagnostics, []);
+  assert.equal(preview.written, false);
+  assert.deepEqual(
+    preview.preview
+      .filter(({ path }) => path.startsWith("workflow/tasks/"))
+      .map(({ path, action }) => [path, action]),
+    [
+      ["workflow/tasks/Consumer/P1.task", "update"],
+      ["workflow/tasks/Consumer/epic.task", "update"],
+      ["workflow/tasks/NewEpic/P1.task", "create"],
+      ["workflow/tasks/NewEpic/P2.task", "create"],
+      ["workflow/tasks/NewEpic/epic.task", "create"],
+      ["workflow/tasks/OldEpic/P1.task", "delete"],
+      ["workflow/tasks/OldEpic/P2.task", "delete"],
+      ["workflow/tasks/OldEpic/epic.task", "delete"],
+    ],
+  );
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+  assert.deepEqual(
+    await Promise.all(
+      [oldEpicPath, oldPhaseOnePath, oldPhaseTwoPath].map((path) => readFile(path, "utf8")),
+    ),
+    originalFiles,
+  );
+  assert.equal(await readFile(join(root, "specs/distributed.spec"), "utf8"), specSource);
+  assert.equal(await readFile(join(root, "notes/trace.md"), "utf8"), markdownSource);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), indexSource);
+
+  const result = await renameLogicalId(root, {
+    kind: "epic",
+    oldId: "OldEpic",
+    newId: "NewEpic",
+  });
+
+  assert.equal(result.written, true);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/NewEpic/epic.task"), "utf8"),
+    "epic NewEpic\n    title Old Epic\n    status active\n",
+  );
+  const movedPhaseOne = await readFile(join(root, "workflow/tasks/NewEpic/P1.task"), "utf8");
+  assert.match(movedPhaseOne, /phase P1/);
+  assert.match(movedPhaseOne, /PARENT \[@task\.NewEpic\.T1\]/);
+  assert.match(movedPhaseOne, /BLOCKED_BY \[@task\.NewEpic\.T1\]/);
+  assert.match(
+    await readFile(join(root, "workflow/tasks/Consumer/epic.task"), "utf8"),
+    /BLOCKED_BY \[@task\.NewEpic\.T1\]/,
+  );
+  assert.match(
+    await readFile(join(root, "workflow/tasks/Consumer/P1.task"), "utf8"),
+    /BLOCKED_BY \[@task\.NewEpic\.T2\]/,
+  );
+  assert.equal(
+    await readFile(join(root, "specs/distributed.spec"), "utf8"),
+    specSource.replace("@task.OldEpic.T2", "@task.NewEpic.T2"),
+  );
+  assert.equal(
+    await readFile(join(root, "notes/trace.md"), "utf8"),
+    markdownSource.replace("@task.OldEpic.T3", "@task.NewEpic.T3"),
+  );
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), indexSource);
+  assert.deepEqual(
+    await Promise.all(
+      ["epic.task", "P1.task", "P2.task"].map(
+        async (name) => (await lstat(join(root, "workflow/tasks/NewEpic", name))).mode & 0o777,
+      ),
+    ),
+    [0o640, 0o604, 0o600],
+  );
+  await assert.rejects(lstat(join(root, "workflow/tasks/OldEpic")), { code: "ENOENT" });
+});
+
+test("Epic rename collision and invalid repository preflight leave every source untouched", async (t) => {
+  const collisionRoot = await mkdtemp(join(tmpdir(), "workflow-t2b-epic-collision-"));
+  t.after(async () => rm(collisionRoot, { recursive: true, force: true }));
+  const oldEpic = "epic OldEpic\n    title Old Epic\n    status active\n";
+  const newEpic = "epic NewEpic\n    title New Epic\n    status active\n";
+  const oldPhase =
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n";
+  const newPhase =
+    "phase P1\n    title Build\n    tasks\n        T9\n            title Other\n            status open\n            priority P1\n";
+  await writeFixture(collisionRoot, "workflow/tasks/OldEpic/epic.task", oldEpic);
+  await writeFixture(collisionRoot, "workflow/tasks/OldEpic/P1.task", oldPhase);
+  await writeFixture(collisionRoot, "workflow/tasks/NewEpic/epic.task", newEpic);
+  await writeFixture(collisionRoot, "workflow/tasks/NewEpic/P1.task", newPhase);
+
+  const collision = await renameLogicalId(collisionRoot, {
+    kind: "epic",
+    oldId: "OldEpic",
+    newId: "NewEpic",
+  });
+  assert.equal(collision.written, false);
+  assert.deepEqual(collision.preview, []);
+  assert.equal(collision.diagnostics[0]?.code, "EPIC_RENAME_COLLISION");
+  assert.equal(
+    await readFile(join(collisionRoot, "workflow/tasks/OldEpic/epic.task"), "utf8"),
+    oldEpic,
+  );
+  assert.equal(
+    await readFile(join(collisionRoot, "workflow/tasks/OldEpic/P1.task"), "utf8"),
+    oldPhase,
+  );
+  assert.equal(
+    await readFile(join(collisionRoot, "workflow/tasks/NewEpic/epic.task"), "utf8"),
+    newEpic,
+  );
+  assert.equal(
+    await readFile(join(collisionRoot, "workflow/tasks/NewEpic/P1.task"), "utf8"),
+    newPhase,
+  );
+
+  const invalidRoot = await mkdtemp(join(tmpdir(), "workflow-t2b-epic-invalid-"));
+  t.after(async () => rm(invalidRoot, { recursive: true, force: true }));
+  await writeFixture(invalidRoot, "workflow/tasks/OldEpic/epic.task", oldEpic);
+  await writeFixture(invalidRoot, "workflow/tasks/OldEpic/P1.task", oldPhase);
+  const invalidConsumer =
+    "epic Consumer\n    title Consumer\n    status active\n    BLOCKED_BY [@task.OldEpic.T99]\n";
+  await writeFixture(invalidRoot, "workflow/tasks/Consumer/epic.task", invalidConsumer);
+
+  const invalid = await renameLogicalId(invalidRoot, {
+    kind: "epic",
+    oldId: "OldEpic",
+    newId: "NewEpic",
+  });
+  assert.equal(invalid.written, false);
+  assert.deepEqual(invalid.preview, []);
+  assert.ok(invalid.diagnostics.length > 0);
+  assert.equal(
+    await readFile(join(invalidRoot, "workflow/tasks/OldEpic/epic.task"), "utf8"),
+    oldEpic,
+  );
+  assert.equal(
+    await readFile(join(invalidRoot, "workflow/tasks/OldEpic/P1.task"), "utf8"),
+    oldPhase,
+  );
+  assert.equal(
+    await readFile(join(invalidRoot, "workflow/tasks/Consumer/epic.task"), "utf8"),
+    invalidConsumer,
+  );
+  await assert.rejects(lstat(join(invalidRoot, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+});

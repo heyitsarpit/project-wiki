@@ -1,5 +1,5 @@
-import { lstat, readFile } from "node:fs/promises";
-import { extname, join, resolve } from "node:path";
+import { lstat, readFile, readdir, rmdir } from "node:fs/promises";
+import { basename, extname, join, resolve } from "node:path";
 
 import { parseDocument, validateDocument } from "./document.js";
 import { applyFileTransaction, type FileChange } from "./file-transaction.js";
@@ -45,6 +45,12 @@ export type LogicalIdRenameRequest =
       readonly oldId: string;
       readonly newId: string;
       readonly dryRun?: boolean;
+    }
+  | {
+      readonly kind: "epic";
+      readonly oldId: string;
+      readonly newId: string;
+      readonly dryRun?: boolean;
     };
 
 interface PlanRenameRequest {
@@ -57,6 +63,13 @@ interface PlanRenameRequest {
 interface PlanObjectRenameRequest {
   readonly kind: "plan-object";
   readonly planId: string;
+  readonly oldId: string;
+  readonly newId: string;
+  readonly dryRun?: boolean;
+}
+
+interface EpicRenameRequest {
+  readonly kind: "epic";
   readonly oldId: string;
   readonly newId: string;
   readonly dryRun?: boolean;
@@ -140,7 +153,29 @@ function taskReferenceLineNumbers(
   return linesByPath;
 }
 
-function specTaskReferenceLines(model: SpecModel, epicId: string, taskId: string): Set<number> {
+function epicTaskReferenceLineNumbers(
+  discovery: RepositoryDiscovery,
+  epicId: string,
+): Map<string, Set<number>> {
+  const linesByPath = new Map<string, Set<number>>();
+  const record = (path: string, reference: WorkflowTaskReference) => {
+    if (reference.epicId !== epicId) return;
+    const lines = linesByPath.get(path) ?? new Set<number>();
+    lines.add(reference.line);
+    linesByPath.set(path, lines);
+  };
+  for (const { path, model } of discovery.phases) {
+    for (const task of model.tasks) {
+      for (const reference of [...task.parent, ...task.blockedBy]) record(path, reference);
+    }
+  }
+  for (const { path, model } of discovery.epics) {
+    for (const reference of model.blockedBy) record(path, reference);
+  }
+  return linesByPath;
+}
+
+function specTaskReferenceLines(model: SpecModel, epicId: string, taskId?: string): Set<number> {
   const lines = new Set<number>();
   for (const root of model.roots) {
     const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
@@ -151,13 +186,31 @@ function specTaskReferenceLines(model: SpecModel, epicId: string, taskId: string
         (reference) =>
           reference.artifactKind === "task" &&
           reference.artifactId === epicId &&
-          reference.objectId === taskId,
+          (taskId === undefined || reference.objectId === taskId),
       )
     ) {
       lines.add(root.line);
     }
   }
   return lines;
+}
+
+function replaceEpicTaskNamespaceOnLines(
+  source: string,
+  lineNumbers: ReadonlySet<number>,
+  oldEpicId: string,
+  newEpicId: string,
+): string {
+  const oldPrefix = `@task.${oldEpicId}.`;
+  const newPrefix = `@task.${newEpicId}.`;
+  const edits = [...lineNumbers].flatMap((lineNumber) => {
+    const span = sourceLineSpan(source, lineNumber);
+    if (!span) throw new Error(`Cannot edit missing source line ${lineNumber}.`);
+    const line = source.slice(span.start, span.end);
+    const replacement = line.split(oldPrefix).join(newPrefix);
+    return replacement === line ? [] : [{ ...span, replacement }];
+  });
+  return applySourceEdits(source, edits);
 }
 
 function planReferenceLineNumbers(
@@ -289,32 +342,84 @@ function replaceProposedArtifacts(
       diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
     });
   }
-  const phases: DiscoveredArtifact<PhaseTasksModel>[] = discovery.phases.map((artifact) => {
+  const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
+  const seenPhasePaths = new Set<string>();
+  for (const artifact of discovery.phases) {
+    seenPhasePaths.add(artifact.path);
     const change = changes.get(artifact.path);
-    if (!change?.content) return artifact;
+    if (change?.content === null) continue;
+    if (change === undefined) {
+      phases.push(artifact);
+      continue;
+    }
     const parsed = parsePhaseTasks(change.content, artifact.path);
-    return {
+    phases.push({
       path: artifact.path,
       model: parsed.model,
       diagnostics: diagnosticsFromWorkflowArtifact(artifact.path, parsed.diagnostics),
-    };
-  });
-  const epics: DiscoveredArtifact<EpicModel>[] = discovery.epics.map((artifact) => {
+    });
+  }
+  for (const change of changes.values()) {
+    if (
+      change.content === null ||
+      !change.path.startsWith("workflow/tasks/") ||
+      !change.path.endsWith(".task") ||
+      change.path.endsWith("/epic.task") ||
+      seenPhasePaths.has(change.path)
+    ) {
+      continue;
+    }
+    const parsed = parsePhaseTasks(change.content, change.path);
+    phases.push({
+      path: change.path,
+      model: parsed.model,
+      diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
+    });
+  }
+  const epics: DiscoveredArtifact<EpicModel>[] = [];
+  const seenEpicPaths = new Set<string>();
+  for (const artifact of discovery.epics) {
+    seenEpicPaths.add(artifact.path);
     const change = changes.get(artifact.path);
-    if (!change?.content) return artifact;
+    if (change?.content === null) continue;
+    if (change === undefined) {
+      epics.push(artifact);
+      continue;
+    }
     const parsed = parseEpicTask(change.content, artifact.path);
-    return {
+    epics.push({
       path: artifact.path,
       model: parsed.model,
       diagnostics: diagnosticsFromWorkflowArtifact(artifact.path, parsed.diagnostics),
-    };
-  });
-  const specs: DiscoveredArtifact<SpecModel>[] = discovery.specs.map((artifact) => {
+    });
+  }
+  for (const change of changes.values()) {
+    if (
+      change.content === null ||
+      !change.path.startsWith("workflow/tasks/") ||
+      !change.path.endsWith("/epic.task") ||
+      seenEpicPaths.has(change.path)
+    ) {
+      continue;
+    }
+    const parsed = parseEpicTask(change.content, change.path);
+    epics.push({
+      path: change.path,
+      model: parsed.model,
+      diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
+    });
+  }
+  const specs: DiscoveredArtifact<SpecModel>[] = [];
+  for (const artifact of discovery.specs) {
     const change = changes.get(artifact.path);
-    if (!change?.content) return artifact;
+    if (change === undefined) {
+      specs.push(artifact);
+      continue;
+    }
+    if (change.content === null) continue;
     const document = parseDocument(change.content, "spec");
     const parsed = validateDocument(document);
-    return {
+    specs.push({
       path: artifact.path,
       model: parsed.model,
       diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
@@ -323,14 +428,15 @@ function replaceProposedArtifacts(
         line,
         message,
       })),
-    };
-  });
+    });
+  }
   for (const artifact of markdownSpecs) {
     const change = changes.get(artifact.path);
-    if (!change?.content) {
+    if (change === undefined) {
       specs.push({ path: artifact.path, model: artifact.model, diagnostics: [] });
       continue;
     }
+    if (change.content === null) continue;
     const document = parseDocument(change.content, "markdown");
     const parsed = validateDocument(document);
     specs.push({
@@ -545,6 +651,239 @@ async function renamePlanObjectId(
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
+async function renameEpicId(
+  rootDirectory: string,
+  discovery: RepositoryDiscovery,
+  request: EpicRenameRequest,
+): Promise<MutationResult> {
+  const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
+  const sourceEpics = discovery.epics.filter(({ model }) => model.id === request.oldId);
+  const filePath = `workflow/tasks/${request.oldId}/epic.task`;
+  if (
+    !identityPattern.test(request.newId) ||
+    request.oldId === request.newId ||
+    sourceEpics.length !== 1
+  ) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "INVALID_EPIC_RENAME",
+          filePath,
+          line: 1,
+          message: "Epic rename requires one existing Epic and a different valid Epic ID.",
+        },
+      ],
+      written: false,
+    };
+  }
+  if (request.oldId.toLowerCase() === request.newId.toLowerCase()) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "CASE_ONLY_EPIC_RENAME",
+          filePath,
+          line: sourceEpics[0]!.model.line,
+          message:
+            "Case-only Epic ID renames are unsupported because repository filesystems may be case-insensitive.",
+        },
+      ],
+      written: false,
+    };
+  }
+  if (discovery.epics.some(({ model }) => model.id === request.newId)) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "EPIC_RENAME_COLLISION",
+          filePath,
+          line: sourceEpics[0]!.model.line,
+          message: `Epic ID ${request.newId} already exists.`,
+        },
+      ],
+      written: false,
+    };
+  }
+
+  const root = resolve(rootDirectory);
+  const sourceDirectoryRelative = `workflow/tasks/${request.oldId}`;
+  const destinationDirectoryRelative = `workflow/tasks/${request.newId}`;
+  const sourceDirectory = join(root, sourceDirectoryRelative);
+  const destinationDirectory = join(root, destinationDirectoryRelative);
+  try {
+    const sourceDetails = await lstat(sourceDirectory);
+    if (sourceDetails.isSymbolicLink() || !sourceDetails.isDirectory()) {
+      throw new Error("Epic source path is not a real directory.");
+    }
+  } catch (error) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "EPIC_RENAME_SOURCE_PATH",
+          filePath,
+          line: sourceEpics[0]!.model.line,
+          message: error instanceof Error ? error.message : "Epic source directory is unavailable.",
+        },
+      ],
+      written: false,
+    };
+  }
+  try {
+    await lstat(destinationDirectory);
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "EPIC_RENAME_DESTINATION_EXISTS",
+          filePath: `${destinationDirectoryRelative}/epic.task`,
+          line: 1,
+          message: `Destination directory ${destinationDirectoryRelative} already exists.`,
+        },
+      ],
+      written: false,
+    };
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+  }
+
+  const sourcePhases = discovery.phases.filter(({ model }) => model.epicId === request.oldId);
+  const movedArtifacts: {
+    readonly path: string;
+    readonly model: EpicModel | PhaseTasksModel;
+    readonly kind: "epic" | "phase";
+  }[] = [
+    ...sourceEpics.map((artifact) => ({ ...artifact, kind: "epic" as const })),
+    ...sourcePhases.map((artifact) => ({ ...artifact, kind: "phase" as const })),
+  ];
+  const expectedNames = new Set(movedArtifacts.map(({ path }) => basename(path)));
+  const directoryEntries = await readdir(sourceDirectory, { withFileTypes: true });
+  if (
+    directoryEntries.length !== expectedNames.size ||
+    directoryEntries.some((entry) => !entry.isFile() || !expectedNames.has(entry.name))
+  ) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "EPIC_RENAME_UNSUPPORTED_ENTRY",
+          filePath: sourceDirectoryRelative,
+          line: 1,
+          message:
+            "Epic rename requires every source-directory entry to be a discovered regular workflow task file.",
+        },
+      ],
+      written: false,
+    };
+  }
+
+  const changes = new Map<string, FileChange>();
+  const referencesByPath = epicTaskReferenceLineNumbers(discovery, request.oldId);
+  const movedPaths = new Set(movedArtifacts.map(({ path }) => path));
+  for (const artifact of movedArtifacts) {
+    const source = await readFile(join(root, artifact.path), "utf8");
+    const details = await lstat(join(root, artifact.path));
+    if (details.isSymbolicLink() || !details.isFile()) {
+      return {
+        preview: [],
+        diagnostics: [
+          {
+            code: "EPIC_RENAME_SOURCE_FILE",
+            filePath: artifact.path,
+            line: artifact.model.line,
+            message: "Epic rename requires regular source task files.",
+          },
+        ],
+        written: false,
+      };
+    }
+    let updated = replaceEpicTaskNamespaceOnLines(
+      source,
+      referencesByPath.get(artifact.path) ?? new Set(),
+      request.oldId,
+      request.newId,
+    );
+    if (artifact.kind === "epic") {
+      updated = replaceLine(updated, artifact.model.line, (line) => {
+        const header = new RegExp(`^(\\s*epic\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`);
+        if (!header.test(line)) throw new Error(`Could not find Epic header ${request.oldId}.`);
+        return line.replace(header, `$1${request.newId}`);
+      });
+    }
+    const destinationPath = artifact.path.replace(
+      `${sourceDirectoryRelative}/`,
+      `${destinationDirectoryRelative}/`,
+    );
+    changes.set(artifact.path, { path: artifact.path, expected: source, content: null });
+    changes.set(destinationPath, {
+      path: destinationPath,
+      expected: null,
+      content: updated,
+      mode: details.mode & 0o777,
+    });
+  }
+
+  for (const [artifactPath, lines] of referencesByPath) {
+    if (movedPaths.has(artifactPath)) continue;
+    const source = await readFile(join(root, artifactPath), "utf8");
+    addFileChange(
+      changes,
+      artifactPath,
+      source,
+      replaceEpicTaskNamespaceOnLines(source, lines, request.oldId, request.newId),
+    );
+  }
+  for (const artifact of discovery.specs) {
+    const lines = specTaskReferenceLines(artifact.model, request.oldId);
+    if (lines.size === 0) continue;
+    const source = await readFile(join(root, artifact.path), "utf8");
+    addFileChange(
+      changes,
+      artifact.path,
+      source,
+      replaceEpicTaskNamespaceOnLines(source, lines, request.oldId, request.newId),
+    );
+  }
+  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  for (const document of markdownSpecs) {
+    const lines = specTaskReferenceLines(document.model, request.oldId);
+    if (lines.size === 0) continue;
+    addFileChange(
+      changes,
+      document.path,
+      document.source,
+      replaceEpicTaskNamespaceOnLines(document.source, lines, request.oldId, request.newId),
+    );
+  }
+
+  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposedDiagnostics = validateRepository(proposed);
+  if (proposedDiagnostics.length > 0) {
+    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+  }
+  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
+    dryRun: request.dryRun,
+    createDirectories: [destinationDirectoryRelative],
+  });
+  if (!transaction.written) return { ...transaction, diagnostics: [], written: false };
+  const cleanupWarnings = [...transaction.cleanupWarnings];
+  try {
+    await rmdir(sourceDirectory);
+  } catch (error) {
+    cleanupWarnings.push(
+      `Could not remove old Epic directory ${sourceDirectoryRelative}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  return {
+    ...transaction,
+    diagnostics: [],
+    written: true,
+    ...(cleanupWarnings.length > 0 ? { cleanupWarnings } : {}),
+  };
+}
+
 export async function renameLogicalId(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
@@ -556,6 +895,7 @@ export async function renameLogicalId(
   }
   if (request.kind === "plan") return renamePlanId(rootDirectory, discovery, request);
   if (request.kind === "plan-object") return renamePlanObjectId(rootDirectory, discovery, request);
+  if (request.kind === "epic") return renameEpicId(rootDirectory, discovery, request);
   if (!/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) || request.oldId === request.newId) {
     return {
       preview: [],
