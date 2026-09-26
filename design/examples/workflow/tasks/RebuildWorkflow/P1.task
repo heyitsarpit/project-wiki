@@ -20,6 +20,7 @@ phase P1
         T1A
             title Specify stable object IDs and qualified references
             status done
+            priority P2
             PARENT [@task.RebuildWorkflow.T1]
             DERIVES_FROM [@plan.RebuildWorkflow.O1]
             acceptance
@@ -28,6 +29,7 @@ phase P1
         T1B
             title Implement repository-wide graph validation
             status open
+            priority P2
             PARENT [@task.RebuildWorkflow.T1]
             BLOCKED_BY [@task.RebuildWorkflow.T1A]
             DERIVES_FROM [@plan.RebuildWorkflow.C1, @plan.RebuildWorkflow.C2]

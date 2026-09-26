@@ -5,6 +5,7 @@ phase P2
         T2
             title Map and implement the full CLI surface
             status draft
+            priority P2
             BLOCKED_BY [@task.RebuildWorkflow.T1A, @task.RebuildWorkflow.T1B]
             DERIVES_FROM [@plan.RebuildWorkflow.D2]
             SATISFIES [@plan.RebuildWorkflow.O2]
