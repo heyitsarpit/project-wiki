@@ -543,7 +543,11 @@ function assertWorkflowSchemaScenario(scenario: WorkflowSchemaScenario): void {
   assert.equal(result.admitted, scenario.expected.admitted);
   if (scenario.expected.admitted) {
     assert.ok(result.admitted);
-    assert.deepEqual(result.model, scenario.projection, "valid schema decoding must preserve model data");
+    assert.deepEqual(
+      result.model,
+      scenario.projection,
+      "valid schema decoding must preserve model data",
+    );
   }
   assert.deepEqual(
     result.diagnostics.map(({ code, filePath, line, message }) => ({
@@ -2071,7 +2075,10 @@ export async function snapshotTree(root: string): Promise<Record<string, FuzzTre
       const absolutePath = join(directory, entry.name);
       const metadata = await lstat(absolutePath);
       if (metadata.isSymbolicLink()) {
-        setTreeSnapshotEntry(result, path, { kind: "symlink", target: await readlink(absolutePath) });
+        setTreeSnapshotEntry(result, path, {
+          kind: "symlink",
+          target: await readlink(absolutePath),
+        });
       } else if (metadata.isDirectory()) {
         setTreeSnapshotEntry(result, path, { kind: "directory", mode: metadata.mode & 0o7777 });
         await visit(absolutePath, path);
@@ -2092,7 +2099,11 @@ export function assertCompleteTreeState(
   actual: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
   expected: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
 ): void {
-  assert.deepEqual(actual, expected, "filesystem tree differs by path, kind, mode, content, or link target");
+  assert.deepEqual(
+    actual,
+    expected,
+    "filesystem tree differs by path, kind, mode, content, or link target",
+  );
 }
 
 function cloneTreeSnapshot(
@@ -2126,7 +2137,10 @@ export function expectedTreeAfterChanges(
       continue;
     }
     const previous = Object.hasOwn(before, change.path) ? before[change.path] : undefined;
-    assert.ok(!previous || previous.kind === "file", `transaction target ${change.path} is not a file`);
+    assert.ok(
+      !previous || previous.kind === "file",
+      `transaction target ${change.path} is not a file`,
+    );
     setTreeSnapshotEntry(expected, change.path, {
       kind: "file",
       mode:
@@ -2148,7 +2162,11 @@ function assertTargetFileContents(
   for (const [path, content] of Object.entries(contents)) {
     assert.ok(Object.hasOwn(snapshot, path), `transaction target ${path} should be present`);
     assert.equal(snapshot[path]?.kind, "file", `transaction target ${path} should be a file`);
-    assert.equal(snapshotFileContent(snapshot, path), content, `transaction target ${path} content`);
+    assert.equal(
+      snapshotFileContent(snapshot, path),
+      content,
+      `transaction target ${path} content`,
+    );
   }
 }
 
@@ -2196,13 +2214,15 @@ function assertTransactionRollbackTree(
   options: { readonly conflictPath?: string; readonly incompleteRollback?: boolean } = {},
 ): void {
   const expected = cloneTreeSnapshot(before);
-  const exceptionalPath = options.conflictPath ?? (options.incompleteRollback
-    ? changes
-        .filter(({ expected: expectedContent }) => expectedContent !== null)
-        .map(({ path }) => path)
-        .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
-        .at(-1)
-    : undefined);
+  const exceptionalPath =
+    options.conflictPath ??
+    (options.incompleteRollback
+      ? changes
+          .filter(({ expected: expectedContent }) => expectedContent !== null)
+          .map(({ path }) => path)
+          .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0))
+          .at(-1)
+      : undefined);
   if (!exceptionalPath) {
     assertCompleteTreeState(actual, expected);
     return;
@@ -2211,7 +2231,11 @@ function assertTransactionRollbackTree(
   const backupPaths = Object.keys(actual).filter(
     (path) => path.startsWith(`${exceptionalPath}.codex-`) && path.endsWith(".bak"),
   );
-  assert.equal(backupPaths.length, 1, `expected exactly one recovery backup for ${exceptionalPath}`);
+  assert.equal(
+    backupPaths.length,
+    1,
+    `expected exactly one recovery backup for ${exceptionalPath}`,
+  );
   const backupPath = backupPaths[0]!;
   const originalEntry = Object.hasOwn(before, exceptionalPath)
     ? before[exceptionalPath]
