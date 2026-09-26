@@ -1,7 +1,7 @@
 import type { ParsedLayout } from "./parser.js";
 import type { SpecLineNode, SpecModel } from "./spec-model.js";
 import { compareRepositoryText } from "./repository-order.js";
-import { buildSpecModelWithDiagnostics } from "./spec-model.js";
+import { buildSpecModelWithDiagnostics, decodeSpecModelProjection } from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
   parseQualifiedReference,
@@ -806,11 +806,13 @@ function sortDiagnostics(diagnostics: Diagnostic[]): Diagnostic[] {
   );
 }
 
-export function validateSpec(layout: ParsedLayout): {
+function validateSpecWithAdmission(
+  layout: ParsedLayout,
+  admitted: ReturnType<typeof buildSpecModelWithDiagnostics>,
+): {
   model: SpecModel;
   diagnostics: Diagnostic[];
 } {
-  const admitted = buildSpecModelWithDiagnostics(layout);
   const model = admitted.model;
   const diagnostics: Diagnostic[] = admitted.diagnostics.map(({ code, line, message }) => ({
     code,
@@ -818,9 +820,28 @@ export function validateSpec(layout: ParsedLayout): {
     line,
     message,
   }));
+  if (!admitted.admitted) return { model, diagnostics: sortDiagnostics(diagnostics) };
+
   validateLayout(layout, model, diagnostics);
   validateRecordSyntax(model, diagnostics);
   validateReferenceSyntax(model, diagnostics);
   validateReferences(model, diagnostics);
   return { model, diagnostics: sortDiagnostics(diagnostics) };
+}
+
+export function validateSpecProjection(
+  layout: ParsedLayout,
+  projection: unknown,
+): {
+  model: SpecModel;
+  diagnostics: Diagnostic[];
+} {
+  return validateSpecWithAdmission(layout, decodeSpecModelProjection(projection));
+}
+
+export function validateSpec(layout: ParsedLayout): {
+  model: SpecModel;
+  diagnostics: Diagnostic[];
+} {
+  return validateSpecWithAdmission(layout, buildSpecModelWithDiagnostics(layout));
 }

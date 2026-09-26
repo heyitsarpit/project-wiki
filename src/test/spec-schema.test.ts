@@ -5,8 +5,9 @@ import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
 
 import { parseDocument, validateDocument } from "../document.js";
-import { buildSpecModel, decodeSpecModelProjection, SpecModelSchema } from "../spec-model.js";
+import { buildSpecModel, SpecModelSchema } from "../spec-model.js";
 import { parseLayout } from "../parser.js";
+import { validateSpecProjection } from "../validator.js";
 
 function nextValue(state: number): number {
   let value = state | 0;
@@ -103,14 +104,15 @@ test("Spec models decode through the runtime schema and map nested failures to s
         : root,
     ),
   };
-  const admission = decodeSpecModelProjection(malformed);
+  const validation = validateSpecProjection(parseLayout(source), malformed);
 
-  assert.equal(admission.model.name, "SchemaAdmission");
+  assert.equal(validation.model.name, "SchemaAdmission");
+  assert.equal(Schema.is(SpecModelSchema)(validation.model), true);
   assert.deepEqual(
-    admission.diagnostics.map(({ code, line }) => ({ code, line })),
+    validation.diagnostics.map(({ code, line }) => ({ code, line })),
     [{ code: "SPEC_MODEL_SCHEMA", line: sourceField.line }],
   );
-  assert.match(admission.diagnostics[0]?.message ?? "", /roots\[\d+\].children/);
+  assert.match(validation.diagnostics[0]?.message ?? "", /roots\[\d+\].children/);
 });
 
 test("CRLF Markdown fixture retains the unresolved reference source path and line", async () => {

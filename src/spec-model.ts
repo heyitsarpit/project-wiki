@@ -508,6 +508,7 @@ export interface SpecModelSchemaDiagnostic {
 export interface SpecModelBuildResult {
   readonly model: SpecModel;
   readonly diagnostics: readonly SpecModelSchemaDiagnostic[];
+  readonly admitted: boolean;
 }
 
 interface FormattedSchemaIssue {
@@ -542,8 +543,8 @@ function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): numb
   if (Array.isArray(lines) && typeof lines[0]?.number === "number") line = lines[0].number;
 
   for (const part of path) {
-    if (typeof current !== "object" || current === null || !(part in current)) break;
-    current = (current as Record<PropertyKey, unknown>)[part];
+    if (typeof current !== "object" || current === null || !Reflect.has(current, part)) break;
+    current = Reflect.get(current, part);
     if (typeof current !== "object" || current === null) continue;
     const sourceLine = "line" in current ? current.line : undefined;
     const physicalLine = "number" in current ? current.number : undefined;
@@ -561,16 +562,53 @@ function displaySchemaPath(path: readonly PropertyKey[]): string {
   );
 }
 
+function emptySpecModel(name: string): SpecModel {
+  return {
+    name,
+    header: {
+      status: [],
+      basis: [],
+      location: [],
+      realizedBy: [],
+      derivesFrom: [],
+      provides: [],
+    },
+    sections: [],
+    lines: [],
+    roots: [],
+    declarations: [],
+    references: [],
+    requirements: [],
+    openItems: [],
+    modelDefinitions: [],
+    invariants: [],
+    operations: [],
+    coverage: [],
+    attacks: [],
+    tests: [],
+    owners: [],
+  };
+}
+
+function projectionName(projection: unknown): string {
+  if (typeof projection !== "object" || projection === null || !("name" in projection)) {
+    return "";
+  }
+  return typeof projection.name === "string" ? projection.name : "";
+}
+
 export function decodeSpecModelProjection(projection: unknown): SpecModelBuildResult {
   const decoded = Schema.decodeUnknownResult(SpecModelSchema)(projection);
-  if (Result.isSuccess(decoded)) return { model: decoded.success, diagnostics: [] };
+  if (Result.isSuccess(decoded)) {
+    return { model: decoded.success, diagnostics: [], admitted: true };
+  }
 
   const diagnostics = formattedSchemaIssues(decoded.failure.issue).map(({ path, message }) => ({
     code: "SPEC_MODEL_SCHEMA" as const,
     line: diagnosticLine(projection, path),
     message: `${message} at ${displaySchemaPath(path)}.`,
   }));
-  return { model: projection as SpecModel, diagnostics };
+  return { model: emptySpecModel(projectionName(projection)), diagnostics, admitted: false };
 }
 
 export function buildSpecModelWithDiagnostics(layout: ParsedLayout): SpecModelBuildResult {
