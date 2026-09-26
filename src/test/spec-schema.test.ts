@@ -113,6 +113,21 @@ test("Spec models decode through the runtime schema and map nested failures to s
     [{ code: "SPEC_MODEL_SCHEMA", line: sourceField.line }],
   );
   assert.match(validation.diagnostics[0]?.message ?? "", /roots\[\d+\].children/);
+
+  const multipleMalformed = {
+    ...malformed,
+    lines: model.lines.map((line, index) => (index === 9 ? { ...line, content: 42 } : line)),
+  };
+  const multipleValidation = validateSpecProjection(parseLayout(source), multipleMalformed);
+  const repeatedMultipleValidation = validateSpecProjection(parseLayout(source), multipleMalformed);
+  assert.deepEqual(
+    multipleValidation.diagnostics.map(({ code, line }) => ({ code, line })),
+    [
+      { code: "SPEC_MODEL_SCHEMA", line: sourceField.line },
+      { code: "SPEC_MODEL_SCHEMA", line: model.lines[9]!.number },
+    ],
+  );
+  assert.deepEqual(repeatedMultipleValidation.diagnostics, multipleValidation.diagnostics);
 });
 
 test("CRLF Markdown fixture retains the unresolved reference source path and line", async () => {

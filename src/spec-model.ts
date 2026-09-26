@@ -598,7 +598,7 @@ function projectionName(projection: unknown): string {
 }
 
 export function decodeSpecModelProjection(projection: unknown): SpecModelBuildResult {
-  const decoded = Schema.decodeUnknownResult(SpecModelSchema)(projection);
+  const decoded = Schema.decodeUnknownResult(SpecModelSchema, { errors: "all" })(projection);
   if (Result.isSuccess(decoded)) {
     return { model: decoded.success, diagnostics: [], admitted: true };
   }
