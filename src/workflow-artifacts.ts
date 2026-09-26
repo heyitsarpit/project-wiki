@@ -36,7 +36,6 @@ export interface PlanModel {
 type PlanSection = "outcomes" | "decisions" | "constraints" | "questions";
 
 const planObjectId = /^(O|D|C|Q)\d+$/;
-const planStatuses = new Set(["draft", "active", "complete", "archived"]);
 
 function diagnostic(
   diagnostics: WorkflowArtifactDiagnostic[],
@@ -210,13 +209,13 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
       } else if (name === "status") {
         status = value;
         formatRoles.set(line.number, { indentation: 4, content: `status ${value}`.trimEnd() });
-        if (!planStatuses.has(value))
+        if (!value)
           diagnostic(
             diagnostics,
             filePath,
             "PLAN_STATUS",
             line.number,
-            "Plan status must be draft, active, complete, or archived.",
+            "Plan status must not be empty.",
           );
         index += 1;
       } else {
@@ -470,7 +469,6 @@ export interface PhaseTasksModel {
   readonly tasks: readonly TaskModel[];
 }
 
-const epicStatuses = new Set(["active", "closed", "archived"]);
 const taskStatuses = new Set(["draft", "open", "in_progress", "review", "done", "tombstone"]);
 const priorities = new Set(["P0", "P1", "P2", "P3", "P4"]);
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -738,13 +736,13 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       statusCount += 1;
       status = field.value;
       formatRoles.set(line.number, { indentation: 4, content: `status ${field.value}`.trimEnd() });
-      if (!epicStatuses.has(field.value))
+      if (!field.value)
         diagnostic(
           diagnostics,
           filePath,
           "EPIC_STATUS",
           line.number,
-          "Epic status must be active, closed, or archived.",
+          "Epic status must not be empty.",
         );
     } else if (field.name === "description") {
       if (field.value && block!.text.trim()) {

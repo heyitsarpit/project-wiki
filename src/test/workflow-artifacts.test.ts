@@ -59,6 +59,58 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
   assert.equal(formatPlan(expected, planRepoPath), expected);
 });
 
+test("proposed Plan and Epic statuses preserve unlisted structurally valid values", async () => {
+  const fixtures = [
+    {
+      input: "../../test/fixtures/workflow/input/plans/PausedWorkflow.plan",
+      expected: "../../test/fixtures/workflow/expected/plans/PausedWorkflow.plan",
+      path: "workflow/plans/PausedWorkflow.plan",
+      parse: parsePlan,
+      format: formatPlan,
+    },
+    {
+      input: "../../test/fixtures/workflow/input/tasks/PausedWorkflow/epic.task",
+      expected: "../../test/fixtures/workflow/expected/tasks/PausedWorkflow/epic.task",
+      path: "workflow/tasks/PausedWorkflow/epic.task",
+      parse: parseEpicTask,
+      format: formatEpicTask,
+    },
+  ];
+
+  for (const fixture of fixtures) {
+    const input = await readFile(fileURLToPath(new URL(fixture.input, import.meta.url)), "utf8");
+    const expected = await readFile(
+      fileURLToPath(new URL(fixture.expected, import.meta.url)),
+      "utf8",
+    );
+    const parsed = fixture.parse(input, fixture.path);
+
+    assert.deepEqual(parsed.diagnostics, []);
+    assert.equal(parsed.model.status, "paused");
+    assert.equal(fixture.format(input, fixture.path), expected);
+  }
+});
+
+test("Plan and Epic status fields still reject empty values", async () => {
+  const planSource = (await readFile(expectedPlanPath, "utf8")).replace("status active", "status");
+  const epicPath = fileURLToPath(
+    new URL(
+      "../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/epic.task",
+      import.meta.url,
+    ),
+  );
+  const epicSource = (await readFile(epicPath, "utf8")).replace("status active", "status");
+
+  assert.ok(
+    parsePlan(planSource, planRepoPath).diagnostics.some(({ code }) => code === "PLAN_STATUS"),
+  );
+  assert.ok(
+    parseEpicTask(epicSource, "workflow/tasks/RebuildWorkflow/epic.task").diagnostics.some(
+      ({ code }) => code === "EPIC_STATUS",
+    ),
+  );
+});
+
 test("Epic and phase identities come from workflow paths and typed references stay unresolved addresses", async () => {
   const epicSource = await readFile(
     fileURLToPath(
