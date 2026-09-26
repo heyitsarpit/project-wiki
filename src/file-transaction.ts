@@ -29,6 +29,7 @@ export type FileTransactionPreflightCode =
   | "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT"
   | "CREATE_DIRECTORY_MODE_SCOPE_UNSUPPORTED"
   | "INVALID_DIRECTORY_MODE"
+  | "HARD_LINK_UNSUPPORTED"
   | "TEMPORARY_DIRECTORY_MODE_CHANGED"
   | "TEMPORARY_DIRECTORY_SCOPE_UNSUPPORTED";
 
@@ -58,6 +59,7 @@ export interface FileTransactionResult {
 export type FileTransactionRename = (from: string, to: string) => Promise<void>;
 /** Creates a same-directory hard link and fails rather than replacing an existing target. */
 export type FileTransactionLink = (from: string, to: string) => Promise<void>;
+export type FileTransactionHardLinkProbe = (directoryPath: string) => Promise<void>;
 export type FileTransactionRemove = (path: string) => Promise<void>;
 export type FileTransactionDirectoryChmod = (path: string, mode: number) => Promise<void>;
 
@@ -377,6 +379,51 @@ async function discardStages(
   return results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
 }
 
+async function defaultProbeHardLinkSupport(directoryPath: string): Promise<void> {
+  const sourcePath = join(directoryPath, `.codex-${randomUUID()}.probe`);
+  const linkedPath = `${sourcePath}.link`;
+  let sourceCreated = false;
+  let linkedCreated = false;
+  let probeError: unknown;
+  try {
+    await writeFile(sourcePath, "probe", { flag: "wx", mode: 0o600 });
+    sourceCreated = true;
+    await link(sourcePath, linkedPath);
+    linkedCreated = true;
+  } catch (error) {
+    probeError = error;
+  }
+  const cleanupErrors: unknown[] = [];
+  if (linkedCreated) {
+    try {
+      await rm(linkedPath);
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+  }
+  if (sourceCreated) {
+    try {
+      await rm(sourcePath);
+    } catch (error) {
+      cleanupErrors.push(error);
+    }
+  }
+  if (cleanupErrors.length > 0) {
+    throw new AggregateError(
+      [...(probeError !== undefined ? [probeError] : []), ...cleanupErrors],
+      `Could not clean hard-link capability probe in ${directoryPath}.`,
+    );
+  }
+  if (probeError !== undefined) throw probeError;
+}
+
+function isUnsupportedHardLinkError(error: unknown): boolean {
+  if (!(error instanceof Error) || !("code" in error)) return false;
+  return ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EPERM", "EXDEV", "EMLINK"].includes(
+    String(error.code),
+  );
+}
+
 /**
  * Stage a validated file set, move originals to backups, then install stages and restore backups
  * with exclusive same-directory hard links. Those links fail if another writer creates the target
@@ -409,6 +456,8 @@ export async function applyFileTransaction(
     readonly renameFile?: FileTransactionRename;
     /** Replace the exclusive same-directory link used for staged installs and backup restores. */
     readonly linkFile?: FileTransactionLink;
+    /** Override the hard-link capability probe for tests; receives each absolute target parent. */
+    readonly probeHardLinkSupport?: FileTransactionHardLinkProbe;
     /** Replace final created-directory chmod to verify rollback after mode-application failures. */
     readonly chmodDirectory?: FileTransactionDirectoryChmod;
     /** Replace backup removal to verify that cleanup errors do not hide committed writes. */
@@ -441,6 +490,7 @@ export async function applyFileTransaction(
   }
   const renameFile = options.renameFile ?? rename;
   const linkFile = options.linkFile ?? link;
+  const probeHardLinkSupport = options.probeHardLinkSupport ?? defaultProbeHardLinkSupport;
   const createdDirectories: CreatedDirectory[] = [];
 
   try {
@@ -469,23 +519,6 @@ export async function applyFileTransaction(
         created.allowedModes.add(details.mode & 0o777);
       }
     }
-    for (const entry of prepared) {
-      if (entry.change.content === null) continue;
-      await checkParents(root, entry.absolutePath);
-      entry.stagePath = `${entry.absolutePath}.codex-${randomUUID()}.tmp`;
-      const stageMode = entry.originalMode ?? entry.change.mode;
-      await writeFile(entry.stagePath, entry.change.content, {
-        ...(stageMode !== undefined ? { mode: stageMode } : {}),
-        flag: "wx",
-      });
-      if (stageMode !== undefined) await chmod(entry.stagePath, stageMode);
-    }
-
-    for (const entry of prepared) {
-      await options.assertReadSnapshot?.();
-      await assertTargetExpected(root, entry);
-    }
-
     if (temporarilyWritableDirectory !== undefined) {
       await checkParents(root, temporarilyWritableDirectory.absolutePath);
       const details = await lstat(temporarilyWritableDirectory.absolutePath);
@@ -500,6 +533,39 @@ export async function applyFileTransaction(
         temporarilyWritableDirectory.absolutePath,
         temporarilyWritableDirectory.writableMode,
       );
+    }
+    for (const entry of prepared) {
+      if (entry.change.content === null) continue;
+      await checkParents(root, entry.absolutePath);
+      entry.stagePath = `${entry.absolutePath}.codex-${randomUUID()}.tmp`;
+      const stageMode = entry.originalMode ?? entry.change.mode;
+      await writeFile(entry.stagePath, entry.change.content, {
+        ...(stageMode !== undefined ? { mode: stageMode } : {}),
+        flag: "wx",
+      });
+      if (stageMode !== undefined) await chmod(entry.stagePath, stageMode);
+    }
+
+    const targetParents = [
+      ...new Set(prepared.map(({ absolutePath }) => dirname(absolutePath))),
+    ].sort();
+    for (const directoryPath of targetParents) {
+      await checkParents(root, join(directoryPath, "hard-link-probe"));
+      try {
+        await probeHardLinkSupport(directoryPath);
+      } catch (error) {
+        if (!isUnsupportedHardLinkError(error)) throw error;
+        const relativeDirectory = relative(root, directoryPath).split(sep).join("/");
+        throw new FileTransactionPreflightError(
+          "HARD_LINK_UNSUPPORTED",
+          `Hard links are not supported in target directory ${relativeDirectory}.`,
+        );
+      }
+    }
+
+    for (const entry of prepared) {
+      await options.assertReadSnapshot?.();
+      await assertTargetExpected(root, entry);
     }
 
     for (const entry of prepared) {

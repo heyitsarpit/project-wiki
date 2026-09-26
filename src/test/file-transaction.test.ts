@@ -238,6 +238,47 @@ test("does not overwrite an external file created after rollback checks target a
   assert.equal(await readFile(join(root, backup), "utf8"), "original a");
 });
 
+test("preflights hard-link support in every target parent before moving originals", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-link-preflight-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const firstParent = join(root, "first");
+  const secondParent = join(root, "second");
+  await mkdir(firstParent);
+  await mkdir(secondParent);
+  await writeFile(join(firstParent, "a.txt"), "original a");
+  await writeFile(join(secondParent, "b.txt"), "original b");
+
+  const probedParents: string[] = [];
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "first/a.txt", expected: "original a", content: "changed a" },
+        { path: "second/b.txt", expected: "original b", content: "changed b" },
+      ],
+      {
+        probeHardLinkSupport: async (directoryPath) => {
+          probedParents.push(directoryPath);
+          if (directoryPath === secondParent) {
+            throw Object.assign(new Error("operation not supported"), { code: "ENOTSUP" });
+          }
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof FileTransactionPreflightError);
+      assert.equal(error.code, "HARD_LINK_UNSUPPORTED");
+      return true;
+    },
+  );
+
+  assert.deepEqual(probedParents, [firstParent, secondParent]);
+  assert.equal(await readFile(join(firstParent, "a.txt"), "utf8"), "original a");
+  assert.equal(await readFile(join(secondParent, "b.txt"), "utf8"), "original b");
+  assert.deepEqual(await readdir(firstParent), ["a.txt"]);
+  assert.deepEqual(await readdir(secondParent), ["b.txt"]);
+});
+
 test("rolls back task deletion when an unchanged Markdown reference changes during commit", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-reference-snapshot-race-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
