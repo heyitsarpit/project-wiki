@@ -1415,7 +1415,7 @@ async function cleanupTombstonesUnlocked(
     }
   }
 
-  const proposed = replaceProposedArtifacts(sourceSnapshot, changes, markdownSpecs);
+  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };

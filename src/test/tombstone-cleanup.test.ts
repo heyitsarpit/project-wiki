@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { checkRepository } from "../repository-check.js";
 import { cleanupTombstones } from "../workflow-mutations.js";
 
 async function writeFixture(root: string, path: string, source: string): Promise<void> {
@@ -11,6 +12,56 @@ async function writeFixture(root: string, path: string, source: string): Promise
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
 }
+
+test("cleanup validates a Markdown spec only once when removing a tombstone", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-markdown-tombstone-cleanup-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phaseSource =
+    "phase P1\n    title Cleanup\n    tasks\n" +
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                No longer needed.\n            cleanup-when-unreferenced true\n";
+  const expectedPhase = "phase P1\n    title Cleanup\n    tasks\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+  await writeFixture(
+    root,
+    "notes.md",
+    "# Notes\n\n```spec\nspec MarkdownSpec\nstatus proposed\nbasis inferred\nlocation docs\n```\n",
+  );
+  await writeFixture(root, "spec.index", "");
+
+  const repository = await checkRepository(root);
+  const preview = await cleanupTombstones(root, { dryRun: true });
+  const afterPreview = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+  const result = await cleanupTombstones(root);
+  const afterCleanup = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+
+  assert.deepEqual(
+    {
+      repositoryOkay: repository.ok,
+      previewDiagnostics: preview.diagnostics,
+      previewWritten: preview.written,
+      previewTargets: preview.preview.map(({ path, action }) => [path, action]),
+      unchangedAfterPreview: afterPreview === phaseSource,
+      resultDiagnostics: result.diagnostics,
+      resultWritten: result.written,
+      phaseAfterCleanup: afterCleanup,
+    },
+    {
+      repositoryOkay: true,
+      previewDiagnostics: [],
+      previewWritten: false,
+      previewTargets: [["workflow/tasks/Demo/P1.task", "update"]],
+      unchangedAfterPreview: true,
+      resultDiagnostics: [],
+      resultWritten: true,
+      phaseAfterCleanup: expectedPhase,
+    },
+  );
+});
 
 test("cleanup previews eligible tombstone record removal and preserves all other phase bytes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-cleanup-"));
