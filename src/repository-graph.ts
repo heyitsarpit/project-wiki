@@ -364,83 +364,131 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
   );
   const parentEdges: TaskEdge[] = [];
   const blockerEdges: TaskEdge[] = [];
-  const effectiveBlockerEdges: TaskEdge[] = [];
   const ownBlockerEdgesByTask = new Map<string, TaskEdge[]>();
+  const tasksByEpic = new Map<string, TaskEntry[]>();
 
   for (const [taskKey, entry] of tasks) {
     parentEdges.push(...resolvedEdges(taskKey, entry.task.parent, entry.path, tasks, false));
     const ownBlockers = resolvedEdges(taskKey, entry.task.blockedBy, entry.path, tasks, false);
     blockerEdges.push(...ownBlockers);
     ownBlockerEdgesByTask.set(taskKey, ownBlockers);
+    const epicTasks = tasksByEpic.get(entry.epicId) ?? [];
+    epicTasks.push(entry);
+    tasksByEpic.set(entry.epicId, epicTasks);
   }
 
   const hasParentCycle = cycles(parentEdges).length > 0;
-  type BlockerSource = { readonly reference: WorkflowTaskReference; readonly filePath: string };
-  const ancestorBlockersByTask = new Map<string, readonly BlockerSource[]>();
-  const blockersThroughTask = new Map<string, readonly BlockerSource[]>();
-  const ancestorBlockers = (entry: TaskEntry): readonly BlockerSource[] => {
-    const entryKey = key(entry.epicId, entry.task.id);
-    if (ancestorBlockersByTask.has(entryKey)) return ancestorBlockersByTask.get(entryKey)!;
 
-    const path: TaskEntry[] = [entry];
-    let inherited: readonly BlockerSource[] = [];
-    let cursor = entry;
-    for (;;) {
-      const parentReference = cursor.task.parent[0];
-      if (!parentReference) break;
-      const parentKey = key(parentReference.epicId, parentReference.taskId);
-      const parent = tasks.get(parentKey);
-      if (!parent) break;
-      const cachedThrough = blockersThroughTask.get(parentKey);
-      if (cachedThrough) {
-        inherited = cachedThrough;
-        break;
-      }
-      path.push(parent);
-      cursor = parent;
+  // Parent edges compress inherited task blockers; virtual Epic nodes compress Epic blockers.
+  // Every cycle in the expanded effective graph appears here, so an acyclic candidate proves
+  // there is no effective cycle. Expand candidates to preserve their original diagnostics.
+  const effectiveCycleCandidateEdges = [...parentEdges, ...blockerEdges];
+  for (const [epicId, artifact] of epicArtifacts) {
+    if (artifact.model.blockedBy.length === 0) continue;
+    const epicNode = `\u0001epic\u0000${epicId}`;
+    for (const entry of tasksByEpic.get(epicId) ?? []) {
+      effectiveCycleCandidateEdges.push({
+        from: key(entry.epicId, entry.task.id),
+        to: epicNode,
+        filePath: entry.path,
+        line: entry.task.line,
+        inherited: true,
+      });
     }
-
-    while (path.length > 0) {
-      const current = path.pop()!;
-      const currentKey = key(current.epicId, current.task.id);
-      ancestorBlockersByTask.set(currentKey, inherited);
-      inherited = [
-        ...current.task.blockedBy.map((reference) => ({ reference, filePath: current.path })),
-        ...inherited,
-      ];
-      blockersThroughTask.set(currentKey, inherited);
+    for (const reference of artifact.model.blockedBy) {
+      const target = key(reference.epicId, reference.taskId);
+      if (!tasks.has(target)) continue;
+      effectiveCycleCandidateEdges.push({
+        from: epicNode,
+        to: target,
+        filePath: artifact.path,
+        line: reference.line,
+        inherited: true,
+      });
     }
-    return ancestorBlockersByTask.get(entryKey)!;
-  };
+  }
 
-  for (const [taskKey, entry] of tasks) {
-    effectiveBlockerEdges.push(...ownBlockerEdgesByTask.get(taskKey)!);
+  const hasEffectiveCycleCandidate = cycles(effectiveCycleCandidateEdges).length > 0;
+  if (hasEffectiveCycleCandidate) {
+    const effectiveBlockerEdges: TaskEdge[] = [];
+    type BlockerSource = { readonly reference: WorkflowTaskReference; readonly filePath: string };
+    const ancestorBlockersByTask = new Map<string, readonly BlockerSource[]>();
+    const blockersThroughTask = new Map<string, readonly BlockerSource[]>();
+    const ancestorBlockers = (entry: TaskEntry): readonly BlockerSource[] => {
+      const entryKey = key(entry.epicId, entry.task.id);
+      if (ancestorBlockersByTask.has(entryKey)) return ancestorBlockersByTask.get(entryKey)!;
 
-    if (hasParentCycle) {
-      const visitedParents = new Set([taskKey]);
-      let parentReference = entry.task.parent[0];
-      while (parentReference) {
+      const path: TaskEntry[] = [entry];
+      let inherited: readonly BlockerSource[] = [];
+      let cursor = entry;
+      for (;;) {
+        const parentReference = cursor.task.parent[0];
+        if (!parentReference) break;
         const parentKey = key(parentReference.epicId, parentReference.taskId);
-        if (visitedParents.has(parentKey)) break;
-        visitedParents.add(parentKey);
         const parent = tasks.get(parentKey);
         if (!parent) break;
-        effectiveBlockerEdges.push(
-          ...resolvedEdges(taskKey, parent.task.blockedBy, parent.path, tasks, true),
-        );
-        parentReference = parent.task.parent[0];
+        const cachedThrough = blockersThroughTask.get(parentKey);
+        if (cachedThrough) {
+          inherited = cachedThrough;
+          break;
+        }
+        path.push(parent);
+        cursor = parent;
       }
-    } else {
-      for (const { reference, filePath } of ancestorBlockers(entry)) {
-        effectiveBlockerEdges.push(...resolvedEdges(taskKey, [reference], filePath, tasks, true));
+
+      while (path.length > 0) {
+        const current = path.pop()!;
+        const currentKey = key(current.epicId, current.task.id);
+        ancestorBlockersByTask.set(currentKey, inherited);
+        inherited = [
+          ...current.task.blockedBy.map((reference) => ({ reference, filePath: current.path })),
+          ...inherited,
+        ];
+        blockersThroughTask.set(currentKey, inherited);
+      }
+      return ancestorBlockersByTask.get(entryKey)!;
+    };
+
+    for (const [taskKey, entry] of tasks) {
+      effectiveBlockerEdges.push(...ownBlockerEdgesByTask.get(taskKey)!);
+
+      if (hasParentCycle) {
+        const visitedParents = new Set([taskKey]);
+        let parentReference = entry.task.parent[0];
+        while (parentReference) {
+          const parentKey = key(parentReference.epicId, parentReference.taskId);
+          if (visitedParents.has(parentKey)) break;
+          visitedParents.add(parentKey);
+          const parent = tasks.get(parentKey);
+          if (!parent) break;
+          effectiveBlockerEdges.push(
+            ...resolvedEdges(taskKey, parent.task.blockedBy, parent.path, tasks, true),
+          );
+          parentReference = parent.task.parent[0];
+        }
+      } else {
+        for (const { reference, filePath } of ancestorBlockers(entry)) {
+          effectiveBlockerEdges.push(...resolvedEdges(taskKey, [reference], filePath, tasks, true));
+        }
+      }
+
+      const epic = epics.get(entry.epicId);
+      if (epic) {
+        const epicPath = epicArtifacts.get(entry.epicId)?.path ?? "";
+        effectiveBlockerEdges.push(
+          ...resolvedEdges(taskKey, epic.blockedBy, epicPath, tasks, true),
+        );
       }
     }
 
-    const epic = epics.get(entry.epicId);
-    if (epic) {
-      const epicPath = epicArtifacts.get(entry.epicId)?.path ?? "";
-      effectiveBlockerEdges.push(...resolvedEdges(taskKey, epic.blockedBy, epicPath, tasks, true));
-    }
+    cycleDiagnostics(
+      effectiveBlockerEdges,
+      "TASK_EFFECTIVE_BLOCKER_CYCLE",
+      "Effective blocking relationship",
+      taskNames,
+      diagnostics,
+      true,
+    );
   }
 
   cycleDiagnostics(parentEdges, "TASK_PARENT_CYCLE", "Parent relationship", taskNames, diagnostics);
@@ -450,14 +498,6 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
     "Blocking relationship",
     taskNames,
     diagnostics,
-  );
-  cycleDiagnostics(
-    effectiveBlockerEdges,
-    "TASK_EFFECTIVE_BLOCKER_CYCLE",
-    "Effective blocking relationship",
-    taskNames,
-    diagnostics,
-    true,
   );
   return diagnostics;
 }

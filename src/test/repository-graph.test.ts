@@ -208,14 +208,55 @@ test("repository validation rejects parent, direct blocker, and inherited blocke
 
     assert.ok(diagnostics.some(({ code }) => code === "TASK_PARENT_CYCLE"));
     assert.ok(diagnostics.some(({ code }) => code === "TASK_BLOCKER_CYCLE"));
-    assert.ok(
-      diagnostics.some(
-        ({ code, filePath, line }) =>
-          code === "TASK_EFFECTIVE_BLOCKER_CYCLE" &&
-          filePath === "workflow/tasks/Alpha/P1.task" &&
-          line === 28,
-      ),
+    assert.deepEqual(
+      diagnostics.filter(({ code }) => code === "TASK_EFFECTIVE_BLOCKER_CYCLE"),
+      [
+        {
+          code: "TASK_EFFECTIVE_BLOCKER_CYCLE",
+          filePath: "workflow/tasks/Alpha/P1.task",
+          line: 28,
+          message: "Effective blocking relationship cycle: @task.Alpha.T6 -> @task.Alpha.T6.",
+        },
+      ],
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("Epic inherited blockers remain part of effective-cycle validation", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-epic-cycle-"));
+  try {
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Beta.T1]"),
+    );
+    await writeRepositoryFile(root, "workflow/tasks/Beta/epic.task", epicSource("Beta"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Beta/P1.task",
+      phaseSource("P1", queryTaskSource("T1", "open", "P1", ["BLOCKED_BY [@task.Alpha.T1]"])),
+    );
+
+    const effectiveCycles = validateRepository(await discoverRepository(root)).filter(
+      ({ code }) => code === "TASK_EFFECTIVE_BLOCKER_CYCLE",
+    );
+
+    assert.deepEqual(effectiveCycles, [
+      {
+        code: "TASK_EFFECTIVE_BLOCKER_CYCLE",
+        filePath: "workflow/tasks/Beta/P1.task",
+        line: 8,
+        message:
+          "Effective blocking relationship cycle: @task.Alpha.T1 -> @task.Beta.T1 -> @task.Alpha.T1.",
+      },
+    ]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -521,6 +562,9 @@ test("large graph queries preserve results with linear relationship visits", () 
       counters.edgeVisits > graphSize * 12
         ? `edge visits ${counters.edgeVisits} > ${graphSize * 12}`
         : undefined,
+      counters.derivedBlockerEdgeVisits > graphSize * 12
+        ? `derived blocker edges ${counters.derivedBlockerEdgeVisits} > ${graphSize * 12}`
+        : undefined,
     ].filter((issue): issue is string => issue !== undefined);
     assert.deepEqual(
       excessive,
@@ -592,6 +636,42 @@ test("large graph queries preserve results with linear relationship visits", () 
     statusCounts: { open: 1 },
   });
   assertLinearVisits("getPhaseProgress for a deep chain");
+});
+
+test("valid deep chains with inherited satisfied blockers derive only linear blocker edges", () => {
+  const rawDiscovery = satisfiedBlockerChainDiscovery(1_024);
+  const { discovery, counters } = trackGraphVisits(rawDiscovery);
+  const graphSize = 1_024 + 1 + 1_024 + 1_023 + 2 + 2;
+
+  const diagnostics = validateRepository(discovery);
+  const validationVisits = counters.derivedBlockerEdgeVisits;
+
+  resetGraphVisitCounters(counters);
+  const readiness = getTaskReadiness(discovery, "AChain", "T1024", "2026-09-27");
+  const readinessValidationVisits = counters.derivedBlockerEdgeVisits;
+  const readinessRelationshipVisits = counters.edgeVisits;
+
+  assert.deepEqual(diagnostics, []);
+  assert.equal(readiness?.epicId, "AChain");
+  assert.equal(readiness?.phaseId, "P1");
+  assert.equal(readiness?.filePath, "workflow/tasks/AChain/P1.task");
+  assert.equal(readiness?.ready, true);
+  assert.deepEqual(readiness?.reasons, []);
+  assert.deepEqual(readiness?.unresolvedBlockers, []);
+  assert.equal(readiness?.task.id, "T1024");
+  assert.equal(readiness?.task.status, "open");
+  assert.ok(
+    validationVisits <= graphSize * 12,
+    `validateRepository derived ${validationVisits} blocker edges for graph size ${graphSize}`,
+  );
+  assert.ok(
+    readinessValidationVisits <= graphSize * 12,
+    `getTaskReadiness validation derived ${readinessValidationVisits} blocker edges for graph size ${graphSize}`,
+  );
+  assert.ok(
+    readinessRelationshipVisits <= graphSize * 12,
+    `getTaskReadiness enumerated ${readinessRelationshipVisits} graph relationships for graph size ${graphSize}`,
+  );
 });
 
 function largeGraphDiscovery(): RepositoryDiscovery {
@@ -670,6 +750,35 @@ function largeGraphDiscovery(): RepositoryDiscovery {
   return { plans: [], epics, phases, specs: [] };
 }
 
+function satisfiedBlockerChainDiscovery(taskCount: number): RepositoryDiscovery {
+  const epics: RepositoryDiscovery["epics"][number][] = [];
+  const phases: RepositoryDiscovery["phases"][number][] = [];
+
+  for (const epicId of ["AChain", "ZBlocker"]) {
+    const path = `workflow/tasks/${epicId}/epic.task`;
+    const parsed = parseEpicTask(epicSource(epicId), path);
+    epics.push({ path, model: parsed.model, diagnostics: parsed.diagnostics });
+  }
+
+  const tasks: string[] = [];
+  for (let index = 1; index <= taskCount; index += 1) {
+    const parent = index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
+    tasks.push(
+      [
+        `        T${index}`,
+        "            title Chain task",
+        "            status open",
+        "            priority P1",
+        "            BLOCKED_BY [@task.ZBlocker.T1]",
+        ...(parent ? [parent] : []),
+      ].join("\n"),
+    );
+  }
+  addLargeGraphPhase(phases, "AChain", tasks);
+  addLargeGraphPhase(phases, "ZBlocker", queryTaskSource("T1", "done", "P4"));
+  return { plans: [], epics, phases, specs: [] };
+}
+
 function addLargeGraphPhase(
   phases: RepositoryDiscovery["phases"][number][],
   epicId: string,
@@ -688,34 +797,58 @@ interface GraphVisitCounters {
   parentReads: number;
   epicVisits: number;
   edgeVisits: number;
+  derivedBlockerEdgeVisits: number;
 }
 
 function resetGraphVisitCounters(counters: GraphVisitCounters): void {
   counters.parentReads = 0;
   counters.epicVisits = 0;
   counters.edgeVisits = 0;
+  counters.derivedBlockerEdgeVisits = 0;
 }
 
 function trackGraphVisits(discovery: RepositoryDiscovery): {
   readonly discovery: RepositoryDiscovery;
   readonly counters: GraphVisitCounters;
 } {
-  const counters: GraphVisitCounters = { parentReads: 0, epicVisits: 0, edgeVisits: 0 };
-  const trackEdges = <T>(edges: readonly T[]): readonly T[] =>
-    new Proxy(edges, {
+  const counters: GraphVisitCounters = {
+    parentReads: 0,
+    epicVisits: 0,
+    edgeVisits: 0,
+    derivedBlockerEdgeVisits: 0,
+  };
+  const trackBlockerReference = <T extends object>(reference: T): T =>
+    new Proxy(reference, {
+      get(target, property, receiver) {
+        if (property === "line") counters.derivedBlockerEdgeVisits += 1;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+  const trackEdges = <T>(edges: readonly T[], blockers = false): readonly T[] => {
+    const trackReference = (reference: T): T => {
+      if (blockers && typeof reference === "object" && reference !== null) {
+        return trackBlockerReference(reference) as T;
+      }
+      return reference;
+    };
+    return new Proxy(edges, {
       get(target, property, receiver) {
         if (property === Symbol.iterator) {
           return function* () {
             for (let index = 0; index < target.length; index += 1) {
               counters.edgeVisits += 1;
-              yield target[index]!;
+              yield trackReference(target[index]!);
             }
           };
         }
-        if (typeof property === "string" && /^\d+$/.test(property)) counters.edgeVisits += 1;
+        if (typeof property === "string" && /^\d+$/.test(property)) {
+          counters.edgeVisits += 1;
+          return trackReference(Reflect.get(target, property, receiver));
+        }
         return Reflect.get(target, property, receiver);
       },
     });
+  };
   const phases = discovery.phases.map((artifact) => ({
     ...artifact,
     model: {
@@ -729,7 +862,7 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
                 return trackEdges(Reflect.get(target, property, receiver));
               }
               if (property === "blockedBy") {
-                return trackEdges(Reflect.get(target, property, receiver));
+                return trackEdges(Reflect.get(target, property, receiver), true);
               }
               return Reflect.get(target, property, receiver);
             },
@@ -737,7 +870,18 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
       ),
     },
   }));
-  const epics = new Proxy(discovery.epics, {
+  const epicArtifacts = discovery.epics.map((artifact) => ({
+    ...artifact,
+    model: new Proxy(artifact.model, {
+      get(target, property, receiver) {
+        if (property === "blockedBy") {
+          return trackEdges(Reflect.get(target, property, receiver), true);
+        }
+        return Reflect.get(target, property, receiver);
+      },
+    }),
+  }));
+  const epics = new Proxy(epicArtifacts, {
     get(target, property, receiver) {
       if (property === Symbol.iterator) {
         return function* () {
