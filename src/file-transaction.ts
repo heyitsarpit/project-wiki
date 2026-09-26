@@ -9,6 +9,8 @@ export interface FileChange {
   readonly expected: string | null;
   /** New UTF-8 content, or null to delete the path. */
   readonly content: string | null;
+  /** Optional permission bits to apply when creating a new path (used by logical path moves). */
+  readonly mode?: number;
 }
 
 export interface FileChangePreview {
@@ -120,6 +122,12 @@ async function preflight(
     const path = relativePath(change.path);
     if (seen.has(path)) throw new Error(`Duplicate transaction path: ${path}`);
     seen.add(path);
+    if (
+      change.mode !== undefined &&
+      (!Number.isInteger(change.mode) || change.mode < 0 || change.mode > 0o777)
+    ) {
+      throw new Error(`Invalid transaction file mode for ${path}: ${change.mode}`);
+    }
     const absolutePath = resolve(root, ...path.split("/"));
     await checkParents(root, absolutePath, allowedMissingParents);
     let existingContent: string | null = null;
@@ -254,11 +262,12 @@ export async function applyFileTransaction(
       if (entry.change.content === null) continue;
       await checkParents(root, entry.absolutePath);
       entry.stagePath = `${entry.absolutePath}.codex-${randomUUID()}.tmp`;
+      const stageMode = entry.originalMode ?? entry.change.mode;
       await writeFile(entry.stagePath, entry.change.content, {
-        ...(entry.originalMode !== undefined ? { mode: entry.originalMode } : {}),
+        ...(stageMode !== undefined ? { mode: stageMode } : {}),
         flag: "wx",
       });
-      if (entry.originalMode !== undefined) await chmod(entry.stagePath, entry.originalMode);
+      if (stageMode !== undefined) await chmod(entry.stagePath, stageMode);
     }
 
     for (const entry of prepared) {

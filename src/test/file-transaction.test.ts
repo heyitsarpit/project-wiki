@@ -419,3 +419,58 @@ test("preserves concurrent content and reports incomplete cleanup of a created p
     code: "ENOENT",
   });
 });
+
+test("removes an empty transaction-created parent after a successful rollback", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-parent-empty-rollback-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await writeFile(join(root, "z.txt"), "original z");
+
+  let renameCalls = 0;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        {
+          path: "workflow/tasks/NewEpic/P1.task",
+          expected: null,
+          content: "phase P1\n",
+        },
+        { path: "z.txt", expected: "original z", content: "changed z" },
+      ],
+      {
+        createDirectories: ["workflow/tasks/NewEpic"],
+        renameFile: async (from, to) => {
+          renameCalls += 1;
+          if (renameCalls === 3) throw new Error("injected later install failure");
+          await rename(from, to);
+        },
+      },
+    ),
+    /injected later install failure/,
+  );
+
+  assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+});
+
+test("preserves file mode when replacing a source path with a new path", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-mode-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "old"));
+  await mkdir(join(root, "new"));
+  await writeFile(join(root, "old/source.txt"), "same contents", { mode: 0o640 });
+
+  await applyFileTransaction(root, [
+    { path: "old/source.txt", expected: "same contents", content: null },
+    {
+      path: "new/destination.txt",
+      expected: null,
+      content: "same contents",
+      mode: 0o640,
+    },
+  ]);
+
+  await assert.rejects(lstat(join(root, "old/source.txt")), { code: "ENOENT" });
+  assert.equal((await lstat(join(root, "new/destination.txt"))).mode & 0o777, 0o640);
+});
