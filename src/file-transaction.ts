@@ -496,6 +496,7 @@ export async function applyFileTransaction(
   const preview = writes.map(({ preview: entry }) => entry);
   if (options.dryRun || writes.length === 0) {
     await options.assertReadSnapshot?.();
+    for (const entry of prepared) await assertTargetExpected(root, entry);
     return { preview, written: false, cleanupWarnings: [] };
   }
   const renameFile = options.renameFile ?? rename;

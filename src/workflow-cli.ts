@@ -130,11 +130,17 @@ const silentCliConsole: Console.Console = Object.assign(Object.create(console), 
 /** Parse and dispatch the workflow CLI through the Effect v4 CLI command tree. */
 export async function runWorkflowCli(
   args: readonly string[],
-  options: { readonly repairTransactionOptions?: RepairCommandServices["transactionOptions"] } = {},
+  options: {
+    readonly repairTransactionOptions?: RepairCommandServices["transactionOptions"];
+    readonly repairIndexSnapshot?: RepairCommandServices["assertIndexReadSnapshot"];
+  } = {},
 ): Promise<number> {
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   const state: CliExecutionState = { exitCode: 0 };
-  const command = workflowCommand(state, { transactionOptions: options.repairTransactionOptions });
+  const command = workflowCommand(state, {
+    transactionOptions: options.repairTransactionOptions,
+    assertIndexReadSnapshot: options.repairIndexSnapshot,
+  });
   const program = Command.runWith(command, {
     version: workflowVersion,
     renderErrors: false,

@@ -20,6 +20,7 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export interface RepairCommandServices {
   readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
+  readonly assertIndexReadSnapshot?: () => Promise<void>;
 }
 
 function cleanupWarningFields(
@@ -156,6 +157,9 @@ function indexRepairHandler(
         ...("transactionOptions" in services
           ? { transactionOptions: services.transactionOptions }
           : {}),
+        ...(services.assertIndexReadSnapshot === undefined
+          ? {}
+          : { assertReadSnapshot: services.assertIndexReadSnapshot }),
       }),
     catch: (error) => error,
   }).pipe(
