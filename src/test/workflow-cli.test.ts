@@ -321,15 +321,15 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
   const stateHome = await mkdtemp(join(tmpdir(), "workflow-cli-argv-state-"));
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
-  const sentinel = join(sandbox, "keep.txt");
-  await writeFile(sentinel, "preserve this repository file\n", "utf8");
-  const before = await snapshotFiles(sandbox);
   t.after(async () => {
     if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
     else process.env.XDG_STATE_HOME = previousStateHome;
     await rm(stateHome, { recursive: true, force: true });
     await rm(sandbox, { recursive: true, force: true });
   });
+  const sentinel = join(sandbox, "keep.txt");
+  await writeFile(sentinel, "preserve this repository file\n", "utf8");
+  const before = await snapshotFiles(sandbox);
 
   for (const seed of [1, 24301, 12648430]) {
     let state = seed >>> 0;
@@ -472,14 +472,7 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
     }
   };
 
-  const json = await invoke([
-    "repair",
-    "format",
-    "--write",
-    "--json",
-    "--root",
-    jsonRoot,
-  ]);
+  const json = await invoke(["repair", "format", "--write", "--json", "--root", jsonRoot]);
   assert.equal(json.status, 0);
   assert.equal(json.stderr, "");
   const result = JSON.parse(json.stdout) as { warnings?: string[]; written?: boolean };
@@ -494,7 +487,9 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
   assert.equal(human.status, 0);
   assert.equal(human.stdout, "Formatted 1 file.\n");
   assert.match(human.stderr, /Warning: Committed specs\/Actor\.spec, but could not remove backup/);
-  const humanBackup = (await readdir(join(humanRoot, "specs"))).find((name) => name.endsWith(".bak"));
+  const humanBackup = (await readdir(join(humanRoot, "specs"))).find((name) =>
+    name.endsWith(".bak"),
+  );
   assert.ok(humanBackup, "human invocation retains a visible recovery backup");
   assert.equal(await readFile(join(humanRoot, "specs", humanBackup), "utf8"), source);
 });
