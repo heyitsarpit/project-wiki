@@ -7,6 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 import { compareRepositoryText } from "../repository-order.js";
+import { runWorkflowCli } from "../workflow-cli.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const scenarioNames = [
@@ -14,6 +15,8 @@ const scenarioNames = [
   "help",
   "help-short",
   "help-json",
+  "version",
+  "version-after-family",
   "leading-delimiter",
   "unknown-family",
   "check-help",
@@ -31,6 +34,8 @@ const scenarioNames = [
   "check-invalid-argv",
   "duplicate-json",
   "root-missing-value",
+  "root-duplicate",
+  "check-root-and-positional",
   "root-operational-error",
   "check-valid-human",
   "check-valid-json",
@@ -152,3 +157,91 @@ async function snapshotFiles(root: string): Promise<Record<string, string>> {
   await visit(root);
   return files;
 }
+
+test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve repositories", async (t) => {
+  const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-argv-fuzz-"));
+  const sentinel = join(sandbox, "keep.txt");
+  await writeFile(sentinel, "preserve this repository file\n", "utf8");
+  const before = await snapshotFiles(sandbox);
+  t.after(async () => rm(sandbox, { recursive: true, force: true }));
+
+  for (const seed of [1, 24301, 12648430]) {
+    let state = seed >>> 0;
+    const random = () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state;
+    };
+    for (let caseIndex = 0; caseIndex < 64; caseIndex += 1) {
+      const choice = random() % 8;
+      const oddToken = ["--", "--json", "--root", "-h", "-v", "x=y", "🧪", "space value"][
+        random() % 8
+      ]!;
+      const suffix = Array.from({ length: random() % 3 }, () => oddToken);
+      const args =
+        seed === 1 && caseIndex === 0
+          ? ["--version"]
+          : choice === 0
+            ? [`unknown-${random().toString(16)}`, ...suffix]
+            : choice === 1
+              ? ["check", "--root", sandbox, ...suffix]
+              : choice === 2
+                ? ["--root", sandbox, "check", "--json", ...suffix]
+                : choice === 3
+                  ? ["check", "--json", "--json", ...suffix]
+                  : choice === 4
+                    ? ["repair", "unknown", ...suffix]
+                    : choice === 5
+                      ? ["repair", "index", ...suffix]
+                      : choice === 6
+                        ? ["write", ...suffix]
+                        : ["--", "check", "--help", ...suffix];
+
+      let stdout = "";
+      let stderr = "";
+      const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+      const originalStderrWrite = process.stderr.write.bind(process.stderr);
+      process.stdout.write = ((chunk: string | Uint8Array) => {
+        stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+        return true;
+      }) as typeof process.stdout.write;
+      process.stderr.write = ((chunk: string | Uint8Array) => {
+        stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+        return true;
+      }) as typeof process.stderr.write;
+
+      let status: number;
+      try {
+        status = await runWorkflowCli(args);
+      } finally {
+        process.stdout.write = originalStdoutWrite;
+        process.stderr.write = originalStderrWrite;
+      }
+
+      assert.ok(
+        [0, 1, 2].includes(status),
+        `seed=${seed} boundary=cli-argv-path case=${caseIndex}`,
+      );
+      assert.equal(
+        typeof stdout,
+        "string",
+        `seed=${seed} boundary=cli-argv-path case=${caseIndex}`,
+      );
+      assert.equal(
+        typeof stderr,
+        "string",
+        `seed=${seed} boundary=cli-argv-path case=${caseIndex}`,
+      );
+      if (seed === 1 && caseIndex === 0) {
+        assert.equal(status, 0, `seed=${seed} boundary=cli-argv-path case=${caseIndex}`);
+        assert.equal(stdout, "workflow v0.1.0\n");
+        assert.equal(stderr, "");
+      }
+    }
+  }
+
+  assert.deepEqual(
+    await snapshotFiles(sandbox),
+    before,
+    "adversarial argv must not mutate the repository",
+  );
+});
