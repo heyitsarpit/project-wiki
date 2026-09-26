@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -20,6 +20,7 @@ const fixtureNames = [
 ] as const;
 
 const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
+const cliLockStateHome = join(tmpdir(), `code-spec-cli-locks-${process.pid}`);
 
 function fixture(name: string, area: "input" | "expected", extension = "spec"): string {
   return fileURLToPath(
@@ -28,7 +29,18 @@ function fixture(name: string, area: "input" | "expected", extension = "spec"): 
 }
 
 function invoke(...args: string[]) {
-  return spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  return spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, XDG_STATE_HOME: cliLockStateHome },
+  });
+}
+
+function invokeFrom(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) {
+  return spawnSync(process.execPath, [cli, ...args], {
+    encoding: "utf8",
+    cwd,
+    env: { ...process.env, XDG_STATE_HOME: cliLockStateHome, ...env },
+  });
 }
 
 test("CLI parse, check, and format commands cover all canonical and mangled .spec fixtures", async (t) => {
@@ -270,16 +282,39 @@ test("format --write updates only the explicitly named file to canonical output"
     const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
     const expected = await readFile(fixture("actor-lifecycle", "expected"), "utf8");
     await writeFile(target, input, "utf8");
+    await chmod(target, 0o640);
 
     const written = invoke("format", "--", "--write", target);
     assert.equal(written.status, 0, written.stderr);
     assert.match(written.stdout, /: formatted\n$/);
     assert.equal(await readFile(target, "utf8"), expected);
+    assert.equal((await stat(target)).mode & 0o777, 0o640);
 
     const secondWrite = invoke("format", "--write", target);
     assert.equal(secondWrite.status, 0, secondWrite.stderr);
     assert.match(secondWrite.stdout, /: already formatted\n$/);
     assert.equal(await readFile(target, "utf8"), expected);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("format --write acquires the repository lock before reading the target", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-lock-before-read-"));
+  const blockedStateHome = join(directory, "state-is-a-file");
+  const missing = join(directory, "missing.spec");
+  try {
+    await writeFile(blockedStateHome, "cannot create lock directory", "utf8");
+    const result = invokeFrom(
+      directory,
+      { XDG_STATE_HOME: blockedStateHome },
+      "format",
+      "--write",
+      missing,
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /ENOTDIR|not a directory/i);
+    assert.doesNotMatch(result.stderr, /missing\.spec/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

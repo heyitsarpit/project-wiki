@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { lstat, readFile, readdir, stat } from "node:fs/promises";
-import { chmod, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 
 import { parseDocument, validateDocument } from "./document.js";
+import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { compareRepositoryText } from "./repository-order.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import {
@@ -41,6 +40,11 @@ export interface SpecIndexRepairResult {
   readonly paths: readonly string[];
   readonly diagnostics: readonly RepositoryDiagnostic[];
   readonly written: boolean;
+}
+
+export interface SpecIndexRepairOptions {
+  /** Additional caller-owned state check run at each transaction snapshot boundary. */
+  readonly assertReadSnapshot?: () => Promise<void>;
 }
 
 export interface RepositoryFile {
@@ -261,39 +265,53 @@ function indexContents(paths: readonly string[]): string {
   return paths.length ? `${paths.join("\n")}\n` : "";
 }
 
-async function replaceIndexAtomically(indexPath: string, contents: string): Promise<boolean> {
-  let currentDetails;
-  let currentContents: string | undefined;
+interface SpecIndexSnapshot {
+  readonly expected: string | null;
+  readonly isReplaceable: boolean;
+}
+
+async function captureSpecIndexSnapshot(indexPath: string): Promise<SpecIndexSnapshot> {
+  let details;
   try {
-    currentDetails = await lstat(indexPath);
-    if (currentDetails.isSymbolicLink() || !currentDetails.isFile()) {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { expected: null, isReplaceable: true };
+    throw error;
+  }
+  if (details.isSymbolicLink() || !details.isFile()) {
+    return { expected: null, isReplaceable: false };
+  }
+  return { expected: await readFile(indexPath, "utf8"), isReplaceable: true };
+}
+
+async function assertIndexSnapshot(indexPath: string, expected: string | null): Promise<void> {
+  let actual: string | null = null;
+  try {
+    const details = await lstat(indexPath);
+    if (details.isSymbolicLink() || !details.isFile()) {
       throw new Error("Refusing to replace a non-regular spec.index file.");
     }
-    currentContents = await readFile(indexPath, "utf8");
+    actual = await readFile(indexPath, "utf8");
   } catch (error) {
     if (!isNodeError(error, "ENOENT")) throw error;
   }
-
-  if (currentContents === contents) return false;
-
-  const temporaryPath = join(dirname(indexPath), `.spec.index-${randomUUID()}.tmp`);
-  try {
-    await writeFile(temporaryPath, contents, {
-      encoding: "utf8",
-      flag: "wx",
-      mode: currentDetails?.mode ?? 0o666,
-    });
-    if (currentDetails) await chmod(temporaryPath, currentDetails.mode & 0o777);
-    await rename(temporaryPath, indexPath);
-    return true;
-  } finally {
-    await rm(temporaryPath, { force: true });
-  }
+  if (actual !== expected) throw new Error("File changed after preflight: spec.index");
 }
 
-async function repairSpecIndexUnlocked(rootDirectory: string): Promise<SpecIndexRepairResult> {
+async function repairSpecIndexUnlocked(
+  rootDirectory: string,
+  options: SpecIndexRepairOptions,
+): Promise<SpecIndexRepairResult> {
   const root = resolve(rootDirectory);
-  const discovery = await discoverRepository(root);
+  const sourceSnapshot = await captureRepositorySourceSnapshot(root);
+  const indexPath = join(root, "spec.index");
+  const indexSnapshot = await captureSpecIndexSnapshot(indexPath);
+
+  const discovery = await discoverRepository(root, sourceSnapshot);
+  const assertReadSnapshot = async () => {
+    await options.assertReadSnapshot?.();
+    await assertRepositorySourceSnapshot(root, sourceSnapshot);
+  };
   const paths = discovery.specs.map(({ path }) => path);
   const diagnostics = discovery.specs.flatMap((spec) => [...spec.diagnostics]);
   const firstPathById = new Map<string, string>();
@@ -315,12 +333,34 @@ async function repairSpecIndexUnlocked(rootDirectory: string): Promise<SpecIndex
   }
 
   // Discovery sorts specs by path, and every local error is collected before any write.
-  if (diagnostics.length > 0) return { paths, diagnostics, written: false };
+  if (diagnostics.length > 0) {
+    await assertReadSnapshot();
+    return { paths, diagnostics, written: false };
+  }
 
-  const written = await replaceIndexAtomically(join(root, "spec.index"), indexContents(paths));
-  return { paths, diagnostics: [], written };
+  if (!indexSnapshot.isReplaceable) {
+    throw new Error("Refusing to replace a non-regular spec.index file.");
+  }
+  const expectedIndex = indexSnapshot.expected;
+  const contents = indexContents(paths);
+  const change: FileChange[] =
+    expectedIndex === contents
+      ? []
+      : [{ path: "spec.index", expected: expectedIndex, content: contents }];
+  if (change.length === 0) {
+    await assertReadSnapshot();
+    await assertIndexSnapshot(indexPath, expectedIndex);
+    return { paths, diagnostics: [], written: false };
+  }
+  const transaction = await applyFileTransaction(root, change, {
+    assertReadSnapshot,
+  });
+  return { paths, diagnostics: [], written: transaction.written };
 }
 
-export function repairSpecIndex(rootDirectory: string): Promise<SpecIndexRepairResult> {
-  return withRepositoryLock(rootDirectory, () => repairSpecIndexUnlocked(rootDirectory));
+export function repairSpecIndex(
+  rootDirectory: string,
+  options: SpecIndexRepairOptions = {},
+): Promise<SpecIndexRepairResult> {
+  return withRepositoryLock(rootDirectory, () => repairSpecIndexUnlocked(rootDirectory, options));
 }

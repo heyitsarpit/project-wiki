@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { chmod, lstat, readFile, rename, unlink, writeFile } from "node:fs/promises";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { dirname, extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { applyFileTransaction } from "./file-transaction.js";
 import {
   formatDocument,
   SpecDocumentError,
@@ -11,6 +11,7 @@ import {
 } from "./formatter.js";
 import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
 import { buildSpecModel, type SpecModel } from "./spec-model.js";
+import { withRepositoryLock } from "./repository-lock.js";
 
 function usage(): string {
   return [
@@ -73,22 +74,29 @@ function sourceKind(file: string): SpecDocumentKind {
   return extname(file).toLowerCase() === ".md" ? "markdown" : "spec";
 }
 
-async function writeAtomically(file: string, text: string): Promise<void> {
-  const details = await lstat(file);
-  if (details.isSymbolicLink()) {
-    throw new Error("Refusing to replace a symbolic link; write to a regular file instead.");
-  }
-  const temporary = join(dirname(file), `.${basename(file)}.code-spec-${randomUUID()}`);
-  try {
-    await writeFile(temporary, text, { encoding: "utf8", flag: "wx", mode: details.mode & 0o777 });
-    await chmod(temporary, details.mode & 0o777);
-    await rename(temporary, file);
-  } finally {
-    await unlink(temporary).catch(() => undefined);
-  }
+function formatWriteTarget(args: readonly string[]): string | undefined {
+  const normalized = args[0] === "--" ? args.slice(1) : args;
+  if (normalized[0] !== "format") return undefined;
+  const rest = normalized.slice(1);
+  const commandArguments = rest[0] === "--" ? rest.slice(1) : rest;
+  return commandArguments[0] === "--write" ? commandArguments[1] : undefined;
 }
 
-export async function runCli(args: readonly string[]): Promise<number> {
+function repositoryRootForTarget(): string {
+  return resolve(process.cwd());
+}
+
+function fileTransactionRootForTarget(absoluteFile: string): string {
+  const currentRoot = resolve(process.cwd());
+  const relativeTarget = relative(currentRoot, absoluteFile);
+  const isWithinCurrentRoot =
+    relativeTarget !== ".." &&
+    !relativeTarget.startsWith(`..${sep}`) &&
+    !isAbsolute(relativeTarget);
+  return isWithinCurrentRoot ? currentRoot : dirname(absoluteFile);
+}
+
+async function runCliUnlocked(args: readonly string[]): Promise<number> {
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   const command = normalized[0];
   const rest = normalized.slice(1);
@@ -166,7 +174,16 @@ export async function runCli(args: readonly string[]): Promise<number> {
       return clean ? 0 : 1;
     }
     if (formatMode === "--write") {
-      if (formatted !== source) await writeAtomically(absoluteFile, formatted);
+      if (formatted !== source) {
+        const root = fileTransactionRootForTarget(absoluteFile);
+        const targetPath = relative(root, absoluteFile).split(sep).join("/");
+        if ((await lstat(absoluteFile)).isSymbolicLink()) {
+          throw new Error("Refusing to replace a symbolic link; write to a regular file instead.");
+        }
+        await applyFileTransaction(root, [
+          { path: targetPath, expected: source, content: formatted },
+        ]);
+      }
       process.stdout.write(
         `${absoluteFile}: ${formatted === source ? "already formatted" : "formatted"}\n`,
       );
@@ -196,6 +213,13 @@ export async function runCli(args: readonly string[]): Promise<number> {
     }
     throw error;
   }
+}
+
+export function runCli(args: readonly string[]): Promise<number> {
+  const target = formatWriteTarget(args);
+  if (target === undefined) return runCliUnlocked(args);
+  const root = repositoryRootForTarget();
+  return withRepositoryLock(root, () => runCliUnlocked(args));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

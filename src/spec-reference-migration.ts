@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 
 import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
@@ -7,7 +6,11 @@ import {
   type FileChange,
   type FileChangePreview,
 } from "./file-transaction.js";
-import { listRepositoryFiles, type RepositoryDiagnostic } from "./repository.js";
+import {
+  assertRepositorySourceSnapshot,
+  captureRepositorySourceSnapshot,
+  type RepositoryDiagnostic,
+} from "./repository.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import { compareRepositoryText } from "./repository-order.js";
 import { applySourceEdits, sourceLineSpan, type SourceEdit } from "./source-edits.js";
@@ -21,6 +24,8 @@ import {
 
 export interface MigrateSpecReferencesOptions {
   readonly dryRun?: boolean;
+  /** Additional caller-owned state check run at each transaction snapshot boundary. */
+  readonly assertReadSnapshot?: () => Promise<void>;
 }
 
 export interface SpecReferenceMigrationResult {
@@ -572,12 +577,16 @@ async function migrateSpecReferencesUnlocked(
   options: MigrateSpecReferencesOptions = {},
 ): Promise<SpecReferenceMigrationResult> {
   const root = resolve(rootDirectory);
-  const files = await listRepositoryFiles(root);
+  const sourceSnapshot = await captureRepositorySourceSnapshot(root);
+  const assertReadSnapshot = async (mutablePaths: ReadonlySet<string> = new Set()) => {
+    await options.assertReadSnapshot?.();
+    await assertRepositorySourceSnapshot(root, sourceSnapshot, mutablePaths);
+  };
   const candidates: Candidate[] = [];
-  for (const file of files) {
+  for (const file of sourceSnapshot.files) {
     const extension = extname(file.path);
     if (extension !== ".spec" && extension !== ".md") continue;
-    const source = await readFile(file.absolutePath, "utf8");
+    const source = sourceSnapshot.contents.get(file.path)!;
     const kind: SpecDocumentKind = extension === ".spec" ? "spec" : "markdown";
     if (kind === "markdown" && !/^```spec[ \t]*$/m.test(source)) continue;
     const document = parseDocument(source, kind);
@@ -640,6 +649,7 @@ async function migrateSpecReferencesUnlocked(
   ];
   uniqueDiagnostics.sort(compareDiagnostics);
   if (uniqueDiagnostics.length > 0) {
+    await assertReadSnapshot();
     return {
       preview: preview(changes),
       diagnostics: uniqueDiagnostics,
@@ -647,7 +657,13 @@ async function migrateSpecReferencesUnlocked(
       cleanupWarnings: [],
     };
   }
-  const result = await applyFileTransaction(root, changes, { dryRun: options.dryRun });
+  const mutablePaths = options.dryRun
+    ? new Set<string>()
+    : new Set(changes.map(({ path }) => path));
+  const result = await applyFileTransaction(root, changes, {
+    dryRun: options.dryRun,
+    assertReadSnapshot: () => assertReadSnapshot(mutablePaths),
+  });
   return { ...result, diagnostics: [], cleanupWarnings: result.cleanupWarnings };
 }
 
