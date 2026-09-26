@@ -330,3 +330,23 @@ test("plan and plan object ID collisions fail without previewing or writing", as
   assert.equal(await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"), oldPlan);
   assert.equal(await readFile(join(root, "workflow/plans/NewPlan.plan"), "utf8"), newPlan);
 });
+
+test("case-only plan renames fail with a stable diagnostic and preserve the original file", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-plan-case-rename-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const original =
+    "plan OldPlan\n    title Old plan\n    goal\n        Preserve case-sensitive identity.\n";
+  await writeFixture(root, "workflow/plans/OldPlan.plan", original);
+
+  const result = await renameLogicalId(root, {
+    kind: "plan",
+    oldId: "OldPlan",
+    newId: "oldplan",
+    dryRun: true,
+  });
+
+  assert.equal(result.written, false);
+  assert.deepEqual(result.preview, []);
+  assert.equal(result.diagnostics[0]?.code, "CASE_ONLY_PLAN_RENAME");
+  assert.equal(await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"), original);
+});

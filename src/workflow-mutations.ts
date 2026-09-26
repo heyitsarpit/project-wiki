@@ -371,6 +371,21 @@ async function renamePlanId(
       written: false,
     };
   }
+  if (request.oldId.toLowerCase() === request.newId.toLowerCase()) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "CASE_ONLY_PLAN_RENAME",
+          filePath: `workflow/plans/${request.oldId}.plan`,
+          line: 1,
+          message:
+            "Case-only Plan ID renames are unsupported because repository filesystems may be case-insensitive.",
+        },
+      ],
+      written: false,
+    };
+  }
   if (discovery.plans.some(({ model }) => model.id === request.newId)) {
     return {
       preview: [],
