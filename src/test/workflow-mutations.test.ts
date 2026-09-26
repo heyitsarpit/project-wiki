@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -349,4 +349,25 @@ test("case-only plan renames fail with a stable diagnostic and preserve the orig
   assert.deepEqual(result.preview, []);
   assert.equal(result.diagnostics[0]?.code, "CASE_ONLY_PLAN_RENAME");
   assert.equal(await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"), original);
+});
+
+test("Plan ID rename preserves the source file mode at its new path", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-plan-mode-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/plans/OldPlan.plan",
+    "plan OldPlan\n    title Old plan\n    goal\n        Preserve source permissions.\n    outcomes\n        O1 Keep the plan addressable.\n",
+  );
+  const sourcePath = join(root, "workflow/plans/OldPlan.plan");
+  await chmod(sourcePath, 0o640);
+
+  const result = await renameLogicalId(root, {
+    kind: "plan",
+    oldId: "OldPlan",
+    newId: "NewPlan",
+  });
+
+  assert.equal(result.written, true);
+  assert.equal((await lstat(join(root, "workflow/plans/NewPlan.plan"))).mode & 0o777, 0o640);
 });

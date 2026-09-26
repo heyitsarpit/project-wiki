@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 
 import { parseDocument, validateDocument } from "./document.js";
@@ -404,6 +404,7 @@ async function renamePlanId(
   const target = discovery.plans.find(({ model }) => model.id === request.oldId)!;
   const root = resolve(rootDirectory);
   const source = await readFile(join(root, target.path), "utf8");
+  const sourceMode = (await lstat(join(root, target.path))).mode & 0o777;
   const movedSource = replaceLine(source, target.model.line, (line) =>
     line.replace(
       new RegExp(`^(\\s*plan\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`),
@@ -413,7 +414,7 @@ async function renamePlanId(
   const changes = new Map<string, FileChange>();
   const nextPath = `workflow/plans/${request.newId}.plan`;
   changes.set(target.path, { path: target.path, expected: source, content: null });
-  changes.set(nextPath, { path: nextPath, expected: null, content: movedSource });
+  changes.set(nextPath, { path: nextPath, expected: null, content: movedSource, mode: sourceMode });
 
   const oldReference = `@plan.${request.oldId}`;
   const newReference = `@plan.${request.newId}`;
