@@ -117,6 +117,13 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - File transactions stage changes and attempt best-effort rollback when a commit failure is caught. If rollback is incomplete, report that explicitly and preserve recoverable backups or unexpected concurrent content; never report success or silently overwrite that content. The current transaction has no journal and is not crash-atomic across multiple paths: process termination or power loss between path changes can leave a partial state and stage/backup files. The supported guarantee is rollback on handled failures, not automatic recovery after a crash. Document this boundary and the safe manual inspection/recovery steps; do not claim crash atomicity.
 - After an interrupted transaction, stop workflow writes. Do not automatically remove `.codex-*.tmp` or `.codex-*.bak` files. Inspect each target and sibling stage/backup against version control and any known pre-transaction state; preserve unexplained or externally changed content. Restore only from a verified source, run `workflow check` once repository contents are coherent, and retry only after it passes. There is no supported automatic crash-recovery command in v1.
 
+### CLI construction
+
+- Build the CLI parser and command tree with `effect/unstable/cli` from the pinned `effect@4.0.0-rc.112`: `Command`, `Argument`, `Flag`, and `Command.runWith`. Verify the API against the local pinned package and `/Users/arpit/Developer/flow-state/packages/flow-state/src/cli/index.ts`, which uses the same import and runner; do not base implementation choices only on current website documentation.
+- Keep exactly five top-level families: `check`, `write`, `query`, `repair`, and `data`. This is an implementation direction, not permission to grow the family list.
+- Preserve the settled argv forms and `--root` behavior. Human output remains the default. `--json` emits one machine-readable result to stdout, including check diagnostics; usage and operational errors go to stderr. Preserve exit codes: success `0`, usage/invalid arguments `2`, operational failure `1`.
+- Add help and invalid-argument scenarios that assert argv handling, stdout, stderr, and exit code. Effect CLI owns parsing/help dispatch; command handlers preserve the core/CLI boundary above.
+
 ### Revisable implementation defaults
 
 These document the current v1 graph-query behavior. They are revisable implementation defaults, not settled artifact-schema or Epic lifecycle decisions.
@@ -132,6 +139,7 @@ These document the current v1 graph-query behavior. They are revisable implement
 2. Implement and stabilize that core infrastructure.
 3. Map and build the product features through the workflow CLI. Each capability should have a human-editable file representation and a corresponding CLI operation or query.
 4. Keep the decision record and examples current as decisions are added or revised.
+5. Add deterministic seeded property/fuzz cases before each corresponding implementation slice; demonstrate the new property/regression failing before production edits. Cover syntax, multiline parsing and schema diagnostic locations; reference graphs, cycles, readiness and ordering; CLI argv and paths; repository-lock interleavings; and file-transaction fault injection. Print the seed and reproducible case on failure, minimize counterexamples, and retain them as fixtures under `test/fixtures/fuzz/`. Keep routine checks to a fixed corpus with at most 10 seconds of added runtime; provide a broader fixed-profile `nub run fuzz` command capped at two minutes.
 
 The core grammar and infrastructure come first. CLI feature development follows, with the CLI as the primary interaction surface for agents.
 
