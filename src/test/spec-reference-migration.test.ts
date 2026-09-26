@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -10,6 +11,7 @@ import { migrateSpecReferences } from "../spec-reference-migration.js";
 const inputFixture = fileURLToPath(
   new URL("../../test/fixtures/input/spec-reference-migration.spec", import.meta.url),
 );
+const migrationModule = fileURLToPath(new URL("../spec-reference-migration.js", import.meta.url));
 const expectedFixture = fileURLToPath(
   new URL("../../test/fixtures/expected/spec-reference-migration.spec", import.meta.url),
 );
@@ -292,6 +294,65 @@ test("duplicate or missing source spec IDs prevent every write", async () => {
     assert.equal(await readFile(join(root, "a/First.spec"), "utf8"), input);
     assert.equal(await readFile(join(root, "b/Second.spec"), "utf8"), input);
     assert.equal(await readFile(join(root, "c/Missing.spec"), "utf8"), missingId);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("migration diagnostics sort Unicode paths by code point across locales", async () => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-locale-order-"));
+  try {
+    const input = await readFile(inputFixture, "utf8");
+    const duplicateWithAmbiguousField = input.replace(
+      "status proposed\n",
+      "implements R1\nstatus proposed\n",
+    );
+    await writeRepositoryFile(root, "specs/alpha.spec", input);
+    await writeRepositoryFile(root, "specs/zeta.spec", duplicateWithAmbiguousField);
+    await writeRepositoryFile(root, "specs/äther.spec", input);
+
+    const expected = [
+      {
+        filePath: "specs/zeta.spec",
+        line: 1,
+        code: "MIGRATION_DUPLICATE_SPEC_ID",
+      },
+      {
+        filePath: "specs/zeta.spec",
+        line: 2,
+        code: "MIGRATION_AMBIGUOUS_FIELD",
+      },
+      {
+        filePath: "specs/zeta.spec",
+        line: 2,
+        code: "UNKNOWN_TOP_LEVEL",
+      },
+      {
+        filePath: "specs/äther.spec",
+        line: 1,
+        code: "MIGRATION_DUPLICATE_SPEC_ID",
+      },
+    ];
+    const script = [
+      'import { pathToFileURL } from "node:url";',
+      "const { migrateSpecReferences } = await import(pathToFileURL(process.argv[2]));",
+      "const result = await migrateSpecReferences(process.argv[1], { dryRun: true });",
+      "process.stdout.write(JSON.stringify(result.diagnostics.map(({ filePath, line, code }) => ({ filePath, line, code }))));",
+    ].join("\n");
+
+    for (const locale of ["en_US.UTF-8", "sv_SE.UTF-8"]) {
+      const result = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", script, root, migrationModule],
+        {
+          encoding: "utf8",
+          env: { ...process.env, LANG: locale, LC_ALL: locale },
+        },
+      );
+
+      assert.equal(result.status, 0, `migration subprocess under ${locale}: ${result.stderr}`);
+      assert.deepEqual(JSON.parse(result.stdout), expected, `diagnostic order under ${locale}`);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

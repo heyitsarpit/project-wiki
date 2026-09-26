@@ -8,6 +8,7 @@ import {
   type FileChangePreview,
 } from "./file-transaction.js";
 import { listRepositoryFiles, type RepositoryDiagnostic } from "./repository.js";
+import { compareRepositoryText } from "./repository-order.js";
 import { applySourceEdits, sourceLineSpan, type SourceEdit } from "./source-edits.js";
 import { buildSpecModel, type SpecLineNode, type SpecModel } from "./spec-model.js";
 import {
@@ -54,9 +55,9 @@ function diagnostic(
 
 function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
   return (
-    left.filePath.localeCompare(right.filePath) ||
+    compareRepositoryText(left.filePath, right.filePath) ||
     left.line - right.line ||
-    left.code.localeCompare(right.code)
+    compareRepositoryText(left.code, right.code)
   );
 }
 

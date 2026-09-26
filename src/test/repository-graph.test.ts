@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
@@ -414,6 +415,46 @@ test("next task orders ready leaves by priority and numeric OrderedKey segments"
     const next = getNextTask(await discoverRepository(root), "2026-09-26");
 
     assert.equal(next?.task.id, "T1A2");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("next task breaks a readiness tie by code-point Epic ID under every locale", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-epic-order-"));
+  try {
+    for (const epicId of ["I-alpha", "i-beta"]) {
+      await writeRepositoryFile(root, `workflow/tasks/${epicId}/epic.task`, epicSource(epicId));
+      await writeRepositoryFile(
+        root,
+        `workflow/tasks/${epicId}/P1.task`,
+        phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+      );
+    }
+
+    const repositoryModule = fileURLToPath(new URL("../repository.js", import.meta.url));
+    const graphModule = fileURLToPath(new URL("../repository-graph.js", import.meta.url));
+    const script = [
+      'import { pathToFileURL } from "node:url";',
+      "const { discoverRepository } = await import(pathToFileURL(process.argv[2]));",
+      "const { getNextTask } = await import(pathToFileURL(process.argv[3]));",
+      "const discovery = await discoverRepository(process.argv[1]);",
+      'process.stdout.write(JSON.stringify(getNextTask(discovery, "2026-09-26")?.epicId));',
+    ].join("\n");
+
+    for (const locale of ["en_US.UTF-8", "tr_TR.UTF-8"]) {
+      const result = spawnSync(
+        process.execPath,
+        ["--input-type=module", "--eval", script, root, repositoryModule, graphModule],
+        {
+          encoding: "utf8",
+          env: { ...process.env, LANG: locale, LC_ALL: locale },
+        },
+      );
+
+      assert.equal(result.status, 0, `readiness subprocess under ${locale}: ${result.stderr}`);
+      assert.equal(result.stdout, '"I-alpha"', `Epic ID tie-break under ${locale}`);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
