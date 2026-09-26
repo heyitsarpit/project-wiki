@@ -1,0 +1,5 @@
+{
+  "status": 0,
+  "stdout": "{\"ok\":true,\"command\":\"repair help\",\"subcommands\":[\"format\",\"index\"]}\n",
+  "stderr": ""
+}

@@ -1,0 +1,5 @@
+{
+  "status": 0,
+  "stdout": "Usage: workflow check [path] [--json] [--root <dir>]\n",
+  "stderr": ""
+}

@@ -1,0 +1,5 @@
+{
+  "status": 2,
+  "stdout": "",
+  "stderr": "--json may be specified once.\nUsage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\nFamilies: check, write, query, repair, data\n"
+}

@@ -1,0 +1,3 @@
+{
+  "args": ["check", "--help", "--json"]
+}

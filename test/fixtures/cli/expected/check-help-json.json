@@ -1,0 +1,5 @@
+{
+  "status": 0,
+  "stdout": "{\"ok\":true,\"command\":\"check help\",\"usage\":\"workflow check [path] [--json] [--root <dir>]\"}\n",
+  "stderr": ""
+}
