@@ -211,6 +211,46 @@ test("qualified reference arrays retain their full targets and reject legacy IDs
   }
 });
 
+test("parse rejects a bare local ID after an enforced-by reference array", async () => {
+  const expected = await readFile(fixture("qualified-references", "expected"), "utf8");
+  const invalid = expected.replace(
+    "enforced-by  [@spec.QualifiedReferences.I1]",
+    "enforced-by  [@spec.QualifiedReferences.I1], R2",
+  );
+  assert.notEqual(invalid, expected);
+
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-reference-suffix-"));
+  const target = join(directory, "invalid.spec");
+  try {
+    await writeFile(target, invalid, "utf8");
+    const result = invoke("parse", target);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /UNQUALIFIED_REFERENCE/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("check rejects an empty enforced-by invariant array", async () => {
+  const expected = await readFile(fixture("qualified-references", "expected"), "utf8");
+  const invalid = expected.replace(
+    "enforced-by  [@spec.QualifiedReferences.I1]",
+    "enforced-by  []",
+  );
+  assert.notEqual(invalid, expected);
+
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-empty-enforced-by-"));
+  const target = join(directory, "invalid.spec");
+  try {
+    await writeFile(target, invalid, "utf8");
+    const result = invoke("check", target);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /COVERAGE_ENFORCED_IDS/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
 test("format --check accepts canonical output and rejects mangled input", async () => {
   const canonicalPath = fixture("actor-lifecycle", "expected");
   const canonicalCheck = invoke("format", "--check", canonicalPath);

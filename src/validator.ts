@@ -154,6 +154,14 @@ function validateLocalArray(
     referenceSyntaxDiagnostic(diagnostics, line, field, value);
     return;
   }
+  if (parsed && containsUnqualifiedStableId(parsed.suffix)) {
+    push(
+      diagnostics,
+      "UNQUALIFIED_REFERENCE",
+      line,
+      `${field} suffix contains an unqualified legacy object ID.`,
+    );
+  }
   for (const reference of references) {
     validateLocalReferenceTarget(reference, expected, specId, line, field, diagnostics);
   }
@@ -232,6 +240,14 @@ function validateReferenceSyntax(model: SpecModel, diagnostics: Diagnostic[]): v
           fieldValue(field),
           ...field.children.map((child) => child.content.trim()),
         ].filter(Boolean)) {
+          if (parseReferenceArrayPrefix(value)?.references.length === 0) {
+            push(
+              diagnostics,
+              "COVERAGE_ENFORCED_IDS",
+              field.line,
+              "enforced-by must contain at least one local spec invariant reference.",
+            );
+          }
           validateLocalArray(
             value,
             field.line,
