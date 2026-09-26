@@ -1,16 +1,38 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { buildRepositoryCheckResult } from "../repository-check.js";
-import { discoverRepository } from "../repository.js";
+import { checkRepository } from "../repository-check.js";
 
-test("repository check result combines artifact, graph, and index diagnostics in stable order", async (t) => {
+const validSpecFixture = new URL(
+  "../../test/fixtures/expected/actor-lifecycle.spec",
+  import.meta.url,
+);
+
+async function temporaryRepository(t: test.TestContext): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-repository-check-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
+  return root;
+}
 
+async function writeRepositoryFile(root: string, path: string, contents: string): Promise<void> {
+  const target = join(root, path);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, contents, "utf8");
+}
+
+async function writeInvalidTaskArtifacts(root: string): Promise<void> {
   const taskDirectory = join(root, "workflow", "tasks", "Example");
   await mkdir(taskDirectory, { recursive: true });
   await writeFile(
@@ -34,16 +56,78 @@ test("repository check result combines artifact, graph, and index diagnostics in
     ].join("\n"),
     "utf8",
   );
+}
 
-  const discovery = await discoverRepository(root);
-  const result = buildRepositoryCheckResult(discovery, [
-    {
-      filePath: "spec.index",
-      line: 1,
-      code: "SPEC_INDEX_STALE",
-      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
-    },
-  ]);
+async function snapshotFiles(root: string): Promise<Record<string, string>> {
+  const snapshot: Record<string, string> = {};
+  async function visit(directory: string, prefix = ""): Promise<void> {
+    const entries = await readdir(directory, { withFileTypes: true });
+    entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+    for (const entry of entries) {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      const absolutePath = join(directory, entry.name);
+      if (entry.isDirectory()) await visit(absolutePath, path);
+      else if (entry.isFile()) snapshot[path] = await readFile(absolutePath, "utf8");
+      else if (entry.isSymbolicLink()) snapshot[path] = `symlink:${await readlink(absolutePath)}`;
+    }
+  }
+  await visit(root);
+  return snapshot;
+}
+
+test("checkRepository aggregates missing-index, duplicate-ID, artifact, and graph diagnostics in stable order without writing", async (t) => {
+  const root = await temporaryRepository(t);
+  const spec = await readFile(validSpecFixture, "utf8");
+  await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
+  await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
+  await writeInvalidTaskArtifacts(root);
+  const before = await snapshotFiles(root);
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(result, {
+    ok: false,
+    diagnostics: [
+      {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_MISSING",
+        message: "spec.index is missing; run workflow repair index.",
+      },
+      {
+        filePath: "specs/z/Shared.spec",
+        line: 1,
+        code: "DUPLICATE_SPEC_ID",
+        message: "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
+      },
+      {
+        filePath: "workflow/tasks/Example/P1.task",
+        line: 8,
+        code: "UNKNOWN_TASK_FIELD",
+        message: "Unrecognized task field: UNKNOWN.",
+      },
+      {
+        filePath: "workflow/tasks/Example/P1.task",
+        line: 9,
+        code: "UNRESOLVED_PLAN_REFERENCE",
+        message: "Plan reference @plan.Missing.O1 does not resolve.",
+      },
+    ],
+  });
+  assert.deepEqual(
+    await snapshotFiles(root),
+    before,
+    "checking leaves every repository byte unchanged",
+  );
+});
+
+test("checkRepository diagnoses a stale index from discovered file paths", async (t) => {
+  const root = await temporaryRepository(t);
+  const spec = await readFile(validSpecFixture, "utf8");
+  await writeRepositoryFile(root, "specs/Actor.spec", spec);
+  await writeRepositoryFile(root, "spec.index", "specs/Other.spec\n");
+
+  const result = await checkRepository(root);
 
   assert.deepEqual(result, {
     ok: false,
@@ -54,6 +138,81 @@ test("repository check result combines artifact, graph, and index diagnostics in
         code: "SPEC_INDEX_STALE",
         message: "spec.index does not match discovered .spec paths; run workflow repair index.",
       },
+    ],
+  });
+});
+
+test("checkRepository rejects a non-regular spec.index", async (t) => {
+  const root = await temporaryRepository(t);
+  await mkdir(join(root, "spec.index"));
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(result, {
+    ok: false,
+    diagnostics: [
+      {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_NOT_REGULAR",
+        message: "spec.index must be a regular file.",
+      },
+    ],
+  });
+});
+
+test("checkRepository rejects a symbolic-link spec.index", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeRepositoryFile(root, "target.index", "\n");
+  await symlink(join(root, "target.index"), join(root, "spec.index"));
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(result, {
+    ok: false,
+    diagnostics: [
+      {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_NOT_REGULAR",
+        message: "spec.index must be a regular file.",
+      },
+    ],
+  });
+});
+
+test("checkRepository reports only the duplicate identity when the index matches", async (t) => {
+  const root = await temporaryRepository(t);
+  const spec = await readFile(validSpecFixture, "utf8");
+  await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
+  await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
+  await writeRepositoryFile(root, "spec.index", "specs/a/Shared.spec\nspecs/z/Shared.spec\n");
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(result, {
+    ok: false,
+    diagnostics: [
+      {
+        filePath: "specs/z/Shared.spec",
+        line: 1,
+        code: "DUPLICATE_SPEC_ID",
+        message: "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
+      },
+    ],
+  });
+});
+
+test("checkRepository reports an unresolved artifact graph reference", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeInvalidTaskArtifacts(root);
+  await writeRepositoryFile(root, "spec.index", "");
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(result, {
+    ok: false,
+    diagnostics: [
       {
         filePath: "workflow/tasks/Example/P1.task",
         line: 8,
