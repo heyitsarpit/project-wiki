@@ -162,6 +162,21 @@ test("index repair preflights every spec and preserves the existing index bytes 
   }
 });
 
+test("index repair dry run reports the proposed paths without creating spec.index", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-index-dry-run-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+  await writeRepositoryFile(root, "src/Existing.spec", spec);
+
+  const options = { dryRun: true } as Parameters<typeof repairSpecIndex>[1];
+  const result = await repairSpecIndex(root, options);
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(result.paths, ["src/Existing.spec"]);
+  assert.equal(result.written, false);
+  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+});
+
 test("index repair rejects duplicate spec IDs before writing", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-index-duplicate-"));
   const originalIndex = Buffer.from("keep this index\n", "utf8");
