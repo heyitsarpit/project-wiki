@@ -503,6 +503,30 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
     },
   );
   await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        {
+          path: "workflow/tasks/NewEpic/nested/P1.task",
+          expected: null,
+          content: "phase P1\n",
+        },
+      ],
+      { createDirectories: ["workflow/tasks/NewEpic"] },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof FileTransactionPreflightError);
+      assert.equal(error.code, "CREATE_DIRECTORY_NESTED");
+      return true;
+    },
+  );
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic/nested")), { code: "ENOENT" });
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic/nested/P1.task")), {
+    code: "ENOENT",
+  });
 });
 
 test("rejects multiple or unused transaction-created directories with coded preflight errors", async (t) => {
@@ -522,6 +546,10 @@ test("rejects multiple or unused transaction-created directories with coded pref
       return true;
     },
   );
+
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), { code: "ENOENT" });
+  await assert.rejects(lstat(join(root, "workflow/tasks/OtherEpic")), { code: "ENOENT" });
+  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic/P1.task")), { code: "ENOENT" });
 
   await assert.rejects(
     applyFileTransaction(
