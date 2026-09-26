@@ -655,6 +655,44 @@ test("rolls back task deletion when a new spec candidate appears during commit",
   assert.equal(await readFile(newSpecPath, "utf8"), newSpec);
 });
 
+test("rechecks the full read-only source snapshot 2T + 2 times for 16 transaction targets", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-snapshot-scale-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const taskDirectory = join(root, "workflow/tasks/Scale");
+  await mkdir(taskDirectory, { recursive: true });
+  await mkdir(join(root, "notes"), { recursive: true });
+  await writeFile(join(root, "notes/non-target.md"), "unchanged snapshot source\n");
+
+  const changes = Array.from({ length: 16 }, (_, index) => {
+    const task = `T${String(index + 1).padStart(2, "0")}`;
+    const path = `workflow/tasks/Scale/${task}.task`;
+    const expected = `task ${task}\nstatus open\n`;
+    return { path, expected, content: `task ${task}\nstatus in-progress\n` };
+  });
+  for (const change of changes) {
+    await writeFile(join(root, change.path), change.expected);
+  }
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  const targetPaths = new Set(changes.map(({ path }) => path));
+  let readSnapshotRechecks = 0;
+
+  const result = await applyFileTransaction(root, changes, {
+    assertReadSnapshot: async () => {
+      readSnapshotRechecks += 1;
+      await assertRepositorySourceSnapshot(root, snapshot, targetPaths);
+    },
+  });
+
+  assert.equal(result.written, true);
+  assert.equal(result.preview.length, 16);
+  assert.equal(readSnapshotRechecks, 2 * changes.length + 2);
+  assert.equal(readSnapshotRechecks, 34);
+  assert.equal(
+    await readFile(join(root, "notes/non-target.md"), "utf8"),
+    "unchanged snapshot source\n",
+  );
+});
+
 test("commits file creation and deletion together", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-create-delete-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
