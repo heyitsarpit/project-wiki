@@ -17,12 +17,12 @@
 
 1. Assign each task to one Luna xhigh coding agent in an isolated worktree. Use other Luna xhigh agents for focused research and independent review.
 2. Work in vertical TDD slices: add one behavior to an input/expected fixture or CLI scenario, observe it fail, implement the smallest change, then make it pass.
-3. Use paired input and expected files for every new canonical artifact format. Use temporary repositories for CLI mutations, migration, index repair, and JSON import/export.
-4. Keep each task within its listed file area. Parallelize tasks only when their scopes and prerequisites do not overlap.
+3. Use paired input and expected files for every new canonical artifact format. For CLI scenarios, record command input and expected output/repository state under `test/fixtures/cli/input/` and `test/fixtures/cli/expected/`; use temporary repositories for mutations, migration, index repair, and JSON import/export.
+4. Keep each task within its listed file area. Split multi-command tasks at their named TDD slices; each slice is a separate review/commit boundary. Parallelize tasks or slices only when their scopes and prerequisites do not overlap.
 5. The coding agent runs the focused check, reviews its own diff, and commits the slice. A separate reviewer checks behavior, scope, and regressions. Delegate fixes to the same coding agent; then rerun review/checks before integrating the commit.
 6. Integrate verified commits in dependency order. Keep task.md current and report the exact commit and check results at each checkpoint.
 
-Tests should exercise user-facing file and CLI behavior, not private implementation details.
+CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository changes. Mutation fixtures cover successful writes plus validation/conflict refusal and dry-run behavior; refused or preview-only operations leave the repository unchanged. Tests should exercise user-facing file and CLI behavior, not private implementation details.
 
 ## Stage 1 — Core grammar and infrastructure
 
@@ -37,15 +37,36 @@ Tests should exercise user-facing file and CLI behavior, not private implementat
 
 ## Stage 2 — workflow CLI, built on the core
 
-- [ ] T3 — Add the unified `workflow` CLI foundation. Expose `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and `workflow repair index [--dry-run]`; keep readable output by default and support JSON for agent use. The top-level families are check, write, query, repair, and data; exact nested spellings and flags remain proposals.
-- [ ] T3A — Add `workflow write create <kind>`, `workflow write edit <@id> [fields]`, and `workflow write link add|remove <source> <target> --type <kind>`. Cover plans, Epics, phases, tasks, and specs; support multiline values, reference arrays, claims, priority, labels, comments, and atomic writes.
-- [ ] T3B — Add `workflow query list [kind] [filters]`, `workflow query show <@id> [--tree|--why]`, and `workflow query next [filters]`. Support search, trees, readiness explanations, and Epic/phase progress; next selects a ready leaf by priority then task key.
-- [ ] T3C — Add `workflow repair cleanup [--dry-run]`, `workflow repair migrate spec-refs [--dry-run]`, and `workflow data import|export [--dry-run]`. Sweep eligible tombstones; expose .spec migration and one-time JSON import/export.
-- [ ] T4 — Create the CLI package. Package the workflow executable with Vite+ after command behavior and the repository model are stable.
+- [ ] T3 — Add the unified `workflow` CLI foundation: one dispatcher with exactly five families (`check`, `write`, `query`, `repair`, `data`).
+  - **Scope:** Implement `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and `workflow repair index [--dry-run]`. Check the repository, format supported files, and preflight discovery before atomically rebuilding the path-only index. Human-readable output is default; read results support JSON and diagnostics go to stderr.
+  - **Revisable defaults:** Current directory is the repository root; `--root <dir>` selects another root; omitted format path means the whole repository. Exact flags and nested spellings remain proposals.
+  - **Slices:** T3.1 dispatcher and shared output/error contract; T3.2 repository check; T3.3 format and index repair routes.
+  - **TDD cases:** Paired CLI input/expected fixtures cover valid and invalid repositories, formatter check/write, missing or stale index, duplicate spec IDs, and refusal without writes.
+  - **Depends/contracts:** T2 and T2A. BUILD_PLAN.md “Files and discovery”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
+- [ ] T3A — Implement CLI mutations for plans, Epics, phases, tasks, and distributed specs.
+  - **Scope:** Add `write create <kind>`, `write edit <@id> [fields]`, and `write link add|remove <source> <target> --type <kind>`. Support title/status/priority, assignee claims, labels, defer dates, dated comments, tombstones/cleanup opt-in, multiline values, and the finite link types `parent`, `blocked-by`, `derives-from`, `satisfies`, and `spec-trace`. Validate and write atomically. `.spec DERIVES_FROM` remains one mixed `@plan`/`@task` array.
+  - **Revisable defaults:** Require plan/Epic IDs; choose the next stable phase/task key unless `--id` is given; require a repository-relative path for distributed spec creation. Use repeated `--set field=value` for scalar values and `--file field=path` (or `-` for stdin) for multiline values.
+  - **Slices:** T3A.1 create; T3A.2 edit; T3A.3 link add/remove. Keep each verb family independently testable and reviewable.
+  - **TDD cases:** Temporary-repository input/expected cases cover create/edit by artifact kind, multiline edits, add/remove for each supported link, and invalid direction/cardinality/cycle, path/ID collision, and no-partial-write refusal.
+  - **Depends/contracts:** T2B. BUILD_PLAN.md “References and graph behavior”, “.spec upgrade”, and “Task model”; design/grammar-and-cli-proposal.md “Compact workflow CLI” and artifact examples.
+- [ ] T3B — Implement read queries with human-readable and JSON output.
+  - **Scope:** Add `query list`, `query show <@id> [--tree|--why]`, and `query next`. List filters cover text/status/Epic/phase/assignee/priority/label/ready/blocked. Show covers artifact/task trees, readiness explanations, and Epic/phase progress. `list --ready` returns all ready work; `next` returns one ready leaf by priority, then stable task key.
+  - **Slices:** T3B.1 list and show; T3B.2 next/ready ordering.
+  - **TDD cases:** Paired temporary-repository scenarios cover filters, cross-phase parent/child tasks, direct/inherited blockers, progress/status counts, empty results, ordering ties, `--tree`, `--why`, and equivalent JSON results.
+  - **Depends/contracts:** T2A. BUILD_PLAN.md “References and graph behavior”, “Task model”, and “Revisable implementation defaults”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
+- [ ] T3C — Expose tombstone cleanup, spec-reference migration, and one-time JSON portability.
+  - **Scope:** Add `repair cleanup [--dry-run]`, `repair migrate spec-refs [--dry-run]`, and `data import|export [--dry-run]`. Cleanup removes only cleanup-marked tombstones with no incoming references. Migration exposes T2B’s all-or-nothing .spec migration.
+  - **Revisable JSON defaults:** `{format, version, files:[{path, content}]}`; omit `spec.index`; export to stdout unless `--output` is set; import from stdin. Import adds files, treats identical paths as no-ops, refuses path/content or duplicate-ID conflicts before writing, then validates and regenerates the index.
+  - **Slices:** T3C.1 cleanup route; T3C.2 spec migration route; T3C.3 JSON import/export.
+  - **TDD cases:** Input/expected fixtures cover cleanup and migration previews/results and import/export round trips. Temporary repositories cover incoming-reference retention, ambiguous migration, conflicts, duplicate IDs, dry-run no-change, and transaction refusal.
+  - **Depends/contracts:** T2B and T3. BUILD_PLAN.md “Task model” and “.spec upgrade”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
+- [ ] T4 — Package the stable `workflow` executable with Vite+ after command behavior and the repository model are stable.
+  - **Scope:** Verify package entry point/name, runtime files, and invocation from a clean temporary consumer/install context. Keep development, build, and package checks reproducible through Nub/Vite+ scripts; do not publish in this task.
+  - **Depends/reference:** T3, T3A, T3B, and T3C. `/Users/arpit/Developer/flow-state/package.json` and the repository’s Vite+ configuration.
 
 ## Coordination notes
 
 - T1 and all source implementation are gated by completed T0. T1A and T1C may proceed in parallel after T1 if agents keep workflow models separate from .spec semantic files; do not add a second physical-line parser.
 - T2 depends on the artifact and reference contracts from T1A/T1B/T1C. T2A and T2B depend on T2.
-- Stage 2 tasks depend on Stage 1 behavior. T3A and T3B can proceed in parallel only after command and model contracts are stable.
+- Stage 2 tasks depend on Stage 1 behavior. T3 establishes CLI/output conventions before T3A, T3B, or T3C. After T3, T3A, T3B, and T3C may proceed in parallel when their command scopes stay separate; T3C still requires T2B. T4 waits for all command families.
 - Do not implement extra relationship kinds or Beads workflow gates without a concrete requirement.
