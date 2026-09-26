@@ -4,6 +4,7 @@ import { extname, join, resolve } from "node:path";
 import { parseDocument, validateDocument } from "./document.js";
 import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { validateRepository } from "./repository-graph.js";
+import { applySourceEdits, sourceLineSpan } from "./source-edits.js";
 import {
   discoverRepository,
   listRepositoryFiles,
@@ -14,16 +15,48 @@ import {
 import { parseReferenceArray } from "./spec-references.js";
 import type { SpecModel } from "./spec-model.js";
 import {
+  parsePlan,
   parseEpicTask,
   parsePhaseTasks,
   type EpicModel,
+  type PlanModel,
   type PhaseTasksModel,
+  type WorkflowPlanReference,
   type WorkflowTaskReference,
 } from "./workflow-artifacts.js";
 
-export interface LogicalIdRenameRequest {
-  readonly kind: "task";
-  readonly epicId: string;
+export type LogicalIdRenameRequest =
+  | {
+      readonly kind: "task";
+      readonly epicId: string;
+      readonly oldId: string;
+      readonly newId: string;
+      readonly dryRun?: boolean;
+    }
+  | {
+      readonly kind: "plan";
+      readonly oldId: string;
+      readonly newId: string;
+      readonly dryRun?: boolean;
+    }
+  | {
+      readonly kind: "plan-object";
+      readonly planId: string;
+      readonly oldId: string;
+      readonly newId: string;
+      readonly dryRun?: boolean;
+    };
+
+interface PlanRenameRequest {
+  readonly kind: "plan";
+  readonly oldId: string;
+  readonly newId: string;
+  readonly dryRun?: boolean;
+}
+
+interface PlanObjectRenameRequest {
+  readonly kind: "plan-object";
+  readonly planId: string;
   readonly oldId: string;
   readonly newId: string;
   readonly dryRun?: boolean;
@@ -62,13 +95,26 @@ function replaceReferencesOnLines(
   oldReference: string,
   newReference: string,
 ): string {
-  const lines = source.split(/(\r\n|\n|\r)/);
-  const reference = new RegExp(`${escapeRegExp(oldReference)}(?=$|[\\s,\\]])`, "g");
-  for (let index = 0; index < lines.length; index += 2) {
-    const lineNumber = index / 2 + 1;
-    if (lineNumbers.has(lineNumber)) lines[index] = lines[index]!.replace(reference, newReference);
-  }
-  return lines.join("");
+  const reference = new RegExp(`${escapeRegExp(oldReference)}(?=$|[\\s,\\].])`, "g");
+  const edits = [...lineNumbers].flatMap((lineNumber) => {
+    const span = sourceLineSpan(source, lineNumber);
+    if (!span) throw new Error(`Cannot edit missing source line ${lineNumber}.`);
+    const line = source.slice(span.start, span.end);
+    const replacement = line.replace(reference, newReference);
+    return replacement === line ? [] : [{ ...span, replacement }];
+  });
+  return applySourceEdits(source, edits);
+}
+
+function replaceLine(
+  source: string,
+  lineNumber: number,
+  transform: (line: string) => string,
+): string {
+  const span = sourceLineSpan(source, lineNumber);
+  if (!span) throw new Error(`Cannot edit missing source line ${lineNumber}.`);
+  const line = source.slice(span.start, span.end);
+  return applySourceEdits(source, [{ ...span, replacement: transform(line) }]);
 }
 
 function taskReferenceLineNumbers(
@@ -106,6 +152,56 @@ function specTaskReferenceLines(model: SpecModel, epicId: string, taskId: string
           reference.artifactKind === "task" &&
           reference.artifactId === epicId &&
           reference.objectId === taskId,
+      )
+    ) {
+      lines.add(root.line);
+    }
+  }
+  return lines;
+}
+
+function planReferenceLineNumbers(
+  discovery: RepositoryDiscovery,
+  planId: string,
+  objectId?: string,
+): Map<string, Set<number>> {
+  const linesByPath = new Map<string, Set<number>>();
+  const record = (path: string, reference: WorkflowPlanReference) => {
+    if (reference.planId !== planId || (objectId && reference.objectId !== objectId)) return;
+    const lines = linesByPath.get(path) ?? new Set<number>();
+    lines.add(reference.line);
+    linesByPath.set(path, lines);
+  };
+  for (const { path, model } of discovery.phases) {
+    for (const task of model.tasks) {
+      for (const reference of [...task.derivesFrom, ...task.satisfies]) record(path, reference);
+    }
+  }
+  for (const { path, model } of discovery.epics) {
+    for (const reference of model.derivesFrom) record(path, reference);
+  }
+  for (const { path, model } of discovery.specs) {
+    for (const line of specPlanReferenceLines(model, planId, objectId)) {
+      const lines = linesByPath.get(path) ?? new Set<number>();
+      lines.add(line);
+      linesByPath.set(path, lines);
+    }
+  }
+  return linesByPath;
+}
+
+function specPlanReferenceLines(model: SpecModel, planId: string, objectId?: string): Set<number> {
+  const lines = new Set<number>();
+  for (const root of model.roots) {
+    const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+    if (!field) continue;
+    const references = parseReferenceArray(field[1]!) ?? [];
+    if (
+      references.some(
+        (reference) =>
+          reference.artifactKind === "plan" &&
+          reference.artifactId === planId &&
+          (!objectId || reference.objectId === objectId),
       )
     ) {
       lines.add(root.line);
@@ -155,11 +251,44 @@ function diagnosticsFromWorkflowArtifact(
   return diagnostics.map(({ code, line, message }) => ({ code, filePath, line, message }));
 }
 
-function replaceProposedTaskReferences(
+function replaceProposedArtifacts(
   discovery: RepositoryDiscovery,
   changes: ReadonlyMap<string, FileChange>,
   markdownSpecs: readonly { readonly path: string; readonly model: SpecModel }[],
 ): RepositoryDiscovery {
+  const plans: DiscoveredArtifact<PlanModel>[] = [];
+  const seenPlanPaths = new Set<string>();
+  for (const artifact of discovery.plans) {
+    seenPlanPaths.add(artifact.path);
+    const change = changes.get(artifact.path);
+    if (change?.content === null) continue;
+    if (change?.content === undefined) {
+      plans.push(artifact);
+    } else {
+      const parsed = parsePlan(change.content, artifact.path);
+      plans.push({
+        path: artifact.path,
+        model: parsed.model,
+        diagnostics: diagnosticsFromWorkflowArtifact(artifact.path, parsed.diagnostics),
+      });
+    }
+  }
+  for (const change of changes.values()) {
+    if (
+      change.content === null ||
+      !change.path.startsWith("workflow/plans/") ||
+      !change.path.endsWith(".plan") ||
+      seenPlanPaths.has(change.path)
+    ) {
+      continue;
+    }
+    const parsed = parsePlan(change.content, change.path);
+    plans.push({
+      path: change.path,
+      model: parsed.model,
+      diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
+    });
+  }
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = discovery.phases.map((artifact) => {
     const change = changes.get(artifact.path);
     if (!change?.content) return artifact;
@@ -215,7 +344,189 @@ function replaceProposedTaskReferences(
       })),
     });
   }
-  return { ...discovery, phases, epics, specs };
+  return { ...discovery, plans, phases, epics, specs };
+}
+
+async function renamePlanId(
+  rootDirectory: string,
+  discovery: RepositoryDiscovery,
+  request: PlanRenameRequest,
+): Promise<MutationResult> {
+  const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
+  if (
+    !identityPattern.test(request.newId) ||
+    request.oldId === request.newId ||
+    discovery.plans.filter(({ model }) => model.id === request.oldId).length !== 1
+  ) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "INVALID_PLAN_RENAME",
+          filePath: `workflow/plans/${request.oldId}.plan`,
+          line: 1,
+          message: "Plan rename requires one existing Plan and a different valid Plan ID.",
+        },
+      ],
+      written: false,
+    };
+  }
+  if (discovery.plans.some(({ model }) => model.id === request.newId)) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "PLAN_RENAME_COLLISION",
+          filePath: `workflow/plans/${request.oldId}.plan`,
+          line: 1,
+          message: `Plan ID ${request.newId} already exists.`,
+        },
+      ],
+      written: false,
+    };
+  }
+
+  const target = discovery.plans.find(({ model }) => model.id === request.oldId)!;
+  const root = resolve(rootDirectory);
+  const source = await readFile(join(root, target.path), "utf8");
+  const movedSource = replaceLine(source, target.model.line, (line) =>
+    line.replace(
+      new RegExp(`^(\\s*plan\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`),
+      `$1${request.newId}`,
+    ),
+  );
+  const changes = new Map<string, FileChange>();
+  const nextPath = `workflow/plans/${request.newId}.plan`;
+  changes.set(target.path, { path: target.path, expected: source, content: null });
+  changes.set(nextPath, { path: nextPath, expected: null, content: movedSource });
+
+  const oldReference = `@plan.${request.oldId}`;
+  const newReference = `@plan.${request.newId}`;
+  const referenceLines = planReferenceLineNumbers(discovery, request.oldId);
+  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  for (const document of markdownSpecs) {
+    const lines = specPlanReferenceLines(document.model, request.oldId);
+    if (lines.size > 0) referenceLines.set(document.path, lines);
+  }
+  for (const [filePath, lines] of referenceLines) {
+    const markdown = markdownSpecs.find(({ path }) => path === filePath);
+    const current = markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
+    addFileChange(
+      changes,
+      filePath,
+      current,
+      replaceReferencesOnLines(current, lines, oldReference, newReference),
+    );
+  }
+
+  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposedDiagnostics = validateRepository(proposed);
+  if (proposedDiagnostics.length > 0) {
+    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+  }
+  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
+    dryRun: request.dryRun,
+  });
+  return { ...transaction, diagnostics: [], written: transaction.written };
+}
+
+async function renamePlanObjectId(
+  rootDirectory: string,
+  discovery: RepositoryDiscovery,
+  request: PlanObjectRenameRequest,
+): Promise<MutationResult> {
+  const plans = discovery.plans.filter(({ model }) => model.id === request.planId);
+  const planArtifact = plans[0];
+  const objectIdPattern = /^[ODCQ]\d+$/;
+  if (
+    plans.length !== 1 ||
+    !objectIdPattern.test(request.oldId) ||
+    !objectIdPattern.test(request.newId) ||
+    request.oldId[0] !== request.newId[0] ||
+    request.oldId === request.newId
+  ) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "INVALID_PLAN_OBJECT_RENAME",
+          filePath: `workflow/plans/${request.planId}.plan`,
+          line: 1,
+          message: "Plan object rename requires a different ID with the same O/D/C/Q kind.",
+        },
+      ],
+      written: false,
+    };
+  }
+  const model = planArtifact!.model;
+  const objects = [...model.outcomes, ...model.decisions, ...model.constraints, ...model.questions];
+  const matchingObjects = objects.filter(({ id }) => id === request.oldId);
+  if (matchingObjects.length !== 1) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "PLAN_OBJECT_RENAME_TARGET",
+          filePath: planArtifact!.path,
+          line: 1,
+          message: `Expected one @plan.${request.planId}.${request.oldId}; found ${matchingObjects.length}.`,
+        },
+      ],
+      written: false,
+    };
+  }
+  if (objects.some(({ id }) => id === request.newId)) {
+    return {
+      preview: [],
+      diagnostics: [
+        {
+          code: "PLAN_OBJECT_RENAME_COLLISION",
+          filePath: planArtifact!.path,
+          line: 1,
+          message: `Plan object ID ${request.newId} already exists in Plan ${request.planId}.`,
+        },
+      ],
+      written: false,
+    };
+  }
+
+  const root = resolve(rootDirectory);
+  const source = await readFile(join(root, planArtifact!.path), "utf8");
+  const object = matchingObjects[0]!;
+  const updatedPlan = replaceLine(source, object.line, (line) =>
+    line.replace(new RegExp(`^(\\s*)${escapeRegExp(request.oldId)}(?=\\s+)`), `$1${request.newId}`),
+  );
+  const changes = new Map<string, FileChange>();
+  addFileChange(changes, planArtifact!.path, source, updatedPlan);
+
+  const oldReference = `@plan.${request.planId}.${request.oldId}`;
+  const newReference = `@plan.${request.planId}.${request.newId}`;
+  const referenceLines = planReferenceLineNumbers(discovery, request.planId, request.oldId);
+  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  for (const document of markdownSpecs) {
+    const lines = specPlanReferenceLines(document.model, request.planId, request.oldId);
+    if (lines.size > 0) referenceLines.set(document.path, lines);
+  }
+  for (const [filePath, lines] of referenceLines) {
+    const markdown = markdownSpecs.find(({ path }) => path === filePath);
+    const current = markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
+    addFileChange(
+      changes,
+      filePath,
+      current,
+      replaceReferencesOnLines(current, lines, oldReference, newReference),
+    );
+  }
+
+  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposedDiagnostics = validateRepository(proposed);
+  if (proposedDiagnostics.length > 0) {
+    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+  }
+  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
+    dryRun: request.dryRun,
+  });
+  return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
 export async function renameLogicalId(
@@ -227,6 +538,8 @@ export async function renameLogicalId(
   if (currentDiagnostics.length > 0) {
     return { preview: [], diagnostics: mutationDiagnostics(currentDiagnostics), written: false };
   }
+  if (request.kind === "plan") return renamePlanId(rootDirectory, discovery, request);
+  if (request.kind === "plan-object") return renamePlanObjectId(rootDirectory, discovery, request);
   if (!/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) || request.oldId === request.newId) {
     return {
       preview: [],
@@ -320,7 +633,7 @@ export async function renameLogicalId(
     );
   }
 
-  const proposed = replaceProposedTaskReferences(discovery, changes, markdownSpecs);
+  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
@@ -338,14 +651,11 @@ function replaceTaskHeading(
   oldId: string,
   newId: string,
 ): string {
-  const lines = source.split(/(\r\n|\n|\r)/);
-  const index = (lineNumber - 1) * 2;
-  const line = lines[index];
-  if (!line || line.trim() !== oldId) {
-    throw new Error(`Could not find task heading ${oldId} at line ${lineNumber}.`);
-  }
-  const indentation = /^\s*/.exec(line)![0];
-  const trailing = /\s*$/.exec(line)![0];
-  lines[index] = `${indentation}${newId}${trailing}`;
-  return lines.join("");
+  return replaceLine(source, lineNumber, (line) => {
+    if (line.trim() !== oldId)
+      throw new Error(`Could not find task heading ${oldId} at line ${lineNumber}.`);
+    const indentation = /^\s*/.exec(line)![0];
+    const trailing = /\s*$/.exec(line)![0];
+    return `${indentation}${newId}${trailing}`;
+  });
 }
