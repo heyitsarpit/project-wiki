@@ -28,8 +28,13 @@ test("task ID rename previews and atomically updates task and spec references", 
   );
   await writeFixture(
     root,
+    "workflow/plans/RebuildWorkflow.plan",
+    "plan RebuildWorkflow\n    title Rebuild\n    goal\n        Rebuild the workflow.\n    outcomes\n        O1 Keep provenance intact.\n",
+  );
+  await writeFixture(
+    root,
     "specs/demo.spec",
-    "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@task.Demo.T1]\n",
+    "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@plan.RebuildWorkflow.O1, @task.Demo.T1]\n",
   );
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nDERIVES_FROM [@task.Demo.T1]\r\n```\r\n\r\nKeep this suffix.\r\n";
@@ -73,7 +78,10 @@ test("task ID rename previews and atomically updates task and spec references", 
   assert.equal(result.written, true);
   assert.match(await readFile(phasePath, "utf8"), /\n        T1A\n/);
   assert.match(await readFile(phasePath, "utf8"), /PARENT \[@task\.Demo\.T1A\]/);
-  assert.match(await readFile(specPath, "utf8"), /DERIVES_FROM \[@task\.Demo\.T1A\]/);
+  assert.match(
+    await readFile(specPath, "utf8"),
+    /DERIVES_FROM \[@plan\.RebuildWorkflow\.O1, @task\.Demo\.T1A\]/,
+  );
   assert.equal(
     await readFile(markdownPath, "utf8"),
     markdownSource.replace("@task.Demo.T1]", "@task.Demo.T1A]"),
