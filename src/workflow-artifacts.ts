@@ -57,7 +57,11 @@ function isBlank(line: { readonly content: string }): boolean {
 }
 
 function blockText(
-  lines: readonly { readonly indentation: string; readonly content: string; readonly number: number }[],
+  lines: readonly {
+    readonly indentation: string;
+    readonly content: string;
+    readonly number: number;
+  }[],
   start: number,
   minimumIndent: number,
 ): { readonly text: string; readonly next: number; readonly lineNumbers: readonly number[] } {
@@ -69,7 +73,8 @@ function blockText(
     if (isBlank(line)) {
       let nextContent = index + 1;
       while (nextContent < lines.length && isBlank(lines[nextContent]!)) nextContent += 1;
-      if (nextContent >= lines.length || lines[nextContent]!.indentation.length < minimumIndent) break;
+      if (nextContent >= lines.length || lines[nextContent]!.indentation.length < minimumIndent)
+        break;
       collected.push("");
       index += 1;
       continue;
@@ -106,19 +111,40 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
   const expectedPath = /^workflow\/plans\/([A-Za-z][A-Za-z0-9_-]*)\.plan$/;
   const pathId = expectedPath.exec(filePath)?.[1];
   if (!pathId) {
-    diagnostic(diagnostics, filePath, "PLAN_PATH", 1, "Expected a repository path shaped like workflow/plans/<plan-id>.plan.");
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PLAN_PATH",
+      1,
+      "Expected a repository path shaped like workflow/plans/<plan-id>.plan.",
+    );
   }
 
   const firstIndex = lines.findIndex((line) => !isBlank(line));
   const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;
-  const header = headerLine ? /^plan\s+([A-Za-z][A-Za-z0-9_-]*)$/.exec(headerLine.content.trim()) : undefined;
+  const header = headerLine
+    ? /^plan\s+([A-Za-z][A-Za-z0-9_-]*)$/.exec(headerLine.content.trim())
+    : undefined;
   if (!header || !headerLine) {
-    diagnostic(diagnostics, filePath, "PLAN_HEADER", headerLine?.number ?? 1, "Expected `plan <id>` as the first non-blank line.");
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PLAN_HEADER",
+      headerLine?.number ?? 1,
+      "Expected `plan <id>` as the first non-blank line.",
+    );
   }
   const id = header?.[1] ?? pathId ?? "";
-  if (headerLine && header) formatRoles.set(headerLine.number, { indentation: 0, content: `plan ${id}` });
+  if (headerLine && header)
+    formatRoles.set(headerLine.number, { indentation: 0, content: `plan ${id}` });
   if (pathId && header && pathId !== id) {
-    diagnostic(diagnostics, filePath, "PLAN_ID_PATH_MISMATCH", headerLine!.number, `Plan ID ${id} does not match filename ID ${pathId}.`);
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PLAN_ID_PATH_MISMATCH",
+      headerLine!.number,
+      `Plan ID ${id} does not match filename ID ${pathId}.`,
+    );
   }
 
   let title = "";
@@ -147,35 +173,76 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
     const fieldMatch = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(content);
     const name = fieldMatch?.[1];
     if (!name) {
-      diagnostic(diagnostics, filePath, "PLAN_ENTRY", line.number, `Unrecognized plan line: ${content}.`);
+      diagnostic(
+        diagnostics,
+        filePath,
+        "PLAN_ENTRY",
+        line.number,
+        `Unrecognized plan line: ${content}.`,
+      );
       index += 1;
       continue;
     }
     if (fields.has(name)) {
       const previous = seenFields.get(name);
-      if (previous !== undefined) diagnostic(diagnostics, filePath, "DUPLICATE_PLAN_FIELD", line.number, `Field ${name} appears more than once.`);
+      if (previous !== undefined)
+        diagnostic(
+          diagnostics,
+          filePath,
+          "DUPLICATE_PLAN_FIELD",
+          line.number,
+          `Field ${name} appears more than once.`,
+        );
       else seenFields.set(name, line.number);
       const value = fieldMatch?.[2] ?? "";
       if (name === "title") {
         title = value;
         formatRoles.set(line.number, { indentation: 4, content: `title ${value}`.trimEnd() });
-        if (!value) diagnostic(diagnostics, filePath, "PLAN_TITLE", line.number, "Plan title must not be empty.");
+        if (!value)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_TITLE",
+            line.number,
+            "Plan title must not be empty.",
+          );
         index += 1;
       } else if (name === "status") {
         status = value;
         formatRoles.set(line.number, { indentation: 4, content: `status ${value}`.trimEnd() });
-        if (!planStatuses.has(value)) diagnostic(diagnostics, filePath, "PLAN_STATUS", line.number, "Plan status must be draft, active, complete, or archived.");
+        if (!planStatuses.has(value))
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_STATUS",
+            line.number,
+            "Plan status must be draft, active, complete, or archived.",
+          );
         index += 1;
       } else {
         formatRoles.set(line.number, { indentation: 4, content: "goal" });
-        if (value) diagnostic(diagnostics, filePath, "PLAN_GOAL_INLINE", line.number, "The goal field uses an indented text block.");
+        if (value)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_GOAL_INLINE",
+            line.number,
+            "The goal field uses an indented text block.",
+          );
         const block = blockText(lines, index + 1, line.indentation.length + 4);
         goal = block.text;
         for (const number of block.lineNumbers) {
           const blockLine = lines[number - 1]!;
           formatRoles.set(number, { indentation: 8, content: lineContent(blockLine) });
         }
-        if (!goal) diagnostic(diagnostics, filePath, "PLAN_GOAL", line.number, "Plan goal must contain text.");
+        if (!goal)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_GOAL",
+            line.number,
+            "Plan goal must contain text.",
+          );
         index = block.next;
       }
       continue;
@@ -184,7 +251,14 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
       const section = name as PlanSection;
       formatRoles.set(line.number, { indentation: 4, content: section });
       const previous = sectionLines.get(section);
-      if (previous !== undefined) diagnostic(diagnostics, filePath, "DUPLICATE_PLAN_SECTION", line.number, `Section ${section} appears more than once.`);
+      if (previous !== undefined)
+        diagnostic(
+          diagnostics,
+          filePath,
+          "DUPLICATE_PLAN_SECTION",
+          line.number,
+          `Section ${section} appears more than once.`,
+        );
       else sectionLines.set(section, line.number);
       index += 1;
       while (index < lines.length) {
@@ -196,7 +270,13 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         if (entry.indentation.length < line.indentation.length + 4) break;
         const match = /^(O\d+|D\d+|C\d+|Q\d+)\s+(.+)$/.exec(entry.content.trim());
         if (!match) {
-          diagnostic(diagnostics, filePath, "PLAN_OBJECT", entry.number, `Expected a plan object heading under ${section}.`);
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_OBJECT",
+            entry.number,
+            `Expected a plan object heading under ${section}.`,
+          );
           index += 1;
           continue;
         }
@@ -204,12 +284,27 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         const objectTitle = match[2]!;
         formatRoles.set(entry.number, { indentation: 8, content: `${objectId} ${objectTitle}` });
         const objectKind = objectId[0]!;
-        const expectedKind = ({ outcomes: "O", decisions: "D", constraints: "C", questions: "Q" } as const)[section];
+        const expectedKind = (
+          { outcomes: "O", decisions: "D", constraints: "C", questions: "Q" } as const
+        )[section];
         if (!planObjectId.test(objectId) || objectKind !== expectedKind) {
-          diagnostic(diagnostics, filePath, "PLAN_OBJECT_KIND", entry.number, `${section} entries must use ${expectedKind} IDs.`);
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_OBJECT_KIND",
+            entry.number,
+            `${section} entries must use ${expectedKind} IDs.`,
+          );
         }
         const priorObject = seenObjectIds.get(objectId);
-        if (priorObject !== undefined) diagnostic(diagnostics, filePath, "DUPLICATE_PLAN_OBJECT_ID", entry.number, `Plan object ID ${objectId} appears more than once.`);
+        if (priorObject !== undefined)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "DUPLICATE_PLAN_OBJECT_ID",
+            entry.number,
+            `Plan object ID ${objectId} appears more than once.`,
+          );
         else seenObjectIds.set(objectId, entry.number);
         const details = blockText(lines, index + 1, entry.indentation.length + 4);
         for (const number of details.lineNumbers) {
@@ -226,15 +321,44 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
       }
       continue;
     }
-    diagnostic(diagnostics, filePath, "UNKNOWN_PLAN_FIELD", line.number, `Unrecognized plan field: ${name}.`);
+    diagnostic(
+      diagnostics,
+      filePath,
+      "UNKNOWN_PLAN_FIELD",
+      line.number,
+      `Unrecognized plan field: ${name}.`,
+    );
     index += 1;
   }
 
-  if (!title) diagnostic(diagnostics, filePath, "PLAN_TITLE", headerLine?.number ?? 1, "Plan must have exactly one non-empty title.");
-  if (seenFields.get("title") === undefined && !diagnostics.some((item) => item.code === "PLAN_TITLE")) {
-    diagnostic(diagnostics, filePath, "PLAN_TITLE", headerLine?.number ?? 1, "Plan must have exactly one non-empty title.");
+  if (!title)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PLAN_TITLE",
+      headerLine?.number ?? 1,
+      "Plan must have exactly one non-empty title.",
+    );
+  if (
+    seenFields.get("title") === undefined &&
+    !diagnostics.some((item) => item.code === "PLAN_TITLE")
+  ) {
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PLAN_TITLE",
+      headerLine?.number ?? 1,
+      "Plan must have exactly one non-empty title.",
+    );
   }
-  if (!seenFields.has("goal")) diagnostic(diagnostics, filePath, "PLAN_GOAL", headerLine?.number ?? 1, "Plan must have exactly one goal field.");
+  if (!seenFields.has("goal"))
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PLAN_GOAL",
+      headerLine?.number ?? 1,
+      "Plan must have exactly one goal field.",
+    );
 
   const model: PlanModel = {
     kind: "plan",
@@ -279,7 +403,6 @@ export function formatPlan(source: string, filePath: string): string {
   const output = canonical.join("\n");
   return `${output}\n`;
 }
-
 
 export interface WorkflowPlanReference {
   readonly kind: "plan";
@@ -362,7 +485,13 @@ function parseTaskAddress(
 ): WorkflowTaskReference | undefined {
   const match = /^@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)$/.exec(value);
   if (!match) {
-    diagnostic(diagnostics, filePath, "INVALID_TASK_REFERENCE", line, `Invalid task reference ${value}.`);
+    diagnostic(
+      diagnostics,
+      filePath,
+      "INVALID_TASK_REFERENCE",
+      line,
+      `Invalid task reference ${value}.`,
+    );
     return undefined;
   }
   return { kind: "task", epicId: match[1]!, taskId: match[2]!, value, line };
@@ -377,7 +506,13 @@ function parsePlanAddress(
 ): WorkflowPlanReference | undefined {
   const match = /^@plan\.([A-Za-z][A-Za-z0-9_-]*)(?:\.([ODCQ]\d+))?$/.exec(value);
   if (!match || (outcomeOnly && !/^O\d+$/.test(match[2] ?? ""))) {
-    diagnostic(diagnostics, filePath, "INVALID_PLAN_REFERENCE", line, `Invalid plan reference ${value}.`);
+    diagnostic(
+      diagnostics,
+      filePath,
+      "INVALID_PLAN_REFERENCE",
+      line,
+      `Invalid plan reference ${value}.`,
+    );
     return undefined;
   }
   return {
@@ -398,7 +533,13 @@ function referenceArray<T extends WorkflowReference>(
 ): T[] {
   const trimmed = value.trim();
   if (!/^\[.*\]$/.test(trimmed)) {
-    diagnostic(diagnostics, filePath, "REFERENCE_ARRAY", line, "Relationship values must use a bracketed reference array.");
+    diagnostic(
+      diagnostics,
+      filePath,
+      "REFERENCE_ARRAY",
+      line,
+      "Relationship values must use a bracketed reference array.",
+    );
     return [];
   }
   const content = trimmed.slice(1, -1).trim();
@@ -407,7 +548,13 @@ function referenceArray<T extends WorkflowReference>(
   const values: T[] = [];
   for (const item of items) {
     if (!item) {
-      diagnostic(diagnostics, filePath, "REFERENCE_ARRAY", line, "Reference arrays cannot contain empty entries.");
+      diagnostic(
+        diagnostics,
+        filePath,
+        "REFERENCE_ARRAY",
+        line,
+        "Reference arrays cannot contain empty entries.",
+      );
       continue;
     }
     const parsed = parse(item);
@@ -419,7 +566,10 @@ function referenceArray<T extends WorkflowReference>(
 function canonicalReferenceArray(value: string): string {
   const content = value.trim().slice(1, -1).trim();
   if (!content) return "[]";
-  return `[${content.split(",").map((item) => item.trim()).join(", ")}]`;
+  return `[${content
+    .split(",")
+    .map((item) => item.trim())
+    .join(", ")}]`;
 }
 
 function typedReferenceArray(
@@ -432,17 +582,25 @@ function typedReferenceArray(
   switch (field) {
     case "PARENT":
     case "BLOCKED_BY":
-      return referenceArray(value, line, filePath, diagnostics, (item) => parseTaskAddress(item, line, filePath, diagnostics));
+      return referenceArray(value, line, filePath, diagnostics, (item) =>
+        parseTaskAddress(item, line, filePath, diagnostics),
+      );
     case "DERIVES_FROM":
-      return referenceArray(value, line, filePath, diagnostics, (item) => parsePlanAddress(item, line, filePath, diagnostics));
+      return referenceArray(value, line, filePath, diagnostics, (item) =>
+        parsePlanAddress(item, line, filePath, diagnostics),
+      );
     case "SATISFIES":
-      return referenceArray(value, line, filePath, diagnostics, (item) => parsePlanAddress(item, line, filePath, diagnostics, true));
+      return referenceArray(value, line, filePath, diagnostics, (item) =>
+        parsePlanAddress(item, line, filePath, diagnostics, true),
+      );
     default:
       return [];
   }
 }
 
-function scalarField(line: SourceLine): { readonly name: string; readonly value: string } | undefined {
+function scalarField(
+  line: SourceLine,
+): { readonly name: string; readonly value: string } | undefined {
   const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(line.content.trim());
   return match ? { name: match[1]!, value: match[2] ?? "" } : undefined;
 }
@@ -477,15 +635,38 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
   const formatRoles = new Map<number, FormatRole>();
   const pathMatch = /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/epic\.task$/.exec(filePath);
   const pathId = pathMatch?.[1];
-  if (!pathId) diagnostic(diagnostics, filePath, "EPIC_PATH", 1, "Expected a repository path shaped like workflow/tasks/<epic-id>/epic.task.");
+  if (!pathId)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_PATH",
+      1,
+      "Expected a repository path shaped like workflow/tasks/<epic-id>/epic.task.",
+    );
   const firstIndex = lines.findIndex((line) => !isBlank(line));
   const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;
-  const header = headerLine ? /^epic\s+([A-Za-z][A-Za-z0-9_-]*)$/.exec(headerLine.content.trim()) : undefined;
-  if (!header || !headerLine) diagnostic(diagnostics, filePath, "EPIC_HEADER", headerLine?.number ?? 1, "Expected `epic <id>` as the first non-blank line.");
+  const header = headerLine
+    ? /^epic\s+([A-Za-z][A-Za-z0-9_-]*)$/.exec(headerLine.content.trim())
+    : undefined;
+  if (!header || !headerLine)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_HEADER",
+      headerLine?.number ?? 1,
+      "Expected `epic <id>` as the first non-blank line.",
+    );
   const id = pathId ?? header?.[1] ?? "";
   if (headerLine && header) {
     formatRoles.set(headerLine.number, { indentation: 0, content: `epic ${header[1]}` });
-    if (pathId && header[1] !== pathId) diagnostic(diagnostics, filePath, "EPIC_ID_PATH_MISMATCH", headerLine.number, `Epic ID ${header[1]} does not match its directory ID ${pathId}.`);
+    if (pathId && header[1] !== pathId)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "EPIC_ID_PATH_MISMATCH",
+        headerLine.number,
+        `Epic ID ${header[1]} does not match its directory ID ${pathId}.`,
+      );
   }
 
   let title = "";
@@ -499,34 +680,81 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
   let index = headerLine ? firstIndex + 1 : 0;
   while (index < lines.length) {
     const line = lines[index]!;
-    if (isBlank(line)) { index += 1; continue; }
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
     const field = scalarField(line);
     if (!field) {
-      diagnostic(diagnostics, filePath, "EPIC_FIELD", line.number, `Unrecognized Epic line: ${line.content.trim()}.`);
+      diagnostic(
+        diagnostics,
+        filePath,
+        "EPIC_FIELD",
+        line.number,
+        `Unrecognized Epic line: ${line.content.trim()}.`,
+      );
       index += 1;
       continue;
     }
-    if (!new Set(["title", "status", "description", "BLOCKED_BY", "DERIVES_FROM"]).has(field.name)) {
-      diagnostic(diagnostics, filePath, "UNKNOWN_EPIC_FIELD", line.number, `Unrecognized Epic field: ${field.name}.`);
+    if (
+      !new Set(["title", "status", "description", "BLOCKED_BY", "DERIVES_FROM"]).has(field.name)
+    ) {
+      diagnostic(
+        diagnostics,
+        filePath,
+        "UNKNOWN_EPIC_FIELD",
+        line.number,
+        `Unrecognized Epic field: ${field.name}.`,
+      );
       index += 1;
       continue;
     }
-    if (seen.has(field.name)) diagnostic(diagnostics, filePath, "DUPLICATE_EPIC_FIELD", line.number, `Epic field ${field.name} appears more than once.`);
+    if (seen.has(field.name))
+      diagnostic(
+        diagnostics,
+        filePath,
+        "DUPLICATE_EPIC_FIELD",
+        line.number,
+        `Epic field ${field.name} appears more than once.`,
+      );
     seen.add(field.name);
-    const block = field.name === "description" ? blockText(lines, index + 1, line.indentation.length + 4) : undefined;
+    const block =
+      field.name === "description"
+        ? blockText(lines, index + 1, line.indentation.length + 4)
+        : undefined;
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
       formatRoles.set(line.number, { indentation: 4, content: `title ${field.value}`.trimEnd() });
-      if (!field.value) diagnostic(diagnostics, filePath, "EPIC_TITLE", line.number, "Epic title must not be empty.");
+      if (!field.value)
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_TITLE",
+          line.number,
+          "Epic title must not be empty.",
+        );
     } else if (field.name === "status") {
       statusCount += 1;
       status = field.value;
       formatRoles.set(line.number, { indentation: 4, content: `status ${field.value}`.trimEnd() });
-      if (!epicStatuses.has(field.value)) diagnostic(diagnostics, filePath, "EPIC_STATUS", line.number, "Epic status must be active, closed, or archived.");
+      if (!epicStatuses.has(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_STATUS",
+          line.number,
+          "Epic status must be active, closed, or archived.",
+        );
     } else if (field.name === "description") {
       if (field.value && block!.text.trim()) {
-        diagnostic(diagnostics, filePath, "EPIC_DESCRIPTION_BOTH", line.number, "Epic description cannot combine inline and multiline text.");
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_DESCRIPTION_BOTH",
+          line.number,
+          "Epic description cannot combine inline and multiline text.",
+        );
       }
       description = field.value || block!.text;
       formatRoles.set(line.number, {
@@ -537,16 +765,48 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       index = block!.next;
       continue;
     } else if (field.name === "BLOCKED_BY") {
-      formatRoles.set(line.number, { indentation: 4, content: `BLOCKED_BY ${canonicalReferenceArray(field.value)}` });
-      blockedBy = typedReferenceArray(field.name, field.value, line.number, filePath, diagnostics) as WorkflowTaskReference[];
+      formatRoles.set(line.number, {
+        indentation: 4,
+        content: `BLOCKED_BY ${canonicalReferenceArray(field.value)}`,
+      });
+      blockedBy = typedReferenceArray(
+        field.name,
+        field.value,
+        line.number,
+        filePath,
+        diagnostics,
+      ) as WorkflowTaskReference[];
     } else {
-      formatRoles.set(line.number, { indentation: 4, content: `DERIVES_FROM ${canonicalReferenceArray(field.value)}` });
-      derivesFrom = typedReferenceArray(field.name, field.value, line.number, filePath, diagnostics) as WorkflowPlanReference[];
+      formatRoles.set(line.number, {
+        indentation: 4,
+        content: `DERIVES_FROM ${canonicalReferenceArray(field.value)}`,
+      });
+      derivesFrom = typedReferenceArray(
+        field.name,
+        field.value,
+        line.number,
+        filePath,
+        diagnostics,
+      ) as WorkflowPlanReference[];
     }
     index += 1;
   }
-  if (titleCount !== 1) diagnostic(diagnostics, filePath, "EPIC_TITLE_CARDINALITY", headerLine?.number ?? 1, "Epic must have exactly one title.");
-  if (statusCount !== 1) diagnostic(diagnostics, filePath, "EPIC_STATUS_CARDINALITY", headerLine?.number ?? 1, "Epic must have exactly one status.");
+  if (titleCount !== 1)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_TITLE_CARDINALITY",
+      headerLine?.number ?? 1,
+      "Epic must have exactly one title.",
+    );
+  if (statusCount !== 1)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_STATUS_CARDINALITY",
+      headerLine?.number ?? 1,
+      "Epic must have exactly one status.",
+    );
 
   const model: EpicModel = {
     kind: "epic",
@@ -569,7 +829,10 @@ function dateIsValid(value: string): boolean {
 }
 
 function timestampIsValid(value: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) && Number.isFinite(Date.parse(value));
+  return (
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
 }
 
 function parseTaskRecord(
@@ -595,37 +858,90 @@ function parseTaskRecord(
   let deletionReason: string | undefined;
   let index = start + 1;
   const scalarNames = new Set([
-    "title", "status", "priority", "work-type", "assignee", "defer-until", "description", "acceptance",
-    "deleted-at", "deletion-reason", "cleanup-when-unreferenced", "PARENT", "BLOCKED_BY", "DERIVES_FROM", "SATISFIES",
+    "title",
+    "status",
+    "priority",
+    "work-type",
+    "assignee",
+    "defer-until",
+    "description",
+    "acceptance",
+    "deleted-at",
+    "deletion-reason",
+    "cleanup-when-unreferenced",
+    "PARENT",
+    "BLOCKED_BY",
+    "DERIVES_FROM",
+    "SATISFIES",
   ]);
   while (index < lines.length) {
     const line = lines[index]!;
-    if (isBlank(line)) { index += 1; continue; }
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
     if (line.indentation.length <= heading.indentation.length) break;
     const field = scalarField(line);
     if (!field) {
-      diagnostic(diagnostics, filePath, "TASK_FIELD", line.number, `Unrecognized task line: ${line.content.trim()}.`);
+      diagnostic(
+        diagnostics,
+        filePath,
+        "TASK_FIELD",
+        line.number,
+        `Unrecognized task line: ${line.content.trim()}.`,
+      );
       index += 1;
       continue;
     }
     if (!scalarNames.has(field.name) && field.name !== "label" && field.name !== "comment") {
-      diagnostic(diagnostics, filePath, "UNKNOWN_TASK_FIELD", line.number, `Unrecognized task field: ${field.name}.`);
+      diagnostic(
+        diagnostics,
+        filePath,
+        "UNKNOWN_TASK_FIELD",
+        line.number,
+        `Unrecognized task field: ${field.name}.`,
+      );
       index += 1;
       continue;
     }
     const repeatable = field.name === "label" || field.name === "comment";
-    if (!repeatable && values.has(field.name)) diagnostic(diagnostics, filePath, "DUPLICATE_TASK_FIELD", line.number, `Task field ${field.name} appears more than once.`);
+    if (!repeatable && values.has(field.name))
+      diagnostic(
+        diagnostics,
+        filePath,
+        "DUPLICATE_TASK_FIELD",
+        line.number,
+        `Task field ${field.name} appears more than once.`,
+      );
     if (!repeatable) values.set(field.name, field.value);
 
-    if (field.name === "description" || field.name === "acceptance" || field.name === "deletion-reason" || field.name === "comment") {
+    if (
+      field.name === "description" ||
+      field.name === "acceptance" ||
+      field.name === "deletion-reason" ||
+      field.name === "comment"
+    ) {
       const block = blockText(lines, index + 1, line.indentation.length + 4);
       if (field.name === "comment") {
-        if (!timestampIsValid(field.value)) diagnostic(diagnostics, filePath, "TASK_COMMENT_TIMESTAMP", line.number, "Comment timestamp must be an ISO-8601 date-time with a UTC offset.");
+        if (!timestampIsValid(field.value))
+          diagnostic(
+            diagnostics,
+            filePath,
+            "TASK_COMMENT_TIMESTAMP",
+            line.number,
+            "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
+          );
         comments.push({ timestamp: field.value, text: block.text, line: line.number });
         formatRoles.set(line.number, { indentation: 12, content: `comment ${field.value}` });
       } else if (field.name === "description") {
         if (field.value && block.text.trim()) {
-          diagnostic(diagnostics, filePath, "TASK_DESCRIPTION_BOTH", line.number, "Task description cannot combine inline and multiline text.");
+          diagnostic(
+            diagnostics,
+            filePath,
+            "TASK_DESCRIPTION_BOTH",
+            line.number,
+            "Task description cannot combine inline and multiline text.",
+          );
         }
         description = field.value || block.text;
         formatRoles.set(line.number, {
@@ -633,7 +949,14 @@ function parseTaskRecord(
           content: field.value ? `description ${field.value}` : "description",
         });
       } else {
-        if (field.value) diagnostic(diagnostics, filePath, "TASK_TEXT_INLINE", line.number, `${field.name} uses an indented text block.`);
+        if (field.value)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "TASK_TEXT_INLINE",
+            line.number,
+            `${field.name} uses an indented text block.`,
+          );
         if (field.name === "acceptance") acceptance = block.text;
         if (field.name === "deletion-reason") deletionReason = block.text;
         formatRoles.set(line.number, { indentation: 12, content: field.name });
@@ -642,55 +965,159 @@ function parseTaskRecord(
       index = block.next;
       continue;
     }
-    if (field.name === "PARENT" || field.name === "BLOCKED_BY" || field.name === "DERIVES_FROM" || field.name === "SATISFIES") {
-      const references = typedReferenceArray(field.name, field.value, line.number, filePath, diagnostics);
+    if (
+      field.name === "PARENT" ||
+      field.name === "BLOCKED_BY" ||
+      field.name === "DERIVES_FROM" ||
+      field.name === "SATISFIES"
+    ) {
+      const references = typedReferenceArray(
+        field.name,
+        field.value,
+        line.number,
+        filePath,
+        diagnostics,
+      );
       if (field.name === "PARENT") {
-        parents.push(...references as WorkflowTaskReference[]);
-        if (references.length > 1) diagnostic(diagnostics, filePath, "TASK_PARENT_CARDINALITY", line.number, "A task may have at most one parent.");
-        if ((references as WorkflowTaskReference[]).some((reference) => reference.epicId !== epicId)) {
-          diagnostic(diagnostics, filePath, "TASK_PARENT_EPIC", line.number, "A task parent must belong to the same Epic.");
+        parents.push(...(references as WorkflowTaskReference[]));
+        if (references.length > 1)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "TASK_PARENT_CARDINALITY",
+            line.number,
+            "A task may have at most one parent.",
+          );
+        if (
+          (references as WorkflowTaskReference[]).some((reference) => reference.epicId !== epicId)
+        ) {
+          diagnostic(
+            diagnostics,
+            filePath,
+            "TASK_PARENT_EPIC",
+            line.number,
+            "A task parent must belong to the same Epic.",
+          );
         }
       } else if (field.name === "BLOCKED_BY") blockedBy = references as WorkflowTaskReference[];
       else if (field.name === "DERIVES_FROM") derivesFrom = references as WorkflowPlanReference[];
       else satisfies = references as WorkflowPlanReference[];
-      formatRoles.set(line.number, { indentation: 12, content: `${field.name} ${canonicalReferenceArray(field.value)}` });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `${field.name} ${canonicalReferenceArray(field.value)}`,
+      });
       index += 1;
       continue;
     }
     if (field.name === "label") {
       labels.push(field.value);
       formatRoles.set(line.number, { indentation: 12, content: `label ${field.value}`.trimEnd() });
-      if (!identifierPattern.test(field.value)) diagnostic(diagnostics, filePath, "TASK_LABEL", line.number, "label must be an identifier.");
+      if (!identifierPattern.test(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_LABEL",
+          line.number,
+          "label must be an identifier.",
+        );
     } else if (field.name === "title") {
       formatRoles.set(line.number, { indentation: 12, content: `title ${field.value}`.trimEnd() });
-      if (!field.value) diagnostic(diagnostics, filePath, "TASK_TITLE", line.number, "Task title must not be empty.");
+      if (!field.value)
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_TITLE",
+          line.number,
+          "Task title must not be empty.",
+        );
     } else if (field.name === "status") {
       formatRoles.set(line.number, { indentation: 12, content: `status ${field.value}` });
-      if (!taskStatuses.has(field.value)) diagnostic(diagnostics, filePath, "TASK_STATUS", line.number, "Task status must be draft, open, in_progress, review, done, or tombstone.");
+      if (!taskStatuses.has(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_STATUS",
+          line.number,
+          "Task status must be draft, open, in_progress, review, done, or tombstone.",
+        );
     } else if (field.name === "priority") {
       formatRoles.set(line.number, { indentation: 12, content: `priority ${field.value}` });
-      if (!priorities.has(field.value)) diagnostic(diagnostics, filePath, "TASK_PRIORITY", line.number, "Task priority must be P0, P1, P2, P3, or P4.");
+      if (!priorities.has(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_PRIORITY",
+          line.number,
+          "Task priority must be P0, P1, P2, P3, or P4.",
+        );
     } else if (field.name === "work-type" || field.name === "assignee") {
-      formatRoles.set(line.number, { indentation: 12, content: `${field.name} ${field.value}`.trimEnd() });
-      if (!identifierPattern.test(field.value)) diagnostic(diagnostics, filePath, "TASK_IDENTIFIER", line.number, `${field.name} must be a non-empty identifier.`);
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `${field.name} ${field.value}`.trimEnd(),
+      });
+      if (!identifierPattern.test(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_IDENTIFIER",
+          line.number,
+          `${field.name} must be a non-empty identifier.`,
+        );
     } else if (field.name === "defer-until") {
       formatRoles.set(line.number, { indentation: 12, content: `defer-until ${field.value}` });
-      if (!dateIsValid(field.value)) diagnostic(diagnostics, filePath, "TASK_DATE", line.number, "defer-until must be an ISO-8601 date.");
+      if (!dateIsValid(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_DATE",
+          line.number,
+          "defer-until must be an ISO-8601 date.",
+        );
     } else if (field.name === "deleted-at") {
       formatRoles.set(line.number, { indentation: 12, content: `deleted-at ${field.value}` });
-      if (!timestampIsValid(field.value)) diagnostic(diagnostics, filePath, "TASK_TIMESTAMP", line.number, "deleted-at must be an ISO-8601 date-time with a UTC offset.");
+      if (!timestampIsValid(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_TIMESTAMP",
+          line.number,
+          "deleted-at must be an ISO-8601 date-time with a UTC offset.",
+        );
     } else if (field.name === "cleanup-when-unreferenced") {
-      formatRoles.set(line.number, { indentation: 12, content: `cleanup-when-unreferenced ${field.value}` });
-      if (field.value !== "true" && field.value !== "false") diagnostic(diagnostics, filePath, "TASK_BOOLEAN", line.number, "cleanup-when-unreferenced must be true or false.");
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `cleanup-when-unreferenced ${field.value}`,
+      });
+      if (field.value !== "true" && field.value !== "false")
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_BOOLEAN",
+          line.number,
+          "cleanup-when-unreferenced must be true or false.",
+        );
     }
     index += 1;
   }
 
   for (const required of ["title", "status", "priority"] as const) {
-    if (!values.has(required)) diagnostic(diagnostics, filePath, "TASK_REQUIRED_FIELD", heading.number, `Task ${id} requires exactly one ${required} field.`);
+    if (!values.has(required))
+      diagnostic(
+        diagnostics,
+        filePath,
+        "TASK_REQUIRED_FIELD",
+        heading.number,
+        `Task ${id} requires exactly one ${required} field.`,
+      );
   }
   if ((values.get("status") ?? "") === "tombstone" && !deletionReason?.trim()) {
-    diagnostic(diagnostics, filePath, "TASK_TOMBSTONE_REASON", heading.number, `Tombstone ${id} requires a non-empty deletion-reason.`);
+    diagnostic(
+      diagnostics,
+      filePath,
+      "TASK_TOMBSTONE_REASON",
+      heading.number,
+      `Tombstone ${id} requires a non-empty deletion-reason.`,
+    );
   }
   const task: TaskModel = {
     id,
@@ -710,13 +1137,18 @@ function parseTaskRecord(
     comments,
     ...(values.has("deleted-at") ? { deletedAt: values.get("deleted-at") } : {}),
     ...(deletionReason !== undefined ? { deletionReason } : {}),
-    ...(values.has("cleanup-when-unreferenced") ? { cleanupWhenUnreferenced: values.get("cleanup-when-unreferenced") === "true" } : {}),
+    ...(values.has("cleanup-when-unreferenced")
+      ? { cleanupWhenUnreferenced: values.get("cleanup-when-unreferenced") === "true" }
+      : {}),
     line: heading.number,
   };
   return { task, next: index };
 }
 
-function internalPhaseTasks(source: string, filePath: string): InternalArtifactResult<PhaseTasksModel> {
+function internalPhaseTasks(
+  source: string,
+  filePath: string,
+): InternalArtifactResult<PhaseTasksModel> {
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map((issue) => ({
     code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
@@ -727,17 +1159,41 @@ function internalPhaseTasks(source: string, filePath: string): InternalArtifactR
   }));
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
-  const pathMatch = /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(filePath);
+  const pathMatch =
+    /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(filePath);
   const epicId = pathMatch?.[1] ?? "";
   const phaseId = pathMatch?.[2] ?? "";
-  if (!pathMatch || !phaseIdPattern.test(phaseId)) diagnostic(diagnostics, filePath, "PHASE_PATH", 1, "Expected workflow/tasks/<epic-id>/<phase-id>.task with a P-prefixed phase ID.");
+  if (!pathMatch || !phaseIdPattern.test(phaseId))
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PHASE_PATH",
+      1,
+      "Expected workflow/tasks/<epic-id>/<phase-id>.task with a P-prefixed phase ID.",
+    );
   const firstIndex = lines.findIndex((line) => !isBlank(line));
   const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;
-  const header = headerLine ? /^phase\s+(P\d+(?:[A-Za-z]\d*)*)$/.exec(headerLine.content.trim()) : undefined;
-  if (!header || !headerLine) diagnostic(diagnostics, filePath, "PHASE_HEADER", headerLine?.number ?? 1, "Expected `phase <phase-id>` as the first non-blank line.");
+  const header = headerLine
+    ? /^phase\s+(P\d+(?:[A-Za-z]\d*)*)$/.exec(headerLine.content.trim())
+    : undefined;
+  if (!header || !headerLine)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PHASE_HEADER",
+      headerLine?.number ?? 1,
+      "Expected `phase <phase-id>` as the first non-blank line.",
+    );
   if (headerLine && header) {
     formatRoles.set(headerLine.number, { indentation: 0, content: `phase ${header[1]}` });
-    if (phaseId && header[1] !== phaseId) diagnostic(diagnostics, filePath, "PHASE_ID_PATH_MISMATCH", headerLine.number, `Phase ID ${header[1]} does not match filename ID ${phaseId}.`);
+    if (phaseId && header[1] !== phaseId)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "PHASE_ID_PATH_MISMATCH",
+        headerLine.number,
+        `Phase ID ${header[1]} does not match filename ID ${phaseId}.`,
+      );
   }
 
   let title = "";
@@ -749,10 +1205,19 @@ function internalPhaseTasks(source: string, filePath: string): InternalArtifactR
   const rootFields = new Set(["title", "tasks"]);
   while (index < lines.length) {
     const line = lines[index]!;
-    if (isBlank(line)) { index += 1; continue; }
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
     const field = scalarField(line);
     if (!field || !rootFields.has(field.name)) {
-      diagnostic(diagnostics, filePath, "PHASE_FIELD", line.number, `Unrecognized phase field: ${line.content.trim()}.`);
+      diagnostic(
+        diagnostics,
+        filePath,
+        "PHASE_FIELD",
+        line.number,
+        `Unrecognized phase field: ${line.content.trim()}.`,
+      );
       index += 1;
       continue;
     }
@@ -760,7 +1225,14 @@ function internalPhaseTasks(source: string, filePath: string): InternalArtifactR
       titleCount += 1;
       title = field.value;
       formatRoles.set(line.number, { indentation: 4, content: `title ${field.value}`.trimEnd() });
-      if (!field.value) diagnostic(diagnostics, filePath, "PHASE_TITLE", line.number, "Phase title must not be empty.");
+      if (!field.value)
+        diagnostic(
+          diagnostics,
+          filePath,
+          "PHASE_TITLE",
+          line.number,
+          "Phase title must not be empty.",
+        );
       index += 1;
       continue;
     }
@@ -768,38 +1240,88 @@ function internalPhaseTasks(source: string, filePath: string): InternalArtifactR
     tasksIndentation = line.indentation.length;
     tasksIndex = index;
     formatRoles.set(line.number, { indentation: 4, content: "tasks" });
-    if (field.value) diagnostic(diagnostics, filePath, "PHASE_TASKS_INLINE", line.number, "The tasks field contains nested task records.");
+    if (field.value)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "PHASE_TASKS_INLINE",
+        line.number,
+        "The tasks field contains nested task records.",
+      );
     index += 1;
     break;
   }
-  if (titleCount !== 1) diagnostic(diagnostics, filePath, "PHASE_TITLE_CARDINALITY", headerLine?.number ?? 1, "Phase file must have exactly one title.");
-  if (tasksCount !== 1) diagnostic(diagnostics, filePath, "PHASE_TASKS_CARDINALITY", headerLine?.number ?? 1, "Phase file must have exactly one tasks section.");
+  if (titleCount !== 1)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PHASE_TITLE_CARDINALITY",
+      headerLine?.number ?? 1,
+      "Phase file must have exactly one title.",
+    );
+  if (tasksCount !== 1)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "PHASE_TASKS_CARDINALITY",
+      headerLine?.number ?? 1,
+      "Phase file must have exactly one tasks section.",
+    );
 
   const tasks: TaskModel[] = [];
   const seenIds = new Set<string>();
   if (tasksIndex >= 0) {
     while (index < lines.length) {
       const line = lines[index]!;
-      if (isBlank(line)) { index += 1; continue; }
+      if (isBlank(line)) {
+        index += 1;
+        continue;
+      }
       if (line.indentation.length <= tasksIndentation) {
-        diagnostic(diagnostics, filePath, "PHASE_TRAILING_CONTENT", line.number, `Unexpected content after the tasks section: ${line.content.trim()}.`);
+        diagnostic(
+          diagnostics,
+          filePath,
+          "PHASE_TRAILING_CONTENT",
+          line.number,
+          `Unexpected content after the tasks section: ${line.content.trim()}.`,
+        );
         index += 1;
         continue;
       }
       const taskId = line.content.trim();
       if (!taskIdPattern.test(taskId)) {
-        diagnostic(diagnostics, filePath, "TASK_HEADING", line.number, "Expected a task key such as T1, T1A, or T1A1A2B.");
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_HEADING",
+          line.number,
+          "Expected a task key such as T1, T1A, or T1A1A2B.",
+        );
         index += 1;
         continue;
       }
       const parsed = parseTaskRecord(lines, index, epicId, filePath, diagnostics, formatRoles);
-      if (seenIds.has(parsed.task.id)) diagnostic(diagnostics, filePath, "DUPLICATE_TASK_ID", parsed.task.line, `Task ID ${parsed.task.id} appears more than once in this phase file.`);
+      if (seenIds.has(parsed.task.id))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "DUPLICATE_TASK_ID",
+          parsed.task.line,
+          `Task ID ${parsed.task.id} appears more than once in this phase file.`,
+        );
       seenIds.add(parsed.task.id);
       tasks.push(parsed.task);
       index = parsed.next;
     }
   }
-  const model: PhaseTasksModel = { kind: "phase-tasks", epicId, id: phaseId, filePath, title, tasks };
+  const model: PhaseTasksModel = {
+    kind: "phase-tasks",
+    epicId,
+    id: phaseId,
+    filePath,
+    title,
+    tasks,
+  };
   return { result: { model, diagnostics }, formatRoles };
 }
 
@@ -808,13 +1330,16 @@ function formatArtifact(
   filePath: string,
   parsed: InternalArtifactResult<unknown>,
 ): string {
-  if (parsed.result.diagnostics.length) throw new WorkflowArtifactFormatError(parsed.result.diagnostics);
+  if (parsed.result.diagnostics.length)
+    throw new WorkflowArtifactFormatError(parsed.result.diagnostics);
   const layout = parseLayout(source);
-  const output = layout.lines.map((line) => {
-    if (isBlank(line)) return "";
-    const role = parsed.formatRoles.get(line.number);
-    return role ? `${" ".repeat(role.indentation)}${role.content}`.trimEnd() : lineContent(line);
-  }).join("\n");
+  const output = layout.lines
+    .map((line) => {
+      if (isBlank(line)) return "";
+      const role = parsed.formatRoles.get(line.number);
+      return role ? `${" ".repeat(role.indentation)}${role.content}`.trimEnd() : lineContent(line);
+    })
+    .join("\n");
   return `${output}\n`;
 }
 
@@ -822,7 +1347,10 @@ export function parseEpicTask(source: string, filePath: string): WorkflowArtifac
   return internalEpicTask(source, filePath).result;
 }
 
-export function validateEpicTask(source: string, filePath: string): WorkflowArtifactResult<EpicModel> {
+export function validateEpicTask(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<EpicModel> {
   return parseEpicTask(source, filePath);
 }
 
@@ -830,11 +1358,17 @@ export function formatEpicTask(source: string, filePath: string): string {
   return formatArtifact(source, filePath, internalEpicTask(source, filePath));
 }
 
-export function parsePhaseTasks(source: string, filePath: string): WorkflowArtifactResult<PhaseTasksModel> {
+export function parsePhaseTasks(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<PhaseTasksModel> {
   return internalPhaseTasks(source, filePath).result;
 }
 
-export function validatePhaseTasks(source: string, filePath: string): WorkflowArtifactResult<PhaseTasksModel> {
+export function validatePhaseTasks(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<PhaseTasksModel> {
   return parsePhaseTasks(source, filePath);
 }
 
