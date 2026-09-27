@@ -19,10 +19,10 @@ owner MigrationService
         I5 An empty citation []
 coverage
     R1
-        enforced-by a prose mechanism
-        proven-by T1
+        enforced_by a prose mechanism
+        proven_by T1
     R2
-        enforced-by a prose mechanism
-        proven-by T1
+        enforced_by a prose mechanism
+        proven_by T1
 tests
     T1 a local test

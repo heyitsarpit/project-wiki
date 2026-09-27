@@ -17,7 +17,7 @@
         "--set",
         "location=src/new.ts",
         "--set",
-        "realized-by=src/new.ts",
+        "realized_by=src/new.ts",
         "--set",
         "provides=newCapability",
         "--root",
@@ -46,7 +46,7 @@
         "--set",
         "location=src/feature.ts",
         "--set",
-        "DERIVES_FROM=[@plan.SourcePlan.O1, @task.SourceEpic.T1]",
+        "derives_from=[@plan.SourcePlan.O1, @task.SourceEpic.T1]",
         "--file",
         "body=-",
         "--root",
@@ -169,7 +169,7 @@
         "--set",
         "location=src/test.ts",
         "--set",
-        "DERIVES_FROM=[@plan.Missing.O1, @task.Missing.T1]",
+        "derives_from=[@plan.Missing.O1, @task.Missing.T1]",
         "--root",
         "$ROOT"
       ]

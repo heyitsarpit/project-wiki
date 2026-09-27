@@ -20,7 +20,9 @@ export class SpecValidationError extends Error {
 
 export class SpecDocumentError extends Error {
   constructor(readonly issues: SpecDocument["documentIssues"]) {
-    super("Cannot format a Markdown document without exactly one closed Spec fence.");
+    super(
+      "Cannot format a Markdown document without exactly one closed Spec fence.",
+    );
     this.name = "SpecDocumentError";
   }
 }
@@ -31,41 +33,60 @@ interface Field {
 }
 
 function parseField(content: string): Field | undefined {
-  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(content.trimEnd());
+  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(
+    content.trimEnd(),
+  );
   return match ? { key: match[1]!, value: match[2] ?? "" } : undefined;
 }
 
-function matching(nodes: readonly SpecLineNode[], pattern: RegExp): SpecLineNode[] {
+function matching(
+  nodes: readonly SpecLineNode[],
+  pattern: RegExp,
+): SpecLineNode[] {
   return nodes.filter((node) => pattern.test(node.content.trim()));
 }
 
-function canonicalLocalReferences(value: string, model: SpecModel, line: number): string {
+function canonicalLocalReferences(
+  value: string,
+  model: SpecModel,
+  line: number,
+): string {
   if (!model.name) return value;
   const declarations = new Set(model.declarations.map(({ id }) => id));
   const references = model.references.filter(
     (reference) =>
-      reference.target.startsWith(`@spec.${model.name}.`) && declarations.has(reference.id),
+      reference.target.startsWith(`@spec.${model.name}.`) &&
+      declarations.has(reference.id),
   );
   const shorten = (text: string) =>
     references.reduce((current, { target, id }) => {
       const escapedTarget = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      return current.replace(new RegExp(`${escapedTarget}(?![A-Za-z0-9_-])`, "g"), `@${id}`);
+      return current.replace(
+        new RegExp(`${escapedTarget}(?![A-Za-z0-9_-])`, "g"),
+        `@${id}`,
+      );
     }, text);
 
-  const arrayField = /^(\s*(?:supersedes|enforced-by|proven-by|open-by)\s+)(\[[^\]]*\])(.*)$/.exec(
-    value,
-  );
-  if (arrayField) return `${arrayField[1]}${shorten(arrayField[2]!)}${arrayField[3]}`;
+  const arrayField =
+    /^(\s*(?:supersedes|enforced_by|proven_by|open_by)\s+)(\[[^\]]*\])(.*)$/.exec(
+      value,
+    );
+  if (arrayField)
+    return `${arrayField[1]}${shorten(arrayField[2]!)}${arrayField[3]}`;
 
-  const qualifiedCoverage = new RegExp(`^(\\s*)@spec\\.${model.name}\\.(R\\d+)(?=\\s|$)`).exec(
-    value,
-  );
+  const qualifiedCoverage = new RegExp(
+    `^(\\s*)@spec\\.${model.name}\\.(R\\d+)(?=\\s|$)`,
+  ).exec(value);
   if (qualifiedCoverage)
-    return value.replace(qualifiedCoverage[0], `${qualifiedCoverage[1]}@${qualifiedCoverage[2]}`);
+    return value.replace(
+      qualifiedCoverage[0],
+      `${qualifiedCoverage[1]}@${qualifiedCoverage[2]}`,
+    );
 
   if (model.invariants.some((invariant) => invariant.line === line)) {
     const citation = /(\[[^\]]*\]\s*)$/.exec(value);
-    if (citation) return `${value.slice(0, citation.index)}${shorten(citation[1]!)}`;
+    if (citation)
+      return `${value.slice(0, citation.index)}${shorten(citation[1]!)}`;
   }
   return value;
 }
@@ -76,7 +97,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   const separators = new Set<number>();
   const compactBefore = new Set<number>();
 
-  const setLine = (node: SpecLineNode, spaces: number, text = node.content.trimEnd()) => {
+  const setLine = (
+    node: SpecLineNode,
+    spaces: number,
+    text = node.content.trimEnd(),
+  ) => {
     indentation.set(node.line, spaces);
     content.set(node.line, text);
   };
@@ -111,7 +136,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         fieldIndent,
         `${field.key}${" ".repeat(width - field.key.length + 2)}${field.value}`.trimEnd(),
       );
-      for (const continuation of node.children) generic(continuation, valueIndent);
+      for (const continuation of node.children)
+        generic(continuation, valueIndent);
     }
     for (const node of parent.children) {
       const field = parseField(node.content);
@@ -126,15 +152,18 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     "status",
     "basis",
     "location",
-    "realized-by",
-    "DERIVES_FROM",
+    "realized_by",
+    "derives_from",
     "provides",
   ]);
   const metadata = model.roots.flatMap((node) => {
     const field = parseField(node.content);
     return field && metadataNames.has(field.key) ? [{ node, field }] : [];
   });
-  const metadataWidth = Math.max(0, ...metadata.map(({ field }) => field.key.length));
+  const metadataWidth = Math.max(
+    0,
+    ...metadata.map(({ field }) => field.key.length),
+  );
   const metadataValueIndent = metadataWidth + 2;
 
   for (const root of model.roots) {
@@ -153,11 +182,17 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
 
   const sections = model.sections
     .map((section) => ({ section, root: rootByLine.get(section.line) }))
-    .filter((item): item is { section: SpecModel["sections"][number]; root: SpecLineNode } =>
-      Boolean(item.root),
+    .filter(
+      (
+        item,
+      ): item is {
+        section: SpecModel["sections"][number];
+        root: SpecLineNode;
+      } => Boolean(item.root),
     );
   separate(sections.map(({ root }) => root));
-  if (sections.length && metadata.length) separators.add(sections[0]!.root!.line);
+  if (sections.length && metadata.length)
+    separators.add(sections[0]!.root!.line);
 
   for (const { section, root } of sections) {
     setLine(root, 0);
@@ -177,7 +212,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         for (let index = 1; index < records.length; index += 1) {
           const previous = records[index - 1]!;
           const current = records[index]!;
-          if (previous.children.length || current.children.length) separators.add(current.line);
+          if (previous.children.length || current.children.length)
+            separators.add(current.line);
           else compactBefore.add(current.line);
         }
         for (const record of records) {
@@ -198,14 +234,18 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           const hasUnionMarker = entry.children.some((child) =>
             /^\|(?:\s|$)/.test(child.content.trim()),
           );
-          const assignment = /^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(entry.content.trim());
+          const assignment = /^([A-Za-z][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(
+            entry.content.trim(),
+          );
           const allNamedVariants =
             entry.children.length > 0 &&
             entry.children.every((child) => {
               const value = child.content.trim().replace(/^\|\s*/, "");
               return /^[A-Z][A-Za-z0-9_]*(?:\{.*\})?$/.test(value);
             });
-          const union = allNamedVariants && (hasUnionMarker || assignment?.[2]?.trim() === "");
+          const union =
+            allNamedVariants &&
+            (hasUnionMarker || assignment?.[2]?.trim() === "");
           if (union) {
             for (const alternative of entry.children) {
               const text = alternative.content.trim().replace(/^\|\s*/, "");
@@ -219,12 +259,17 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         break;
       }
       case "owner": {
-        const invariantsGroups = entries.filter((node) => node.content.trim() === "invariants");
+        const invariantsGroups = entries.filter(
+          (node) => node.content.trim() === "invariants",
+        );
         separate(invariantsGroups);
         const ownerRoot = rootByLine.get(section.line);
         for (const entry of entries) {
           if (entry.content.trim() === "invariants") {
-            const index = ownerRoot?.children.findIndex((child) => child.line === entry.line) ?? -1;
+            const index =
+              ownerRoot?.children.findIndex(
+                (child) => child.line === entry.line,
+              ) ?? -1;
             if (index > 0) separators.add(entry.line);
             setLine(entry, 4);
             compact(entry.children);
@@ -238,7 +283,10 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         break;
       }
       case "operations": {
-        const declarations = matching(entries, /^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/);
+        const declarations = matching(
+          entries,
+          /^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/,
+        );
         separate(declarations);
         for (const operation of declarations) {
           setLine(operation, 4);
@@ -268,7 +316,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
               setLine(use, 8);
               alignFields(use, 8, [
                 "kind",
-                "found-in",
+                "found_in",
                 "role",
                 "reuse",
                 "input",
@@ -304,13 +352,15 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             4,
             `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd(),
           );
-          for (const continuation of entry.children) generic(continuation, valueIndent);
+          for (const continuation of entry.children)
+            generic(continuation, valueIndent);
         }
         break;
       }
       case "realization": {
         const renderRows = (rows: readonly SpecLineNode[], spaces: number) => {
-          const blockSiblings = rows.length > 1 && rows.every((node) => node.children.length > 0);
+          const blockSiblings =
+            rows.length > 1 && rows.every((node) => node.children.length > 0);
           if (blockSiblings) separate(rows);
           for (const row of rows) {
             setLine(row, spaces);
@@ -328,7 +378,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         separate(rows);
         for (const row of rows) {
           setLine(row, 4);
-          alignFields(row, 4, ["enforced-by", "proven-by", "open-by"]);
+          alignFields(row, 4, ["enforced_by", "proven_by", "open_by"]);
         }
         break;
       }
@@ -337,7 +387,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         separate(records);
         for (const attack of records) {
           setLine(attack, 4);
-          alignFields(attack, 4, ["blocked-by", "outcome"], 8);
+          alignFields(attack, 4, ["blocked_by", "outcome"], 8);
         }
         break;
       }
@@ -355,7 +405,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   const lineOffset = (layout.lines[0]?.number ?? 1) - 1;
   for (let index = 0; index < sourceLines.length; index += 1) {
     const lineNumber = index + 1 + lineOffset;
-    const original = canonicalLocalReferences(sourceLines[index]!.trimEnd(), model, lineNumber);
+    const original = canonicalLocalReferences(
+      sourceLines[index]!.trimEnd(),
+      model,
+      lineNumber,
+    );
     if (!original.trim()) {
       if (rendered.length && rendered.at(-1) !== "") rendered.push("");
       continue;
@@ -363,7 +417,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     if (compactBefore.has(lineNumber)) {
       while (rendered.at(-1) === "") rendered.pop();
     }
-    if (separators.has(lineNumber) && rendered.length && rendered.at(-1) !== "") rendered.push("");
+    if (separators.has(lineNumber) && rendered.length && rendered.at(-1) !== "")
+      rendered.push("");
     const indent = indentation.get(lineNumber);
     const text = canonicalLocalReferences(
       content.get(lineNumber) ?? original.trimStart(),
@@ -378,7 +433,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
 }
 
 export function formatLayout(layout: ParsedLayout): string {
-  if (layout.syntaxIssues.length) throw new SpecSyntaxError(layout.syntaxIssues);
+  if (layout.syntaxIssues.length)
+    throw new SpecSyntaxError(layout.syntaxIssues);
   const { model, diagnostics } = validateSpec(layout);
   if (diagnostics.length) throw new SpecValidationError(diagnostics);
   return canonicalize(layout, model);
@@ -389,6 +445,7 @@ export function formatSpec(source: string): string {
 }
 
 export function formatDocument(document: SpecDocument): string {
-  if (document.documentIssues.length) throw new SpecDocumentError(document.documentIssues);
+  if (document.documentIssues.length)
+    throw new SpecDocumentError(document.documentIssues);
   return `${document.prefix}${formatLayout(document.layout)}${document.suffix}`;
 }

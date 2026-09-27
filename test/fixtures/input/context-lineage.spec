@@ -2,7 +2,7 @@ spec ContextLineage
 status proposed
 basis inferred from existing behavior
 location .agents/skills/code-spec/references/examples/context-lineage.md
-realized-by packages/flow-state-rewrite/src/runtime-next/context/lineage-model.ts
+realized_by packages/flow-state-rewrite/src/runtime-next/context/lineage-model.ts
             packages/flow-state-rewrite/src/runtime-next/context/lineage-trie.ts
             packages/flow-state-rewrite/src/runtime-next/context/lineage-view.ts
             packages/flow-state-rewrite/src/runtime-next/context/lineage.ts
@@ -148,23 +148,23 @@ composition
  uses
    ContextCoordinator
        kind owner
-       found-in packages/flow-state-rewrite/src/runtime-next/context/context-coordinator.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/context/context-coordinator.ts
        role retain each registered node's lineage and debt, then commit an accepted plan
        reuse reuse-as-is
    ContextLineage
        kind protocol
-       found-in packages/flow-state-rewrite/src/runtime-next/context/lineage-model.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/context/lineage-model.ts
                                  packages/flow-state-rewrite/src/runtime-next/context/lineage-view.ts
        role carry actor cuts across provider and consumer boundaries
        reuse reuse-as-is
    PersistentLineageIndex
        kind transformer
-       found-in packages/flow-state-rewrite/src/runtime-next/context/lineage-trie.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/context/lineage-trie.ts
        role index, merge, and share lineage roots behind the immutable mapping protocol
        reuse reuse-as-is
    ContextDebtReconciler
        kind transformer
-       found-in packages/flow-state-rewrite/src/runtime-next/context/context-debt.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/context/context-debt.ts
        role retain and settle required ancestor cuts for each incoming edge
        reuse reuse-as-is
  boundaries
@@ -187,36 +187,36 @@ realization effect-v4
  failures       Result carries expected reconciliation diagnostics without introducing effects into pure trie operations
 coverage
  @spec.ContextLineage.R1
-   enforced-by [@spec.ContextLineage.I2], reconcileContextLineage steps 2-3
-   proven-by [@spec.ContextLineage.T1]
+   enforced_by [@spec.ContextLineage.I2], reconcileContextLineage steps 2-3
+   proven_by [@spec.ContextLineage.T1]
  @spec.ContextLineage.R2
-   enforced-by [@spec.ContextLineage.I1, @spec.ContextLineage.I3], reconcileContextLineage steps 1 and 4
-   proven-by [@spec.ContextLineage.T2]
+   enforced_by [@spec.ContextLineage.I1, @spec.ContextLineage.I3], reconcileContextLineage steps 1 and 4
+   proven_by [@spec.ContextLineage.T2]
  @spec.ContextLineage.R3
-   enforced-by [@spec.ContextLineage.I4], reconcileContextEdgeDebt steps 1-3
-   proven-by [@spec.ContextLineage.T3, @spec.ContextLineage.T4]
+   enforced_by [@spec.ContextLineage.I4], reconcileContextEdgeDebt steps 1-3
+   proven_by [@spec.ContextLineage.T3, @spec.ContextLineage.T4]
  @spec.ContextLineage.R4
-   enforced-by [@spec.ContextLineage.I5], reconcileOwnedContextDebtBatch step 2
-   open-by [@spec.ContextLineage.RK2]
+   enforced_by [@spec.ContextLineage.I5], reconcileOwnedContextDebtBatch step 2
+   open_by [@spec.ContextLineage.RK2]
  @spec.ContextLineage.R5
-   enforced-by [@spec.ContextLineage.I6], private root ownership, and copy-on-write reconciliation
-   proven-by [@spec.ContextLineage.T1, @spec.ContextLineage.T2, @spec.ContextLineage.T8]
+   enforced_by [@spec.ContextLineage.I6], private root ownership, and copy-on-write reconciliation
+   proven_by [@spec.ContextLineage.T1, @spec.ContextLineage.T2, @spec.ContextLineage.T8]
  @spec.ContextLineage.R6
-   enforced-by persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
-   proven-by [@spec.ContextLineage.T5, @spec.ContextLineage.T6]
+   enforced_by persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
+   proven_by [@spec.ContextLineage.T5, @spec.ContextLineage.T6]
 attacks
  A1 two provider branches attest different revisions for the same actor
-   blocked-by exact-cut join in I2
+   blocked_by exact-cut join in I2
  A2 an actor key is reused by a later actor incarnation while old debt remains
-   blocked-by identity comparison rejects the cut instead of settling prior debt
+   blocked_by identity comparison rejects the cut instead of settling prior debt
  A3 an invalid or self-referential lineage reaches reconciliation
-   blocked-by cut validation and I3 before the result is returned
+   blocked_by cut validation and I3 before the result is returned
  A4 a caller changes its source map or cut after planning
-   blocked-by copied owned cuts and private production lineage views
+   blocked_by copied owned cuts and private production lineage views
  A5 a deep chain or repeated diamond causes recursion overflow or repeated full ancestry scans
-   blocked-by iterative trie walks, persistent subtree reuse, and wave-local pair caches
+   blocked_by iterative trie walks, persistent subtree reuse, and wave-local pair caches
  A6 a blocked edge inherits a changed cut that its provider ancestry does not attest
-   blocked-by inherited selection in reconcileOwnedContextDebtBatch
+   blocked_by inherited selection in reconcileOwnedContextDebtBatch
  A7 an unusually long actor key increases indexing work
    outcome work grows with key length; RK1 leaves actor-key limits unresolved
 tests

@@ -5,17 +5,17 @@ import { applySourceEdits, sourceLineSpan } from "../source-edits.js";
 
 test("source edits replace a line span and preserve surrounding CRLF bytes", () => {
   const source =
-    "Intro text.\r\n```spec\r\nspec MarkdownSpec\r\nDERIVES_FROM [@task.Demo.T1]\r\n```\r\nSuffix text.\r\n";
+    "Intro text.\r\n```spec\r\nspec MarkdownSpec\r\nderives_from [@task.Demo.T1]\r\n```\r\nSuffix text.\r\n";
   const span = sourceLineSpan(source, 4);
   assert.ok(span);
 
   const updated = applySourceEdits(source, [
-    { ...span, replacement: "DERIVES_FROM [@task.Demo.T1A]" },
+    { ...span, replacement: "derives_from [@task.Demo.T1A]" },
   ]);
 
   assert.equal(
     updated,
-    "Intro text.\r\n```spec\r\nspec MarkdownSpec\r\nDERIVES_FROM [@task.Demo.T1A]\r\n```\r\nSuffix text.\r\n",
+    "Intro text.\r\n```spec\r\nspec MarkdownSpec\r\nderives_from [@task.Demo.T1A]\r\n```\r\nSuffix text.\r\n",
   );
 });
 

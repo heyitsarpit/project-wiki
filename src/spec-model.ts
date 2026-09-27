@@ -66,8 +66,8 @@ const metadataNames = [
   "status",
   "basis",
   "location",
-  "realized-by",
-  "DERIVES_FROM",
+  "realized_by",
+  "derives_from",
   "provides",
 ] as const;
 
@@ -131,7 +131,10 @@ function childFields(node: SpecLineNode): Map<string, string[]> {
   return fields;
 }
 
-function topFieldNodes(roots: readonly SpecLineNode[], name: MetadataName): SpecLineNode[] {
+function topFieldNodes(
+  roots: readonly SpecLineNode[],
+  name: MetadataName,
+): SpecLineNode[] {
   return roots.filter((node) => parseField(node.content)?.key === name);
 }
 
@@ -139,7 +142,10 @@ function valuesFor(nodes: readonly SpecLineNode[]): string[] {
   return nodes.flatMap((node) => {
     const field = parseField(node.content);
     if (!field) return [];
-    return [field.value, ...node.children.map((child) => child.content.trim())].filter(Boolean);
+    return [
+      field.value,
+      ...node.children.map((child) => child.content.trim()),
+    ].filter(Boolean);
   });
 }
 
@@ -161,7 +167,11 @@ function localStableReference(
   context: { readonly artifactKind: "spec"; readonly artifactId: string },
 ): StableReference | undefined {
   const reference = parseReference(target, context);
-  if (reference?.artifactKind !== "spec" || !reference.objectId || !reference.specObjectKind)
+  if (
+    reference?.artifactKind !== "spec" ||
+    !reference.objectId ||
+    !reference.specObjectKind
+  )
     return undefined;
   return {
     target: reference.target,
@@ -222,7 +232,10 @@ function fieldText(node: SpecLineNode, fieldName: string): string[] {
   for (const child of node.children) {
     const field = parseField(child.content);
     if (field?.key !== fieldName) continue;
-    result.push(field.value, ...child.children.map((continuation) => continuation.content.trim()));
+    result.push(
+      field.value,
+      ...child.children.map((continuation) => continuation.content.trim()),
+    );
   }
   return result.map((value) => value.trim()).filter(Boolean);
 }
@@ -247,20 +260,26 @@ function projectSpecModel(layout: ParsedLayout): unknown {
     const section = sectionFor(root);
     return section ? [section] : [];
   });
-  const section = (kind: SpecSection["kind"]) => sections.find((entry) => entry.kind === kind);
-  const headerValues = (name: MetadataName) => valuesFor(topFieldNodes(roots, name));
+  const section = (kind: SpecSection["kind"]) =>
+    sections.find((entry) => entry.kind === kind);
+  const headerValues = (name: MetadataName) =>
+    valuesFor(topFieldNodes(roots, name));
   const header: SpecHeader = {
     status: headerValues("status"),
     basis: headerValues("basis"),
     location: headerValues("location"),
-    realizedBy: headerValues("realized-by"),
-    derivesFrom: headerValues("DERIVES_FROM").flatMap(
-      (value) => parseReferenceArray(value)?.map((reference) => reference.target) ?? [],
+    realizedBy: headerValues("realized_by"),
+    derivesFrom: headerValues("derives_from").flatMap(
+      (value) =>
+        parseReferenceArray(value)?.map((reference) => reference.target) ?? [],
     ),
     provides: headerValues("provides"),
   };
 
-  const requirementEntries = matches(section("requirements")?.entries ?? [], /^R\d+(?:\s+.*)?$/);
+  const requirementEntries = matches(
+    section("requirements")?.entries ?? [],
+    /^R\d+(?:\s+.*)?$/,
+  );
   const requirements: Requirement[] = requirementEntries.map(({ node }) => {
     const id = /^R\d+/.exec(node.content.trim())![0];
     return {
@@ -268,17 +287,22 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       line: node.line,
       source: fieldText(node, "source"),
       must: fieldText(node, "must"),
-      sourceFieldCount: node.children.filter((child) => parseField(child.content)?.key === "source")
-        .length,
-      mustFieldCount: node.children.filter((child) => parseField(child.content)?.key === "must")
-        .length,
+      sourceFieldCount: node.children.filter(
+        (child) => parseField(child.content)?.key === "source",
+      ).length,
+      mustFieldCount: node.children.filter(
+        (child) => parseField(child.content)?.key === "must",
+      ).length,
       supersedes: fieldText(node, "supersedes").flatMap((value) =>
         targetsFromArray(value, referenceContext),
       ),
     };
   });
 
-  const openEntries = matches(section("open")?.entries ?? [], /^(Q|FB|RK)\d+(?:\s+.*)?$/);
+  const openEntries = matches(
+    section("open")?.entries ?? [],
+    /^(Q|FB|RK)\d+(?:\s+.*)?$/,
+  );
   const openItems: OpenItem[] = openEntries.map(({ node, match }) => {
     const kind = match[1] as OpenItem["kind"];
     const id = /^(?:Q|FB|RK)\d+/.exec(node.content.trim())![0];
@@ -289,16 +313,31 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       line: node.line,
       description,
       descriptionContinuations: node.children
-        .filter((child) => !["assume", "outcome"].includes(parseField(child.content)?.key ?? ""))
+        .filter(
+          (child) =>
+            !["assume", "outcome"].includes(
+              parseField(child.content)?.key ?? "",
+            ),
+        )
         .flatMap(flattenNode),
       assumes: fieldText(node, "assume"),
       outcomes: fieldText(node, "outcome"),
     };
   });
 
-  const modelDefinitions: ModelDeclaration[] = (section("model")?.entries ?? []).flatMap((node) => {
+  const modelDefinitions: ModelDeclaration[] = (
+    section("model")?.entries ?? []
+  ).flatMap((node) => {
     const match = /^([A-Za-z][A-Za-z0-9_]*)\s*=/.exec(node.content.trim());
-    return match ? [{ name: match[1]!, line: node.line, expressionLines: flattenNode(node) }] : [];
+    return match
+      ? [
+          {
+            name: match[1]!,
+            line: node.line,
+            expressionLines: flattenNode(node),
+          },
+        ]
+      : [];
   });
 
   const modelTransitions = (section("model")?.entries ?? [])
@@ -338,10 +377,14 @@ function projectSpecModel(layout: ParsedLayout): unknown {
     };
   });
 
-  const operationEntries = (section("operations")?.entries ?? []).flatMap((node) => {
-    const match = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(node.content.trim());
-    return match ? [{ node, match }] : [];
-  });
+  const operationEntries = (section("operations")?.entries ?? []).flatMap(
+    (node) => {
+      const match = /^([A-Za-z_$][A-Za-z0-9_$]*)\s*\(/.exec(
+        node.content.trim(),
+      );
+      return match ? [{ node, match }] : [];
+    },
+  );
   const operations: Operation[] = operationEntries.map(({ node, match }) => ({
     name: match[1]!,
     signature: node.content.trim(),
@@ -355,10 +398,12 @@ function projectSpecModel(layout: ParsedLayout): unknown {
     /^@(?:spec\.[A-Za-z][A-Za-z0-9_-]*\.(?:FB|RK|ST|R|Q|I|A|T)\d+|(?:FB|RK|ST|R|Q|I|A|T)\d+)(?:\s|$)/,
   ).map(({ node }) => {
     const requirementRef = node.content.trim().split(/\s+/, 1)[0]!;
-    const id = parseReference(requirementRef, referenceContext)?.objectId ?? requirementRef;
-    const enforcedByText = fieldText(node, "enforced-by");
-    const provenByText = fieldText(node, "proven-by");
-    const openByText = fieldText(node, "open-by");
+    const id =
+      parseReference(requirementRef, referenceContext)?.objectId ??
+      requirementRef;
+    const enforcedByText = fieldText(node, "enforced_by");
+    const provenByText = fieldText(node, "proven_by");
+    const openByText = fieldText(node, "open_by");
     return {
       requirementId: id,
       requirementRef,
@@ -368,30 +413,40 @@ function projectSpecModel(layout: ParsedLayout): unknown {
         targetsFromArray(value, referenceContext, true),
       ),
       provenByText,
-      provenBy: provenByText.flatMap((value) => targetsFromArray(value, referenceContext)),
+      provenBy: provenByText.flatMap((value) =>
+        targetsFromArray(value, referenceContext),
+      ),
       openByText,
-      openBy: openByText.flatMap((value) => targetsFromArray(value, referenceContext)),
+      openBy: openByText.flatMap((value) =>
+        targetsFromArray(value, referenceContext),
+      ),
     };
   });
 
-  const attackEntries = matches(section("attacks")?.entries ?? [], /^A\d+\s+(.+)$/);
+  const attackEntries = matches(
+    section("attacks")?.entries ?? [],
+    /^A\d+\s+(.+)$/,
+  );
   const attacks: Attack[] = attackEntries.map(({ node, match }) => ({
     id: /^A\d+/.exec(node.content.trim())![0],
     line: node.line,
     scenario: match[1]!.trim(),
     dispositions: node.children.flatMap((child) => {
       const field = parseField(child.content);
-      return field?.key === "blocked-by" || field?.key === "outcome" ? [field.key] : [];
+      return field?.key === "blocked_by" || field?.key === "outcome"
+        ? [field.key]
+        : [];
     }),
     dispositionText: node.children.flatMap((child) => {
       const field = parseField(child.content);
-      return field?.key === "blocked-by" || field?.key === "outcome"
+      return field?.key === "blocked_by" || field?.key === "outcome"
         ? [
             {
               kind: field.key,
-              text: [field.value, ...child.children.map((line) => line.content.trim())].filter(
-                Boolean,
-              ),
+              text: [
+                field.value,
+                ...child.children.map((line) => line.content.trim()),
+              ].filter(Boolean),
             },
           ]
         : [];
@@ -439,7 +494,9 @@ function projectSpecModel(layout: ParsedLayout): unknown {
     })),
   ];
 
-  const compositionNode = roots.find((node) => node.content.trim() === "composition");
+  const compositionNode = roots.find(
+    (node) => node.content.trim() === "composition",
+  );
   const compositionGroup = (name: string) =>
     compositionNode?.children.find((node) => node.content.trim() === name);
   const flowNode = compositionGroup("flow");
@@ -495,10 +552,30 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       ),
     ),
     ...coverage.flatMap((row) => [
-      ...localStableReferences([row.requirementRef], row.line, "coverage", referenceContext),
-      ...localStableReferences(row.enforcedBy, row.line, "enforced-by", referenceContext),
-      ...localStableReferences(row.provenBy, row.line, "proven-by", referenceContext),
-      ...localStableReferences(row.openBy, row.line, "open-by", referenceContext),
+      ...localStableReferences(
+        [row.requirementRef],
+        row.line,
+        "coverage",
+        referenceContext,
+      ),
+      ...localStableReferences(
+        row.enforcedBy,
+        row.line,
+        "enforced_by",
+        referenceContext,
+      ),
+      ...localStableReferences(
+        row.provenBy,
+        row.line,
+        "proven_by",
+        referenceContext,
+      ),
+      ...localStableReferences(
+        row.openBy,
+        row.line,
+        "open_by",
+        referenceContext,
+      ),
     ]),
   ];
 
@@ -549,7 +626,9 @@ function formattedSchemaIssues(
       return formattedSchemaIssues(issue.issue, [...path, ...issue.path]);
     case "Composite":
     case "AnyOf":
-      return issue.issues.flatMap((child) => formattedSchemaIssues(child, path));
+      return issue.issues.flatMap((child) =>
+        formattedSchemaIssues(child, path),
+      );
     case "Filter":
     case "Encoding":
       return formattedSchemaIssues(issue.issue, path);
@@ -558,22 +637,33 @@ function formattedSchemaIssues(
   }
 }
 
-function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): number {
+function diagnosticLine(
+  projection: unknown,
+  path: readonly PropertyKey[],
+): number {
   if (typeof projection !== "object" || projection === null) return 1;
 
   let current: unknown = projection;
   let line = 1;
   const lines = "lines" in projection ? projection.lines : undefined;
-  if (Array.isArray(lines) && typeof lines[0]?.number === "number") line = lines[0].number;
+  if (Array.isArray(lines) && typeof lines[0]?.number === "number")
+    line = lines[0].number;
 
   for (const part of path) {
-    if (typeof current !== "object" || current === null || !Reflect.has(current, part)) break;
+    if (
+      typeof current !== "object" ||
+      current === null ||
+      !Reflect.has(current, part)
+    )
+      break;
     current = Reflect.get(current, part);
     if (typeof current !== "object" || current === null) continue;
     const sourceLine = "line" in current ? current.line : undefined;
     const physicalLine = "number" in current ? current.number : undefined;
-    if (typeof sourceLine === "number" && Number.isFinite(sourceLine)) line = sourceLine;
-    else if (typeof physicalLine === "number" && Number.isFinite(physicalLine)) line = physicalLine;
+    if (typeof sourceLine === "number" && Number.isFinite(sourceLine))
+      line = sourceLine;
+    else if (typeof physicalLine === "number" && Number.isFinite(physicalLine))
+      line = physicalLine;
   }
   return line;
 }
@@ -581,7 +671,9 @@ function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): numb
 function displaySchemaPath(path: readonly PropertyKey[]): string {
   return path.reduce<string>(
     (formatted, part) =>
-      typeof part === "number" ? `${formatted}[${part}]` : `${formatted}.${String(part)}`,
+      typeof part === "number"
+        ? `${formatted}[${part}]`
+        : `${formatted}.${String(part)}`,
     "model",
   );
 }
@@ -615,27 +707,43 @@ function emptySpecModel(name: string): SpecModel {
 }
 
 function projectionName(projection: unknown): string {
-  if (typeof projection !== "object" || projection === null || !("name" in projection)) {
+  if (
+    typeof projection !== "object" ||
+    projection === null ||
+    !("name" in projection)
+  ) {
     return "";
   }
   return typeof projection.name === "string" ? projection.name : "";
 }
 
-export function decodeSpecModelProjection(projection: unknown): SpecModelBuildResult {
-  const decoded = Schema.decodeUnknownResult(SpecModelSchema, { errors: "all" })(projection);
+export function decodeSpecModelProjection(
+  projection: unknown,
+): SpecModelBuildResult {
+  const decoded = Schema.decodeUnknownResult(SpecModelSchema, {
+    errors: "all",
+  })(projection);
   if (Result.isSuccess(decoded)) {
     return { model: decoded.success, diagnostics: [], admitted: true };
   }
 
-  const diagnostics = formattedSchemaIssues(decoded.failure.issue).map(({ path, message }) => ({
-    code: "SPEC_MODEL_SCHEMA" as const,
-    line: diagnosticLine(projection, path),
-    message: `${message} at ${displaySchemaPath(path)}.`,
-  }));
-  return { model: emptySpecModel(projectionName(projection)), diagnostics, admitted: false };
+  const diagnostics = formattedSchemaIssues(decoded.failure.issue).map(
+    ({ path, message }) => ({
+      code: "SPEC_MODEL_SCHEMA" as const,
+      line: diagnosticLine(projection, path),
+      message: `${message} at ${displaySchemaPath(path)}.`,
+    }),
+  );
+  return {
+    model: emptySpecModel(projectionName(projection)),
+    diagnostics,
+    admitted: false,
+  };
 }
 
-export function buildSpecModelWithDiagnostics(layout: ParsedLayout): SpecModelBuildResult {
+export function buildSpecModelWithDiagnostics(
+  layout: ParsedLayout,
+): SpecModelBuildResult {
   return decodeSpecModelProjection(projectSpecModel(layout));
 }
 

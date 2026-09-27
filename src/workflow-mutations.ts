@@ -108,7 +108,9 @@ export interface MutationResult {
   readonly cleanupWarnings?: readonly string[];
 }
 
-function mutationDiagnostics(diagnostics: readonly RepositoryDiagnostic[]): MutationDiagnostic[] {
+function mutationDiagnostics(
+  diagnostics: readonly RepositoryDiagnostic[],
+): MutationDiagnostic[] {
   return diagnostics.map(({ code, filePath, line, message }) => ({
     code,
     filePath,
@@ -127,10 +129,14 @@ function replaceReferencesOnLines(
   oldReference: string,
   newReference: string,
 ): string {
-  const reference = new RegExp(`${escapeRegExp(oldReference)}(?=$|[\\s,\\].])`, "g");
+  const reference = new RegExp(
+    `${escapeRegExp(oldReference)}(?=$|[\\s,\\].])`,
+    "g",
+  );
   const edits = [...lineNumbers].flatMap((lineNumber) => {
     const span = sourceLineSpan(source, lineNumber);
-    if (!span) throw new Error(`Cannot edit missing source line ${lineNumber}.`);
+    if (!span)
+      throw new Error(`Cannot edit missing source line ${lineNumber}.`);
     const line = source.slice(span.start, span.end);
     const replacement = line.replace(reference, newReference);
     return replacement === line ? [] : [{ ...span, replacement }];
@@ -163,7 +169,8 @@ function taskReferenceLineNumbers(
   };
   for (const { path, model } of discovery.phases) {
     for (const task of model.tasks) {
-      for (const reference of [...task.parent, ...task.blockedBy]) record(path, reference);
+      for (const reference of [...task.parent, ...task.blockedBy])
+        record(path, reference);
     }
   }
   for (const { path, model } of discovery.epics) {
@@ -185,7 +192,8 @@ function epicTaskReferenceLineNumbers(
   };
   for (const { path, model } of discovery.phases) {
     for (const task of model.tasks) {
-      for (const reference of [...task.parent, ...task.blockedBy]) record(path, reference);
+      for (const reference of [...task.parent, ...task.blockedBy])
+        record(path, reference);
     }
   }
   for (const { path, model } of discovery.epics) {
@@ -194,10 +202,14 @@ function epicTaskReferenceLineNumbers(
   return linesByPath;
 }
 
-function specTaskReferenceLines(model: SpecModel, epicId: string, taskId?: string): Set<number> {
+function specTaskReferenceLines(
+  model: SpecModel,
+  epicId: string,
+  taskId?: string,
+): Set<number> {
   const lines = new Set<number>();
   for (const root of model.roots) {
-    const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+    const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
     if (!field) continue;
     const references = parseReferenceArray(field[1]!) ?? [];
     if (
@@ -224,7 +236,8 @@ function replaceEpicTaskNamespaceOnLines(
   const newPrefix = `@task.${newEpicId}.`;
   const edits = [...lineNumbers].flatMap((lineNumber) => {
     const span = sourceLineSpan(source, lineNumber);
-    if (!span) throw new Error(`Cannot edit missing source line ${lineNumber}.`);
+    if (!span)
+      throw new Error(`Cannot edit missing source line ${lineNumber}.`);
     const line = source.slice(span.start, span.end);
     const replacement = line.split(oldPrefix).join(newPrefix);
     return replacement === line ? [] : [{ ...span, replacement }];
@@ -239,14 +252,19 @@ function planReferenceLineNumbers(
 ): Map<string, Set<number>> {
   const linesByPath = new Map<string, Set<number>>();
   const record = (path: string, reference: WorkflowPlanReference) => {
-    if (reference.planId !== planId || (objectId && reference.objectId !== objectId)) return;
+    if (
+      reference.planId !== planId ||
+      (objectId && reference.objectId !== objectId)
+    )
+      return;
     const lines = linesByPath.get(path) ?? new Set<number>();
     lines.add(reference.line);
     linesByPath.set(path, lines);
   };
   for (const { path, model } of discovery.phases) {
     for (const task of model.tasks) {
-      for (const reference of [...task.derivesFrom, ...task.satisfies]) record(path, reference);
+      for (const reference of [...task.derivesFrom, ...task.satisfies])
+        record(path, reference);
     }
   }
   for (const { path, model } of discovery.epics) {
@@ -262,10 +280,14 @@ function planReferenceLineNumbers(
   return linesByPath;
 }
 
-function specPlanReferenceLines(model: SpecModel, planId: string, objectId?: string): Set<number> {
+function specPlanReferenceLines(
+  model: SpecModel,
+  planId: string,
+  objectId?: string,
+): Set<number> {
   const lines = new Set<number>();
   for (const root of model.roots) {
-    const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+    const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
     if (!field) continue;
     const references = parseReferenceArray(field[1]!) ?? [];
     if (
@@ -285,7 +307,13 @@ function specPlanReferenceLines(model: SpecModel, planId: string, objectId?: str
 async function markdownSpecModels(
   rootDirectory: string,
   sourceSnapshot?: RepositorySourceSnapshot,
-): Promise<{ readonly path: string; readonly source: string; readonly model: SpecModel }[]> {
+): Promise<
+  {
+    readonly path: string;
+    readonly source: string;
+    readonly model: SpecModel;
+  }[]
+> {
   const root = resolve(rootDirectory);
   const files = sourceSnapshot?.files ?? (await listRepositoryFiles(root));
   const results: { path: string; source: string; model: SpecModel }[] = [];
@@ -297,11 +325,16 @@ async function markdownSpecModels(
     if (!/^```spec[ \t]*$/m.test(source)) continue;
     const document = parseDocument(source, "markdown");
     const parsed = validateDocument(document);
-    const diagnostics = parsed.diagnostics.filter(({ severity }) => severity === "error");
+    const diagnostics = parsed.diagnostics.filter(
+      ({ severity }) => severity === "error",
+    );
     if (diagnostics.length > 0) {
       throw new Error(
         diagnostics
-          .map(({ code, line, message }) => `${file.path}:${line} ${code}: ${message}`)
+          .map(
+            ({ code, line, message }) =>
+              `${file.path}:${line} ${code}: ${message}`,
+          )
           .join("\n"),
       );
     }
@@ -336,7 +369,11 @@ function incomingTaskReferenceSources(
   discovery: RepositoryDiscovery,
 ): Map<string, Set<string | null>> {
   const sourcesByTarget = new Map<string, Set<string | null>>();
-  const add = (epicId: string, taskId: string | undefined, source: string | null) => {
+  const add = (
+    epicId: string,
+    taskId: string | undefined,
+    source: string | null,
+  ) => {
     if (!taskId) return;
     const target = taskAddress(epicId, taskId);
     const sources = sourcesByTarget.get(target) ?? new Set<string | null>();
@@ -365,7 +402,7 @@ function incomingTaskReferenceSources(
   }
   for (const { model } of discovery.specs) {
     for (const root of model.roots) {
-      const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+      const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
       if (!field) continue;
       for (const reference of parseReferenceArray(field[1]!) ?? []) {
         if (reference.artifactKind === "task") {
@@ -387,7 +424,8 @@ function removeTaskRecords(
   const edits = tasks.flatMap((task, index) => {
     if (!taskIds.has(task.id)) return [];
     const start = sourceLineSpan(source, task.line);
-    if (!start) throw new Error(`Cannot find task ${task.id} in ${model.filePath}.`);
+    if (!start)
+      throw new Error(`Cannot find task ${task.id} in ${model.filePath}.`);
     let lastRecordLine = (tasks[index + 1]?.line ?? physicalLineCount + 1) - 1;
     while (lastRecordLine >= task.line) {
       const line = sourceLineSpan(source, lastRecordLine);
@@ -399,10 +437,13 @@ function removeTaskRecords(
       lastRecordLine -= 1;
     }
     if (lastRecordLine < task.line) {
-      throw new Error(`Cannot find task record boundary for ${task.id} in ${model.filePath}.`);
+      throw new Error(
+        `Cannot find task record boundary for ${task.id} in ${model.filePath}.`,
+      );
     }
     const lastContent = sourceLineSpan(source, lastRecordLine);
-    if (!lastContent) throw new Error(`Cannot find final task line for ${task.id}.`);
+    if (!lastContent)
+      throw new Error(`Cannot find final task line for ${task.id}.`);
     const newline = source.indexOf("\n", lastContent.end);
     return [
       {
@@ -417,19 +458,21 @@ function removeTaskRecords(
 
 function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
   const message = error instanceof Error ? error.message : String(error);
-  const diagnostics = message.split("\n").flatMap((line): MutationDiagnostic[] => {
-    const match = /^(.*):(\d+) ([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
-    return match
-      ? [
-          {
-            filePath: match[1]!,
-            line: Number(match[2]),
-            code: match[3]!,
-            message: match[4]!,
-          },
-        ]
-      : [];
-  });
+  const diagnostics = message
+    .split("\n")
+    .flatMap((line): MutationDiagnostic[] => {
+      const match = /^(.*):(\d+) ([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
+      return match
+        ? [
+            {
+              filePath: match[1]!,
+              line: Number(match[2]),
+              code: match[3]!,
+              message: match[4]!,
+            },
+          ]
+        : [];
+    });
   return diagnostics.length > 0
     ? diagnostics
     : [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
@@ -437,7 +480,9 @@ function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
 
 function repositorySnapshotDiagnostics(error: unknown): MutationDiagnostic[] {
   const message = error instanceof Error ? error.message : String(error);
-  const changedPath = /^Repository source changed after preflight: (.*)$/.exec(message)?.[1];
+  const changedPath = /^Repository source changed after preflight: (.*)$/.exec(
+    message,
+  )?.[1];
   return [
     {
       code: "REPOSITORY_SOURCE_CHANGED",
@@ -454,20 +499,29 @@ function addFileChange(
   before: string,
   after: string,
 ): void {
-  if (before !== after) changes.set(path, { path, expected: before, content: after });
+  if (before !== after)
+    changes.set(path, { path, expected: before, content: after });
 }
 
 function diagnosticsFromWorkflowArtifact(
   filePath: string,
   diagnostics: readonly { code: string; line: number; message: string }[],
 ): RepositoryDiagnostic[] {
-  return diagnostics.map(({ code, line, message }) => ({ code, filePath, line, message }));
+  return diagnostics.map(({ code, line, message }) => ({
+    code,
+    filePath,
+    line,
+    message,
+  }));
 }
 
 function replaceProposedArtifacts(
   discovery: RepositoryDiscovery,
   changes: ReadonlyMap<string, FileChange>,
-  markdownSpecs: readonly { readonly path: string; readonly model: SpecModel }[],
+  markdownSpecs: readonly {
+    readonly path: string;
+    readonly model: SpecModel;
+  }[],
 ): RepositoryDiscovery {
   const plans: DiscoveredArtifact<PlanModel>[] = [];
   const seenPlanPaths = new Set<string>();
@@ -482,7 +536,10 @@ function replaceProposedArtifacts(
       plans.push({
         path: artifact.path,
         model: parsed.model,
-        diagnostics: diagnosticsFromWorkflowArtifact(artifact.path, parsed.diagnostics),
+        diagnostics: diagnosticsFromWorkflowArtifact(
+          artifact.path,
+          parsed.diagnostics,
+        ),
       });
     }
   }
@@ -499,7 +556,10 @@ function replaceProposedArtifacts(
     plans.push({
       path: change.path,
       model: parsed.model,
-      diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
+      diagnostics: diagnosticsFromWorkflowArtifact(
+        change.path,
+        parsed.diagnostics,
+      ),
     });
   }
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
@@ -516,7 +576,10 @@ function replaceProposedArtifacts(
     phases.push({
       path: artifact.path,
       model: parsed.model,
-      diagnostics: diagnosticsFromWorkflowArtifact(artifact.path, parsed.diagnostics),
+      diagnostics: diagnosticsFromWorkflowArtifact(
+        artifact.path,
+        parsed.diagnostics,
+      ),
     });
   }
   for (const change of changes.values()) {
@@ -533,7 +596,10 @@ function replaceProposedArtifacts(
     phases.push({
       path: change.path,
       model: parsed.model,
-      diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
+      diagnostics: diagnosticsFromWorkflowArtifact(
+        change.path,
+        parsed.diagnostics,
+      ),
     });
   }
   const epics: DiscoveredArtifact<EpicModel>[] = [];
@@ -550,7 +616,10 @@ function replaceProposedArtifacts(
     epics.push({
       path: artifact.path,
       model: parsed.model,
-      diagnostics: diagnosticsFromWorkflowArtifact(artifact.path, parsed.diagnostics),
+      diagnostics: diagnosticsFromWorkflowArtifact(
+        artifact.path,
+        parsed.diagnostics,
+      ),
     });
   }
   for (const change of changes.values()) {
@@ -566,7 +635,10 @@ function replaceProposedArtifacts(
     epics.push({
       path: change.path,
       model: parsed.model,
-      diagnostics: diagnosticsFromWorkflowArtifact(change.path, parsed.diagnostics),
+      diagnostics: diagnosticsFromWorkflowArtifact(
+        change.path,
+        parsed.diagnostics,
+      ),
     });
   }
   const specs: DiscoveredArtifact<SpecModel>[] = [];
@@ -593,7 +665,11 @@ function replaceProposedArtifacts(
   for (const artifact of markdownSpecs) {
     const change = changes.get(artifact.path);
     if (change === undefined) {
-      specs.push({ path: artifact.path, model: artifact.model, diagnostics: [] });
+      specs.push({
+        path: artifact.path,
+        model: artifact.model,
+        diagnostics: [],
+      });
       continue;
     }
     if (change.content === null) continue;
@@ -622,7 +698,8 @@ async function renamePlanId(
   if (
     !identityPattern.test(request.newId) ||
     request.oldId === request.newId ||
-    discovery.plans.filter(({ model }) => model.id === request.oldId).length !== 1
+    discovery.plans.filter(({ model }) => model.id === request.oldId).length !==
+      1
   ) {
     return {
       preview: [],
@@ -631,7 +708,8 @@ async function renamePlanId(
           code: "INVALID_PLAN_RENAME",
           filePath: `workflow/plans/${request.oldId}.plan`,
           line: 1,
-          message: "Plan rename requires one existing Plan and a different valid Plan ID.",
+          message:
+            "Plan rename requires one existing Plan and a different valid Plan ID.",
         },
       ],
       written: false,
@@ -667,7 +745,9 @@ async function renamePlanId(
     };
   }
 
-  const target = discovery.plans.find(({ model }) => model.id === request.oldId)!;
+  const target = discovery.plans.find(
+    ({ model }) => model.id === request.oldId,
+  )!;
   const root = resolve(rootDirectory);
   const source = await readFile(join(root, target.path), "utf8");
   const sourceMode = (await lstat(join(root, target.path))).mode & 0o777;
@@ -679,8 +759,17 @@ async function renamePlanId(
   );
   const changes = new Map<string, FileChange>();
   const nextPath = `workflow/plans/${request.newId}.plan`;
-  changes.set(target.path, { path: target.path, expected: source, content: null });
-  changes.set(nextPath, { path: nextPath, expected: null, content: movedSource, mode: sourceMode });
+  changes.set(target.path, {
+    path: target.path,
+    expected: source,
+    content: null,
+  });
+  changes.set(nextPath, {
+    path: nextPath,
+    expected: null,
+    content: movedSource,
+    mode: sourceMode,
+  });
 
   const oldReference = `@plan.${request.oldId}`;
   const newReference = `@plan.${request.newId}`;
@@ -692,7 +781,8 @@ async function renamePlanId(
   }
   for (const [filePath, lines] of referenceLines) {
     const markdown = markdownSpecs.find(({ path }) => path === filePath);
-    const current = markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
+    const current =
+      markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
     addFileChange(
       changes,
       filePath,
@@ -704,11 +794,19 @@ async function renamePlanId(
   const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(proposedDiagnostics),
+      written: false,
+    };
   }
-  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
-    dryRun: request.dryRun,
-  });
+  const transaction = await applyFileTransaction(
+    rootDirectory,
+    [...changes.values()],
+    {
+      dryRun: request.dryRun,
+    },
+  );
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
@@ -717,7 +815,9 @@ async function renamePlanObjectId(
   discovery: RepositoryDiscovery,
   request: PlanObjectRenameRequest,
 ): Promise<MutationResult> {
-  const plans = discovery.plans.filter(({ model }) => model.id === request.planId);
+  const plans = discovery.plans.filter(
+    ({ model }) => model.id === request.planId,
+  );
   const planArtifact = plans[0];
   const objectIdPattern = /^[ODCQ]\d+$/;
   if (
@@ -734,14 +834,20 @@ async function renamePlanObjectId(
           code: "INVALID_PLAN_OBJECT_RENAME",
           filePath: `workflow/plans/${request.planId}.plan`,
           line: 1,
-          message: "Plan object rename requires a different ID with the same O/D/C/Q kind.",
+          message:
+            "Plan object rename requires a different ID with the same O/D/C/Q kind.",
         },
       ],
       written: false,
     };
   }
   const model = planArtifact!.model;
-  const objects = [...model.outcomes, ...model.decisions, ...model.constraints, ...model.questions];
+  const objects = [
+    ...model.outcomes,
+    ...model.decisions,
+    ...model.constraints,
+    ...model.questions,
+  ];
   const matchingObjects = objects.filter(({ id }) => id === request.oldId);
   if (matchingObjects.length !== 1) {
     return {
@@ -776,22 +882,34 @@ async function renamePlanObjectId(
   const source = await readFile(join(root, planArtifact!.path), "utf8");
   const object = matchingObjects[0]!;
   const updatedPlan = replaceLine(source, object.line, (line) =>
-    line.replace(new RegExp(`^(\\s*)${escapeRegExp(request.oldId)}(?=\\s+)`), `$1${request.newId}`),
+    line.replace(
+      new RegExp(`^(\\s*)${escapeRegExp(request.oldId)}(?=\\s+)`),
+      `$1${request.newId}`,
+    ),
   );
   const changes = new Map<string, FileChange>();
   addFileChange(changes, planArtifact!.path, source, updatedPlan);
 
   const oldReference = `@plan.${request.planId}.${request.oldId}`;
   const newReference = `@plan.${request.planId}.${request.newId}`;
-  const referenceLines = planReferenceLineNumbers(discovery, request.planId, request.oldId);
+  const referenceLines = planReferenceLineNumbers(
+    discovery,
+    request.planId,
+    request.oldId,
+  );
   const markdownSpecs = await markdownSpecModels(rootDirectory);
   for (const document of markdownSpecs) {
-    const lines = specPlanReferenceLines(document.model, request.planId, request.oldId);
+    const lines = specPlanReferenceLines(
+      document.model,
+      request.planId,
+      request.oldId,
+    );
     if (lines.size > 0) referenceLines.set(document.path, lines);
   }
   for (const [filePath, lines] of referenceLines) {
     const markdown = markdownSpecs.find(({ path }) => path === filePath);
-    const current = markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
+    const current =
+      markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
     addFileChange(
       changes,
       filePath,
@@ -803,11 +921,19 @@ async function renamePlanObjectId(
   const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(proposedDiagnostics),
+      written: false,
+    };
   }
-  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
-    dryRun: request.dryRun,
-  });
+  const transaction = await applyFileTransaction(
+    rootDirectory,
+    [...changes.values()],
+    {
+      dryRun: request.dryRun,
+    },
+  );
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
@@ -817,7 +943,9 @@ async function renameEpicId(
   request: EpicRenameRequest,
 ): Promise<MutationResult> {
   const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
-  const sourceEpics = discovery.epics.filter(({ model }) => model.id === request.oldId);
+  const sourceEpics = discovery.epics.filter(
+    ({ model }) => model.id === request.oldId,
+  );
   const filePath = `workflow/tasks/${request.oldId}/epic.task`;
   if (
     !identityPattern.test(request.newId) ||
@@ -831,7 +959,8 @@ async function renameEpicId(
           code: "INVALID_EPIC_RENAME",
           filePath,
           line: 1,
-          message: "Epic rename requires one existing Epic and a different valid Epic ID.",
+          message:
+            "Epic rename requires one existing Epic and a different valid Epic ID.",
         },
       ],
       written: false,
@@ -887,7 +1016,10 @@ async function renameEpicId(
           code: "EPIC_RENAME_SOURCE_PATH",
           filePath,
           line: sourceEpics[0]!.model.line,
-          message: error instanceof Error ? error.message : "Epic source directory is unavailable.",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Epic source directory is unavailable.",
         },
       ],
       written: false,
@@ -908,23 +1040,35 @@ async function renameEpicId(
       written: false,
     };
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw error;
   }
 
-  const sourcePhases = discovery.phases.filter(({ model }) => model.epicId === request.oldId);
+  const sourcePhases = discovery.phases.filter(
+    ({ model }) => model.epicId === request.oldId,
+  );
   const movedArtifacts: {
     readonly path: string;
     readonly model: EpicModel | PhaseTasksModel;
     readonly kind: "epic" | "phase";
   }[] = [
     ...sourceEpics.map((artifact) => ({ ...artifact, kind: "epic" as const })),
-    ...sourcePhases.map((artifact) => ({ ...artifact, kind: "phase" as const })),
+    ...sourcePhases.map((artifact) => ({
+      ...artifact,
+      kind: "phase" as const,
+    })),
   ];
-  const expectedNames = new Set(movedArtifacts.map(({ path }) => basename(path)));
-  const directoryEntries = await readdir(sourceDirectory, { withFileTypes: true });
+  const expectedNames = new Set(
+    movedArtifacts.map(({ path }) => basename(path)),
+  );
+  const directoryEntries = await readdir(sourceDirectory, {
+    withFileTypes: true,
+  });
   if (
     directoryEntries.length !== expectedNames.size ||
-    directoryEntries.some((entry) => !entry.isFile() || !expectedNames.has(entry.name))
+    directoryEntries.some(
+      (entry) => !entry.isFile() || !expectedNames.has(entry.name),
+    )
   ) {
     return {
       preview: [],
@@ -942,7 +1086,10 @@ async function renameEpicId(
   }
 
   const changes = new Map<string, FileChange>();
-  const referencesByPath = epicTaskReferenceLineNumbers(discovery, request.oldId);
+  const referencesByPath = epicTaskReferenceLineNumbers(
+    discovery,
+    request.oldId,
+  );
   const movedPaths = new Set(movedArtifacts.map(({ path }) => path));
   for (const artifact of movedArtifacts) {
     const source = await readFile(join(root, artifact.path), "utf8");
@@ -969,8 +1116,11 @@ async function renameEpicId(
     );
     if (artifact.kind === "epic") {
       updated = replaceLine(updated, artifact.model.line, (line) => {
-        const header = new RegExp(`^(\\s*epic\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`);
-        if (!header.test(line)) throw new Error(`Could not find Epic header ${request.oldId}.`);
+        const header = new RegExp(
+          `^(\\s*epic\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`,
+        );
+        if (!header.test(line))
+          throw new Error(`Could not find Epic header ${request.oldId}.`);
         return line.replace(header, `$1${request.newId}`);
       });
     }
@@ -978,7 +1128,11 @@ async function renameEpicId(
       `${sourceDirectoryRelative}/`,
       `${destinationDirectoryRelative}/`,
     );
-    changes.set(artifact.path, { path: artifact.path, expected: source, content: null });
+    changes.set(artifact.path, {
+      path: artifact.path,
+      expected: source,
+      content: null,
+    });
     changes.set(destinationPath, {
       path: destinationPath,
       expected: null,
@@ -994,7 +1148,12 @@ async function renameEpicId(
       changes,
       artifactPath,
       source,
-      replaceEpicTaskNamespaceOnLines(source, lines, request.oldId, request.newId),
+      replaceEpicTaskNamespaceOnLines(
+        source,
+        lines,
+        request.oldId,
+        request.newId,
+      ),
     );
   }
   for (const artifact of discovery.specs) {
@@ -1005,7 +1164,12 @@ async function renameEpicId(
       changes,
       artifact.path,
       source,
-      replaceEpicTaskNamespaceOnLines(source, lines, request.oldId, request.newId),
+      replaceEpicTaskNamespaceOnLines(
+        source,
+        lines,
+        request.oldId,
+        request.newId,
+      ),
     );
   }
   const markdownSpecs = await markdownSpecModels(rootDirectory);
@@ -1016,25 +1180,39 @@ async function renameEpicId(
       changes,
       document.path,
       document.source,
-      replaceEpicTaskNamespaceOnLines(document.source, lines, request.oldId, request.newId),
+      replaceEpicTaskNamespaceOnLines(
+        document.source,
+        lines,
+        request.oldId,
+        request.newId,
+      ),
     );
   }
 
   const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(proposedDiagnostics),
+      written: false,
+    };
   }
-  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
-    dryRun: request.dryRun,
-    createDirectories: [destinationDirectoryRelative],
-    createDirectoryMode: sourceDirectoryMode,
-    temporarilyWritableDirectory: {
-      path: sourceDirectoryRelative,
-      expectedMode: sourceDirectoryMode!,
+  const transaction = await applyFileTransaction(
+    rootDirectory,
+    [...changes.values()],
+    {
+      dryRun: request.dryRun,
+      createDirectories: [destinationDirectoryRelative],
+      createDirectoryMode: sourceDirectoryMode,
+      temporarilyWritableDirectory: {
+        path: sourceDirectoryRelative,
+        expectedMode: sourceDirectoryMode!,
+      },
     },
-  });
-  if (!transaction.written) return { ...transaction, diagnostics: [], written: false };
+  );
+  if (!transaction.written)
+    return { ...transaction, diagnostics: [], written: false };
   const cleanupWarnings = [...transaction.cleanupWarnings];
   try {
     await rmdir(sourceDirectory);
@@ -1058,7 +1236,8 @@ async function renamePhaseId(
 ): Promise<MutationResult> {
   const identityPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
   const sourcePhases = discovery.phases.filter(
-    ({ model }) => model.epicId === request.epicId && model.id === request.oldId,
+    ({ model }) =>
+      model.epicId === request.epicId && model.id === request.oldId,
   );
   const sourcePath = `workflow/tasks/${request.epicId}/${request.oldId}.task`;
   if (
@@ -1074,7 +1253,8 @@ async function renamePhaseId(
           code: "INVALID_PHASE_RENAME",
           filePath: sourcePath,
           line: sourcePhases[0]?.model.line ?? 1,
-          message: "Phase rename requires one existing phase and a different valid P-prefixed ID.",
+          message:
+            "Phase rename requires one existing phase and a different valid P-prefixed ID.",
         },
       ],
       written: false,
@@ -1097,7 +1277,8 @@ async function renamePhaseId(
   }
   if (
     discovery.phases.some(
-      ({ model }) => model.epicId === request.epicId && model.id === request.newId,
+      ({ model }) =>
+        model.epicId === request.epicId && model.id === request.newId,
     )
   ) {
     return {
@@ -1133,7 +1314,10 @@ async function renamePhaseId(
           code: "PHASE_RENAME_SOURCE_PATH",
           filePath: sourcePath,
           line: sourcePhases[0]!.model.line,
-          message: error instanceof Error ? error.message : "Phase source file is unavailable.",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Phase source file is unavailable.",
         },
       ],
       written: false,
@@ -1154,18 +1338,26 @@ async function renamePhaseId(
       written: false,
     };
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw error;
   }
 
   const source = await readFile(sourceAbsolutePath, "utf8");
   const phase = sourcePhases[0]!;
   const updated = replaceLine(source, phase.model.line, (line) => {
-    const header = new RegExp(`^(\\s*phase\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`);
-    if (!header.test(line)) throw new Error(`Could not find phase header ${request.oldId}.`);
+    const header = new RegExp(
+      `^(\\s*phase\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`,
+    );
+    if (!header.test(line))
+      throw new Error(`Could not find phase header ${request.oldId}.`);
     return line.replace(header, `$1${request.newId}`);
   });
   const changes = new Map<string, FileChange>();
-  changes.set(sourcePath, { path: sourcePath, expected: source, content: null });
+  changes.set(sourcePath, {
+    path: sourcePath,
+    expected: source,
+    content: null,
+  });
   changes.set(destinationPath, {
     path: destinationPath,
     expected: null,
@@ -1178,11 +1370,19 @@ async function renamePhaseId(
   const proposed = replaceProposedArtifacts(discovery, changes, []);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(proposedDiagnostics),
+      written: false,
+    };
   }
-  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
-    dryRun: request.dryRun,
-  });
+  const transaction = await applyFileTransaction(
+    rootDirectory,
+    [...changes.values()],
+    {
+      dryRun: request.dryRun,
+    },
+  );
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
@@ -1193,13 +1393,24 @@ async function renameLogicalIdUnlocked(
   const discovery = await discoverRepository(rootDirectory);
   const currentDiagnostics = validateRepository(discovery);
   if (currentDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(currentDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(currentDiagnostics),
+      written: false,
+    };
   }
-  if (request.kind === "plan") return renamePlanId(rootDirectory, discovery, request);
-  if (request.kind === "plan-object") return renamePlanObjectId(rootDirectory, discovery, request);
-  if (request.kind === "epic") return renameEpicId(rootDirectory, discovery, request);
-  if (request.kind === "phase") return renamePhaseId(rootDirectory, discovery, request);
-  if (!/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) || request.oldId === request.newId) {
+  if (request.kind === "plan")
+    return renamePlanId(rootDirectory, discovery, request);
+  if (request.kind === "plan-object")
+    return renamePlanObjectId(rootDirectory, discovery, request);
+  if (request.kind === "epic")
+    return renameEpicId(rootDirectory, discovery, request);
+  if (request.kind === "phase")
+    return renamePhaseId(rootDirectory, discovery, request);
+  if (
+    !/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) ||
+    request.oldId === request.newId
+  ) {
     return {
       preview: [],
       diagnostics: [
@@ -1216,7 +1427,9 @@ async function renameLogicalIdUnlocked(
 
   const matchingTasks = discovery.phases.flatMap(({ path, model }) =>
     model.epicId === request.epicId
-      ? model.tasks.filter((task) => task.id === request.oldId).map((task) => ({ path, task }))
+      ? model.tasks
+          .filter((task) => task.id === request.oldId)
+          .map((task) => ({ path, task }))
       : [],
   );
   if (matchingTasks.length !== 1) {
@@ -1235,7 +1448,8 @@ async function renameLogicalIdUnlocked(
   }
   const collision = discovery.phases.some(
     ({ model }) =>
-      model.epicId === request.epicId && model.tasks.some((task) => task.id === request.newId),
+      model.epicId === request.epicId &&
+      model.tasks.some((task) => task.id === request.newId),
   );
   if (collision) {
     return {
@@ -1254,22 +1468,44 @@ async function renameLogicalIdUnlocked(
 
   const oldReference = `@task.${request.epicId}.${request.oldId}`;
   const newReference = `@task.${request.epicId}.${request.newId}`;
-  const referenceLines = taskReferenceLineNumbers(discovery, request.epicId, request.oldId);
+  const referenceLines = taskReferenceLineNumbers(
+    discovery,
+    request.epicId,
+    request.oldId,
+  );
   const changes = new Map<string, FileChange>();
-  for (const filePath of new Set([matchingTasks[0]!.path, ...referenceLines.keys()])) {
+  for (const filePath of new Set([
+    matchingTasks[0]!.path,
+    ...referenceLines.keys(),
+  ])) {
     const source = await readFile(join(rootDirectory, filePath), "utf8");
     const lines = new Set(referenceLines.get(filePath) ?? []);
-    if (filePath === matchingTasks[0]!.path) lines.add(matchingTasks[0]!.task.line);
-    const next = replaceReferencesOnLines(source, lines, oldReference, newReference);
+    if (filePath === matchingTasks[0]!.path)
+      lines.add(matchingTasks[0]!.task.line);
+    const next = replaceReferencesOnLines(
+      source,
+      lines,
+      oldReference,
+      newReference,
+    );
     const withHeading =
       filePath === matchingTasks[0]!.path
-        ? replaceTaskHeading(next, matchingTasks[0]!.task.line, request.oldId, request.newId)
+        ? replaceTaskHeading(
+            next,
+            matchingTasks[0]!.task.line,
+            request.oldId,
+            request.newId,
+          )
         : next;
     addFileChange(changes, filePath, source, withHeading);
   }
 
   for (const artifact of discovery.specs) {
-    const lines = specTaskReferenceLines(artifact.model, request.epicId, request.oldId);
+    const lines = specTaskReferenceLines(
+      artifact.model,
+      request.epicId,
+      request.oldId,
+    );
     if (lines.size === 0) continue;
     const source = await readFile(join(rootDirectory, artifact.path), "utf8");
     addFileChange(
@@ -1282,25 +1518,42 @@ async function renameLogicalIdUnlocked(
 
   const markdownSpecs = await markdownSpecModels(rootDirectory);
   for (const document of markdownSpecs) {
-    const lines = specTaskReferenceLines(document.model, request.epicId, request.oldId);
+    const lines = specTaskReferenceLines(
+      document.model,
+      request.epicId,
+      request.oldId,
+    );
     if (lines.size === 0) continue;
     addFileChange(
       changes,
       document.path,
       document.source,
-      replaceReferencesOnLines(document.source, lines, oldReference, newReference),
+      replaceReferencesOnLines(
+        document.source,
+        lines,
+        oldReference,
+        newReference,
+      ),
     );
   }
 
   const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(proposedDiagnostics),
+      written: false,
+    };
   }
 
-  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
-    dryRun: request.dryRun,
-  });
+  const transaction = await applyFileTransaction(
+    rootDirectory,
+    [...changes.values()],
+    {
+      dryRun: request.dryRun,
+    },
+  );
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
@@ -1308,7 +1561,9 @@ export function renameLogicalId(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
 ): Promise<MutationResult> {
-  return withRepositoryLock(rootDirectory, () => renameLogicalIdUnlocked(rootDirectory, request));
+  return withRepositoryLock(rootDirectory, () =>
+    renameLogicalIdUnlocked(rootDirectory, request),
+  );
 }
 
 /**
@@ -1319,7 +1574,8 @@ async function cleanupTombstonesUnlocked(
   rootDirectory: string,
   options: { readonly dryRun?: boolean } = {},
 ): Promise<MutationResult> {
-  const repositorySnapshot = await captureRepositorySourceSnapshot(rootDirectory);
+  const repositorySnapshot =
+    await captureRepositorySourceSnapshot(rootDirectory);
   const discovery = await discoverRepository(rootDirectory, repositorySnapshot);
   let markdownSpecs: Awaited<ReturnType<typeof markdownSpecModels>>;
   try {
@@ -1332,10 +1588,18 @@ async function cleanupTombstonesUnlocked(
     };
   }
 
-  const sourceSnapshot = replaceProposedArtifacts(discovery, new Map(), markdownSpecs);
+  const sourceSnapshot = replaceProposedArtifacts(
+    discovery,
+    new Map(),
+    markdownSpecs,
+  );
   const sourceDiagnostics = validateRepository(sourceSnapshot);
   if (sourceDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(sourceDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(sourceDiagnostics),
+      written: false,
+    };
   }
 
   const incoming = incomingTaskReferenceSources(sourceSnapshot);
@@ -1348,8 +1612,14 @@ async function cleanupTombstonesUnlocked(
   >();
   for (const { path, model } of sourceSnapshot.phases) {
     for (const task of model.tasks) {
-      if (task.status === "tombstone" && task.cleanupWhenUnreferenced === true) {
-        cleanupCandidates.set(taskAddress(model.epicId, task.id), { path, task });
+      if (
+        task.status === "tombstone" &&
+        task.cleanupWhenUnreferenced === true
+      ) {
+        cleanupCandidates.set(taskAddress(model.epicId, task.id), {
+          path,
+          task,
+        });
       }
     }
   }
@@ -1373,7 +1643,8 @@ async function cleanupTombstonesUnlocked(
     }
   }
 
-  if (removed.size === 0) return { preview: [], diagnostics: [], written: false };
+  if (removed.size === 0)
+    return { preview: [], diagnostics: [], written: false };
 
   const taskIdsByPath = new Map<string, Set<string>>();
   for (const address of removed) {
@@ -1396,9 +1667,16 @@ async function cleanupTombstonesUnlocked(
   const changes = new Map<string, FileChange>();
   for (const [path, taskIds] of taskIdsByPath) {
     try {
-      const artifact = sourceSnapshot.phases.find((phase) => phase.path === path)!;
+      const artifact = sourceSnapshot.phases.find(
+        (phase) => phase.path === path,
+      )!;
       const source = repositorySnapshot.contents.get(path)!;
-      addFileChange(changes, path, source, removeTaskRecords(source, artifact.model, taskIds));
+      addFileChange(
+        changes,
+        path,
+        source,
+        removeTaskRecords(source, artifact.model, taskIds),
+      );
     } catch (error) {
       return {
         preview: [],
@@ -1418,16 +1696,28 @@ async function cleanupTombstonesUnlocked(
   const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
-    return { preview: [], diagnostics: mutationDiagnostics(proposedDiagnostics), written: false };
+    return {
+      preview: [],
+      diagnostics: mutationDiagnostics(proposedDiagnostics),
+      written: false,
+    };
   }
 
-  const transaction = await applyFileTransaction(rootDirectory, [...changes.values()], {
-    dryRun: options.dryRun,
-    // The task phases are transaction targets; their exact expected bytes are checked by the
-    // transaction. Every other source and the complete candidate-path inventory stay guarded.
-    assertReadSnapshot: () =>
-      assertRepositorySourceSnapshot(rootDirectory, repositorySnapshot, new Set(changes.keys())),
-  });
+  const transaction = await applyFileTransaction(
+    rootDirectory,
+    [...changes.values()],
+    {
+      dryRun: options.dryRun,
+      // The task phases are transaction targets; their exact expected bytes are checked by the
+      // transaction. Every other source and the complete candidate-path inventory stay guarded.
+      assertReadSnapshot: () =>
+        assertRepositorySourceSnapshot(
+          rootDirectory,
+          repositorySnapshot,
+          new Set(changes.keys()),
+        ),
+    },
+  );
   return { ...transaction, diagnostics: [], written: transaction.written };
 }
 
@@ -1435,7 +1725,9 @@ export function cleanupTombstones(
   rootDirectory: string,
   options: { readonly dryRun?: boolean } = {},
 ): Promise<MutationResult> {
-  return withRepositoryLock(rootDirectory, () => cleanupTombstonesUnlocked(rootDirectory, options));
+  return withRepositoryLock(rootDirectory, () =>
+    cleanupTombstonesUnlocked(rootDirectory, options),
+  );
 }
 
 function replaceTaskHeading(
@@ -1446,7 +1738,9 @@ function replaceTaskHeading(
 ): string {
   return replaceLine(source, lineNumber, (line) => {
     if (line.trim() !== oldId)
-      throw new Error(`Could not find task heading ${oldId} at line ${lineNumber}.`);
+      throw new Error(
+        `Could not find task heading ${oldId} at line ${lineNumber}.`,
+      );
     const indentation = /^\s*/.exec(line)![0];
     const trailing = /\s*$/.exec(line)![0];
     return `${indentation}${newId}${trailing}`;

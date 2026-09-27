@@ -2,7 +2,7 @@ spec MigrationSlice
 status proposed
 basis migration fixture
 location src/migration.ts
-DERIVES_FROM [@plan.Roadmap.O1, @task.Roadmap.T1A]
+derives_from [@plan.Roadmap.O1, @task.Roadmap.T1A]
 requirements
     R1
         source migration input
@@ -22,14 +22,14 @@ owner MigrationService
         I2 A second mechanism may appear in an enforcement list
 coverage
     @R1
-        enforced-by [@I1], constructor pipeline
-        proven-by [@T1, @T2]
+        enforced_by [@I1], constructor pipeline
+        proven_by [@T1, @T2]
     @R2
-        enforced-by [@I1, @I2], and handoff state
-        open-by [@RK1]
+        enforced_by [@I1, @I2], and handoff state
+        open_by [@RK1]
     @R3
-        enforced-by repository review
-        proven-by
+        enforced_by repository review
+        proven_by
             [@T2]
 tests
     T1 migration preserves local references

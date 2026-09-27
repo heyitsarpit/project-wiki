@@ -2,7 +2,7 @@ spec StressContracts
 status accepted
 basis derived from the event catalog plan and repository-level task graph
 location examples/stress-repository/docs/catalog-runtime.md
-realized-by examples/stress-repository/src/catalog.ts
+realized_by examples/stress-repository/src/catalog.ts
 provides tenant-isolated event acceptance, deterministic replay, and auditable export
 
 requirements
@@ -847,69 +847,69 @@ realization CatalogRuntime
 
 coverage
     @R1
-        enforced-by [@I1]
-        proven-by [@T1]
+        enforced_by [@I1]
+        proven_by [@T1]
     @R2
-        enforced-by [@I2]
-        proven-by [@T2]
+        enforced_by [@I2]
+        proven_by [@T2]
     @R3
-        enforced-by [@I3]
-        proven-by [@T3]
+        enforced_by [@I3]
+        proven_by [@T3]
     @R4
-        enforced-by [@I4]
-        proven-by [@T4]
+        enforced_by [@I4]
+        proven_by [@T4]
     @R5
-        enforced-by [@I5]
-        proven-by [@T5]
+        enforced_by [@I5]
+        proven_by [@T5]
     @R6
-        enforced-by [@I6]
-        proven-by [@T6]
+        enforced_by [@I6]
+        proven_by [@T6]
     @R7
-        enforced-by [@I7]
-        proven-by [@T7]
+        enforced_by [@I7]
+        proven_by [@T7]
     @R8
-        enforced-by [@I8]
-        proven-by [@T8]
+        enforced_by [@I8]
+        proven_by [@T8]
     @R9
-        enforced-by [@I9]
-        proven-by [@T9]
+        enforced_by [@I9]
+        proven_by [@T9]
     @R10
-        enforced-by [@I10]
-        proven-by [@T10]
+        enforced_by [@I10]
+        proven_by [@T10]
     @R11
-        enforced-by [@I11]
-        proven-by [@T11]
+        enforced_by [@I11]
+        proven_by [@T11]
     @R12
-        enforced-by [@I12]
-        proven-by [@T12]
+        enforced_by [@I12]
+        proven_by [@T12]
     @R13
-        enforced-by [@I13]
-        proven-by [@T13]
+        enforced_by [@I13]
+        proven_by [@T13]
     @R14
-        enforced-by [@I14]
-        proven-by [@T14]
+        enforced_by [@I14]
+        proven_by [@T14]
     @R15
-        enforced-by [@I15]
-        proven-by [@T15]
+        enforced_by [@I15]
+        proven_by [@T15]
     @R16
-        enforced-by [@I16]
-        proven-by [@T16]
+        enforced_by [@I16]
+        proven_by [@T16]
     @R17
-        enforced-by [@I17]
-        proven-by [@T17]
+        enforced_by [@I17]
+        proven_by [@T17]
     @R18
-        enforced-by [@I18]
-        proven-by [@T18]
+        enforced_by [@I18]
+        proven_by [@T18]
     @R19
-        enforced-by [@I19]
-        proven-by [@T19]
+        enforced_by [@I19]
+        proven_by [@T19]
     @R20
-        enforced-by [@I20]
-        proven-by [@T20]
+        enforced_by [@I20]
+        proven_by [@T20]
 
 attacks
     A1 Retry after commit with a lost producer response
-        blocked-by
+        blocked_by
             The stable event key returns the original durable receipt.
             For retry after commit with a lost producer response, store the correlation id and policy revision without copying the protected envelope.
     A2 Use a valid object key under another tenant
@@ -917,7 +917,7 @@ attacks
             Tenant binding is checked before existence or pagination state is read.
             For use a valid object key under another tenant, store the correlation id and policy revision without copying the protected envelope.
     A3 Advance a cursor past a missing sequence
-        blocked-by
+        blocked_by
             The watermark gate pauses the partition at the last contiguous commit.
             For advance a cursor past a missing sequence, store the correlation id and policy revision without copying the protected envelope.
     A4 Flood one shard with a single tenant burst
@@ -925,7 +925,7 @@ attacks
             Per-tenant capacity and bounded fairness preserve another shard minimum share.
             For flood one shard with a single tenant burst, store the correlation id and policy revision without copying the protected envelope.
     A5 Replay an unbounded historical interval
-        blocked-by
+        blocked_by
             The scheduler requires explicit range, policy, preview, and actor context.
             For replay an unbounded historical interval, store the correlation id and policy revision without copying the protected envelope.
     A6 Lose the broker acknowledgment after publish
@@ -933,7 +933,7 @@ attacks
             The relay reconciles the original deterministic message id before retry.
             For lose the broker acknowledgment after publish, store the correlation id and policy revision without copying the protected envelope.
     A7 Change the decoder while a replay is active
-        blocked-by
+        blocked_by
             The job keeps its pinned decoder revision until completion or cancellation.
             For change the decoder while a replay is active, store the correlation id and policy revision without copying the protected envelope.
     A8 Inject a secret into an operator error message
@@ -941,7 +941,7 @@ attacks
             The output allowlist strips payload fields before formatting diagnostics.
             For inject a secret into an operator error message, store the correlation id and policy revision without copying the protected envelope.
     A9 Remove one partition from an export
-        blocked-by
+        blocked_by
             The root manifest marks the artifact incomplete and identifies the missing range.
             For remove one partition from an export, store the correlation id and policy revision without copying the protected envelope.
     A10 Restore a stale backup and enable writes immediately
@@ -949,7 +949,7 @@ attacks
             The region remains read-only until cutoff replay and integrity gates pass.
             For restore a stale backup and enable writes immediately, store the correlation id and policy revision without copying the protected envelope.
     A11 Stop a privacy worker during derived-store cleanup
-        blocked-by
+        blocked_by
             The per-store obligation remains durable and resumes from its last receipt.
             For stop a privacy worker during derived-store cleanup, store the correlation id and policy revision without copying the protected envelope.
     A12 Resume an expired cursor using a different query
@@ -957,7 +957,7 @@ attacks
             Verification returns the stable restart category without broadening the request.
             For resume an expired cursor using a different query, store the correlation id and policy revision without copying the protected envelope.
     A13 Change a tenant limit with a stale expected revision
-        blocked-by
+        blocked_by
             The atomic update rejects and preserves the currently effective budget.
             For change a tenant limit with a stale expected revision, store the correlation id and policy revision without copying the protected envelope.
     A14 Rotate a signing key while old pages remain active
@@ -965,7 +965,7 @@ attacks
             Verification accepts the old key only during the declared overlap window.
             For rotate a signing key while old pages remain active, store the correlation id and policy revision without copying the protected envelope.
     A15 Use an adapter that lacks conditional insert semantics
-        blocked-by
+        blocked_by
             Startup conformance fails before the adapter accepts live writes.
             For use an adapter that lacks conditional insert semantics, store the correlation id and policy revision without copying the protected envelope.
     A16 Return no telemetry during a dependency outage

@@ -28,7 +28,7 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 const usage =
-  "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--set realized-by=<value>] [--set provides=<value>] [--file body=<path|->]";
+  "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]";
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 type IndexSnapshot =
@@ -52,7 +52,10 @@ interface IndexInspection {
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }
 
-function parseFields(values: readonly string[], argument: string): ParsedFields {
+function parseFields(
+  values: readonly string[],
+  argument: string,
+): ParsedFields {
   const fields = new Map<string, string>();
   const errors: string[] = [];
   for (const value of values) {
@@ -77,22 +80,34 @@ function failUsage(state: CliExecutionState, message: string): void {
 
 function createHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
-    { ok: true, command: "write create spec help", usage: usage.slice("Usage: ".length) },
+    {
+      ok: true,
+      command: "write create spec help",
+      usage: usage.slice("Usage: ".length),
+    },
     options,
     `${usage}\n`,
   );
 }
 
 function validRepositorySpecPath(path: string): boolean {
-  if (!path || path.includes("\\") || path.startsWith("/") || /^[A-Za-z]:/.test(path)) {
+  if (
+    !path ||
+    path.includes("\\") ||
+    path.startsWith("/") ||
+    /^[A-Za-z]:/.test(path)
+  ) {
     return false;
   }
   const segments = path.split("/");
   if (
     !path.endsWith(".spec") ||
-    segments.some((segment) => !segment || segment === "." || segment === "..") ||
     segments.some(
-      (segment) => segment === ".git" || segment === "node_modules" || segment === "dist",
+      (segment) => !segment || segment === "." || segment === "..",
+    ) ||
+    segments.some(
+      (segment) =>
+        segment === ".git" || segment === "node_modules" || segment === "dist",
     )
   ) {
     return false;
@@ -105,14 +120,18 @@ function validRepositorySpecPath(path: string): boolean {
   );
 }
 
-function buildSource(id: string, fields: ReadonlyMap<string, string>, body: string): string {
+function buildSource(
+  id: string,
+  fields: ReadonlyMap<string, string>,
+  body: string,
+): string {
   const lines = [
     `spec ${id}`,
     `status ${fields.get("status")}`,
     `basis ${fields.get("basis")}`,
     `location ${fields.get("location")}`,
   ];
-  for (const field of ["DERIVES_FROM", "realized-by", "provides"]) {
+  for (const field of ["derives_from", "realized_by", "provides"]) {
     const value = fields.get(field);
     if (value !== undefined) lines.push(`${field} ${value}`);
   }
@@ -188,13 +207,17 @@ async function inspectIndex(
       filePath: "spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
-      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+      message:
+        "spec.index does not match discovered .spec paths; run workflow repair index.",
     };
   }
   return { snapshot, diagnostics: diagnostic ? [diagnostic] : [] };
 }
 
-function sameIndexSnapshot(actual: IndexSnapshot, expected: IndexSnapshot): boolean {
+function sameIndexSnapshot(
+  actual: IndexSnapshot,
+  expected: IndexSnapshot,
+): boolean {
   if (actual.kind !== expected.kind) return false;
   if (actual.kind !== "file" || expected.kind !== "file") return true;
   return (
@@ -242,7 +265,10 @@ function reportDiagnostics(diagnostics: readonly RepositoryDiagnostic[]): void {
   const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
   process.stderr.write(
     `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
-      .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+      .map(
+        ({ filePath, line, code, message }) =>
+          `${filePath}:${line}: ${code}: ${message}`,
+      )
       .join("\n")}\n`,
   );
 }
@@ -302,13 +328,18 @@ function sourceSnapshotAssertion(
         throw new Error(`Repository source changed after preflight: ${path}`);
     }
     if (targetPresent && current.contents.get(targetPath) !== targetContent) {
-      throw new Error(`Repository source changed after preflight: ${targetPath}`);
+      throw new Error(
+        `Repository source changed after preflight: ${targetPath}`,
+      );
     }
     await assertIndexState(root, indexSnapshot, updatedIndex);
   };
 }
 
-async function transactionDirectory(root: string, targetPath: string): Promise<readonly string[]> {
+async function transactionDirectory(
+  root: string,
+  targetPath: string,
+): Promise<readonly string[]> {
   const parent = dirname(targetPath).replaceAll("\\", "/");
   const segments = parent === "." ? [] : parent.split("/");
   let current = root;
@@ -345,14 +376,19 @@ async function createSpec(
     const snapshot = await captureRepositorySourceSnapshot(root);
     const discovery = await discoverRepository(root, snapshot);
     const index = await inspectIndex(root, discovery);
-    const currentDiagnostics = artifactDiagnostics(discovery, index.diagnostics);
+    const currentDiagnostics = artifactDiagnostics(
+      discovery,
+      index.diagnostics,
+    );
     if (currentDiagnostics.length) {
       reportDiagnostics(currentDiagnostics);
       throw new CreateRefusal();
     }
     const idCollision = discovery.specs.find(({ model }) => model.name === id);
     if (idCollision) {
-      process.stderr.write(`Conflict: spec ID ${id} already exists at ${idCollision.path}.\n`);
+      process.stderr.write(
+        `Conflict: spec ID ${id} already exists at ${idCollision.path}.\n`,
+      );
       throw new CreateRefusal();
     }
     const target = resolve(root, ...path.split("/"));
@@ -362,7 +398,8 @@ async function createSpec(
     }
 
     const parsed = localDiagnostics(path, source);
-    const content = parsed.diagnostics.length === 0 ? formatSpec(source) : source;
+    const content =
+      parsed.diagnostics.length === 0 ? formatSpec(source) : source;
     const proposed: RepositoryDiscovery = {
       ...discovery,
       specs: [
@@ -426,7 +463,8 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        if (versionOrHelp(options, state, () => createHelp(options, state))) return;
+        if (versionOrHelp(options, state, () => createHelp(options, state)))
+          return;
         const id = Option.getOrUndefined(input.id);
         const path = Option.getOrUndefined(input.path);
         const setters = parseFields(input.set, "set");
@@ -459,21 +497,31 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
               "status",
               "basis",
               "location",
-              "DERIVES_FROM",
-              "realized-by",
+              "derives_from",
+              "realized_by",
               "provides",
             ]).has(field),
         );
         if (invalidSet) {
-          failUsage(state, `Field ${invalidSet} is not valid for spec creation.`);
+          failUsage(
+            state,
+            `Field ${invalidSet} is not valid for spec creation.`,
+          );
           return;
         }
-        const invalidFile = [...files.values.keys()].find((field) => field !== "body");
+        const invalidFile = [...files.values.keys()].find(
+          (field) => field !== "body",
+        );
         if (invalidFile) {
-          failUsage(state, `File field ${invalidFile} is not valid for spec creation.`);
+          failUsage(
+            state,
+            `File field ${invalidFile} is not valid for spec creation.`,
+          );
           return;
         }
-        const missing = ["status", "basis", "location"].filter((field) => !fields.has(field));
+        const missing = ["status", "basis", "location"].filter(
+          (field) => !fields.has(field),
+        );
         if (missing.length) {
           failUsage(
             state,
@@ -504,7 +552,9 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
                 state.exitCode = 1;
                 return;
               }
-              process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+              process.stderr.write(
+                `${error instanceof Error ? error.message : String(error)}\n`,
+              );
               state.exitCode = 1;
             },
             onSuccess: ({ cleanupWarnings }) => {
@@ -525,7 +575,10 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
                   path,
                   ...warningFields,
                 },
-                { json: options.json, human: `Created spec @spec.${id} at ${path}.\n` },
+                {
+                  json: options.json,
+                  human: `Created spec @spec.${id} at ${path}.\n`,
+                },
               );
               state.exitCode = 0;
             },

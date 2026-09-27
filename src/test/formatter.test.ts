@@ -3,7 +3,11 @@ import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { formatSpec, SpecSyntaxError, SpecValidationError } from "../formatter.js";
+import {
+  formatSpec,
+  SpecSyntaxError,
+  SpecValidationError,
+} from "../formatter.js";
 import { parseLayout } from "../parser.js";
 import { buildSpecModel } from "../spec-model.js";
 import { validateSpec } from "../validator.js";
@@ -13,32 +17,52 @@ const fixtureNames = [
   "actor-lifecycle",
   "context-lineage",
   "submission-overlap",
+  "lowercase-fields",
 ] as const;
 
 function fixture(name: string, suffix: string): string {
-  return fileURLToPath(new URL(`../../test/fixtures/${suffix}/${name}.spec`, import.meta.url));
+  return fileURLToPath(
+    new URL(`../../test/fixtures/${suffix}/${name}.spec`, import.meta.url),
+  );
 }
 
 test("every recoverable fixture has the same relative path under input and expected", async () => {
-  const input = fileURLToPath(new URL("../../test/fixtures/input", import.meta.url));
-  const expected = fileURLToPath(new URL("../../test/fixtures/expected", import.meta.url));
-  assert.deepEqual((await readdir(input)).sort(), (await readdir(expected)).sort());
+  const input = fileURLToPath(
+    new URL("../../test/fixtures/input", import.meta.url),
+  );
+  const expected = fileURLToPath(
+    new URL("../../test/fixtures/expected", import.meta.url),
+  );
+  assert.deepEqual(
+    (await readdir(input)).sort(),
+    (await readdir(expected)).sort(),
+  );
 });
 
 function semanticProjection(source: string) {
   const model = buildSpecModel(parseLayout(source));
-  const local = (value: string) => value.replaceAll(`@spec.${model.name}.`, "@");
+  const local = (value: string) =>
+    value.replaceAll(`@spec.${model.name}.`, "@");
   return {
     name: model.name,
     header: model.header,
-    requirements: model.requirements.map(({ id, source: sources, must, supersedes }) => ({
-      id,
-      source: sources,
-      must,
-      supersedes: supersedes.map(local),
-    })),
+    requirements: model.requirements.map(
+      ({ id, source: sources, must, supersedes }) => ({
+        id,
+        source: sources,
+        must,
+        supersedes: supersedes.map(local),
+      }),
+    ),
     openItems: model.openItems.map(
-      ({ kind, id, description, descriptionContinuations, assumes, outcomes }) => ({
+      ({
+        kind,
+        id,
+        description,
+        descriptionContinuations,
+        assumes,
+        outcomes,
+      }) => ({
         kind,
         id,
         description,
@@ -47,10 +71,14 @@ function semanticProjection(source: string) {
         outcomes,
       }),
     ),
-    modelDefinitions: model.modelDefinitions.map(({ name, expressionLines }) => ({
-      name,
-      expressionLines: expressionLines.map((line) => line.replace(/^\|\s*/, "")),
-    })),
+    modelDefinitions: model.modelDefinitions.map(
+      ({ name, expressionLines }) => ({
+        name,
+        expressionLines: expressionLines.map((line) =>
+          line.replace(/^\|\s*/, ""),
+        ),
+      }),
+    ),
     owners: model.owners.map(({ name }) => name),
     invariants: model.invariants.map(({ id, statement, requirementRefs }) => ({
       id,
@@ -114,36 +142,51 @@ test("mangled inputs reach their canonical goldens without changing the typed pr
       assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
       assert.equal(formatted, expected);
       assert.equal(formatSpec(formatted), formatted);
-      assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+      assert.deepEqual(
+        semanticProjection(formatted),
+        semanticProjection(source),
+      );
     });
   }
 });
 
 test("formatter shortens qualified references that resolve inside the current Spec", async () => {
-  const source = await readFile(fixture("qualified-references", "input"), "utf8");
+  const source = await readFile(
+    fixture("qualified-references", "input"),
+    "utf8",
+  );
   const formatted = formatSpec(source);
 
   assert.match(formatted, /supersedes\s+\[@R1\]/);
   assert.match(formatted, /@R1\s*\n/);
   assert.match(formatted, /\[@R1, @R2\]/);
-  assert.match(formatted, /enforced-by\s+\[@I1\]/);
+  assert.match(formatted, /enforced_by\s+\[@I1\]/);
   assert.match(formatted, /@plan\.RebuildWorkflow\.O1/);
   assert.match(formatted, /@task\.RebuildWorkflow\.T1A23/);
   assert.doesNotMatch(formatted, /@spec\.QualifiedReferences\./);
 });
 
 test("formatter preserves qualified reference text outside typed reference fields", async () => {
-  const source = (await readFile(fixture("qualified-references", "input"), "utf8")).replace(
+  const source = (
+    await readFile(fixture("qualified-references", "input"), "utf8")
+  ).replace(
     "source the requirements introduce stable local declaration IDs",
     "source @spec.QualifiedReferences.R1 appears here as prose",
   );
 
-  assert.match(formatSpec(source), /source\s+@spec\.QualifiedReferences\.R1 appears here as prose/);
+  assert.match(
+    formatSpec(source),
+    /source\s+@spec\.QualifiedReferences\.R1 appears here as prose/,
+  );
 });
 
 test("safely restores missing and inconsistent union bars", async () => {
-  const source = await readFile(fixture("submission-overlap", "expected"), "utf8");
-  const original = "        | Success{value}\n        | Failure{error}\n        | Defect{cause}";
+  const source = await readFile(
+    fixture("submission-overlap", "expected"),
+    "utf8",
+  );
+  const original =
+    "        | Success{value}\n        | Failure{error}\n        | Defect{cause}";
   const partial = source.replace(
     original,
     "        Success{value}\n        | Failure{error}\n        Defect{cause}",
@@ -161,7 +204,10 @@ test("safely restores missing and inconsistent union bars", async () => {
 });
 
 test("formatter fails closed on mixed union prose and unknown fixed-record fields", async () => {
-  const source = await readFile(fixture("submission-overlap", "expected"), "utf8");
+  const source = await readFile(
+    fixture("submission-overlap", "expected"),
+    "utf8",
+  );
   const mixedUnion = source.replace(
     "        | Success{value}\n        | Failure{error}\n        | Defect{cause}",
     "        | Success{value}\n        failure explanation\n        | Defect{cause}",
@@ -199,7 +245,10 @@ test("missing structural blank lines, trailing spaces, CRLF, and final newline n
 });
 
 test("formatting normalizes CRLF, outer blank lines, trailing spaces, and repeated blank lines", async () => {
-  const source = await readFile(fixture("transaction-execution", "expected"), "utf8");
+  const source = await readFile(
+    fixture("transaction-execution", "expected"),
+    "utf8",
+  );
   const canonical = formatSpec(source);
   const noisy = `\r\n${source.replace("spec TransactionExecution\n", "spec TransactionExecution  \n").replaceAll("\n\n", "\n   \n").replaceAll("\n", "\r\n")}\r\n\r\n`;
 
@@ -208,7 +257,10 @@ test("formatting normalizes CRLF, outer blank lines, trailing spaces, and repeat
 });
 
 test("compact lists remain compact while block records receive one separator", async () => {
-  const source = await readFile(fixture("transaction-execution", "expected"), "utf8");
+  const source = await readFile(
+    fixture("transaction-execution", "expected"),
+    "utf8",
+  );
   const formatted = formatSpec(source);
   const between = (start: string, end: string) =>
     formatted.slice(formatted.indexOf(start), formatted.indexOf(end)).trimEnd();
@@ -217,23 +269,38 @@ test("compact lists remain compact while block records receive one separator", a
   assert.doesNotMatch(between("transitions\n", "owner ExecutionRun\n"), /\n\n/);
   assert.doesNotMatch(between("rules\n", "realization effect-v4\n"), /\n\n/);
   const formattedModel = buildSpecModel(parseLayout(formatted));
-  const realization = formattedModel.sections.find((section) => section.kind === "realization");
+  const realization = formattedModel.sections.find(
+    (section) => section.kind === "realization",
+  );
   const outputLines = formatted.split("\n");
   for (const group of realization?.entries ?? []) {
-    if (group.children.length > 1 && group.children.every((child) => child.children.length === 0)) {
-      for (const row of group.children.slice(1)) assert.notEqual(outputLines[row.line - 2], "");
+    if (
+      group.children.length > 1 &&
+      group.children.every((child) => child.children.length === 0)
+    ) {
+      for (const row of group.children.slice(1))
+        assert.notEqual(outputLines[row.line - 2], "");
     }
   }
-  assert.doesNotMatch(formatted.slice(formatted.indexOf("\ntests\n")).trimEnd(), /\n\n/);
+  assert.doesNotMatch(
+    formatted.slice(formatted.indexOf("\ntests\n")).trimEnd(),
+    /\n\n/,
+  );
   assert.doesNotMatch(formatted, /FB\d+[^\n]*\n\n\s+FB\d+/);
   assert.match(formatted, /R1\n\s+source[\s\S]*?\n\n\s+R2\n/);
-  assert.match(formatted, /A1[^\n]*\n\s+blocked-by[^\n]*\n\n\s+A2/);
+  assert.match(formatted, /A1[^\n]*\n\s+blocked_by[^\n]*\n\n\s+A2/);
   assert.match(formatted, /T1[^\n]*\n\s+T2/);
 });
 
 test("formatter refuses syntax errors, semantic errors, and unknown top-level structure", async () => {
-  const source = await readFile(fixture("transaction-execution", "expected"), "utf8");
-  assert.throws(() => formatSpec("spec Example\n\tstatus proposed\n"), SpecSyntaxError);
+  const source = await readFile(
+    fixture("transaction-execution", "expected"),
+    "utf8",
+  );
+  assert.throws(
+    () => formatSpec("spec Example\n\tstatus proposed\n"),
+    SpecSyntaxError,
+  );
   assert.throws(
     () =>
       formatSpec(
@@ -244,7 +311,10 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       ),
     SpecSyntaxError,
   );
-  assert.throws(() => formatSpec(`${source}\nunknown top-level value\n`), SpecValidationError);
+  assert.throws(
+    () => formatSpec(`${source}\nunknown top-level value\n`),
+    SpecValidationError,
+  );
   assert.throws(
     () => formatSpec(source.replace(/^coverage\n[\s\S]*?(?=^attacks$)/m, "")),
     SpecValidationError,
@@ -252,11 +322,17 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
   assert.throws(
     () =>
       formatSpec(
-        source.replace("composition\n    flow", "composition\n    unknown extension\n    flow"),
+        source.replace(
+          "composition\n    flow",
+          "composition\n    unknown extension\n    flow",
+        ),
       ),
     SpecValidationError,
   );
-  const outOfOrder = source.replace(/^coverage$/m, "tests\n    T99 proofless test\n\ncoverage");
+  const outOfOrder = source.replace(
+    /^coverage$/m,
+    "tests\n    T99 proofless test\n\ncoverage",
+  );
   assert.throws(
     () => formatSpec(outOfOrder),
     (error: unknown) =>
@@ -264,7 +340,8 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       error.diagnostics.some((item) => item.code === "SECTION_ORDER"),
   );
   assert.throws(
-    () => formatSpec(source.replace("proven-by    [@T1]", "proven-by    [@T99]")),
+    () =>
+      formatSpec(source.replace("proven_by    [@T1]", "proven_by    [@T99]")),
     (error: unknown) =>
       error instanceof SpecValidationError &&
       error.diagnostics.some((item) => item.code === "UNRESOLVED_REFERENCE"),
@@ -273,8 +350,8 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
     () =>
       formatSpec(
         source.replace(
-          "        proven-by    [@T1]",
-          "        proven-by    [@T1]\n        open-by      [@RK1]",
+          "        proven_by    [@T1]",
+          "        proven_by    [@T1]\n        open_by      [@RK1]",
         ),
       ),
     (error: unknown) =>
@@ -282,7 +359,7 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
   );
   const noEvidence = source.replace(
-    /^(        enforced-by[^\n]*\n)        proven-by[^\n]*\n/m,
+    /^(        enforced_by[^\n]*\n)        proven_by[^\n]*\n/m,
     "$1",
   );
   assert.throws(

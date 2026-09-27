@@ -35,12 +35,21 @@ const fixtureNames = [
 ] as const;
 
 const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
-const repositoryLockModule = fileURLToPath(new URL("../repository-lock.js", import.meta.url));
+const repositoryLockModule = fileURLToPath(
+  new URL("../repository-lock.js", import.meta.url),
+);
 const cliLockStateHome = join(tmpdir(), `code-spec-cli-locks-${process.pid}`);
 
-function fixture(name: string, area: "input" | "expected", extension = "spec"): string {
+function fixture(
+  name: string,
+  area: "input" | "expected",
+  extension = "spec",
+): string {
   return fileURLToPath(
-    new URL(`../../test/fixtures/${area}/${name}.${extension}`, import.meta.url),
+    new URL(
+      `../../test/fixtures/${area}/${name}.${extension}`,
+      import.meta.url,
+    ),
   );
 }
 
@@ -70,7 +79,9 @@ function waitForLine(child: ReturnType<typeof spawn>): Promise<string> {
     child.once("exit", (code, signal) => {
       lines.close();
       reject(
-        new Error(`Child exited before signaling readiness (code ${code}, signal ${signal}).`),
+        new Error(
+          `Child exited before signaling readiness (code ${code}, signal ${signal}).`,
+        ),
       );
     });
   });
@@ -103,14 +114,20 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
       const specFormatted = invoke("format", specPath);
       assert.equal(specFormatted.status, 0, specFormatted.stderr);
       assert.equal(specFormatted.stdout, canonicalSpec);
-      assert.equal(buildSpecModel(parseLayout(specFormatted.stdout)).name, specModel.name);
+      assert.equal(
+        buildSpecModel(parseLayout(specFormatted.stdout)).name,
+        specModel.name,
+      );
       const specFormatCheck = invoke("format", "--check", specPath);
       assert.equal(specFormatCheck.status, 0, specFormatCheck.stderr);
 
       const inputFormatted = invoke("format", inputPath);
       assert.equal(inputFormatted.status, 0, inputFormatted.stderr);
       assert.equal(inputFormatted.stdout, canonicalSpec);
-      assert.equal(buildSpecModel(parseLayout(inputFormatted.stdout)).name, specModel.name);
+      assert.equal(
+        buildSpecModel(parseLayout(inputFormatted.stdout)).name,
+        specModel.name,
+      );
       assert.equal(invoke("format", "--check", inputPath).status, 1);
 
       const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-case-"));
@@ -163,9 +180,9 @@ test("bare local references and qualified cross-file references parse at the CLI
     const legacySources = [
       expected.replace("[@R1, @R2]", "[R1 R2]"),
       expected.replace(/supersedes\s+\[@R1\]/, "supersedes [R1]"),
-      expected.replace("enforced-by  [@I1]", "enforced-by  [I1]"),
-      expected.replace("proven-by    [@T1]", "proven-by    [T1]"),
-      expected.replace("open-by      [@Q1]", "open-by      [Q1]"),
+      expected.replace("enforced_by  [@I1]", "enforced_by  [I1]"),
+      expected.replace("proven_by    [@T1]", "proven_by    [T1]"),
+      expected.replace("open_by      [@Q1]", "open_by      [Q1]"),
       expected.replace(/^    @R1$/m, "    R1"),
     ];
     for (const [index, legacySource] of legacySources.entries()) {
@@ -186,7 +203,10 @@ test("bare local references and qualified cross-file references parse at the CLI
     }
     const wrongLocalTargets = [
       {
-        source: expected.replace(/supersedes\s+\[@R1\]/, "supersedes [@spec.Other.R1]"),
+        source: expected.replace(
+          /supersedes\s+\[@R1\]/,
+          "supersedes [@spec.Other.R1]",
+        ),
         diagnostic: /REFERENCE_SCOPE/,
       },
       {
@@ -228,12 +248,17 @@ test("bare local references and qualified cross-file references parse at the CLI
     await rm(directory, { recursive: true, force: true });
   }
 
-  const removedFieldDirectory = await mkdtemp(join(tmpdir(), "code-spec-cli-removed-field-"));
+  const removedFieldDirectory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-removed-field-"),
+  );
   const removedFieldPath = join(removedFieldDirectory, "removed-field.spec");
   try {
     await writeFile(
       removedFieldPath,
-      expected.replace("\n\nrequirements\n", "\nimplements R1\n\nrequirements\n"),
+      expected.replace(
+        "\n\nrequirements\n",
+        "\nimplements R1\n\nrequirements\n",
+      ),
       "utf8",
     );
     for (const command of ["parse", "check", "format"] as const) {
@@ -250,12 +275,20 @@ test("bare local references and qualified cross-file references parse at the CLI
   }
 });
 
-test("parse rejects an unqualified legacy ID after an enforced-by reference array", async () => {
-  const expected = await readFile(fixture("qualified-references", "expected"), "utf8");
-  const invalid = expected.replace("enforced-by  [@I1]", "enforced-by  [@I1], R2");
+test("parse rejects an unqualified legacy ID after an enforced_by reference array", async () => {
+  const expected = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const invalid = expected.replace(
+    "enforced_by  [@I1]",
+    "enforced_by  [@I1], R2",
+  );
   assert.notEqual(invalid, expected);
 
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-reference-suffix-"));
+  const directory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-reference-suffix-"),
+  );
   const target = join(directory, "invalid.spec");
   try {
     await writeFile(target, invalid, "utf8");
@@ -267,12 +300,17 @@ test("parse rejects an unqualified legacy ID after an enforced-by reference arra
   }
 });
 
-test("check rejects an empty enforced-by invariant array", async () => {
-  const expected = await readFile(fixture("qualified-references", "expected"), "utf8");
-  const invalid = expected.replace("enforced-by  [@I1]", "enforced-by  []");
+test("check rejects an empty enforced_by invariant array", async () => {
+  const expected = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const invalid = expected.replace("enforced_by  [@I1]", "enforced_by  []");
   assert.notEqual(invalid, expected);
 
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-empty-enforced-by-"));
+  const directory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-empty-enforced_by-"),
+  );
   const target = join(directory, "invalid.spec");
   try {
     await writeFile(target, invalid, "utf8");
@@ -301,7 +339,10 @@ test("format --write updates only the explicitly named file to canonical output"
   const target = join(directory, "lifecycle.spec");
   try {
     const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
-    const expected = await readFile(fixture("actor-lifecycle", "expected"), "utf8");
+    const expected = await readFile(
+      fixture("actor-lifecycle", "expected"),
+      "utf8",
+    );
     await writeFile(target, input, "utf8");
     await chmod(target, 0o640);
 
@@ -321,7 +362,9 @@ test("format --write updates only the explicitly named file to canonical output"
 });
 
 test("format --write acquires the repository lock before reading the target", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-lock-before-read-"));
+  const directory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-lock-before-read-"),
+  );
   const blockedStateHome = join(directory, "state-is-a-file");
   const missing = join(directory, "missing.spec");
   try {
@@ -342,7 +385,9 @@ test("format --write acquires the repository lock before reading the target", as
 });
 
 test("format --write validates malformed arguments before attempting the repository lock", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-malformed-lock-"));
+  const directory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-malformed-lock-"),
+  );
   const blockedStateHome = join(directory, "state-is-a-file");
   const target = join(directory, "source.spec");
   const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
@@ -371,7 +416,9 @@ test("format --write validates malformed arguments before attempting the reposit
 test("format --write derives an absolute target's canonical repository root", async (t) => {
   for (const gitMarker of ["directory", "worktree-file"] as const) {
     await t.test(gitMarker, async (subtest) => {
-      const sandbox = await mkdtemp(join(tmpdir(), "code-spec-cli-external-repo-"));
+      const sandbox = await mkdtemp(
+        join(tmpdir(), "code-spec-cli-external-repo-"),
+      );
       subtest.after(async () => rm(sandbox, { recursive: true, force: true }));
       const repository = join(sandbox, "target-repository");
       const repositoryAlias = join(sandbox, "repository-alias");
@@ -385,7 +432,11 @@ test("format --write derives an absolute target's canonical repository root", as
       if (gitMarker === "directory") {
         await mkdir(join(repository, ".git"));
       } else {
-        await writeFile(join(repository, ".git"), "gitdir: /tmp/fake-worktree-gitdir\n", "utf8");
+        await writeFile(
+          join(repository, ".git"),
+          "gitdir: /tmp/fake-worktree-gitdir\n",
+          "utf8",
+        );
       }
       await symlink(repository, repositoryAlias, "dir");
       await writeFile(join(targetDirectory, "Actor.spec"), input, "utf8");
@@ -401,7 +452,13 @@ test("format --write derives an absolute target's canonical repository root", as
       await writeFile(lockSentinel, "must not follow lock symlinks", "utf8");
       await symlink(lockSentinel, targetRepositoryLock);
 
-      const result = invokeFrom(caller, { XDG_STATE_HOME: stateHome }, "format", "--write", target);
+      const result = invokeFrom(
+        caller,
+        { XDG_STATE_HOME: stateHome },
+        "format",
+        "--write",
+        target,
+      );
       assert.equal(result.status, 1);
       assert.match(result.stderr, /ELOOP|symbolic link/i);
       assert.equal(await readFile(target, "utf8"), input);
@@ -417,19 +474,28 @@ test("format --write waits for the canonical target repository lock across direc
   });
   for (const gitMarker of ["directory", "worktree-file"] as const) {
     await t.test(gitMarker, async (subtest) => {
-      const sandbox = await mkdtemp(join(tmpdir(), "code-spec-cli-target-lock-"));
+      const sandbox = await mkdtemp(
+        join(tmpdir(), "code-spec-cli-target-lock-"),
+      );
       subtest.after(async () => rm(sandbox, { recursive: true, force: true }));
       const repository = join(sandbox, "target-repository");
       const repositoryAlias = join(sandbox, "repository-alias");
       const targetDirectory = join(repository, "workflow", "specs");
       const target = join(repositoryAlias, "workflow", "specs", "Actor.spec");
       const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
-      const expected = await readFile(fixture("actor-lifecycle", "expected"), "utf8");
+      const expected = await readFile(
+        fixture("actor-lifecycle", "expected"),
+        "utf8",
+      );
       await mkdir(targetDirectory, { recursive: true });
       if (gitMarker === "directory") {
         await mkdir(join(repository, ".git"));
       } else {
-        await writeFile(join(repository, ".git"), "gitdir: /tmp/fake-worktree-gitdir\n", "utf8");
+        await writeFile(
+          join(repository, ".git"),
+          "gitdir: /tmp/fake-worktree-gitdir\n",
+          "utf8",
+        );
       }
       await symlink(repository, repositoryAlias, "dir");
       await writeFile(join(targetDirectory, "Actor.spec"), input, "utf8");
@@ -457,13 +523,18 @@ test("format --write waits for the canonical target repository lock across direc
       let lockRoot: string | undefined;
       let operationEntered = false;
       let signalLockContended!: () => void;
-      const lockContended = new Promise<void>((resolve) => (signalLockContended = resolve));
+      const lockContended = new Promise<void>(
+        (resolve) => (signalLockContended = resolve),
+      );
       let write: Promise<number> | undefined;
       let heldLockAssertion: unknown;
       let writeSettled:
         | Promise<
             | { readonly kind: "contended" }
-            | { readonly kind: "settled"; readonly result: PromiseSettledResult<number> }
+            | {
+                readonly kind: "settled";
+                readonly result: PromiseSettledResult<number>;
+              }
           >
         | undefined;
       try {
@@ -521,7 +592,8 @@ test("format --write waits for the canonical target repository lock across direc
       if (writerOutcome.kind !== "settled") {
         throw new Error("Writer is still waiting after lock release.");
       }
-      if (writerOutcome.result.status === "rejected") throw writerOutcome.result.reason;
+      if (writerOutcome.result.status === "rejected")
+        throw writerOutcome.result.reason;
       const writeResult = writerOutcome.result.value;
       assert.equal(writeResult, 0);
       assert.equal(operationEntered, true);
@@ -551,13 +623,20 @@ test("format --write refuses a symbolic link without changing its target", async
 
 test("Markdown CLI preserves the outer document on preview, check, and write", async () => {
   const input = fixture("markdown-preservation", "input", "md");
-  const expected = await readFile(fixture("markdown-preservation", "expected", "md"), "utf8");
+  const expected = await readFile(
+    fixture("markdown-preservation", "expected", "md"),
+    "utf8",
+  );
   const preview = invoke("format", input);
   assert.equal(preview.status, 0, preview.stderr);
   assert.equal(preview.stdout, expected);
   assert.equal(invoke("format", "--check", input).status, 1);
   assert.equal(
-    invoke("format", "--check", fixture("markdown-preservation", "expected", "md")).status,
+    invoke(
+      "format",
+      "--check",
+      fixture("markdown-preservation", "expected", "md"),
+    ).status,
     0,
   );
 
@@ -581,7 +660,7 @@ test("format --write leaves invalid sources byte-identical", async () => {
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-invalid-"));
   const target = join(directory, "invalid.spec");
   const invalid =
-    "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    @spec.Example.R1\n        enforced-by implementation code\n        proven-by [@spec.Example.T99]\n";
+    "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    @spec.Example.R1\n        enforced_by implementation code\n        proven_by [@spec.Example.T99]\n";
   try {
     await writeFile(target, invalid, "utf8");
     const result = invoke("format", "--write", target);

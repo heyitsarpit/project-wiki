@@ -2,7 +2,16 @@ import { Schema } from "effect";
 
 import type { SourceLine } from "./parser.js";
 
-export const StableKindSchema = Schema.Literals(["R", "Q", "FB", "RK", "ST", "I", "A", "T"]);
+export const StableKindSchema = Schema.Literals([
+  "R",
+  "Q",
+  "FB",
+  "RK",
+  "ST",
+  "I",
+  "A",
+  "T",
+]);
 export type StableKind = typeof StableKindSchema.Type;
 export type ReferenceKind = StableKind;
 
@@ -30,15 +39,15 @@ interface RecursiveSpecLineNode {
   readonly children: readonly RecursiveSpecLineNode[];
 }
 
-export const SpecLineNodeSchema: Schema.Codec<RecursiveSpecLineNode> = Schema.suspend(
-  (): Schema.Codec<RecursiveSpecLineNode> =>
+export const SpecLineNodeSchema: Schema.Codec<RecursiveSpecLineNode> =
+  Schema.suspend((): Schema.Codec<RecursiveSpecLineNode> =>
     Schema.Struct({
       content: Schema.String,
       line: Schema.Number,
       indentation: Schema.Number,
       children: Schema.Array(SpecLineNodeSchema),
     }),
-);
+  );
 export type SpecLineNode = typeof SpecLineNodeSchema.Type;
 
 export const SpecHeaderSchema = Schema.Struct({
@@ -81,7 +90,10 @@ export const InvariantSchema = Schema.Struct({
 });
 export type Invariant = typeof InvariantSchema.Type;
 
-const StringFieldsSchema = Schema.ReadonlyMap(Schema.String, Schema.Array(Schema.String));
+const StringFieldsSchema = Schema.ReadonlyMap(
+  Schema.String,
+  Schema.Array(Schema.String),
+);
 
 export const OperationSchema = Schema.Struct({
   name: Schema.String,
@@ -105,7 +117,7 @@ export const CoverageRowSchema = Schema.Struct({
 export type CoverageRow = typeof CoverageRowSchema.Type;
 
 export const AttackDispositionSchema = Schema.Struct({
-  kind: Schema.Literals(["blocked-by", "outcome"]),
+  kind: Schema.Literals(["blocked_by", "outcome"]),
   text: Schema.Array(Schema.String),
 });
 export type AttackDisposition = typeof AttackDispositionSchema.Type;
@@ -114,7 +126,7 @@ export const AttackSchema = Schema.Struct({
   id: Schema.String,
   line: Schema.Number,
   scenario: Schema.String,
-  dispositions: Schema.Array(Schema.Literals(["blocked-by", "outcome"])),
+  dispositions: Schema.Array(Schema.Literals(["blocked_by", "outcome"])),
   dispositionText: Schema.Array(AttackDispositionSchema),
 });
 export type Attack = typeof AttackSchema.Type;
@@ -200,7 +212,9 @@ export const SpecModelSchema = Schema.Struct({
   coverage: Schema.Array(CoverageRowSchema),
   attacks: Schema.Array(AttackSchema),
   tests: Schema.Array(SpecTestSchema),
-  owners: Schema.Array(Schema.Struct({ name: Schema.String, line: Schema.Number })),
+  owners: Schema.Array(
+    Schema.Struct({ name: Schema.String, line: Schema.Number }),
+  ),
 });
 export type SpecModel = typeof SpecModelSchema.Type;
 

@@ -2,7 +2,7 @@ spec TransactionExecution
 status       proposed
 basis        inferred from existing behavior
 location     packages/lib/transactions/transaction-execution.spec.md
-realized-by  EVM/executeTransaction.ts
+realized_by  EVM/executeTransaction.ts
              SVM/executeTransaction.ts
              TVM/executeTransaction.ts
              utils/repeatInterval.ts
@@ -229,31 +229,31 @@ realization effect-v4
 
 coverage
     @R1
-        enforced-by  [@I1, @I2, @I3], execute steps 1-3
-        proven-by    [@T1]
+        enforced_by  [@I1, @I2, @I3], execute steps 1-3
+        proven_by    [@T1]
 
     @R2
-        enforced-by  [@I1, @I2, @I4], execute step 3
-        proven-by    [@T2]
+        enforced_by  [@I1, @I2, @I4], execute step 3
+        proven_by    [@T2]
 
     @R3
-        enforced-by  [@I6], both variant algorithms, publishStepStatus,
+        enforced_by  [@I6], both variant algorithms, publishStepStatus,
                      bounded confirmation, interruption rule
-        proven-by    [@T3, @T4, @T5]
+        proven_by    [@T3, @T4, @T5]
 
     @R4
-        enforced-by  [@I4, @I5], execute step 4
-        proven-by    [@T2, @T3]
+        enforced_by  [@I4, @I5], execute step 4
+        proven_by    [@T2, @T3]
 
 attacks
     A1 start step two before step one succeeds
-        blocked-by  I1 I2 and the sequential interpreter
+        blocked_by  I1 I2 and the sequential interpreter
 
     A2 return success after a failed receipt
-        blocked-by  I4 I5 and the typed failure channel
+        blocked_by  I4 I5 and the typed failure channel
 
     A3 leave confirmation pending forever
-        blocked-by  I6 and the bounded confirmation policy
+        blocked_by  I6 and the bounded confirmation policy
 
     A4 close the UI while confirmation is pending
         outcome  interruption cancels scoped work and publishes Failed{Interrupted}

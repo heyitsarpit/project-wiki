@@ -2,7 +2,7 @@ spec AllowTransactionOverlap
 status       proposed
 basis        inferred from existing behavior
 location     .agents/skills/code-spec/references/examples/submission-overlap.md
-realized-by  packages/flow-state/src/core/orchestrator/orchestrator-transaction-start.ts
+realized_by  packages/flow-state/src/core/orchestrator/orchestrator-transaction-start.ts
              packages/flow-state/src/core/orchestrator/orchestrator-transaction-concurrency.ts
              packages/flow-state/src/core/orchestrator/orchestrator-transaction-completion.ts
              packages/flow-state/src/core/orchestrator/orchestrator-transaction-preview-overlays.ts
@@ -123,25 +123,25 @@ composition
     uses
         TransactionConcurrency
             kind      owner
-            found-in  packages/flow-state/src/core/orchestrator/orchestrator-transaction-concurrency.ts
+            found_in  packages/flow-state/src/core/orchestrator/orchestrator-transaction-concurrency.ts
             role      track active attempts and the generation allowed to publish one transaction snapshot
             reuse     supersede at the rewrite cutover with TransactionAttemptLedger as the single authority
 
         PreviewOverlays
             kind      transformer
-            found-in  packages/flow-state/src/core/orchestrator/orchestrator-transaction-preview-overlays.ts
+            found_in  packages/flow-state/src/core/orchestrator/orchestrator-transaction-preview-overlays.ts
             role      keep optimistic values scoped to the attempt that created them
             reuse     extend the rewrite transaction path; do not add another resource cache
 
         OperationOccurrence
             kind      protocol
-            found-in  packages/flow-state-rewrite/src/runtime-next/actor/actor-activities.ts
+            found_in  packages/flow-state-rewrite/src/runtime-next/actor/actor-activities.ts
             role      carry one worker's identity through completion and stale-fact checks
             reuse     reuse-as-is for worker identity; the transaction ledger owns publication ordering
 
         TransactionDescriptor
             kind      protocol
-            found-in  packages/flow-state-rewrite/src/operation/transaction.ts
+            found_in  packages/flow-state-rewrite/src/operation/transaction.ts
             role      declare the transaction id, canonical key, commit program, and concurrency policy
             reuse     reuse-as-is
 
@@ -164,36 +164,36 @@ rules
 
 coverage
     @R1
-        enforced-by  [@I1], submit steps 1-2
-        proven-by    [@T1, @T2]
+        enforced_by  [@I1], submit steps 1-2
+        proven_by    [@T1, @T2]
 
     @R2
-        enforced-by  [@I2, @I3], observe steps 2-4, publication rule
-        proven-by    [@T1, @T2]
+        enforced_by  [@I2, @I3], observe steps 2-4, publication rule
+        proven_by    [@T1, @T2]
 
     @R3
-        enforced-by  [@I3, @I4], observe step 4
-        proven-by    [@T2, @T3]
+        enforced_by  [@I3, @I4], observe step 4
+        proven_by    [@T2, @T3]
 
     @R4
-        enforced-by  [@I1], observe step 1, lifetime rule
-        proven-by    [@T1, @T2]
+        enforced_by  [@I1], observe step 1, lifetime rule
+        proven_by    [@T1, @T2]
 
 attacks
     A1 complete older Draft A with failure after Draft B has started
-        blocked-by  I2 I3; Draft B stays pending and no stale failure is routed
+        blocked_by  I2 I3; Draft B stays pending and no stale failure is routed
 
     A2 complete Draft B successfully, then complete older Draft A with success, failure, or defect
-        blocked-by  I2 I3 I4; the winning transaction and resource snapshots remain unchanged
+        blocked_by  I2 I3 I4; the winning transaction and resource snapshots remain unchanged
 
     A3 complete Draft B with failure, then return success for Draft A
-        blocked-by  I2 I4; the transaction remains failed and removing Draft A's preview reveals the base resource value
+        blocked_by  I2 I4; the transaction remains failed and removing Draft A's preview reveals the base resource value
 
     A4 remote save for Draft A commits before its stale completion is discarded
         outcome  local publication stays fenced, but remote convergence remains RK1
 
     A5 settle the same attempt twice
-        blocked-by  the matching active attempt entry is removed after its first settlement
+        blocked_by  the matching active attempt entry is removed after its first settlement
 
 tests
     T1 packages/flow-state/src/submit-transaction-allow-latest-wins-oracle.test.ts completes older failure while newer allow attempt is pending, then completes newer success

@@ -16,8 +16,8 @@ owner MarkdownService
         I1 The embedded invariant cites [@R1]
 coverage
     @R1
-        enforced-by [@I1]
-        proven-by [@T1]
+        enforced_by [@I1]
+        proven_by [@T1]
 tests
     T1 embedded proof
 ```

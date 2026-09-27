@@ -2,7 +2,7 @@ spec ActorLeaseDisposal
 status       proposed
 basis        inferred from existing behavior
 location     .agents/skills/code-spec/references/examples/actor-lifecycle.md
-realized-by  packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts
+realized_by  packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts
              packages/flow-state-rewrite/src/runtime-next/actor/actor-engine.ts
              packages/flow-state-rewrite/src/runtime-next/actor/actor-engine-lifecycle.ts
              packages/flow-state-rewrite/src/runtime-next/actor/actor-mailbox.ts
@@ -114,19 +114,19 @@ composition
     uses
         dependency preflight
             kind      capability
-            found-in  packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts and packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts
+            found_in  packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts and packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts
             role      reject disposal while a dependent actor still blocks it
             reuse     reuse-as-is through the existing preflight callback
 
         ActorEngine shutdown
             kind      capability
-            found-in  packages/flow-state-rewrite/src/runtime-next/actor/actor-engine.ts and packages/flow-state-rewrite/src/runtime-next/actor/lifecycle.ts
+            found_in  packages/flow-state-rewrite/src/runtime-next/actor/actor-engine.ts and packages/flow-state-rewrite/src/runtime-next/actor/lifecycle.ts
             role      seal admission, drain accepted commands, publish terminal lifecycle when needed, and close actor-owned work
             reuse     reuse-as-is through the existing cleanup callback
 
         ActorDirectory retirement
             kind      capability
-            found-in  packages/flow-state-rewrite/src/runtime-next/actor/actor-directory.ts
+            found_in  packages/flow-state-rewrite/src/runtime-next/actor/actor-directory.ts
             role      tombstone a stable actor identity or remove a local identity after cleanup
             reuse     reuse-as-is through the existing retirement callback
 
@@ -161,31 +161,31 @@ realization effect-v4
 
 coverage
     @R1
-        enforced-by  inert disposal-program construction in makeActorLease
-        proven-by    [@T1]
+        enforced_by  inert disposal-program construction in makeActorLease
+        proven_by    [@T1]
 
     @R2
-        enforced-by  failed preflight rejects only while the atomic re-read remains Idle
-        proven-by    [@T1, @T2]
+        enforced_by  failed preflight rejects only while the atomic re-read remains Idle
+        proven_by    [@T1, @T2]
 
     @R3
-        enforced-by  [@I2, @I3], and the single shared settlement
-        proven-by    [@T3]
+        enforced_by  [@I2, @I3], and the single shared settlement
+        proven_by    [@T3]
 
     @R4
-        enforced-by  [@I4], and cleanup-before-retirement sequencing
-        proven-by    [@T4, @T5]
+        enforced_by  [@I4], and cleanup-before-retirement sequencing
+        proven_by    [@T4, @T5]
 
     @R5
-        enforced-by  owner-lifetime worker and restored waiter interruption
-        proven-by    [@T3, @T6]
+        enforced_by  owner-lifetime worker and restored waiter interruption
+        proven_by    [@T3, @T6]
 
 attacks
     A1 two callers both pass the initial Idle read
-        blocked-by  the atomic claim re-read makes one start and the other join
+        blocked_by  the atomic claim re-read makes one start and the other join
 
     A2 interrupt the caller that started disposal
-        blocked-by  cleanup runs in the lease owner lifetime and the caller only owns its wait
+        blocked_by  cleanup runs in the lease owner lifetime and the caller only owns its wait
 
     A3 reject disposal while dependencies remain, then remove the dependency
         outcome  the lease remains Idle and a later preflight may claim it

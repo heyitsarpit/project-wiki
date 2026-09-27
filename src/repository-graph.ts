@@ -22,7 +22,10 @@ interface SourceLocation {
   readonly line: number;
 }
 
-function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+function compareDiagnostics(
+  left: RepositoryDiagnostic,
+  right: RepositoryDiagnostic,
+): number {
   return (
     compareRepositoryText(left.filePath, right.filePath) ||
     left.line - right.line ||
@@ -51,9 +54,12 @@ function key(epicId: string, taskId: string): string {
 
 function planObjects(plan: PlanModel): ReadonlySet<string> {
   return new Set(
-    [...plan.outcomes, ...plan.decisions, ...plan.constraints, ...plan.questions].map(
-      ({ id }) => id,
-    ),
+    [
+      ...plan.outcomes,
+      ...plan.decisions,
+      ...plan.constraints,
+      ...plan.questions,
+    ].map(({ id }) => id),
   );
 }
 
@@ -63,7 +69,8 @@ function addPlanReferenceDiagnostics(
   plansById: ReadonlyMap<string, PlanModel>,
   diagnostics: RepositoryDiagnostic[],
 ): void {
-  const planId = "planId" in reference ? reference.planId : reference.artifactId;
+  const planId =
+    "planId" in reference ? reference.planId : reference.artifactId;
   const objectId = reference.objectId;
   const plan = plansById.get(planId);
   if (!plan) {
@@ -92,7 +99,8 @@ function addTaskReferenceDiagnostics(
   taskPathsById: ReadonlyMap<string, string>,
   diagnostics: RepositoryDiagnostic[],
 ): void {
-  const epicId = "epicId" in reference ? reference.epicId : reference.artifactId;
+  const epicId =
+    "epicId" in reference ? reference.epicId : reference.artifactId;
   const taskId = "taskId" in reference ? reference.taskId : reference.objectId;
   const taskKey = taskId ? key(epicId, taskId) : "";
   const local = "value" in reference && /^@T/.test(reference.value);
@@ -118,7 +126,7 @@ function specDerivesFrom(model: SpecModel): readonly {
 }[] {
   const result: { reference: QualifiedReference; line: number }[] = [];
   for (const root of model.roots) {
-    const field = /^DERIVES_FROM\s+(.*)$/.exec(root.content.trim());
+    const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
     if (!field) continue;
     for (const reference of parseReferenceArray(field[1]!) ?? []) {
       result.push({ reference, line: root.line });
@@ -165,7 +173,9 @@ function addDuplicateIdentityDiagnostics<T>(
   }
 }
 
-function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+function validateIdentities(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
   const diagnostics: RepositoryDiagnostic[] = [];
   addDuplicateIdentityDiagnostics(
     discovery.plans,
@@ -178,7 +188,9 @@ function validateIdentities(discovery: RepositoryDiscovery): RepositoryDiagnosti
   addDuplicateIdentityDiagnostics(
     discovery.specs,
     (model) => model.name,
-    (model) => model.roots.find(({ content }) => /^spec\s+/.test(content.trim()))?.line ?? 1,
+    (model) =>
+      model.roots.find(({ content }) => /^spec\s+/.test(content.trim()))
+        ?.line ?? 1,
     "DUPLICATE_SPEC_ID",
     "Spec ID",
     diagnostics,
@@ -297,7 +309,8 @@ function cycles(edges: readonly TaskEdge[]): TaskEdge[][] {
   }
   for (const children of outgoing.values()) {
     children.sort(
-      (left, right) => compareRepositoryText(left.to, right.to) || left.line - right.line,
+      (left, right) =>
+        compareRepositoryText(left.to, right.to) || left.line - right.line,
     );
   }
 
@@ -364,18 +377,26 @@ function cycleDiagnostics(
   }
 }
 
-function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+function validateCycles(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
   const diagnostics: RepositoryDiagnostic[] = [];
   const tasks = taskIndex(discovery);
   const epicArtifacts = new Map<string, (typeof discovery.epics)[number]>();
   for (const artifact of discovery.epics) {
-    if (!epicArtifacts.has(artifact.model.id)) epicArtifacts.set(artifact.model.id, artifact);
+    if (!epicArtifacts.has(artifact.model.id))
+      epicArtifacts.set(artifact.model.id, artifact);
   }
   const epics = new Map(
-    [...epicArtifacts].map(([epicId, artifact]) => [epicId, artifact.model] as const),
+    [...epicArtifacts].map(
+      ([epicId, artifact]) => [epicId, artifact.model] as const,
+    ),
   );
   const taskNames = new Map(
-    [...tasks].map(([taskKey, entry]) => [taskKey, `@task.${entry.epicId}.${entry.task.id}`]),
+    [...tasks].map(([taskKey, entry]) => [
+      taskKey,
+      `@task.${entry.epicId}.${entry.task.id}`,
+    ]),
   );
   const parentEdges: TaskEdge[] = [];
   const blockerEdges: TaskEdge[] = [];
@@ -383,8 +404,16 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
   const tasksByEpic = new Map<string, TaskEntry[]>();
 
   for (const [taskKey, entry] of tasks) {
-    parentEdges.push(...resolvedEdges(taskKey, entry.task.parent, entry.path, tasks, false));
-    const ownBlockers = resolvedEdges(taskKey, entry.task.blockedBy, entry.path, tasks, false);
+    parentEdges.push(
+      ...resolvedEdges(taskKey, entry.task.parent, entry.path, tasks, false),
+    );
+    const ownBlockers = resolvedEdges(
+      taskKey,
+      entry.task.blockedBy,
+      entry.path,
+      tasks,
+      false,
+    );
     blockerEdges.push(...ownBlockers);
     ownBlockerEdgesByTask.set(taskKey, ownBlockers);
     const epicTasks = tasksByEpic.get(entry.epicId) ?? [];
@@ -423,15 +452,20 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
     }
   }
 
-  const hasEffectiveCycleCandidate = cycles(effectiveCycleCandidateEdges).length > 0;
+  const hasEffectiveCycleCandidate =
+    cycles(effectiveCycleCandidateEdges).length > 0;
   if (hasEffectiveCycleCandidate) {
     const effectiveBlockerEdges: TaskEdge[] = [];
-    type BlockerSource = { readonly reference: WorkflowTaskReference; readonly filePath: string };
+    type BlockerSource = {
+      readonly reference: WorkflowTaskReference;
+      readonly filePath: string;
+    };
     const ancestorBlockersByTask = new Map<string, readonly BlockerSource[]>();
     const blockersThroughTask = new Map<string, readonly BlockerSource[]>();
     const ancestorBlockers = (entry: TaskEntry): readonly BlockerSource[] => {
       const entryKey = key(entry.epicId, entry.task.id);
-      if (ancestorBlockersByTask.has(entryKey)) return ancestorBlockersByTask.get(entryKey)!;
+      if (ancestorBlockersByTask.has(entryKey))
+        return ancestorBlockersByTask.get(entryKey)!;
 
       const path: TaskEntry[] = [entry];
       let inherited: readonly BlockerSource[] = [];
@@ -456,7 +490,10 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
         const currentKey = key(current.epicId, current.task.id);
         ancestorBlockersByTask.set(currentKey, inherited);
         inherited = [
-          ...current.task.blockedBy.map((reference) => ({ reference, filePath: current.path })),
+          ...current.task.blockedBy.map((reference) => ({
+            reference,
+            filePath: current.path,
+          })),
           ...inherited,
         ];
         blockersThroughTask.set(currentKey, inherited);
@@ -477,13 +514,21 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
           const parent = tasks.get(parentKey);
           if (!parent) break;
           effectiveBlockerEdges.push(
-            ...resolvedEdges(taskKey, parent.task.blockedBy, parent.path, tasks, true),
+            ...resolvedEdges(
+              taskKey,
+              parent.task.blockedBy,
+              parent.path,
+              tasks,
+              true,
+            ),
           );
           parentReference = parent.task.parent[0];
         }
       } else {
         for (const { reference, filePath } of ancestorBlockers(entry)) {
-          effectiveBlockerEdges.push(...resolvedEdges(taskKey, [reference], filePath, tasks, true));
+          effectiveBlockerEdges.push(
+            ...resolvedEdges(taskKey, [reference], filePath, tasks, true),
+          );
         }
       }
 
@@ -506,7 +551,13 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
     );
   }
 
-  cycleDiagnostics(parentEdges, "TASK_PARENT_CYCLE", "Parent relationship", taskNames, diagnostics);
+  cycleDiagnostics(
+    parentEdges,
+    "TASK_PARENT_CYCLE",
+    "Parent relationship",
+    taskNames,
+    diagnostics,
+  );
   cycleDiagnostics(
     blockerEdges,
     "TASK_BLOCKER_CYCLE",
@@ -517,7 +568,9 @@ function validateCycles(discovery: RepositoryDiscovery): RepositoryDiagnostic[] 
   return diagnostics;
 }
 
-function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+function validateReferences(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
   const diagnostics = [
     ...artifactDiagnostics(discovery.plans),
     ...artifactDiagnostics(discovery.epics),
@@ -593,7 +646,13 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
       if (reference.artifactKind === "plan") {
         addPlanReferenceDiagnostics(reference, source, plansById, diagnostics);
       } else if (reference.artifactKind === "task") {
-        addTaskReferenceDiagnostics(reference, source, tasksById, taskPathsById, diagnostics);
+        addTaskReferenceDiagnostics(
+          reference,
+          source,
+          tasksById,
+          taskPathsById,
+          diagnostics,
+        );
       }
     }
   }
@@ -602,7 +661,9 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
 }
 
 /** Resolve all cross-artifact references against one repository discovery snapshot. */
-export function validateRepository(discovery: RepositoryDiscovery): RepositoryDiagnostic[] {
+export function validateRepository(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
   return validateReferences(discovery);
 }
 
@@ -610,7 +671,9 @@ export class InvalidRepositoryError extends Error {
   override readonly name = "InvalidRepositoryError";
 
   constructor(readonly diagnostics: readonly RepositoryDiagnostic[]) {
-    super(`Repository validation failed with ${diagnostics.length} diagnostic(s).`);
+    super(
+      `Repository validation failed with ${diagnostics.length} diagnostic(s).`,
+    );
   }
 }
 
@@ -668,7 +731,10 @@ interface QueryIndex {
   readonly unresolvedEpicBlockerStateById: Map<string, boolean>;
 }
 
-function countBy<T>(values: readonly T[], keyOf: (value: T) => string): Map<string, number> {
+function countBy<T>(
+  values: readonly T[],
+  keyOf: (value: T) => string,
+): Map<string, number> {
   const counts = new Map<string, number>();
   for (const value of values) {
     const key = keyOf(value);
@@ -680,7 +746,9 @@ function countBy<T>(values: readonly T[], keyOf: (value: T) => string): Map<stri
 function queryIndex(discovery: RepositoryDiscovery): QueryIndex {
   const tasks = taskIndex(discovery);
   const taskCounts = countBy(
-    discovery.phases.flatMap(({ model }) => model.tasks.map((task) => key(model.epicId, task.id))),
+    discovery.phases.flatMap(({ model }) =>
+      model.tasks.map((task) => key(model.epicId, task.id)),
+    ),
     (value) => value,
   );
   const epicCounts = countBy(
@@ -714,7 +782,10 @@ function asOfDate(asOf?: string): string {
     throw new RangeError(`asOf must be an ISO date: ${value}`);
   }
   const parsed = new Date(`${value}T00:00:00.000Z`);
-  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+  if (
+    !Number.isFinite(parsed.getTime()) ||
+    parsed.toISOString().slice(0, 10) !== value
+  ) {
     throw new RangeError(`asOf must be a valid ISO date: ${value}`);
   }
   return value;
@@ -724,14 +795,20 @@ interface EffectiveBlocker {
   readonly reference: WorkflowTaskReference;
 }
 
-function effectiveBlockers(entry: TaskEntry, index: QueryIndex): EffectiveBlocker[] {
-  const blockers: EffectiveBlocker[] = entry.task.blockedBy.map((reference) => ({ reference }));
+function effectiveBlockers(
+  entry: TaskEntry,
+  index: QueryIndex,
+): EffectiveBlocker[] {
+  const blockers: EffectiveBlocker[] = entry.task.blockedBy.map(
+    (reference) => ({ reference }),
+  );
   const visitedParents = new Set([key(entry.epicId, entry.task.id)]);
   let parentReference = entry.task.parent[0];
   while (parentReference) {
     if (parentReference.epicId !== entry.epicId) break;
     const parentKey = key(parentReference.epicId, parentReference.taskId);
-    if (visitedParents.has(parentKey) || index.taskCounts.get(parentKey) !== 1) break;
+    if (visitedParents.has(parentKey) || index.taskCounts.get(parentKey) !== 1)
+      break;
     visitedParents.add(parentKey);
     const parent = index.tasks.get(parentKey);
     if (!parent) break;
@@ -744,7 +821,10 @@ function effectiveBlockers(entry: TaskEntry, index: QueryIndex): EffectiveBlocke
   return blockers;
 }
 
-function isSatisfiedBlocker(reference: WorkflowTaskReference, index: QueryIndex): boolean {
+function isSatisfiedBlocker(
+  reference: WorkflowTaskReference,
+  index: QueryIndex,
+): boolean {
   const taskKey = key(reference.epicId, reference.taskId);
   if (index.taskCounts.get(taskKey) !== 1) return false;
   const blocker = index.tasks.get(taskKey)?.task;
@@ -762,7 +842,10 @@ function hasUnresolvedEpicBlocker(epicId: string, index: QueryIndex): boolean {
 }
 
 /** Memoize whether this task or any parent in its request-scoped index has an unsatisfied blocker. */
-function hasUnresolvedEffectiveBlocker(entry: TaskEntry, index: QueryIndex): boolean {
+function hasUnresolvedEffectiveBlocker(
+  entry: TaskEntry,
+  index: QueryIndex,
+): boolean {
   const entryKey = key(entry.epicId, entry.task.id);
   const cached = index.unresolvedBlockerStateByTask.get(entryKey);
   if (cached !== undefined) return cached;
@@ -791,16 +874,26 @@ function hasUnresolvedEffectiveBlocker(entry: TaskEntry, index: QueryIndex): boo
     const current = path.pop()!;
     unresolved =
       unresolved ||
-      current.task.blockedBy.some((reference) => !isSatisfiedBlocker(reference, index)) ||
+      current.task.blockedBy.some(
+        (reference) => !isSatisfiedBlocker(reference, index),
+      ) ||
       hasUnresolvedEpicBlocker(current.epicId, index);
-    index.unresolvedBlockerStateByTask.set(key(current.epicId, current.task.id), unresolved);
+    index.unresolvedBlockerStateByTask.set(
+      key(current.epicId, current.task.id),
+      unresolved,
+    );
   }
   return index.unresolvedBlockerStateByTask.get(entryKey)!;
 }
 
-function canBeReadyIgnoringBlockers(entry: TaskEntry, index: QueryIndex, asOf: string): boolean {
+function canBeReadyIgnoringBlockers(
+  entry: TaskEntry,
+  index: QueryIndex,
+  asOf: string,
+): boolean {
   const taskKey = key(entry.epicId, entry.task.id);
-  if (index.taskCounts.get(taskKey) !== 1 || entry.task.status !== "open") return false;
+  if (index.taskCounts.get(taskKey) !== 1 || entry.task.status !== "open")
+    return false;
   if (index.children.has(taskKey)) return false;
   if (
     index.epicCounts.get(entry.epicId) !== 1 ||
@@ -811,7 +904,11 @@ function canBeReadyIgnoringBlockers(entry: TaskEntry, index: QueryIndex, asOf: s
   return !entry.task.deferUntil || entry.task.deferUntil <= asOf;
 }
 
-function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskReadiness {
+function readinessFor(
+  entry: TaskEntry,
+  index: QueryIndex,
+  asOf: string,
+): TaskReadiness {
   const unresolvedBlockers = [
     ...new Set(
       effectiveBlockers(entry, index)
@@ -819,7 +916,12 @@ function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskRe
         .map(({ reference }) => reference.value),
     ),
   ];
-  const reasons = readinessReasons(entry, index, asOf, unresolvedBlockers.length > 0);
+  const reasons = readinessReasons(
+    entry,
+    index,
+    asOf,
+    unresolvedBlockers.length > 0,
+  );
 
   return {
     epicId: entry.epicId,
@@ -847,7 +949,8 @@ function readinessReasons(
   if (index.epicCounts.get(entry.epicId) !== 1 || epic?.status !== "active") {
     reasons.push("epic-not-active");
   }
-  if (entry.task.deferUntil && entry.task.deferUntil > asOf) reasons.push("deferred");
+  if (entry.task.deferUntil && entry.task.deferUntil > asOf)
+    reasons.push("deferred");
   if (blocked) reasons.push("unresolved-blocker");
   return reasons;
 }
@@ -855,9 +958,12 @@ function readinessReasons(
 function checkedRepositoryData(value: CheckedRepositorySnapshot) {
   const snapshot = readCheckedRepositorySnapshot(value);
   if (!snapshot) {
-    throw new TypeError("Expected a snapshot returned by checkRepositoryWithDiscovery.");
+    throw new TypeError(
+      "Expected a snapshot returned by checkRepositoryWithDiscovery.",
+    );
   }
-  if (!snapshot.result.ok) throw new InvalidRepositoryError(snapshot.result.diagnostics);
+  if (!snapshot.result.ok)
+    throw new InvalidRepositoryError(snapshot.result.diagnostics);
   return snapshot;
 }
 
@@ -930,7 +1036,11 @@ function compareIntegerSegments(left: string, right: string): number {
   const normalizedRight = right.replace(/^0+(?=\d)/, "");
   return (
     normalizedLeft.length - normalizedRight.length ||
-    (normalizedLeft < normalizedRight ? -1 : normalizedLeft > normalizedRight ? 1 : 0)
+    (normalizedLeft < normalizedRight
+      ? -1
+      : normalizedLeft > normalizedRight
+        ? 1
+        : 0)
   );
 }
 
@@ -953,12 +1063,16 @@ function compareOrderedTaskIds(left: string, right: string): number {
             : 0;
     if (comparison !== 0) return comparison;
   }
-  return leftSegments.length - rightSegments.length || compareRepositoryText(left, right);
+  return (
+    leftSegments.length - rightSegments.length ||
+    compareRepositoryText(left, right)
+  );
 }
 
 function compareTaskEntries(left: TaskEntry, right: TaskEntry): number {
   return (
-    Number(left.task.priority.slice(1)) - Number(right.task.priority.slice(1)) ||
+    Number(left.task.priority.slice(1)) -
+      Number(right.task.priority.slice(1)) ||
     compareOrderedTaskIds(left.task.id, right.task.id) ||
     compareRepositoryText(left.epicId, right.epicId)
   );
@@ -982,8 +1096,13 @@ export function getNextTask(
   return next ? readinessFor(next, index, date) : undefined;
 }
 
-function progressFor(entries: readonly TaskEntry[], index: QueryIndex): TaskProgress {
-  const leafTasks = entries.filter(({ epicId, task }) => !index.children.has(key(epicId, task.id)));
+function progressFor(
+  entries: readonly TaskEntry[],
+  index: QueryIndex,
+): TaskProgress {
+  const leafTasks = entries.filter(
+    ({ epicId, task }) => !index.children.has(key(epicId, task.id)),
+  );
   const statusCounts: Record<string, number> = {};
   let unfinishedLeafTasks = 0;
   let finishedLeafTasks = 0;
@@ -1014,7 +1133,9 @@ export function getEpicProgress(
   requireValidRepository(discovery);
   const index = queryIndex(discovery);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
-  const entries = [...index.tasks.values()].filter((entry) => entry.epicId === epicId);
+  const entries = [...index.tasks.values()].filter(
+    (entry) => entry.epicId === epicId,
+  );
   return progressFor(entries, index);
 }
 
@@ -1026,7 +1147,9 @@ export function getEpicProgressDetail(
   const { discovery } = checkedRepositoryData(checked);
   const index = queryIndex(discovery);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
-  const entries = [...index.tasks.values()].filter((entry) => entry.epicId === epicId);
+  const entries = [...index.tasks.values()].filter(
+    (entry) => entry.epicId === epicId,
+  );
   return progressFor(entries, index);
 }
 

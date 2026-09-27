@@ -22,7 +22,11 @@ function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
 }
 
-async function writeRepositoryFile(root: string, path: string, source: string): Promise<void> {
+async function writeRepositoryFile(
+  root: string,
+  path: string,
+  source: string,
+): Promise<void> {
   const absolutePath = join(root, path);
   await mkdir(dirname(absolutePath), { recursive: true });
   await writeFile(absolutePath, source, "utf8");
@@ -31,7 +35,10 @@ async function writeRepositoryFile(root: string, path: string, source: string): 
 test("repository validation resolves logical IDs and reports source paths and lines", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-references-"));
   try {
-    const plan = await readFile(fixture("workflow/expected/plans/RebuildWorkflow.plan"), "utf8");
+    const plan = await readFile(
+      fixture("workflow/expected/plans/RebuildWorkflow.plan"),
+      "utf8",
+    );
     const epic = await readFile(
       fixture("workflow/expected/tasks/RebuildWorkflow/epic.task"),
       "utf8",
@@ -50,44 +57,104 @@ test("repository validation resolves logical IDs and reports source paths and li
       "            SATISFIES [@plan.RebuildWorkflow.D1]",
       "",
     ].join("\n");
-    const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    const spec = await readFile(
+      fixture("expected/qualified-references.spec"),
+      "utf8",
+    );
 
-    await writeRepositoryFile(root, "workflow/plans/RebuildWorkflow.plan", plan);
-    await writeRepositoryFile(root, "workflow/tasks/RebuildWorkflow/epic.task", epic);
-    await writeRepositoryFile(root, "workflow/tasks/RebuildWorkflow/P3.task", phase);
+    await writeRepositoryFile(
+      root,
+      "workflow/plans/RebuildWorkflow.plan",
+      plan,
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/RebuildWorkflow/epic.task",
+      epic,
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/RebuildWorkflow/P3.task",
+      phase,
+    );
     await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
 
     const diagnostics = validateRepository(await discoverRepository(root));
     const has = (code: string, filePath: string, line: number) =>
       diagnostics.some(
         (diagnostic) =>
-          diagnostic.code === code && diagnostic.filePath === filePath && diagnostic.line === line,
+          diagnostic.code === code &&
+          diagnostic.filePath === filePath &&
+          diagnostic.line === line,
       );
 
-    assert.ok(has("INVALID_TASK_REFERENCE", "workflow/tasks/RebuildWorkflow/P3.task", 8));
-    assert.ok(has("UNRESOLVED_TASK_REFERENCE", "workflow/tasks/RebuildWorkflow/P3.task", 9));
     assert.ok(
-      has("UNRESOLVED_PLAN_OBJECT_REFERENCE", "workflow/tasks/RebuildWorkflow/P3.task", 10),
+      has(
+        "INVALID_TASK_REFERENCE",
+        "workflow/tasks/RebuildWorkflow/P3.task",
+        8,
+      ),
     );
-    assert.ok(has("INVALID_PLAN_REFERENCE", "workflow/tasks/RebuildWorkflow/P3.task", 11));
-    assert.ok(has("UNRESOLVED_TASK_REFERENCE", "specs/QualifiedReferences.spec", 5));
-    assert.ok(has("UNRESOLVED_TASK_REFERENCE", "workflow/tasks/RebuildWorkflow/epic.task", 7));
+    assert.ok(
+      has(
+        "UNRESOLVED_TASK_REFERENCE",
+        "workflow/tasks/RebuildWorkflow/P3.task",
+        9,
+      ),
+    );
+    assert.ok(
+      has(
+        "UNRESOLVED_PLAN_OBJECT_REFERENCE",
+        "workflow/tasks/RebuildWorkflow/P3.task",
+        10,
+      ),
+    );
+    assert.ok(
+      has(
+        "INVALID_PLAN_REFERENCE",
+        "workflow/tasks/RebuildWorkflow/P3.task",
+        11,
+      ),
+    );
+    assert.ok(
+      has("UNRESOLVED_TASK_REFERENCE", "specs/QualifiedReferences.spec", 5),
+    );
+    assert.ok(
+      has(
+        "UNRESOLVED_TASK_REFERENCE",
+        "workflow/tasks/RebuildWorkflow/epic.task",
+        7,
+      ),
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
 });
 
 test("repository validation accepts mixed spec provenance when both targets resolve", async () => {
-  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-valid-provenance-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-valid-provenance-"),
+  );
   try {
-    const source = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    const source = await readFile(
+      fixture("expected/qualified-references.spec"),
+      "utf8",
+    );
     const spec = source.replace(
-      /^DERIVES_FROM\s+.*$/m,
-      "DERIVES_FROM [@plan.AlphaPlan.O1, @task.Alpha.T1]",
+      /^derives_from\s+.*$/m,
+      "derives_from [@plan.AlphaPlan.O1, @task.Alpha.T1]",
     );
 
-    await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", planSource());
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/plans/AlphaPlan.plan",
+      planSource(),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
@@ -102,9 +169,15 @@ test("repository validation accepts mixed spec provenance when both targets reso
 });
 
 test("bare task references resolve only inside their physical phase file", async () => {
-  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-local-task-reference-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-local-task-reference-"),
+  );
   try {
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
@@ -120,7 +193,12 @@ test("bare task references resolve only inside their physical phase file", async
 
     assert.deepEqual(
       diagnostics.map(({ code, filePath }) => ({ code, filePath })),
-      [{ code: "UNRESOLVED_TASK_REFERENCE", filePath: "workflow/tasks/Alpha/P2.task" }],
+      [
+        {
+          code: "UNRESOLVED_TASK_REFERENCE",
+          filePath: "workflow/tasks/Alpha/P2.task",
+        },
+      ],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -128,13 +206,19 @@ test("bare task references resolve only inside their physical phase file", async
 });
 
 function epicSource(id: string): string {
-  return [`epic ${id}`, "    title Example", "    status active", "    BLOCKED_BY []", ""].join(
-    "\n",
-  );
+  return [
+    `epic ${id}`,
+    "    title Example",
+    "    status active",
+    "    BLOCKED_BY []",
+    "",
+  ].join("\n");
 }
 
 function phaseSource(id: string, tasks: readonly string[]): string {
-  return [`phase ${id}`, "    title Example", "    tasks", ...tasks, ""].join("\n");
+  return [`phase ${id}`, "    title Example", "    tasks", ...tasks, ""].join(
+    "\n",
+  );
 }
 
 function taskSource(id: string, extra: readonly string[] = []): string[] {
@@ -159,24 +243,51 @@ test("repository IDs are unique across artifacts while parent scope stays inside
       "        O1 Example outcome.",
       "",
     ].join("\n");
-    const spec = await readFile(fixture("expected/qualified-references.spec"), "utf8");
+    const spec = await readFile(
+      fixture("expected/qualified-references.spec"),
+      "utf8",
+    );
     const alphaOne = phaseSource("P1", [...taskSource("T1")]);
-    const alphaTwo = phaseSource("P2", [...taskSource("T2", ["PARENT [@task.Alpha.T1]"])]);
+    const alphaTwo = phaseSource("P2", [
+      ...taskSource("T2", ["PARENT [@task.Alpha.T1]"]),
+    ]);
     const alphaThree = phaseSource("P3", [...taskSource("T2")]);
     const betaOne = phaseSource("P1", [...taskSource("T1")]);
-    const betaTwo = phaseSource("P2", [...taskSource("T2", ["PARENT [@task.Alpha.T1]"])]);
+    const betaTwo = phaseSource("P2", [
+      ...taskSource("T2", ["PARENT [@task.Alpha.T1]"]),
+    ]);
 
     await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", plan);
-    await writeRepositoryFile(root, "workflow/plans/copies/AlphaPlan.plan", plan);
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/plans/copies/AlphaPlan.plan",
+      plan,
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", alphaOne);
     await writeRepositoryFile(root, "workflow/tasks/Alpha/P2.task", alphaTwo);
     await writeRepositoryFile(root, "workflow/tasks/Alpha/P3.task", alphaThree);
-    await writeRepositoryFile(root, "workflow/tasks/Beta/epic.task", epicSource("Beta"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Beta/epic.task",
+      epicSource("Beta"),
+    );
     await writeRepositoryFile(root, "workflow/tasks/Beta/P1.task", betaOne);
     await writeRepositoryFile(root, "workflow/tasks/Beta/P2.task", betaTwo);
-    await writeRepositoryFile(root, "specs/first/QualifiedReferences.spec", spec);
-    await writeRepositoryFile(root, "specs/second/QualifiedReferences.spec", spec);
+    await writeRepositoryFile(
+      root,
+      "specs/first/QualifiedReferences.spec",
+      spec,
+    );
+    await writeRepositoryFile(
+      root,
+      "specs/second/QualifiedReferences.spec",
+      spec,
+    );
 
     const discovery = await discoverRepository(root);
     const duplicateSnapshot = {
@@ -201,13 +312,15 @@ test("repository IDs are unique across artifacts while parent scope stays inside
     assert.ok(
       diagnostics.some(
         ({ code, filePath }) =>
-          code === "TASK_PARENT_EPIC" && filePath === "workflow/tasks/Beta/P2.task",
+          code === "TASK_PARENT_EPIC" &&
+          filePath === "workflow/tasks/Beta/P2.task",
       ),
     );
     assert.ok(
       !diagnostics.some(
         ({ code, filePath }) =>
-          code === "UNRESOLVED_TASK_REFERENCE" && filePath === "workflow/tasks/Alpha/P2.task",
+          code === "UNRESOLVED_TASK_REFERENCE" &&
+          filePath === "workflow/tasks/Alpha/P2.task",
       ),
       "a child can resolve its parent in another phase of the same Epic",
     );
@@ -227,8 +340,16 @@ test("repository validation rejects parent, direct blocker, and inherited blocke
       ...taskSource("T5", ["BLOCKED_BY [@task.Alpha.T6]"]),
       ...taskSource("T6", ["PARENT [@task.Alpha.T5]"]),
     ];
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", cycleTasks));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", cycleTasks),
+    );
 
     const diagnostics = validateRepository(await discoverRepository(root));
 
@@ -241,7 +362,8 @@ test("repository validation rejects parent, direct blocker, and inherited blocke
           code: "TASK_EFFECTIVE_BLOCKER_CYCLE",
           filePath: "workflow/tasks/Alpha/P1.task",
           line: 28,
-          message: "Effective blocking relationship cycle: @task.Alpha.T6 -> @task.Alpha.T6.",
+          message:
+            "Effective blocking relationship cycle: @task.Alpha.T6 -> @task.Alpha.T6.",
         },
       ],
     );
@@ -256,9 +378,16 @@ test("Epic inherited blockers remain part of effective-cycle validation", async 
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/epic.task",
-      epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Beta.T1]"),
+      epicSource("Alpha").replace(
+        "BLOCKED_BY []",
+        "BLOCKED_BY [@task.Beta.T1]",
+      ),
     );
-    await writeRepositoryFile(root, "workflow/tasks/Beta/epic.task", epicSource("Beta"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Beta/epic.task",
+      epicSource("Beta"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
@@ -267,12 +396,15 @@ test("Epic inherited blockers remain part of effective-cycle validation", async 
     await writeRepositoryFile(
       root,
       "workflow/tasks/Beta/P1.task",
-      phaseSource("P1", queryTaskSource("T1", "open", "P1", ["BLOCKED_BY [@task.Alpha.T1]"])),
+      phaseSource(
+        "P1",
+        queryTaskSource("T1", "open", "P1", ["BLOCKED_BY [@task.Alpha.T1]"]),
+      ),
     );
 
-    const effectiveCycles = validateRepository(await discoverRepository(root)).filter(
-      ({ code }) => code === "TASK_EFFECTIVE_BLOCKER_CYCLE",
-    );
+    const effectiveCycles = validateRepository(
+      await discoverRepository(root),
+    ).filter(({ code }) => code === "TASK_EFFECTIVE_BLOCKER_CYCLE");
 
     assert.deepEqual(effectiveCycles, [
       {
@@ -304,7 +436,11 @@ test("duplicate Epic IDs retain first-artifact blocker semantics during cycle va
       plans: [],
       epics: [
         { path: firstPath, model: first.model, diagnostics: first.diagnostics },
-        { path: duplicatePath, model: duplicate.model, diagnostics: duplicate.diagnostics },
+        {
+          path: duplicatePath,
+          model: duplicate.model,
+          diagnostics: duplicate.diagnostics,
+        },
       ],
       phases,
       specs: [],
@@ -321,9 +457,15 @@ test("duplicate Epic IDs retain first-artifact blocker semantics during cycle va
 });
 
 test("task readiness fails closed when a parent reference is unresolved", async () => {
-  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-invalid-parent-query-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-invalid-parent-query-"),
+  );
   try {
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
@@ -333,13 +475,17 @@ test("task readiness fails closed when a parent reference is unresolved", async 
     const discovery = await discoverRepository(root);
 
     assert.ok(
-      validateRepository(discovery).some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"),
+      validateRepository(discovery).some(
+        ({ code }) => code === "UNRESOLVED_TASK_REFERENCE",
+      ),
     );
     assert.throws(
       () => getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26"),
       (error: unknown) =>
         error instanceof InvalidRepositoryError &&
-        error.diagnostics.some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"),
+        error.diagnostics.some(
+          ({ code }) => code === "UNRESOLVED_TASK_REFERENCE",
+        ),
     );
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -347,9 +493,15 @@ test("task readiness fails closed when a parent reference is unresolved", async 
 });
 
 test("all task queries fail closed when duplicate task IDs make progress ambiguous", async () => {
-  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-duplicate-query-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-duplicate-query-"),
+  );
   try {
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
@@ -363,7 +515,11 @@ test("all task queries fail closed when duplicate task IDs make progress ambiguo
 
     const discovery = await discoverRepository(root);
 
-    assert.ok(validateRepository(discovery).some(({ code }) => code === "DUPLICATE_TASK_ID"));
+    assert.ok(
+      validateRepository(discovery).some(
+        ({ code }) => code === "DUPLICATE_TASK_ID",
+      ),
+    );
     const queries = [
       () => getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26"),
       () => getNextTask(discovery, "2026-09-26"),
@@ -438,16 +594,29 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
         "deletion-reason",
         "                Replaced by a retained successor.",
       ]),
-      ...queryTaskSource("T12", "in_progress", "P1", ["BLOCKED_BY [@task.Alpha.T10]"]),
+      ...queryTaskSource("T12", "in_progress", "P1", [
+        "BLOCKED_BY [@task.Alpha.T10]",
+      ]),
       ...queryTaskSource("T12A", "open", "P1", ["PARENT [@task.Alpha.T12]"]),
     ];
-    await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", planSource());
+    await writeRepositoryFile(
+      root,
+      "workflow/plans/AlphaPlan.plan",
+      planSource(),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/epic.task",
-      epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Delta.T8]"),
+      epicSource("Alpha").replace(
+        "BLOCKED_BY []",
+        "BLOCKED_BY [@task.Delta.T8]",
+      ),
     );
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", alphaTasks));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", alphaTasks),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Beta/epic.task",
@@ -461,14 +630,21 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
     await writeRepositoryFile(
       root,
       "workflow/tasks/Gamma/epic.task",
-      epicSource("Gamma").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Alpha.T10]"),
+      epicSource("Gamma").replace(
+        "BLOCKED_BY []",
+        "BLOCKED_BY [@task.Alpha.T10]",
+      ),
     );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Gamma/P1.task",
       phaseSource("P1", queryTaskSource("T1", "open", "P1")),
     );
-    await writeRepositoryFile(root, "workflow/tasks/Delta/epic.task", epicSource("Delta"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Delta/epic.task",
+      epicSource("Delta"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Delta/P1.task",
@@ -484,17 +660,50 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
     const discovery = await discoverRepository(root);
 
     assert.deepEqual(validateRepository(discovery), []);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T1A", "2026-09-26")?.ready, true);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-27")?.ready, true);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T2", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T3", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T8", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T11", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Alpha", "T12A", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Beta", "T1", "2026-09-26")?.ready, false);
-    assert.equal(getTaskReadiness(discovery, "Gamma", "T1", "2026-09-26")?.ready, false);
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T1", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T1A", "2026-09-26")?.ready,
+      true,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T1B", "2026-09-27")?.ready,
+      true,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T2", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T3", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T8", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T11", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Alpha", "T12A", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Beta", "T1", "2026-09-26")?.ready,
+      false,
+    );
+    assert.equal(
+      getTaskReadiness(discovery, "Gamma", "T1", "2026-09-26")?.ready,
+      false,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -510,8 +719,16 @@ test("next task orders ready leaves by priority and numeric OrderedKey segments"
       ...queryTaskSource("T2", "open", "P0"),
       ...queryTaskSource("T10", "open", "P0"),
     ];
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", tasks));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", tasks),
+    );
 
     const next = getNextTask(await discoverRepository(root), "2026-09-26");
 
@@ -522,16 +739,26 @@ test("next task orders ready leaves by priority and numeric OrderedKey segments"
 });
 
 test("next task uses a text tie-break for equal natural IDs regardless of declaration order", async () => {
-  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-leading-zero-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-next-leading-zero-"),
+  );
   try {
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
 
     for (const ids of [
       ["T1", "T01"],
       ["T01", "T1"],
     ]) {
       const tasks = ids.flatMap((id) => queryTaskSource(id, "open", "P1"));
-      await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", tasks));
+      await writeRepositoryFile(
+        root,
+        "workflow/tasks/Alpha/P1.task",
+        phaseSource("P1", tasks),
+      );
 
       const next = getNextTask(await discoverRepository(root), "2026-09-26");
 
@@ -543,10 +770,16 @@ test("next task uses a text tie-break for equal natural IDs regardless of declar
 });
 
 test("next task breaks a readiness tie by code-point Epic ID under every locale", async () => {
-  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-epic-order-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-next-epic-order-"),
+  );
   try {
     for (const epicId of ["AI-zeta", "Ai-alpha"]) {
-      await writeRepositoryFile(root, `workflow/tasks/${epicId}/epic.task`, epicSource(epicId));
+      await writeRepositoryFile(
+        root,
+        `workflow/tasks/${epicId}/epic.task`,
+        epicSource(epicId),
+      );
       await writeRepositoryFile(
         root,
         `workflow/tasks/${epicId}/P1.task`,
@@ -554,8 +787,12 @@ test("next task breaks a readiness tie by code-point Epic ID under every locale"
       );
     }
 
-    const repositoryModule = fileURLToPath(new URL("../repository.js", import.meta.url));
-    const graphModule = fileURLToPath(new URL("../repository-graph.js", import.meta.url));
+    const repositoryModule = fileURLToPath(
+      new URL("../repository.js", import.meta.url),
+    );
+    const graphModule = fileURLToPath(
+      new URL("../repository-graph.js", import.meta.url),
+    );
     const script = [
       'import { pathToFileURL } from "node:url";',
       "const { discoverRepository } = await import(pathToFileURL(process.argv[2]));",
@@ -567,15 +804,30 @@ test("next task breaks a readiness tie by code-point Epic ID under every locale"
     for (const locale of ["en_US.UTF-8", "tr_TR.UTF-8"]) {
       const result = spawnSync(
         process.execPath,
-        ["--input-type=module", "--eval", script, root, repositoryModule, graphModule],
+        [
+          "--input-type=module",
+          "--eval",
+          script,
+          root,
+          repositoryModule,
+          graphModule,
+        ],
         {
           encoding: "utf8",
           env: { ...process.env, LANG: locale, LC_ALL: locale },
         },
       );
 
-      assert.equal(result.status, 0, `readiness subprocess under ${locale}: ${result.stderr}`);
-      assert.equal(result.stdout, '"AI-zeta"', `Epic ID tie-break under ${locale}`);
+      assert.equal(
+        result.status,
+        0,
+        `readiness subprocess under ${locale}: ${result.stderr}`,
+      );
+      assert.equal(
+        result.stdout,
+        '"AI-zeta"',
+        `Epic ID tie-break under ${locale}`,
+      );
     }
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -585,7 +837,11 @@ test("next task breaks a readiness tie by code-point Epic ID under every locale"
 test("Epic and phase progress count non-tombstone leaf tasks once across phases", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-progress-"));
   try {
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
@@ -601,7 +857,10 @@ test("Epic and phase progress count non-tombstone leaf tasks once across phases"
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P2.task",
-      phaseSource("P2", queryTaskSource("T1A", "open", "P1", ["PARENT [@task.Alpha.T1]"])),
+      phaseSource(
+        "P2",
+        queryTaskSource("T1A", "open", "P1", ["PARENT [@task.Alpha.T1]"]),
+      ),
     );
 
     const discovery = await discoverRepository(root);
@@ -726,7 +985,12 @@ test("valid deep chains with inherited satisfied blockers derive only linear blo
   const validationVisits = counters.derivedBlockerEdgeVisits;
 
   resetGraphVisitCounters(counters);
-  const readiness = getTaskReadiness(discovery, "AChain", "T1024", "2026-09-27");
+  const readiness = getTaskReadiness(
+    discovery,
+    "AChain",
+    "T1024",
+    "2026-09-27",
+  );
   const readinessValidationVisits = counters.derivedBlockerEdgeVisits;
   const readinessRelationshipVisits = counters.edgeVisits;
 
@@ -758,15 +1022,22 @@ function largeGraphDiscovery(): RepositoryDiscovery {
   const phases: RepositoryDiscovery["phases"][number][] = [];
   const epicIds = [
     "AChain",
-    ...Array.from({ length: 64 }, (_, index) => `E${String(index).padStart(2, "0")}`),
+    ...Array.from(
+      { length: 64 },
+      (_, index) => `E${String(index).padStart(2, "0")}`,
+    ),
   ];
 
   for (const epicId of epicIds) {
     const path = `workflow/tasks/${epicId}/epic.task`;
     const parsed = parseEpicTask(
-      [`epic ${epicId}`, "    title Example", "    status active", "    BLOCKED_BY []", ""].join(
-        "\n",
-      ),
+      [
+        `epic ${epicId}`,
+        "    title Example",
+        "    status active",
+        "    BLOCKED_BY []",
+        "",
+      ].join("\n"),
       path,
     );
     epics.push({ path, model: parsed.model, diagnostics: parsed.diagnostics });
@@ -775,8 +1046,10 @@ function largeGraphDiscovery(): RepositoryDiscovery {
   const chainTasks: string[] = [];
   for (let index = 1; index <= 512; index += 1) {
     const id = `T${index}`;
-    const parent = index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
-    const blocker = index === 1 ? "            BLOCKED_BY [@task.E00.T1]" : undefined;
+    const parent =
+      index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
+    const blocker =
+      index === 1 ? "            BLOCKED_BY [@task.E00.T1]" : undefined;
     chainTasks.push(
       [
         `        ${id}`,
@@ -810,7 +1083,8 @@ function largeGraphDiscovery(): RepositoryDiscovery {
                   : isFirstEpic && taskIndex === 7
                     ? "draft"
                     : "open";
-      const priority = isFirstEpic && taskIndex === 2 ? "P0" : `P${Math.min(taskIndex, 4)}`;
+      const priority =
+        isFirstEpic && taskIndex === 2 ? "P0" : `P${Math.min(taskIndex, 4)}`;
       tasks.push(
         [
           `        ${taskId}`,
@@ -818,7 +1092,10 @@ function largeGraphDiscovery(): RepositoryDiscovery {
           `            status ${status}`,
           `            priority ${priority}`,
           ...(status === "tombstone"
-            ? ["            deletion-reason", "                Removed from active work."]
+            ? [
+                "            deletion-reason",
+                "                Removed from active work.",
+              ]
             : []),
         ].join("\n"),
       );
@@ -829,7 +1106,9 @@ function largeGraphDiscovery(): RepositoryDiscovery {
   return { plans: [], epics, phases, specs: [] };
 }
 
-function satisfiedBlockerChainDiscovery(taskCount: number): RepositoryDiscovery {
+function satisfiedBlockerChainDiscovery(
+  taskCount: number,
+): RepositoryDiscovery {
   const epics: RepositoryDiscovery["epics"][number][] = [];
   const phases: RepositoryDiscovery["phases"][number][] = [];
 
@@ -841,7 +1120,8 @@ function satisfiedBlockerChainDiscovery(taskCount: number): RepositoryDiscovery 
 
   const tasks: string[] = [];
   for (let index = 1; index <= taskCount; index += 1) {
-    const parent = index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
+    const parent =
+      index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
     tasks.push(
       [
         `        T${index}`,
@@ -865,10 +1145,20 @@ function addLargeGraphPhase(
 ): void {
   const path = `workflow/tasks/${epicId}/P1.task`;
   const parsed = parsePhaseTasks(
-    [`phase P1`, "    title Scaled phase", "    tasks", ...taskSources, ""].join("\n"),
+    [
+      `phase P1`,
+      "    title Scaled phase",
+      "    tasks",
+      ...taskSources,
+      "",
+    ].join("\n"),
     path,
   );
-  assert.deepEqual(parsed.diagnostics, [], `synthetic phase ${epicId} should parse`);
+  assert.deepEqual(
+    parsed.diagnostics,
+    [],
+    `synthetic phase ${epicId} should parse`,
+  );
   phases.push({ path, model: parsed.model, diagnostics: parsed.diagnostics });
 }
 
@@ -903,7 +1193,10 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
         return Reflect.get(target, property, receiver);
       },
     });
-  const trackEdges = <T>(edges: readonly T[], blockers = false): readonly T[] => {
+  const trackEdges = <T>(
+    edges: readonly T[],
+    blockers = false,
+  ): readonly T[] => {
     const trackReference = (reference: T): T => {
       if (blockers && typeof reference === "object" && reference !== null) {
         return trackBlockerReference(reference) as T;
@@ -941,7 +1234,10 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
                 return trackEdges(Reflect.get(target, property, receiver));
               }
               if (property === "blockedBy") {
-                return trackEdges(Reflect.get(target, property, receiver), true);
+                return trackEdges(
+                  Reflect.get(target, property, receiver),
+                  true,
+                );
               }
               return Reflect.get(target, property, receiver);
             },
@@ -970,7 +1266,8 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
           }
         };
       }
-      if (typeof property === "string" && /^\d+$/.test(property)) counters.epicVisits += 1;
+      if (typeof property === "string" && /^\d+$/.test(property))
+        counters.epicVisits += 1;
       return Reflect.get(target, property, receiver);
     },
   });

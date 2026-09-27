@@ -11,24 +11,33 @@ const previousStateHome = process.env.XDG_STATE_HOME;
 let isolatedStateHome: string | undefined;
 
 before(async () => {
-  isolatedStateHome = await mkdtemp(join(tmpdir(), "workflow-tombstone-cleanup-state-"));
+  isolatedStateHome = await mkdtemp(
+    join(tmpdir(), "workflow-tombstone-cleanup-state-"),
+  );
   process.env.XDG_STATE_HOME = isolatedStateHome;
 });
 
 after(async () => {
   if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
   else process.env.XDG_STATE_HOME = previousStateHome;
-  if (isolatedStateHome) await rm(isolatedStateHome, { recursive: true, force: true });
+  if (isolatedStateHome)
+    await rm(isolatedStateHome, { recursive: true, force: true });
 });
 
-async function writeFixture(root: string, path: string, source: string): Promise<void> {
+async function writeFixture(
+  root: string,
+  path: string,
+  source: string,
+): Promise<void> {
   const absolutePath = join(root, path);
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
 }
 
 test("cleanup validates a Markdown spec only once when removing a tombstone", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-markdown-tombstone-cleanup-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-markdown-tombstone-cleanup-"),
+  );
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
@@ -49,9 +58,15 @@ test("cleanup validates a Markdown spec only once when removing a tombstone", as
 
   const repository = await checkRepository(root);
   const preview = await cleanupTombstones(root, { dryRun: true });
-  const afterPreview = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+  const afterPreview = await readFile(
+    join(root, "workflow/tasks/Demo/P1.task"),
+    "utf8",
+  );
   const result = await cleanupTombstones(root);
-  const afterCleanup = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+  const afterCleanup = await readFile(
+    join(root, "workflow/tasks/Demo/P1.task"),
+    "utf8",
+  );
 
   assert.deepEqual(
     {
@@ -98,7 +113,9 @@ test("cleanup previews eligible tombstone record removal and preserves all other
     completedRecord +
     unflaggedTombstoneRecord;
   const expectedPhase =
-    "phase P1\r\n    title Build\r\n    tasks\r\n\r\n" + completedRecord + unflaggedTombstoneRecord;
+    "phase P1\r\n    title Build\r\n    tasks\r\n\r\n" +
+    completedRecord +
+    unflaggedTombstoneRecord;
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
 
   const preview = await cleanupTombstones(root, { dryRun: true });
@@ -109,13 +126,19 @@ test("cleanup previews eligible tombstone record removal and preserves all other
     preview.preview.map(({ path, action, after }) => [path, action, after]),
     [["workflow/tasks/Demo/P1.task", "update", expectedPhase]],
   );
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseSource,
+  );
 
   const result = await cleanupTombstones(root);
 
   assert.equal(result.written, true);
   assert.deepEqual(result.diagnostics, []);
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), expectedPhase);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    expectedPhase,
+  );
 });
 
 test("cleanup cascades tombstones and keeps the now-empty phase file", async (t) => {
@@ -141,17 +164,25 @@ test("cleanup cascades tombstones and keeps the now-empty phase file", async (t)
     preview.preview.map(({ path, action, after }) => [path, action, after]),
     [["workflow/tasks/Demo/P1.task", "update", expectedPhase]],
   );
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseSource,
+  );
 
   const result = await cleanupTombstones(root);
 
   assert.equal(result.written, true);
   assert.deepEqual(result.diagnostics, []);
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), expectedPhase);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    expectedPhase,
+  );
 });
 
 test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown Specs", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-references-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-t2b-tombstone-references-"),
+  );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const epicSource =
     "epic Outside\n    title Outside\n    status active\n    BLOCKED_BY [@task.Demo.T3]\n";
@@ -171,9 +202,9 @@ test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown 
   const planSource =
     "plan Workflow\n    title Workflow\n    goal\n        Keep mixed provenance targets valid.\n    outcomes\n        O1 Preserve IDs.\n";
   const specSource =
-    "spec CleanupSpec\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@plan.Workflow.O1, @task.Demo.T4]\n";
+    "spec CleanupSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.Workflow.O1, @task.Demo.T4]\n";
   const markdownSource =
-    "# Cleanup notes\r\n\r\n```spec\r\nspec CleanupMarkdown\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nDERIVES_FROM [@plan.Workflow.O1, @task.Demo.T5]\r\n```\r\n";
+    "# Cleanup notes\r\n\r\n```spec\r\nspec CleanupMarkdown\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@plan.Workflow.O1, @task.Demo.T5]\r\n```\r\n";
   await writeFixture(
     root,
     "workflow/tasks/Demo/epic.task",
@@ -191,11 +222,26 @@ test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown 
   assert.equal(result.written, false);
   assert.deepEqual(result.diagnostics, []);
   assert.deepEqual(result.preview, []);
-  assert.equal(await readFile(join(root, "workflow/tasks/Outside/epic.task"), "utf8"), epicSource);
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseOne);
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P2.task"), "utf8"), phaseTwo);
-  assert.equal(await readFile(join(root, "specs/cleanup.spec"), "utf8"), specSource);
-  assert.equal(await readFile(join(root, "notes/cleanup.md"), "utf8"), markdownSource);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Outside/epic.task"), "utf8"),
+    epicSource,
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseOne,
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P2.task"), "utf8"),
+    phaseTwo,
+  );
+  assert.equal(
+    await readFile(join(root, "specs/cleanup.spec"), "utf8"),
+    specSource,
+  );
+  assert.equal(
+    await readFile(join(root, "notes/cleanup.md"), "utf8"),
+    markdownSource,
+  );
 });
 
 test("malformed workflow, .spec, or fenced references refuse the entire cleanup", async (t) => {
@@ -218,17 +264,19 @@ test("malformed workflow, .spec, or fenced references refuse the entire cleanup"
     {
       filePath: "specs/bad.spec",
       contents:
-        "spec BadReference\nstatus proposed\nbasis inferred\nlocation tests\nDERIVES_FROM [@task.Demo]\n",
+        "spec BadReference\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@task.Demo]\n",
     },
     {
       filePath: "notes/bad.md",
       contents:
-        "# Notes\n\n```spec\nspec BadMarkdownReference\nstatus proposed\nbasis inferred\nlocation docs\nDERIVES_FROM [@task.Demo]\n```\n",
+        "# Notes\n\n```spec\nspec BadMarkdownReference\nstatus proposed\nbasis inferred\nlocation docs\nderives_from [@task.Demo]\n```\n",
     },
   ] as const;
 
   for (const malformed of malformedInputs) {
-    const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-malformed-"));
+    const root = await mkdtemp(
+      join(tmpdir(), "workflow-t2b-tombstone-malformed-"),
+    );
     t.after(async () => rm(root, { recursive: true, force: true }));
     const phase =
       "phase P1\n    title Cleanup\n    tasks\n" +
@@ -240,19 +288,27 @@ test("malformed workflow, .spec, or fenced references refuse the entire cleanup"
     );
     await writeFixture(root, "workflow/tasks/Demo/P1.task", phase);
     await writeFixture(root, malformed.filePath, malformed.contents);
-    const phaseBefore = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+    const phaseBefore = await readFile(
+      join(root, "workflow/tasks/Demo/P1.task"),
+      "utf8",
+    );
 
     const result = await cleanupTombstones(root);
 
     assert.equal(result.written, false);
     assert.deepEqual(result.preview, []);
     assert.ok(result.diagnostics.length > 0);
-    assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseBefore);
+    assert.equal(
+      await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+      phaseBefore,
+    );
   }
 });
 
 test("cleanup refuses unresolved typed references before selecting tombstones", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-t2b-tombstone-unresolved-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-t2b-tombstone-unresolved-"),
+  );
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
@@ -269,8 +325,13 @@ test("cleanup refuses unresolved typed references before selecting tombstones", 
 
   assert.equal(result.written, false);
   assert.deepEqual(result.preview, []);
-  assert.ok(result.diagnostics.some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"));
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+  assert.ok(
+    result.diagnostics.some(({ code }) => code === "UNRESOLVED_TASK_REFERENCE"),
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseSource,
+  );
 });
 
 test("cleanup refuses a cyclic tombstone component without writing", async (t) => {
@@ -291,6 +352,11 @@ test("cleanup refuses a cyclic tombstone component without writing", async (t) =
 
   assert.equal(result.written, false);
   assert.deepEqual(result.preview, []);
-  assert.ok(result.diagnostics.some(({ code }) => code === "TASK_PARENT_CYCLE"));
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), phaseSource);
+  assert.ok(
+    result.diagnostics.some(({ code }) => code === "TASK_PARENT_CYCLE"),
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseSource,
+  );
 });

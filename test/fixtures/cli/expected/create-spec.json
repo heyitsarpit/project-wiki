@@ -8,14 +8,14 @@
       "repositoryState": "changed-files",
       "changedFiles": {
         "spec.index": "specs/team/NewSpec.spec\n",
-        "specs/team/NewSpec.spec": "spec NewSpec\nstatus       proposed\nbasis        observed behavior\nlocation     src/new.ts\nrealized-by  src/new.ts\nprovides     newCapability\n"
+        "specs/team/NewSpec.spec": "spec NewSpec\nstatus       proposed\nbasis        observed behavior\nlocation     src/new.ts\nrealized_by  src/new.ts\nprovides     newCapability\n"
       },
       "createdDirectories": ["specs/team"]
     },
     {
       "name": "create-spec-help-documents-all-set-fields",
       "status": 0,
-      "stdout": "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--set realized-by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
+      "stdout": "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
       "stderr": "",
       "repositoryState": "unchanged"
     },
@@ -27,7 +27,7 @@
       "repositoryState": "changed-files",
       "changedFiles": {
         "spec.index": "docs/Feature.spec\nspecs/team/Feature.spec\n",
-        "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nDERIVES_FROM  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1 a test links both repository artifact kinds\n"
+        "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nderives_from  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1 a test links both repository artifact kinds\n"
       },
       "createdDirectories": ["specs/team"]
     },
@@ -70,14 +70,14 @@
       "name": "create-spec-rejects-invalid-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid spec ID \"bad id\".\nUsage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--set realized-by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
+      "stderr": "Invalid spec ID \"bad id\".\nUsage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "create-spec-rejects-path-escape",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid spec path \"../escape.spec\".\nUsage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--set realized-by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
+      "stderr": "Invalid spec path \"../escape.spec\".\nUsage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {

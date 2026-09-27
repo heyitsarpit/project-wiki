@@ -2,7 +2,7 @@ spec ActorLeaseDisposal
 status proposed
 basis inferred from existing behavior
 location .agents/skills/code-spec/references/examples/actor-lifecycle.md
-realized-by packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts
+realized_by packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts
             packages/flow-state-rewrite/src/runtime-next/actor/actor-engine.ts
             packages/flow-state-rewrite/src/runtime-next/actor/actor-engine-lifecycle.ts
             packages/flow-state-rewrite/src/runtime-next/actor/actor-mailbox.ts
@@ -95,17 +95,17 @@ composition
  uses
    dependency preflight
        kind capability
-       found-in packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts and packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts and packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts
        role reject disposal while a dependent actor still blocks it
        reuse reuse-as-is through the existing preflight callback
    ActorEngine shutdown
        kind capability
-       found-in packages/flow-state-rewrite/src/runtime-next/actor/actor-engine.ts and packages/flow-state-rewrite/src/runtime-next/actor/lifecycle.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/actor/actor-engine.ts and packages/flow-state-rewrite/src/runtime-next/actor/lifecycle.ts
        role seal admission, drain accepted commands, publish terminal lifecycle when needed, and close actor-owned work
        reuse reuse-as-is through the existing cleanup callback
    ActorDirectory retirement
        kind capability
-       found-in packages/flow-state-rewrite/src/runtime-next/actor/actor-directory.ts
+       found_in packages/flow-state-rewrite/src/runtime-next/actor/actor-directory.ts
        role tombstone a stable actor identity or remove a local identity after cleanup
        reuse reuse-as-is through the existing retirement callback
  boundaries
@@ -134,25 +134,25 @@ realization effect-v4
  masking     uninterruptibleMask makes claim and settlement publication indivisible while restoring callbacks and waits
 coverage
  @spec.ActorLeaseDisposal.R1
-   enforced-by inert disposal-program construction in makeActorLease
-   proven-by [@spec.ActorLeaseDisposal.T1]
+   enforced_by inert disposal-program construction in makeActorLease
+   proven_by [@spec.ActorLeaseDisposal.T1]
  @spec.ActorLeaseDisposal.R2
-   enforced-by failed preflight rejects only while the atomic re-read remains Idle
-   proven-by [@spec.ActorLeaseDisposal.T1, @spec.ActorLeaseDisposal.T2]
+   enforced_by failed preflight rejects only while the atomic re-read remains Idle
+   proven_by [@spec.ActorLeaseDisposal.T1, @spec.ActorLeaseDisposal.T2]
  @spec.ActorLeaseDisposal.R3
-   enforced-by [@spec.ActorLeaseDisposal.I2, @spec.ActorLeaseDisposal.I3], and the single shared settlement
-   proven-by [@spec.ActorLeaseDisposal.T3]
+   enforced_by [@spec.ActorLeaseDisposal.I2, @spec.ActorLeaseDisposal.I3], and the single shared settlement
+   proven_by [@spec.ActorLeaseDisposal.T3]
  @spec.ActorLeaseDisposal.R4
-   enforced-by [@spec.ActorLeaseDisposal.I4], and cleanup-before-retirement sequencing
-   proven-by [@spec.ActorLeaseDisposal.T4, @spec.ActorLeaseDisposal.T5]
+   enforced_by [@spec.ActorLeaseDisposal.I4], and cleanup-before-retirement sequencing
+   proven_by [@spec.ActorLeaseDisposal.T4, @spec.ActorLeaseDisposal.T5]
  @spec.ActorLeaseDisposal.R5
-   enforced-by owner-lifetime worker and restored waiter interruption
-   proven-by [@spec.ActorLeaseDisposal.T3, @spec.ActorLeaseDisposal.T6]
+   enforced_by owner-lifetime worker and restored waiter interruption
+   proven_by [@spec.ActorLeaseDisposal.T3, @spec.ActorLeaseDisposal.T6]
 attacks
  A1 two callers both pass the initial Idle read
-   blocked-by the atomic claim re-read makes one start and the other join
+   blocked_by the atomic claim re-read makes one start and the other join
  A2 interrupt the caller that started disposal
-   blocked-by cleanup runs in the lease owner lifetime and the caller only owns its wait
+   blocked_by cleanup runs in the lease owner lifetime and the caller only owns its wait
  A3 reject disposal while dependencies remain, then remove the dependency
    outcome the lease remains Idle and a later preflight may claim it
  A4 close the lease owner lifetime during active cleanup

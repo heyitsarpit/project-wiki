@@ -23,7 +23,7 @@ model
 
 coverage
     @R1
-        enforced-by  verifyMarkdownRoundTrip
-        open-by      [@RK1]
+        enforced_by  verifyMarkdownRoundTrip
+        open_by      [@RK1]
 ```
 tail with punctuation: done

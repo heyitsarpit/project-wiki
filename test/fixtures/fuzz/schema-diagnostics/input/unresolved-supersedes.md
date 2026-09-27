@@ -12,8 +12,8 @@ requirements
         supersedes [@spec.SeededSchema.R2]
 coverage
     @spec.SeededSchema.R1
-        enforced-by deterministic schema decoding
-        proven-by [@spec.SeededSchema.T1]
+        enforced_by deterministic schema decoding
+        proven_by [@spec.SeededSchema.T1]
 tests
     T1 verifies seeded case
 ```

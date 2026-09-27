@@ -2,7 +2,7 @@ spec QualifiedReferences
 status        proposed
 basis         inferred
 location      references
-DERIVES_FROM  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A]
+derives_from  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A]
 
 requirements
     R1
@@ -23,12 +23,12 @@ owner QualifiedOwner
 
 coverage
     @spec.QualifiedReferences.R1
-        enforced-by  [@spec.QualifiedReferences.I1]
-        proven-by    [@spec.QualifiedReferences.T1]
+        enforced_by  [@spec.QualifiedReferences.I1]
+        proven_by    [@spec.QualifiedReferences.T1]
 
     @spec.QualifiedReferences.R2
-        enforced-by  [@spec.QualifiedReferences.I1]
-        open-by      [@spec.QualifiedReferences.Q1]
+        enforced_by  [@spec.QualifiedReferences.I1]
+        open_by      [@spec.QualifiedReferences.Q1]
 
 tests
     T1 a local spec test is preserved as a qualified proof reference

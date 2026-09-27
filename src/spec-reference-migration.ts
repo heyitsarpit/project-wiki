@@ -1,6 +1,10 @@
 import { extname, resolve } from "node:path";
 
-import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
+import {
+  parseDocument,
+  validateDocument,
+  type SpecDocumentKind,
+} from "./document.js";
 import {
   applyFileTransaction,
   type FileChange,
@@ -13,8 +17,16 @@ import {
 } from "./repository.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import { compareRepositoryText } from "./repository-order.js";
-import { applySourceEdits, sourceLineSpan, type SourceEdit } from "./source-edits.js";
-import { buildSpecModel, type SpecLineNode, type SpecModel } from "./spec-model.js";
+import {
+  applySourceEdits,
+  sourceLineSpan,
+  type SourceEdit,
+} from "./source-edits.js";
+import {
+  buildSpecModel,
+  type SpecLineNode,
+  type SpecModel,
+} from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
   parseReferenceArray,
@@ -59,7 +71,10 @@ function diagnostic(
   diagnostics.push({ code, filePath, line, message });
 }
 
-function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+function compareDiagnostics(
+  left: RepositoryDiagnostic,
+  right: RepositoryDiagnostic,
+): number {
   return (
     compareRepositoryText(left.filePath, right.filePath) ||
     left.line - right.line ||
@@ -85,14 +100,19 @@ function fieldValueSpan(
 ): FieldValueSpan | undefined {
   const line = lineBody(source, node.line);
   if (!line) return undefined;
-  const match = new RegExp(`^(${fieldName}[ \\t]+)(.*?)([ \\t]*)$`).exec(line.body);
+  const match = new RegExp(`^(${fieldName}[ \\t]+)(.*?)([ \\t]*)$`).exec(
+    line.body,
+  );
   if (!match) return undefined;
   const indentation = line.span.end - line.span.start - line.body.length;
   const start = line.span.start + indentation + match[1]!.length;
   return { value: match[2]!, start, end: start + match[2]!.length };
 }
 
-function wholeLineValueSpan(source: string, node: SpecLineNode): FieldValueSpan | undefined {
+function wholeLineValueSpan(
+  source: string,
+  node: SpecLineNode,
+): FieldValueSpan | undefined {
   const line = lineBody(source, node.line);
   if (!line) return undefined;
   const value = line.body.trim();
@@ -121,7 +141,9 @@ function replaceLinePart(
 }
 
 function objectKind(id: string): SpecObjectKind | undefined {
-  return /^(FB|RK|ST|R|Q|I|A|T)\d+\b/.exec(id)?.[1] as SpecObjectKind | undefined;
+  return /^(FB|RK|ST|R|Q|I|A|T)\d+\b/.exec(id)?.[1] as
+    | SpecObjectKind
+    | undefined;
 }
 
 function localTarget(
@@ -172,9 +194,12 @@ function referenceArray(
   allowSuffix = false,
 ): string | undefined {
   const context = { artifactKind: "spec" as const, artifactId: model.name };
-  const parsed = allowSuffix ? parseReferenceArrayPrefix(rawValue, context) : undefined;
+  const parsed = allowSuffix
+    ? parseReferenceArrayPrefix(rawValue, context)
+    : undefined;
   const references =
-    parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(rawValue, context));
+    parsed?.references ??
+    (allowSuffix ? undefined : parseReferenceArray(rawValue, context));
   if (references) {
     for (const reference of references) {
       if (
@@ -215,7 +240,10 @@ function referenceArray(
     .filter(Boolean);
   if (
     !ids.length ||
-    ids.some((id) => objectKind(id) === undefined || !expected.includes(objectKind(id)!))
+    ids.some(
+      (id) =>
+        objectKind(id) === undefined || !expected.includes(objectKind(id)!),
+    )
   ) {
     if (containsUnqualifiedStableId(rawValue) || rawValue.includes("@")) {
       diagnostic(
@@ -239,7 +267,15 @@ function referenceArray(
 
   const targets: string[] = [];
   for (const id of ids) {
-    const target = localTarget(model, id, expected, filePath, line, field, diagnostics);
+    const target = localTarget(
+      model,
+      id,
+      expected,
+      filePath,
+      line,
+      field,
+      diagnostics,
+    );
     if (!target) return undefined;
     targets.push(target);
   }
@@ -294,7 +330,7 @@ function migrateEnforcedBy(
   diagnostics: RepositoryDiagnostic[],
 ): void {
   const values: { readonly span: FieldValueSpan; readonly line: number }[] = [];
-  const fieldSpan = fieldValueSpan(source, node, "enforced-by");
+  const fieldSpan = fieldValueSpan(source, node, "enforced_by");
   if (fieldSpan?.value) values.push({ span: fieldSpan, line: node.line });
   for (const child of node.children) {
     const childSpan = wholeLineValueSpan(source, child);
@@ -306,12 +342,18 @@ function migrateEnforcedBy(
       "MIGRATION_AMBIGUOUS_REFERENCE",
       filePath,
       node.line,
-      "enforced-by must contain a mechanism or a non-empty invariant reference array.",
+      "enforced_by must contain a mechanism or a non-empty invariant reference array.",
     );
     return;
   }
   for (const { span, line } of values) {
-    const replacement = migrateEnforcedByValue(span.value, model, filePath, line, diagnostics);
+    const replacement = migrateEnforcedByValue(
+      span.value,
+      model,
+      filePath,
+      line,
+      diagnostics,
+    );
     if (replacement !== undefined && replacement !== span.value) {
       edits.push({ start: span.start, end: span.end, replacement });
     }
@@ -330,15 +372,34 @@ function migrateEnforcedByValue(
     artifactId: model.name,
   });
   if (qualified) {
-    return referenceArray(model, value, ["I"], filePath, line, "enforced-by", diagnostics, true);
+    return referenceArray(
+      model,
+      value,
+      ["I"],
+      filePath,
+      line,
+      "enforced_by",
+      diagnostics,
+      true,
+    );
   }
 
   const directIds = /^I\d+(?:[ \t]+I\d+)*$/.exec(value)?.[0];
   const commaSuffix = /^(I\d+(?:[ \t]+I\d+)*)([ \t]*,[ \t]*)(.*)$/.exec(value);
-  const conjunctionSuffix = /^(I\d+(?:[ \t]+I\d+)*)([ \t]+)(and\b.*)$/i.exec(value);
+  const conjunctionSuffix = /^(I\d+(?:[ \t]+I\d+)*)([ \t]+)(and\b.*)$/i.exec(
+    value,
+  );
   const ids = directIds ?? commaSuffix?.[1] ?? conjunctionSuffix?.[1];
   if (ids) {
-    const refs = referenceArray(model, ids, ["I"], filePath, line, "enforced-by", diagnostics);
+    const refs = referenceArray(
+      model,
+      ids,
+      ["I"],
+      filePath,
+      line,
+      "enforced_by",
+      diagnostics,
+    );
     if (!refs) return undefined;
     const suffix = commaSuffix
       ? `${commaSuffix[2]}${commaSuffix[3]}`
@@ -351,20 +412,21 @@ function migrateEnforcedByValue(
         "MIGRATION_AMBIGUOUS_REFERENCE",
         filePath,
         line,
-        "enforced-by prose suffix contains an unqualified object ID.",
+        "enforced_by prose suffix contains an unqualified object ID.",
       );
       return undefined;
     }
     return `${refs}${suffix}`;
   }
 
-  if (!value.startsWith("[") && !containsUnqualifiedStableId(value)) return value;
+  if (!value.startsWith("[") && !containsUnqualifiedStableId(value))
+    return value;
   diagnostic(
     diagnostics,
     "MIGRATION_AMBIGUOUS_REFERENCE",
     filePath,
     line,
-    "enforced-by contains an object ID outside an unambiguous leading invariant list.",
+    "enforced_by contains an object ID outside an unambiguous leading invariant list.",
   );
   return undefined;
 }
@@ -375,17 +437,32 @@ function migrateLocalReferences(
 ): SourceEdit[] {
   const { document, model, path: filePath, source } = candidate;
   const edits: SourceEdit[] = [];
-  const requirements = model.sections.find((section) => section.kind === "requirements");
+  const requirements = model.sections.find(
+    (section) => section.kind === "requirements",
+  );
   for (const requirement of requirements?.entries ?? []) {
     for (const field of requirement.children.filter((child) =>
       /^supersedes(?:\s|$)/.test(child.content),
     )) {
-      migrateField(source, field, model, filePath, "supersedes", ["R"], edits, diagnostics);
+      migrateField(
+        source,
+        field,
+        model,
+        filePath,
+        "supersedes",
+        ["R"],
+        edits,
+        diagnostics,
+      );
     }
   }
 
-  for (const owner of model.roots.filter((root) => /^owner\s+/.test(root.content))) {
-    for (const group of owner.children.filter((child) => child.content.trim() === "invariants")) {
+  for (const owner of model.roots.filter((root) =>
+    /^owner\s+/.test(root.content),
+  )) {
+    for (const group of owner.children.filter(
+      (child) => child.content.trim() === "invariants",
+    )) {
       for (const invariant of group.children) {
         const line = lineBody(source, invariant.line);
         const declaration = line && /^I\d+\b[ \t]*/.exec(line.body);
@@ -493,7 +570,9 @@ function migrateLocalReferences(
     }
   }
 
-  const coverage = model.sections.find((section) => section.kind === "coverage");
+  const coverage = model.sections.find(
+    (section) => section.kind === "coverage",
+  );
   for (const row of coverage?.entries ?? []) {
     const line = lineBody(source, row.line);
     if (!line) continue;
@@ -509,32 +588,47 @@ function migrateLocalReferences(
         diagnostics,
       );
       if (replacement) {
-        const edit = replaceLinePart(source, row, 0, heading[1]!.length, replacement);
+        const edit = replaceLinePart(
+          source,
+          row,
+          0,
+          heading[1]!.length,
+          replacement,
+        );
         if (edit) edits.push(edit);
       }
     }
     for (const field of row.children) {
-      if (/^enforced-by(?:\s|$)/.test(field.content)) {
+      if (/^enforced_by(?:\s|$)/.test(field.content)) {
         migrateField(
           source,
           field,
           model,
           filePath,
-          "enforced-by",
+          "enforced_by",
           ["I"],
           edits,
           diagnostics,
           true,
         );
-      } else if (/^proven-by(?:\s|$)/.test(field.content)) {
-        migrateField(source, field, model, filePath, "proven-by", ["T"], edits, diagnostics);
-      } else if (/^open-by(?:\s|$)/.test(field.content)) {
+      } else if (/^proven_by(?:\s|$)/.test(field.content)) {
         migrateField(
           source,
           field,
           model,
           filePath,
-          "open-by",
+          "proven_by",
+          ["T"],
+          edits,
+          diagnostics,
+        );
+      } else if (/^open_by(?:\s|$)/.test(field.content)) {
+        migrateField(
+          source,
+          field,
+          model,
+          filePath,
+          "open_by",
           ["Q", "FB", "RK"],
           edits,
           diagnostics,
@@ -588,7 +682,9 @@ async function migrateSpecReferencesUnlocked(
 ): Promise<SpecReferenceMigrationResult> {
   const root = resolve(rootDirectory);
   const sourceSnapshot = await captureRepositorySourceSnapshot(root);
-  const assertReadSnapshot = async (mutablePaths: ReadonlySet<string> = new Set()) => {
+  const assertReadSnapshot = async (
+    mutablePaths: ReadonlySet<string> = new Set(),
+  ) => {
     await options.assertReadSnapshot?.();
     await assertRepositorySourceSnapshot(root, sourceSnapshot, mutablePaths);
   };
@@ -639,13 +735,26 @@ async function migrateSpecReferencesUnlocked(
   const changes: FileChange[] = [];
   for (const candidate of candidates) {
     const edits = migrateLocalReferences(candidate, diagnostics);
-    const content = edits.length > 0 ? applySourceEdits(candidate.source, edits) : candidate.source;
+    const content =
+      edits.length > 0
+        ? applySourceEdits(candidate.source, edits)
+        : candidate.source;
     const parsed = validateDocument(parseDocument(content, candidate.kind));
     for (const issue of parsed.diagnostics) {
-      diagnostic(diagnostics, issue.code, candidate.path, issue.line, issue.message);
+      diagnostic(
+        diagnostics,
+        issue.code,
+        candidate.path,
+        issue.line,
+        issue.message,
+      );
     }
     if (content !== candidate.source) {
-      changes.push({ path: candidate.path, expected: candidate.source, content });
+      changes.push({
+        path: candidate.path,
+        expected: candidate.source,
+        content,
+      });
     }
   }
 
@@ -674,7 +783,11 @@ async function migrateSpecReferencesUnlocked(
     dryRun: options.dryRun,
     assertReadSnapshot: () => assertReadSnapshot(mutablePaths),
   });
-  return { ...result, diagnostics: [], cleanupWarnings: result.cleanupWarnings };
+  return {
+    ...result,
+    diagnostics: [],
+    cleanupWarnings: result.cleanupWarnings,
+  };
 }
 
 export function migrateSpecReferences(
