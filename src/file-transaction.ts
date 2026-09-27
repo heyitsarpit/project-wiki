@@ -71,6 +71,7 @@ interface PreflightChange {
   readonly preview: FileChangePreview;
   readonly noOp: boolean;
   stagePath?: string;
+  stageIdentity?: { readonly dev: number; readonly ino: number };
   backupPath?: string;
   installed?: boolean;
 }
@@ -356,6 +357,35 @@ async function assertTargetContent(
   }
 }
 
+async function assertInstalledTarget(
+  root: string,
+  entry: PreflightChange,
+  changedMessage: string,
+): Promise<void> {
+  await checkParents(root, entry.absolutePath);
+  let details;
+  try {
+    details = await lstat(entry.absolutePath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      throw new Error(changedMessage);
+    }
+    throw error;
+  }
+  if (
+    details.isSymbolicLink() ||
+    !details.isFile() ||
+    entry.stageIdentity === undefined ||
+    details.dev !== entry.stageIdentity.dev ||
+    details.ino !== entry.stageIdentity.ino
+  ) {
+    throw new Error(changedMessage);
+  }
+  if ((await readFile(entry.absolutePath, "utf8")) !== entry.change.content) {
+    throw new Error(changedMessage);
+  }
+}
+
 async function assertTargetExpected(
   root: string,
   entry: PreflightChange,
@@ -390,20 +420,20 @@ async function assertDirectoriesAbsent(
 async function discardStages(
   root: string,
   prepared: readonly PreflightChange[],
-): Promise<unknown[]> {
-  const results = await Promise.allSettled(
-    prepared.flatMap(({ stagePath }) =>
-      stagePath
-        ? [
-            (async () => {
-              await checkParents(root, stagePath);
-              await rm(stagePath, { force: true });
-            })(),
-          ]
-        : [],
-    ),
+): Promise<Array<{ readonly path: string; readonly error: unknown }>> {
+  const stages = prepared.flatMap((entry) =>
+    entry.stagePath ? [{ entry, path: entry.stagePath }] : [],
   );
-  return results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+  const results = await Promise.allSettled(
+    stages.map(async ({ entry, path }) => {
+      await checkParents(root, path);
+      await rm(path, { force: true });
+      entry.stagePath = undefined;
+    }),
+  );
+  return results.flatMap((result, index) =>
+    result.status === "rejected" ? [{ path: stages[index]!.path, error: result.reason }] : [],
+  );
 }
 
 async function defaultProbeHardLinkSupport(directoryPath: string): Promise<void> {
@@ -614,10 +644,13 @@ export async function applyFileTransaction(
         entry.backupPath = backupPath;
       }
       if (entry.stagePath) {
+        const stageDetails = await lstat(entry.stagePath);
+        if (stageDetails.isSymbolicLink() || !stageDetails.isFile()) {
+          throw new Error(`Transaction stage must be a regular file: ${entry.preview.path}`);
+        }
+        entry.stageIdentity = { dev: stageDetails.dev, ino: stageDetails.ino };
         await linkFile(entry.stagePath, entry.absolutePath);
         entry.installed = true;
-        await rm(entry.stagePath);
-        entry.stagePath = undefined;
       } else {
         entry.installed = true;
       }
@@ -689,10 +722,9 @@ export async function applyFileTransaction(
       let safeToRestoreBackup = true;
       if (entry.installed && entry.change.content !== null) {
         try {
-          await assertTargetContent(
+          await assertInstalledTarget(
             root,
             entry,
-            entry.change.content,
             `Rollback conflict at ${entry.preview.path}; the committed target changed, so its backup was retained.`,
           );
           await checkParents(root, entry.absolutePath);
@@ -730,7 +762,7 @@ export async function applyFileTransaction(
         }
       }
     }
-    rollbackErrors.push(...(await discardStages(root, prepared)));
+    rollbackErrors.push(...(await discardStages(root, prepared)).map(({ error }) => error));
     if (temporarilyWritableDirectory !== undefined) {
       try {
         await checkParents(root, temporarilyWritableDirectory.absolutePath);
@@ -777,18 +809,25 @@ export async function applyFileTransaction(
     throw cause;
   }
 
+  const stageCleanupFailures = await discardStages(root, prepared);
   const removeBackup = options.removeBackup ?? ((path: string) => rm(path, { force: true }));
   const backups = prepared.filter((entry) => entry.backupPath);
   const cleanupResults = await Promise.allSettled(
     backups.map((entry) => removeBackup(entry.backupPath!)),
   );
-  const cleanupWarnings = cleanupResults.flatMap((result, index) =>
-    result.status === "rejected"
-      ? [
-          `Committed ${backups[index]!.preview.path}, but could not remove backup ${backups[index]!.backupPath}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
-        ]
-      : [],
-  );
+  const cleanupWarnings = [
+    ...stageCleanupFailures.map(
+      ({ path, error }) =>
+        `Committed file transaction, but could not remove stage ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    ),
+    ...cleanupResults.flatMap((result, index) =>
+      result.status === "rejected"
+        ? [
+            `Committed ${backups[index]!.preview.path}, but could not remove backup ${backups[index]!.backupPath}: ${result.reason instanceof Error ? result.reason.message : String(result.reason)}`,
+          ]
+        : [],
+    ),
+  ];
   if (temporarilyWritableDirectory !== undefined) {
     try {
       await checkParents(root, temporarilyWritableDirectory.absolutePath);

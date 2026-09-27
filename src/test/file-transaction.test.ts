@@ -438,6 +438,92 @@ test("does not overwrite an external file created after backup but before stage 
   );
 });
 
+test("preserves an identical external replacement and its backup during rollback", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-file-installed-identity-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const targetPath = join(root, "a.txt");
+  const targetMode = 0o640;
+  await writeFile(targetPath, "original a", { mode: targetMode });
+  await chmod(targetPath, targetMode);
+  await writeFile(join(root, "b.txt"), "original b");
+
+  let installCount = 0;
+  let transactionStagePath: string | undefined;
+  let transactionStageInode: number | undefined;
+  let transactionStageMode: number | undefined;
+  let externalReplacementInode: number | undefined;
+  let stageRetainedUntilLaterFailure = false;
+  await assert.rejects(
+    applyFileTransaction(
+      root,
+      [
+        { path: "a.txt", expected: "original a", content: "installed a" },
+        { path: "b.txt", expected: "original b", content: "installed b" },
+      ],
+      {
+        linkFile: async (from, to) => {
+          if (!from.endsWith(".tmp")) {
+            await link(from, to);
+            return;
+          }
+          installCount += 1;
+          if (installCount === 2) {
+            if (transactionStagePath !== undefined) {
+              try {
+                const stage = await lstat(transactionStagePath);
+                stageRetainedUntilLaterFailure =
+                  stage.ino === transactionStageInode &&
+                  (stage.mode & 0o777) === transactionStageMode;
+              } catch {
+                stageRetainedUntilLaterFailure = false;
+              }
+            }
+            throw new Error("injected later install failure");
+          }
+          const stage = await lstat(from);
+          transactionStagePath = from;
+          transactionStageInode = stage.ino;
+          transactionStageMode = stage.mode & 0o777;
+          await link(from, to);
+          const replacementPath = `${targetPath}.external`;
+          await writeFile(replacementPath, "installed a", { mode: targetMode, flag: "wx" });
+          await chmod(replacementPath, targetMode);
+          await rename(replacementPath, targetPath);
+          externalReplacementInode = (await lstat(targetPath)).ino;
+        },
+      },
+    ),
+    (error: unknown) => {
+      assert.ok(error instanceof AggregateError);
+      assert.match(error.message, /rollback was incomplete/);
+      assert.ok(
+        error.errors.some(
+          (cause) => cause instanceof Error && /injected later install failure/.test(cause.message),
+        ),
+      );
+      return true;
+    },
+  );
+
+  const target = await lstat(targetPath);
+  assert.equal(stageRetainedUntilLaterFailure, true);
+  assert.equal(await readFile(targetPath, "utf8"), "installed a");
+  assert.equal(target.mode & 0o777, targetMode);
+  assert.equal(target.mode & 0o777, transactionStageMode);
+  assert.equal(target.ino, externalReplacementInode);
+  assert.notEqual(target.ino, transactionStageInode);
+  assert.equal(await readFile(join(root, "b.txt"), "utf8"), "original b");
+  const backupName = (await readdir(root)).find(
+    (name) => name.startsWith("a.txt.codex-") && name.endsWith(".bak"),
+  );
+  assert.ok(backupName);
+  assert.equal(await readFile(join(root, backupName), "utf8"), "original a");
+  assert.equal(
+    (await readdir(root)).some((name) => name.endsWith(".tmp")),
+    false,
+  );
+});
+
 test("does not overwrite an external file created after rollback checks target absence", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-restore-race-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
