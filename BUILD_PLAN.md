@@ -40,7 +40,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Epic files start with `epic <id>`; the title, status, and relationship fields follow at column zero. There is no kind field and no E suffix.
 - Phase files start with `phase <phase-id>`; the title and `tasks` section also begin at column zero. Task IDs indent four spaces under `tasks`; each task's fields indent eight spaces, and multiline task values indent twelve spaces.
 - Each task is a short ID heading followed by a separate title field. Its Epic and phase come from its directory and file.
-- A `.spec` may contain multiple root-level `owner <service>` sections. Each owner may state its lifetime and state, then place its service invariants under an `invariants` subsection; invariants are never a standalone top-level section.
+- A `.spec` may contain multiple root-level `owner <service>` sections. `owner` identifies a service and its owned runtime state; it is not a unique document-owner field. Each service may state its lifetime and state, then place its own invariants under an `invariants` subsection. Invariants are never a standalone top-level section.
 - For titled ID headings, use exactly two spaces between the ID and title. Child content begins in the title-aligned column; for example:
 
           R1  Stable claim identity
@@ -108,7 +108,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - References to objects declared in the same .spec use bare @<logical-id> references, such as @R1; qualified same-file references are accepted on input and canonicalized to that form. References targeting other files retain the existing qualified @plan... and @task... notation.
 - Reference collections are ordered arrays semantically. Shared-prefix brace groups expand to ordered arrays, for example `derives_from @plan.RebuildWorkflow.{D1,C1}`.
 - A .spec has one optional top-level `derives_from` array. Its entries may mix fully qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
-- A .spec may contain multiple root-level `owner <service>` declarations. Each owner may define its `lifetime`, `state`, and nested `invariants`; a standalone top-level `invariants` section is invalid. Operation `argument` content belongs under its operation declaration.
+- A .spec may contain multiple root-level `owner <service>` declarations. Each declaration describes one service's owned runtime state, and may define its `lifetime`, `state`, and nested `invariants`; invariants are scoped to that service, and a standalone top-level `invariants` section is invalid. Operation `argument` content belongs under its operation declaration.
 - Local declaration links use bare @<logical-id> references or arrays of them. coverage.proven_by contains only local @<test-id> references.
 - Other .spec field cardinalities remain syntax proposals unless listed here.
 - Preserve path metadata such as location and `realized_by` as paths, not logical object references.

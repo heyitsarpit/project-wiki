@@ -12,7 +12,8 @@ SpecRootField  = "status", AlignedSpace, SpecStatus, Newline
                | "derives_from", AlignedSpace, ReferenceArray, Newline ;
 SpecStatus     = "proposed" | "accepted" | "superseded" ;
 
-(* Owner sections are repeatable top-level service declarations. *)
+(* Owner sections are repeatable top-level service declarations. Each names a
+   service and scopes lifetime, state, and invariants to that service. *)
 OwnerDeclaration = "owner", Space, OwnerName, Newline,
                    { OwnerField4 | OwnerInvariantSection4 } ;
 OwnerField4       = Indent4, "lifetime", AlignedSpace, SingleLineText, Newline
@@ -69,9 +70,10 @@ TitledDeclaration = Indent4, StableSpecObjectId, TwoSpaces, SingleLineText, Newl
      may mix @plan and @task references. This is the .spec cross-artifact link.
      Plan references may address a plan or typed O/D/C/Q objects. Task
      references include the Epic ID and stable task ID.
-   - Owner declarations may repeat at the file root. Each names a service and
-     may contain lifetime, state, and one nested invariants section. Invariants
-     do not form a standalone top-level section.
+   - Owner declarations may repeat at the file root. Each names a service that
+     owns the described runtime state and may contain lifetime, state, and one
+     nested invariants section. Invariants are scoped to their service and do
+     not form a standalone top-level section.
    - Bare local references use @<logical-id> and resolve only in this source
      file. Qualified same-file references are accepted as input and format
      to the bare form; cross-file targets remain qualified. StableSpecObjectId
