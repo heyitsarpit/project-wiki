@@ -1273,12 +1273,12 @@ function taskStatusLines(task: GeneratedTask, index: number): string[] {
     `            status ${task.status}`,
     `            priority ${task.priority}`,
     ...(task.parentIndex !== undefined
-      ? [`            PARENT [@task.FuzzEpic.${ORDERED_TASK_IDS[task.parentIndex]}]`]
+      ? [`            PARENT [@${ORDERED_TASK_IDS[task.parentIndex]}]`]
       : []),
     ...(task.blockers.length
       ? [
           `            BLOCKED_BY [${task.blockers
-            .map((blocker) => `@task.FuzzEpic.${ORDERED_TASK_IDS[blocker]}`)
+            .map((blocker) => `@${ORDERED_TASK_IDS[blocker]}`)
             .join(", ")}]`,
         ]
       : []),
@@ -1520,7 +1520,7 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
         const status = tasks[blocker]!.status;
         return status !== "done" && status !== "tombstone";
       })
-      .map((blocker) => `@task.FuzzEpic.${tasks[blocker]!.id}`);
+      .map((blocker) => `@${tasks[blocker]!.id}`);
     if (unresolvedBlockers.length > 0) reasons.push("unresolved-blocker");
     return {
       taskId: task.id,
@@ -1775,22 +1775,22 @@ function referenceGraphCase(context: FuzzCaseContext): void {
           `            title ${title}`,
           "            status open",
           "            priority P1",
-          "            PARENT [@task.FuzzEpic.T2]",
+          "            PARENT [@T2]",
           "        T2",
           `            title ${title}`,
           "            status open",
           "            priority P2",
-          "            PARENT [@task.FuzzEpic.T1]",
+          "            PARENT [@T1]",
           "        T3",
           `            title ${title}`,
           "            status open",
           "            priority P1",
-          "            BLOCKED_BY [@task.FuzzEpic.T4]",
+          "            BLOCKED_BY [@T4]",
           "        T4",
           `            title ${title}`,
           "            status open",
           "            priority P2",
-          "            BLOCKED_BY [@task.FuzzEpic.T3]",
+          "            BLOCKED_BY [@T3]",
         ]),
       },
     ];

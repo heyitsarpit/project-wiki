@@ -6,8 +6,7 @@ phase P1
             status open
             priority P1
             work-type identity
-            label event-identity
-            label tenant-ownership
+            labels [event-identity, tenant-ownership]
             DERIVES_FROM [@plan.StressPlan.D1, @plan.StressPlan.C1]
             SATISFIES [@plan.StressPlan.O1]
             description
@@ -57,8 +56,7 @@ phase P1
             status open
             priority P1
             work-type identity
-            label unicode-normalization
-            label collision-reporting
+            labels [unicode-normalization, collision-reporting]
             DERIVES_FROM [@plan.StressPlan.D2, @plan.StressPlan.C2]
             SATISFIES [@plan.StressPlan.O2]
             PARENT [@task.StressEpic.T1]
@@ -109,8 +107,7 @@ phase P1
             status open
             priority P2
             work-type storage
-            label conditional-insert
-            label first-writer-preservation
+            labels [conditional-insert, first-writer-preservation]
             DERIVES_FROM [@plan.StressPlan.D3, @plan.StressPlan.C3]
             SATISFIES [@plan.StressPlan.O3]
             PARENT [@task.StressEpic.T1]
@@ -160,8 +157,7 @@ phase P1
             status open
             priority P2
             work-type migration
-            label checkpointed-batches
-            label collision-quarantine
+            labels [checkpointed-batches, collision-quarantine]
             DERIVES_FROM [@plan.StressPlan.D4, @plan.StressPlan.C4]
             SATISFIES [@plan.StressPlan.O4]
             PARENT [@task.StressEpic.T1]
@@ -213,8 +209,7 @@ phase P1
             status open
             priority P1
             work-type runtime
-            label item-and-byte-budgets
-            label per-tenant-accounting
+            labels [item-and-byte-budgets, per-tenant-accounting]
             DERIVES_FROM [@plan.StressPlan.D5, @plan.StressPlan.C5]
             SATISFIES [@plan.StressPlan.O5]
             PARENT [@task.StressEpic.T1]
@@ -266,8 +261,7 @@ phase P1
             status open
             priority P2
             work-type scheduler
-            label minimum-service-share
-            label bounded-burst-credit
+            labels [minimum-service-share, bounded-burst-credit]
             DERIVES_FROM [@plan.StressPlan.D6, @plan.StressPlan.C6]
             SATISFIES [@plan.StressPlan.O6]
             PARENT [@task.StressEpic.T2]
@@ -317,8 +311,7 @@ phase P1
             status open
             priority P2
             work-type storage
-            label atomic-ledger-receipt
-            label partition-generation
+            labels [atomic-ledger-receipt, partition-generation]
             DERIVES_FROM [@plan.StressPlan.D7, @plan.StressPlan.C7]
             SATISFIES [@plan.StressPlan.O7]
             PARENT [@task.StressEpic.T2]
@@ -369,8 +362,7 @@ phase P1
             status open
             priority P3
             work-type data
-            label content-digest
-            label data-class-retention
+            labels [content-digest, data-class-retention]
             DERIVES_FROM [@plan.StressPlan.D8, @plan.StressPlan.C8]
             SATISFIES [@plan.StressPlan.O8]
             PARENT [@task.StressEpic.T2]
@@ -419,8 +411,7 @@ phase P1
             status open
             priority P1
             work-type contracts
-            label registry-snapshot
-            label adjacent-version-support
+            labels [registry-snapshot, adjacent-version-support]
             DERIVES_FROM [@plan.StressPlan.D9, @plan.StressPlan.C9]
             SATISFIES [@plan.StressPlan.O9]
             PARENT [@task.StressEpic.T1]
@@ -470,8 +461,7 @@ phase P1
             status open
             priority P2
             work-type contracts
-            label signed-approval
-            label offline-cache-policy
+            labels [signed-approval, offline-cache-policy]
             DERIVES_FROM [@plan.StressPlan.D10, @plan.StressPlan.C10]
             SATISFIES [@plan.StressPlan.O10]
             PARENT [@task.StressEpic.T3]
@@ -521,8 +511,7 @@ phase P1
             status open
             priority P2
             work-type operations
-            label reason-taxonomy
-            label payload-redaction
+            labels [reason-taxonomy, payload-redaction]
             DERIVES_FROM [@plan.StressPlan.D11, @plan.StressPlan.C11]
             SATISFIES [@plan.StressPlan.O11]
             PARENT [@task.StressEpic.T3]
@@ -572,8 +561,7 @@ phase P1
             status open
             priority P3
             work-type contracts
-            label contract-matrix
-            label deprecation-notice
+            labels [contract-matrix, deprecation-notice]
             DERIVES_FROM [@plan.StressPlan.D12, @plan.StressPlan.C12]
             SATISFIES [@plan.StressPlan.O12]
             PARENT [@task.StressEpic.T3]
@@ -624,8 +612,7 @@ phase P1
             status open
             priority P1
             work-type delivery
-            label stable-message-identity
-            label fenced-relay-lease
+            labels [stable-message-identity, fenced-relay-lease]
             DERIVES_FROM [@plan.StressPlan.D13, @plan.StressPlan.C13]
             SATISFIES [@plan.StressPlan.O13]
             PARENT [@task.StressEpic.T2]
@@ -676,8 +663,7 @@ phase P1
             status open
             priority P2
             work-type delivery
-            label dedupe-key
-            label receipt-lookup
+            labels [dedupe-key, receipt-lookup]
             DERIVES_FROM [@plan.StressPlan.D14, @plan.StressPlan.C14]
             SATISFIES [@plan.StressPlan.O14]
             PARENT [@task.StressEpic.T4]
@@ -725,8 +711,7 @@ phase P1
             status open
             priority P2
             work-type replay
-            label start-and-end-bounds
-            label chunk-ledger
+            labels [start-and-end-bounds, chunk-ledger]
             DERIVES_FROM [@plan.StressPlan.D15, @plan.StressPlan.C15]
             SATISFIES [@plan.StressPlan.O15]
             PARENT [@task.StressEpic.T4]
@@ -778,8 +763,7 @@ phase P1
             status open
             priority P3
             work-type audit
-            label append-only-action-receipt
-            label safe-payload-linkage
+            labels [append-only-action-receipt, safe-payload-linkage]
             DERIVES_FROM [@plan.StressPlan.D16, @plan.StressPlan.C16]
             SATISFIES [@plan.StressPlan.O16]
             PARENT [@task.StressEpic.T4]

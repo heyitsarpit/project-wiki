@@ -183,6 +183,56 @@ test("Epic and phase identities come from workflow paths and typed references st
   );
 });
 
+test("phase references accept bare same-file tasks and format redundant local qualifiers bare", () => {
+  const source = [
+    "phase P1",
+    "    title Local references",
+    "    tasks",
+    "        T1",
+    "            title First task",
+    "            status open",
+    "            priority P1",
+    "        T2",
+    "            title Second task",
+    "            status open",
+    "            priority P1",
+    "            PARENT [@T1]",
+    "            BLOCKED_BY [@task.Example.T1]",
+    "",
+  ].join("\n");
+  const path = "workflow/tasks/Example/P1.task";
+  const parsed = parsePhaseTasks(source, path);
+
+  assert.deepEqual(parsed.diagnostics, []);
+  assert.equal(parsed.model.tasks[1]?.parent[0]?.value, "@T1");
+  assert.equal(parsed.model.tasks[1]?.blockedBy[0]?.value, "@task.Example.T1");
+  assert.match(formatPhaseTasks(source, path), /PARENT \[@T1\]/);
+  assert.match(formatPhaseTasks(source, path), /BLOCKED_BY \[@T1\]/);
+});
+
+test("phase formatter preserves task addresses in title prose", () => {
+  const path = "workflow/tasks/Example/P1.task";
+  const source = [
+    "phase P1",
+    "    title Example phase",
+    "    tasks",
+    "        T1",
+    "            title Mentions @task.Example.T2 in prose",
+    "            status open",
+    "            priority P1",
+    "            BLOCKED_BY [@task.Example.T2]",
+    "        T2",
+    "            title Target",
+    "            status open",
+    "            priority P2",
+    "",
+  ].join("\n");
+
+  const formatted = formatPhaseTasks(source, path);
+  assert.match(formatted, /title Mentions @task\.Example\.T2 in prose/);
+  assert.match(formatted, /BLOCKED_BY \[@T2\]/);
+});
+
 test("paired Epic and phase fixtures format to their canonical four-space files", async () => {
   for (const name of ["epic.task", "P1.task", "P2.task", "P1A.task"]) {
     const path = `workflow/tasks/RebuildWorkflow/${name}`;
@@ -229,8 +279,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
     "            BLOCKED_BY [@task.Other.T9]",
     "            DERIVES_FROM [@plan.RebuildWorkflow, @plan.Other.D2]",
     "            SATISFIES [@plan.RebuildWorkflow.O1]",
-    "            label cleanup",
-    "            label reviewed",
+    "            labels [cleanup, reviewed]",
     "            comment 2026-09-26T12:00:00Z",
     "                Removed after its references were migrated.",
     "            deletion-reason",
@@ -264,11 +313,37 @@ test("task validators enforce required fields, typed arrays, local parent scope,
       ({ code }) => code === "TASK_TOMBSTONE_REASON",
     ),
   );
-  const invalidLabel = valid.replace("label cleanup", "label not a-key");
+  const invalidLabel = valid.replace("labels [cleanup, reviewed]", "labels [not a-key, reviewed]");
   assert.ok(
     validatePhaseTasks(invalidLabel, "workflow/tasks/RebuildWorkflow/P1A.task").diagnostics.some(
       ({ code }) => code === "TASK_LABEL",
     ),
+  );
+  const repeatedSingularLabels = valid.replace(
+    "labels [cleanup, reviewed]",
+    "label cleanup\n            label reviewed",
+  );
+  assert.ok(
+    validatePhaseTasks(
+      repeatedSingularLabels,
+      "workflow/tasks/RebuildWorkflow/P1A.task",
+    ).diagnostics.some(({ code }) => code === "DUPLICATE_TASK_FIELD"),
+  );
+
+  const oneLegacyLabel = [
+    "phase P1A",
+    "    title Cleanup",
+    "    tasks",
+    "        T1",
+    "            title Keep one label",
+    "            status open",
+    "            priority P2",
+    "            label cleanup",
+    "",
+  ].join("\n");
+  assert.match(
+    formatPhaseTasks(oneLegacyLabel, "workflow/tasks/RebuildWorkflow/P1A.task"),
+    /labels \[cleanup\]/,
   );
 });
 

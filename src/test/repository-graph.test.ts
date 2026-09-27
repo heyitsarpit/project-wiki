@@ -101,6 +101,32 @@ test("repository validation accepts mixed spec provenance when both targets reso
   }
 });
 
+test("bare task references resolve only inside their physical phase file", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-local-task-reference-"));
+  try {
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P1.task",
+      phaseSource("P1", taskSource("T1")),
+    );
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/P2.task",
+      phaseSource("P2", taskSource("T2", ["PARENT [@T1]"])),
+    );
+
+    const diagnostics = validateRepository(await discoverRepository(root));
+
+    assert.deepEqual(
+      diagnostics.map(({ code, filePath }) => ({ code, filePath })),
+      [{ code: "UNRESOLVED_TASK_REFERENCE", filePath: "workflow/tasks/Alpha/P2.task" }],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function epicSource(id: string): string {
   return [`epic ${id}`, "    title Example", "    status active", "    BLOCKED_BY []", ""].join(
     "\n",

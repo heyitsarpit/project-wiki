@@ -12,8 +12,7 @@
               SATISFIES [@plan.RebuildWorkflow.O2]
               work-type maintenance
               assignee arpit
-              label cleanup
-              label migration
+              labels [cleanup, migration]
               defer-until 2026-10-01
               description
                   Keep its logical address resolvable until incoming relationships disappear.

@@ -443,13 +443,54 @@ const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
 const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
 
+function parseLabelArray(
+  value: string,
+  line: number,
+  filePath: string,
+  diagnostics: WorkflowArtifactDiagnostic[],
+): string[] {
+  const match = /^\[\s*(.*?)\s*\]$/.exec(value.trim());
+  if (!match) {
+    diagnostic(
+      diagnostics,
+      filePath,
+      "TASK_LABELS",
+      line,
+      "labels must use a bracketed array such as [one, two].",
+    );
+    return [];
+  }
+  if (!match[1]!.trim()) return [];
+  const values = match[1]!.split(",").map((label) => label.trim());
+  if (values.some((label) => !label)) {
+    diagnostic(
+      diagnostics,
+      filePath,
+      "TASK_LABELS",
+      line,
+      "labels arrays cannot contain empty entries.",
+    );
+  }
+  for (const label of values.filter(Boolean)) {
+    if (!identifierPattern.test(label)) {
+      diagnostic(diagnostics, filePath, "TASK_LABEL", line, "Each label must be an identifier.");
+    }
+  }
+  return values.filter(Boolean);
+}
+
 function parseTaskAddress(
   value: string,
   line: number,
   filePath: string,
   diagnostics: WorkflowArtifactDiagnostic[],
+  localEpicId?: string,
 ): WorkflowTaskReference | undefined {
   const match = /^@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)$/.exec(value);
+  const localMatch = localEpicId ? /^@(T\d+(?:[A-Za-z]\d*)*)$/.exec(value) : undefined;
+  if (localMatch) {
+    return { kind: "task", epicId: localEpicId!, taskId: localMatch[1]!, value, line };
+  }
   if (!match) {
     diagnostic(
       diagnostics,
@@ -544,12 +585,13 @@ function typedReferenceArray(
   line: number,
   filePath: string,
   diagnostics: WorkflowArtifactDiagnostic[],
+  localTaskEpicId?: string,
 ): WorkflowReference[] {
   switch (field) {
     case "PARENT":
     case "BLOCKED_BY":
       return referenceArray(value, line, filePath, diagnostics, (item) =>
-        parseTaskAddress(item, line, filePath, diagnostics),
+        parseTaskAddress(item, line, filePath, diagnostics, localTaskEpicId),
       );
     case "DERIVES_FROM":
       return referenceArray(value, line, filePath, diagnostics, (item) =>
@@ -850,6 +892,7 @@ function parseTaskRecord(
     "deleted-at",
     "deletion-reason",
     "cleanup-when-unreferenced",
+    "labels",
     "PARENT",
     "BLOCKED_BY",
     "DERIVES_FROM",
@@ -885,16 +928,17 @@ function parseTaskRecord(
       index += 1;
       continue;
     }
-    const repeatable = field.name === "label" || field.name === "comment";
-    if (!repeatable && values.has(field.name))
+    const repeatable = field.name === "comment";
+    const fieldKey = field.name === "label" || field.name === "labels" ? "labels" : field.name;
+    if (!repeatable && values.has(fieldKey))
       diagnostic(
         diagnostics,
         filePath,
         "DUPLICATE_TASK_FIELD",
         line.number,
-        `Task field ${field.name} appears more than once.`,
+        `Task field ${fieldKey} appears more than once.`,
       );
-    if (!repeatable) values.set(field.name, field.value);
+    if (!repeatable) values.set(fieldKey, field.value);
 
     if (
       field.name === "description" ||
@@ -958,6 +1002,7 @@ function parseTaskRecord(
         line.number,
         filePath,
         diagnostics,
+        epicId,
       );
       if (field.name === "PARENT") {
         parents.push(...(references as WorkflowTaskReference[]));
@@ -990,9 +1035,19 @@ function parseTaskRecord(
       index += 1;
       continue;
     }
-    if (field.name === "label") {
+    if (field.name === "labels") {
+      const parsedLabels = parseLabelArray(field.value, line.number, filePath, diagnostics);
+      labels.push(...parsedLabels);
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `labels [${parsedLabels.join(", ")}]`,
+      });
+    } else if (field.name === "label") {
       labels.push(field.value);
-      formatRoles.set(line.number, { indentation: 12, content: `label ${field.value}`.trimEnd() });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `labels [${field.value}]`.trimEnd(),
+      });
       if (!identifierPattern.test(field.value))
         diagnostic(
           diagnostics,
@@ -1368,5 +1423,22 @@ export function validatePhaseTasks(
 }
 
 export function formatPhaseTasks(source: string, filePath: string): string {
-  return formatArtifact(source, filePath, internalPhaseTasks(source, filePath));
+  const parsed = internalPhaseTasks(source, filePath);
+  const model = parsed.result.model;
+  const localTaskIds = new Set(model.tasks.map(({ id }) => id));
+  const qualifiedLocalTask = /@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)/g;
+  const formatRoles = new Map(
+    [...parsed.formatRoles].map(([line, role]) => [
+      line,
+      {
+        ...role,
+        content: /^(?:PARENT|BLOCKED_BY) \[.*\]$/.test(role.content)
+          ? role.content.replace(qualifiedLocalTask, (reference, epicId: string, taskId: string) =>
+              epicId === model.epicId && localTaskIds.has(taskId) ? `@${taskId}` : reference,
+            )
+          : role.content,
+      },
+    ]),
+  );
+  return formatArtifact(source, filePath, { ...parsed, formatRoles });
 }

@@ -22,7 +22,7 @@ phase P1
             title Specify stable object IDs and qualified references
             status done
             priority P2
-            PARENT [@task.RebuildWorkflow.T1]
+            PARENT [@T1]
             DERIVES_FROM [@plan.RebuildWorkflow.O1]
             acceptance
                 Local and cross-artifact references use the same @-qualified shape.
@@ -31,8 +31,8 @@ phase P1
             title Implement repository-wide graph validation
             status open
             priority P2
-            PARENT [@task.RebuildWorkflow.T1]
-            BLOCKED_BY [@task.RebuildWorkflow.T1A]
+            PARENT [@T1]
+            BLOCKED_BY [@T1A]
             DERIVES_FROM [@plan.RebuildWorkflow.C1, @plan.RebuildWorkflow.C2]
             description
                 Report dangling references, forbidden directions, and dependency cycles.
@@ -42,4 +42,4 @@ phase P1
             title Accept a stable deep insertion key
             status open
             priority P3
-            PARENT [@task.RebuildWorkflow.T1A]
+            PARENT [@T1A]

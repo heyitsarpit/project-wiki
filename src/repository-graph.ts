@@ -87,16 +87,25 @@ function addTaskReferenceDiagnostics(
   reference: WorkflowTaskReference | QualifiedReference,
   source: SourceLocation,
   tasksById: ReadonlySet<string>,
+  taskPathsById: ReadonlyMap<string, string>,
   diagnostics: RepositoryDiagnostic[],
 ): void {
   const epicId = "epicId" in reference ? reference.epicId : reference.artifactId;
   const taskId = "taskId" in reference ? reference.taskId : reference.objectId;
-  if (!taskId || !tasksById.has(key(epicId, taskId))) {
+  const taskKey = taskId ? key(epicId, taskId) : "";
+  const local = "value" in reference && /^@T/.test(reference.value);
+  if (
+    !taskId ||
+    !tasksById.has(taskKey) ||
+    (local && taskPathsById.get(taskKey) !== source.filePath)
+  ) {
     diagnosed(
       diagnostics,
       source,
       "UNRESOLVED_TASK_REFERENCE",
-      `Task reference @task.${epicId}.${taskId ?? ""} does not resolve.`,
+      local
+        ? `Task reference ${reference.value} does not resolve in this file.`
+        : `Task reference @task.${epicId}.${taskId ?? ""} does not resolve.`,
     );
   }
 }
@@ -266,7 +275,11 @@ function resolvedEdges(
 ): TaskEdge[] {
   return references.flatMap((reference) => {
     const to = key(reference.epicId, reference.taskId);
-    return tasks.has(to) ? [{ from, to, filePath, line: reference.line, inherited }] : [];
+    const target = tasks.get(to);
+    const local = /^@T/.test(reference.value);
+    return target && (!local || target.path === filePath)
+      ? [{ from, to, filePath, line: reference.line, inherited }]
+      : [];
   });
 }
 
@@ -513,10 +526,12 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
   ];
   const plansById = indexBy(discovery.plans, (model) => model.id);
   const tasksById = new Set<string>();
+  const taskPathsById = new Map<string, string>();
   for (const phase of discovery.phases) {
     for (const task of phase.model.tasks) {
       const taskKey = key(phase.model.epicId, task.id);
       tasksById.add(taskKey);
+      if (!taskPathsById.has(taskKey)) taskPathsById.set(taskKey, phase.path);
     }
   }
 
@@ -534,6 +549,7 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
         reference,
         { filePath: path, line: reference.line },
         tasksById,
+        taskPathsById,
         diagnostics,
       );
     }
@@ -562,6 +578,7 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
           reference,
           { filePath: path, line: reference.line },
           tasksById,
+          taskPathsById,
           diagnostics,
         );
       }
@@ -574,7 +591,7 @@ function validateReferences(discovery: RepositoryDiscovery): RepositoryDiagnosti
       if (reference.artifactKind === "plan") {
         addPlanReferenceDiagnostics(reference, source, plansById, diagnostics);
       } else if (reference.artifactKind === "task") {
-        addTaskReferenceDiagnostics(reference, source, tasksById, diagnostics);
+        addTaskReferenceDiagnostics(reference, source, tasksById, taskPathsById, diagnostics);
       }
     }
   }
