@@ -2,6 +2,7 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   fmt: {
+    printWidth: 80,
     // Preserve the proposal table layout and byte-exact Markdown round-trip fixtures.
     ignorePatterns: [
       "design/grammar-and-cli-proposal.md",
