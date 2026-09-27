@@ -12,6 +12,7 @@ import type {
 import { LocationLink, Range, type DefinitionParams } from "vscode-languageserver";
 
 import { resolveWorkflowDefinition } from "./definition.js";
+import { WorkflowRepositoryIndex } from "./repository-index.js";
 import { workflowSemanticTokenSpans } from "./semantic-tokens.js";
 import { repositoryDocumentContext } from "./workspace-path.js";
 
@@ -20,7 +21,11 @@ type SemanticCancellationToken = NonNullable<
 >;
 
 export class WorkflowDefinitionProvider implements DefinitionProvider {
-  constructor(private readonly services: LangiumServices) {}
+  private readonly repositoryIndex: WorkflowRepositoryIndex;
+
+  constructor(private readonly services: LangiumServices) {
+    this.repositoryIndex = new WorkflowRepositoryIndex(services);
+  }
 
   async getDefinition(
     document: LangiumDocument,
@@ -30,7 +35,12 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
     if (!context) return undefined;
 
     const source = document.textDocument.getText();
-    const target = await resolveWorkflowDefinition(context.root, source, params.position);
+    const target = await resolveWorkflowDefinition(
+      context.root,
+      source,
+      params.position,
+      this.repositoryIndex,
+    );
     if (!target) return undefined;
 
     const targetUri = pathToFileURL(resolve(context.root, target.path)).toString();

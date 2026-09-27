@@ -1,0 +1,7 @@
+phase P1
+    title Core model
+    tasks
+        T1A
+            title Resolve references
+            status open
+            DERIVES_FROM [@plan.RebuildWorkflow.O1]

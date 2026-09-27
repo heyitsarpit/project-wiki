@@ -1,0 +1,4 @@
+plan RebuildWorkflow
+    status active
+    outcomes
+        O1 Stable identifiers resolve.

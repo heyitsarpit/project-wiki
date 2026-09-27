@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import { parseLayout, type SourceLine } from "../parser.js";
 import { discoverRepository, type RepositoryDiscovery } from "../repository-discovery.js";
 import { qualifiedReferenceTokens } from "./reference-tokens.js";
+import type { WorkflowRepositoryIndex } from "./repository-index.js";
 
 export interface WorkflowDefinitionTarget {
   /** Repository-relative POSIX path. */
@@ -36,6 +37,16 @@ async function hasCurrentSpecIndex(root: string, discovery: RepositoryDiscovery)
   } catch {
     return false;
   }
+}
+
+function hasCurrentSpecIndexContent(
+  discovery: RepositoryDiscovery,
+  specIndexContent: string | undefined,
+): boolean {
+  if (specIndexContent === undefined) return false;
+  const paths = discovery.specs.map(({ path }) => path);
+  const expected = paths.length ? `${paths.join("\n")}\n` : "";
+  return specIndexContent === expected;
 }
 
 function unique<T>(values: readonly T[]): T | undefined {
@@ -71,6 +82,7 @@ export async function resolveWorkflowDefinition(
   workspaceRoot: string,
   source: string,
   position: TextPosition,
+  repositoryIndex?: WorkflowRepositoryIndex,
 ): Promise<WorkflowDefinitionTarget | undefined> {
   if (
     !Number.isInteger(position.line) ||
@@ -93,12 +105,16 @@ export async function resolveWorkflowDefinition(
   const reference = sourceToken.reference;
   const root = resolve(workspaceRoot);
   try {
-    const discovery = await discoverRepository(root);
+    const repositorySnapshot = repositoryIndex ? await repositoryIndex.get(root) : undefined;
+    const discovery = repositorySnapshot?.discovery ?? (await discoverRepository(root));
     const linesByPath = new Map<string, readonly SourceLine[]>();
     const readTarget = async (path: string, line: number, identifier: string) => {
       let lines = linesByPath.get(path);
       if (!lines) {
-        lines = parseLayout(await readFile(join(root, path), "utf8")).lines;
+        const text =
+          repositorySnapshot?.source.contents.get(path) ??
+          (await readFile(join(root, path), "utf8"));
+        lines = parseLayout(text).lines;
         linesByPath.set(path, lines);
       }
       return declaration(path, line, identifier, linesByPath);
@@ -106,7 +122,10 @@ export async function resolveWorkflowDefinition(
 
     let target: WorkflowDefinitionTarget | undefined;
     if (reference.artifactKind === "spec") {
-      if (!(await hasCurrentSpecIndex(root, discovery))) return undefined;
+      const hasIndex = repositorySnapshot
+        ? hasCurrentSpecIndexContent(discovery, repositorySnapshot.specIndexContent)
+        : await hasCurrentSpecIndex(root, discovery);
+      if (!hasIndex) return undefined;
       const spec = unique(
         discovery.specs.filter(({ model }) => model.name === reference.artifactId),
       );

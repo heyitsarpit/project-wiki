@@ -83,19 +83,38 @@ test("workflow TextMate grammar scopes syntax roles and indentation boundaries",
       -1,
       `fixture line ${expectedToken.line} is missing ${expectedToken.text}`,
     );
-    const token = tokensByLine[expectedToken.line - 1]?.find(
-      ({ startIndex, endIndex }) => start >= startIndex && start < endIndex,
+    const end = start + expectedToken.text.length;
+    const coveringTokens = (tokensByLine[expectedToken.line - 1] ?? []).filter(
+      ({ startIndex, endIndex }) => endIndex > start && startIndex < end,
     );
-    assert.ok(token, `no token covers ${expectedToken.text} on line ${expectedToken.line}`);
     assert.ok(
-      token.scopes.includes(expectedToken.scope),
-      `${expectedToken.text} on line ${expectedToken.line} should include ${expectedToken.scope}, got ${token.scopes.join(" ")}`,
+      coveringTokens.length,
+      `no token covers ${expectedToken.text} on line ${expectedToken.line}`,
+    );
+
+    let coveredUntil = start;
+    for (const token of coveringTokens) {
+      assert.ok(
+        token.startIndex <= coveredUntil,
+        `${expectedToken.text} has an uncovered character at ${coveredUntil} on line ${expectedToken.line}`,
+      );
+      assert.ok(
+        token.scopes.includes(expectedToken.scope),
+        `${expectedToken.text} on line ${expectedToken.line} should include ${expectedToken.scope} across its full span, got ${token.scopes.join(" ")}`,
+      );
+      coveredUntil = Math.max(coveredUntil, token.endIndex);
+    }
+    assert.ok(
+      coveredUntil >= end,
+      `${expectedToken.text} is only tokenized through ${coveredUntil} on line ${expectedToken.line}`,
     );
     if (expectedToken.notScope) {
-      assert.ok(
-        !token.scopes.includes(expectedToken.notScope),
-        "scope should end at line " + expectedToken.line + ": " + expectedToken.notScope,
-      );
+      for (const token of coveringTokens) {
+        assert.ok(
+          !token.scopes.includes(expectedToken.notScope),
+          "scope should end at line " + expectedToken.line + ": " + expectedToken.notScope,
+        );
+      }
     }
   }
 });

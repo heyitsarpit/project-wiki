@@ -86,3 +86,20 @@ test("definition resolution rejects unknown, out-of-range, and unindexed referen
     undefined,
   );
 });
+
+test("definition reference ranges exclude the character before and after the token", async (t) => {
+  const root = await fixtureRepository(t);
+  const reference = "@spec.AlphaSpec.R1";
+  const source = referenceSource(reference);
+  const start = source.indexOf(reference);
+  const end = start + reference.length;
+
+  assert.equal(
+    await resolveWorkflowDefinition(root, source, { line: 0, character: start - 1 }),
+    undefined,
+  );
+  assert.equal(
+    await resolveWorkflowDefinition(root, source, { line: 0, character: end }),
+    undefined,
+  );
+});

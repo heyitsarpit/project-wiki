@@ -34,6 +34,20 @@ export async function repositoryDocumentContext(
   documentUri: URI,
 ): Promise<RepositoryDocumentContext | undefined> {
   const documentPath = documentUri.fsPath;
+
+  let indexedDirectory = dirname(documentPath);
+  while (true) {
+    if (await hasRegularSpecIndex(indexedDirectory)) {
+      const path = relative(indexedDirectory, documentPath);
+      if (path && path !== ".." && !path.startsWith(`..${sep}`)) {
+        return { root: indexedDirectory, path: path.split(sep).join("/") };
+      }
+    }
+    const parent = dirname(indexedDirectory);
+    if (parent === indexedDirectory) break;
+    indexedDirectory = parent;
+  }
+
   const folders = services.shared.workspace.WorkspaceManager.workspaceFolders ?? [];
   const folderRoots = folders
     .map((folder) => toFilePath(folder.uri))
