@@ -232,8 +232,39 @@ function projectTask(record: TaskRecord, readiness?: ReadinessProjection) {
     ...(record.task.description ? { description: record.task.description } : {}),
     parent: record.task.parent.map(({ value }) => value),
     blockedBy: record.task.blockedBy.map(({ value }) => value),
+    derivesFrom: record.task.derivesFrom.map(({ value }) => value),
+    satisfies: record.task.satisfies.map(({ value }) => value),
     ...(readiness ? { readiness: projectReadiness(readiness) } : {}),
   };
+}
+
+function referenceHumanLines(
+  label: string,
+  references: readonly { readonly value: string }[],
+  indent: number,
+): string[] {
+  if (!references.length) return [];
+  return [
+    `${" ".repeat(indent)}${label}: ${references
+      .map(({ value }) => escapeTerminalControls(value))
+      .join(", ")}`,
+  ];
+}
+
+function taskReferenceHumanLines(record: TaskRecord, indent: number): string[] {
+  return [
+    ...referenceHumanLines("Parent", record.task.parent, indent),
+    ...referenceHumanLines("Blocked by", record.task.blockedBy, indent),
+    ...referenceHumanLines("Derived from", record.task.derivesFrom, indent),
+    ...referenceHumanLines("Satisfies", record.task.satisfies, indent),
+  ];
+}
+
+function epicReferenceHumanLines(epic: EpicModel, indent: number): string[] {
+  return [
+    ...referenceHumanLines("Blocked by", epic.blockedBy, indent),
+    ...referenceHumanLines("Derived from", epic.derivesFrom, indent),
+  ];
 }
 
 function taskHumanLine(record: TaskRecord, indent = 0): string {
@@ -256,6 +287,7 @@ function projectEpic(epic: EpicModel) {
     status: epic.status,
     ...(epic.description ? { description: epic.description } : {}),
     blockedBy: epic.blockedBy.map(({ value }) => value),
+    derivesFrom: epic.derivesFrom.map(({ value }) => value),
   };
 }
 
@@ -312,6 +344,7 @@ function taskSubtree(
   while (stack.length) {
     const current = stack.pop()!;
     humanLines.push(taskHumanLine(current.record, current.indent));
+    humanLines.push(...taskReferenceHumanLines(current.record, current.indent + 2));
     const children =
       childrenByTask.get(taskIdentity(current.record.epicId, current.record.task.id)) ?? [];
     const pendingChildren: Array<{
@@ -389,6 +422,11 @@ function listHandler(
   if (kind === "epic" && (input.ready || input.blocked)) {
     return Effect.sync(() => {
       state.exitCode = usageError("--ready and --blocked require task listing.", queryListUsage);
+    });
+  }
+  if (kind === "task" && input.ready && input.blocked) {
+    return Effect.sync(() => {
+      state.exitCode = usageError("--ready and --blocked cannot be combined.", queryListUsage);
     });
   }
   if (
@@ -558,7 +596,7 @@ function showHandler(
           human: `${subtree.humanLines.join("\n")}\n`,
         };
       }
-      const humanLines = [taskHumanLine(selected)];
+      const humanLines = [taskHumanLine(selected), ...taskReferenceHumanLines(selected, 2)];
       if (readiness) {
         humanLines.push(`  Ready: ${readiness.ready ? "yes" : "no"}`);
         if (readiness.reasons.length) humanLines.push(`  Reasons: ${readiness.reasons.join(", ")}`);
@@ -595,7 +633,7 @@ function showHandler(
             .map((record) => projectTask(record)),
         })),
       };
-      const humanLines = [epicHumanLine(epic)];
+      const humanLines = [epicHumanLine(epic), ...epicReferenceHumanLines(epic, 2)];
       if (progress) humanLines.push(progressHumanLine(progress));
       if (input.tree) {
         for (const phase of phases) {
@@ -605,6 +643,12 @@ function showHandler(
             .sort((left, right) => compareNaturalId(left.id, right.id))) {
             humanLines.push(
               `    ${taskHumanLine({ epicId: phase.epicId, phaseId: phase.id, filePath: phase.filePath, task })}`,
+            );
+            humanLines.push(
+              ...taskReferenceHumanLines(
+                { epicId: phase.epicId, phaseId: phase.id, filePath: phase.filePath, task },
+                6,
+              ),
             );
           }
         }
@@ -635,7 +679,12 @@ function showHandler(
     const tasks = records.map((record) => projectTask(record));
     const humanLines = [phaseHumanLine(phase)];
     if (progress) humanLines.push(progressHumanLine(progress));
-    if (input.tree) humanLines.push(...records.map((record) => `  ${taskHumanLine(record)}`));
+    if (input.tree) {
+      for (const record of records) {
+        humanLines.push(`  ${taskHumanLine(record)}`);
+        humanLines.push(...taskReferenceHumanLines(record, 4));
+      }
+    }
     return {
       data: input.tree
         ? { tree: { ...projectPhase(phase), tasks }, progress }

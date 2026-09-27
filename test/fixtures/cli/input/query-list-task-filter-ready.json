@@ -40,7 +40,8 @@
       "backend",
       "--ready",
       "--json"
-    ]
+    ],
+    ["query", "list", "task", "--ready", "--blocked", "--json"]
   ],
   "files": {
     "spec.index": "",

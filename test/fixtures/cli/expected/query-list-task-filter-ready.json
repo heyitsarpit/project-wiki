@@ -21,11 +21,17 @@
             "labels": ["backend"],
             "parent": [],
             "blockedBy": [],
+            "derivesFrom": [],
+            "satisfies": [],
             "readiness": { "ready": true, "reasons": [] }
           }
         ]
       },
       "stderr": ""
+    },
+    {
+      "status": 2,
+      "stderrContains": ["--ready and --blocked cannot be combined.", "Usage: workflow query list"]
     }
   ],
   "repositoryState": "unchanged"

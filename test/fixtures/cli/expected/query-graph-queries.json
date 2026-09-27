@@ -19,6 +19,8 @@
           "labels": [],
           "parent": ["@task.Demo.T9"],
           "blockedBy": [],
+          "derivesFrom": [],
+          "satisfies": [],
           "readiness": {
             "ready": false,
             "reasons": ["unresolved-blocker"],
@@ -30,7 +32,7 @@
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n  @task.Demo.T1 [open P2] Child inherits blocker\n  @task.Demo.T2 [open P3] Second child\n",
+      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n  @task.Demo.T1 [open P2] Child inherits blocker\n    Parent: @task.Demo.T9\n  @task.Demo.T2 [open P3] Second child\n    Parent: @task.Demo.T9\n",
       "stderr": ""
     },
     {
@@ -41,6 +43,14 @@
     {
       "status": 0,
       "stdoutJson": {
+        "epic": {
+          "kind": "epic",
+          "id": "Demo",
+          "title": "Demo workflow",
+          "status": "active",
+          "blockedBy": [],
+          "derivesFrom": ["@plan.SourcePlan.O1"]
+        },
         "progress": {
           "totalLeafTasks": 3,
           "unfinishedLeafTasks": 3,
@@ -53,7 +63,11 @@
     },
     {
       "status": 0,
-      "stdoutContains": ["\"id\":\"Demo\"", "\"title\":\"Demo workflow\""],
+      "stdoutContains": [
+        "\"id\":\"Demo\"",
+        "\"title\":\"Demo workflow\"",
+        "\"derivesFrom\":[\"@plan.SourcePlan.O1\"]"
+      ],
       "stderr": ""
     },
     {
@@ -75,6 +89,8 @@
           "labels": [],
           "parent": [],
           "blockedBy": ["@task.Other.T9"],
+          "derivesFrom": ["@plan.SourcePlan.O1"],
+          "satisfies": ["@plan.SourcePlan.O1"],
           "readiness": {
             "ready": false,
             "reasons": ["not-leaf", "unresolved-blocker"],
@@ -97,6 +113,16 @@
     {
       "status": 0,
       "stdout": "@task.Demo.T9 [open P1] Blocked parent\n@task.Demo.T1 [open P2] Child inherits blocker\n@task.Demo.T2 [open P3] Second child\n",
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdout": "@epic.Demo [active] Demo workflow\n  Derived from: @plan.SourcePlan.O1\nProgress: 3 leaf tasks; 3 unfinished, 0 finished, 0 tombstones; open=3\n",
       "stderr": ""
     }
   ],
