@@ -13,11 +13,11 @@ requirements
         must preserve fence surroundings
 owner MarkdownService
     invariants
-        I1 The embedded invariant cites [@spec.MarkdownMigration.R1]
+        I1 The embedded invariant cites [@R1]
 coverage
-    @spec.MarkdownMigration.R1
-        enforced-by [@spec.MarkdownMigration.I1]
-        proven-by [@spec.MarkdownMigration.T1]
+    @R1
+        enforced-by [@I1]
+        proven-by [@T1]
 tests
     T1 embedded proof
 ```
