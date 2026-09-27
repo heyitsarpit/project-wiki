@@ -1,0 +1,18 @@
+phase P1
+    title Foundation
+
+    tasks
+        T01
+            title Leading zero task
+            status open
+            priority P2
+
+        T1
+            title Parent task
+            status open
+            priority P2
+
+        T2
+            title Later task
+            status open
+            priority P2

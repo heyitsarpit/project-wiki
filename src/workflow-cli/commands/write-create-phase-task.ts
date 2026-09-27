@@ -319,7 +319,7 @@ function compareTaskIds(left: string, right: string): number {
             : 0;
     if (comparison !== 0) return comparison;
   }
-  return leftSegments.length - rightSegments.length;
+  return leftSegments.length - rightSegments.length || compareRepositoryText(left, right);
 }
 
 function sourceBlock(name: string, value: string): string {
@@ -503,7 +503,8 @@ async function createTask(
       const afterLines = lines.slice(insertionLine);
       while (afterLines[0]?.trim() === "") afterLines.shift();
       const after = afterLines.join("\n");
-      rawContent = `${before}\n\n${taskSource}\n\n${after}`;
+      const separator = phase.model.tasks.some((task) => task.line < nextTask.line) ? "\n\n" : "\n";
+      rawContent = `${before}${separator}${taskSource}\n\n${after}`;
     } else {
       const separator = phase.model.tasks.length === 0 ? "\n" : "\n\n";
       rawContent = `${originalContent.trimEnd()}${separator}${taskSource}\n`;

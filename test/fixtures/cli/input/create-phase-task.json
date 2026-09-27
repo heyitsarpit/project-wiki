@@ -218,6 +218,36 @@
       }
     },
     {
+      "name": "task-leading-zero-ID-uses-text-tie-break",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--id",
+        "T01",
+        "--set",
+        "title=Leading zero task",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/ordered-P1.task"
+        }
+      }
+    },
+    {
       "name": "task-explicit-T1B-inserts-after-T1A",
       "args": [
         "write",

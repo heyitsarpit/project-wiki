@@ -82,6 +82,18 @@
       }
     },
     {
+      "name": "task-leading-zero-ID-uses-text-tie-break",
+      "status": 0,
+      "stdout": "Created task @task.Build.T01 at workflow/tasks/Build/P1.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../expected/create-phase-task/task-T01.task"
+        }
+      }
+    },
+    {
       "name": "task-explicit-T1B-inserts-after-T1A",
       "status": 0,
       "stdout": "Created task @task.Build.T1B at workflow/tasks/Build/P1.task.\n",
