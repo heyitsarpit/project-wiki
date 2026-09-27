@@ -210,6 +210,125 @@ test("phase references accept bare same-file tasks and format redundant local qu
   assert.match(formatPhaseTasks(source, path), /blocked_by \[@T1\]/);
 });
 
+test("qualified groups expand across Epic and task relationships without changing order or kind", () => {
+  const epicPath = "workflow/tasks/Example/epic.task";
+  const epicSource = [
+    "epic Example",
+    "    title Group references",
+    "    status active",
+    "    blocked_by @task.Blockers.{T2,T1}",
+    "    derives_from @plan.Roadmap.{O2,O1}",
+    "",
+  ].join("\n");
+  const epic = parseEpicTask(epicSource, epicPath);
+  assert.deepEqual(epic.diagnostics, []);
+  assert.deepEqual(
+    epic.model.blockedBy.map(({ value }) => value),
+    ["@task.Blockers.T2", "@task.Blockers.T1"],
+  );
+  assert.deepEqual(
+    epic.model.derivesFrom.map(({ value }) => value),
+    ["@plan.Roadmap.O2", "@plan.Roadmap.O1"],
+  );
+  const formattedEpic = formatEpicTask(epicSource, epicPath);
+  assert.equal(formatEpicTask(formattedEpic, epicPath), formattedEpic);
+  assert.match(formattedEpic, /blocked_by @task\.Blockers\.\{T2,T1\}/);
+  assert.match(formattedEpic, /derives_from @plan\.Roadmap\.\{O2,O1\}/);
+
+  const phasePath = "workflow/tasks/Example/P1.task";
+  const phaseSource = [
+    "phase P1",
+    "    title Group references",
+    "    tasks",
+    "        T1",
+    "            title First task",
+    "            status done",
+    "            priority high",
+    "        T2",
+    "            title Second task",
+    "            status open",
+    "            priority high",
+    "        T3",
+    "            title Task with grouped references",
+    "            status open",
+    "            priority high",
+    "            parent @task.Example.{T1}",
+    "            blocked_by @task.Example.{T1,T2}",
+    "            derives_from @plan.Roadmap.{D1,C1}",
+    "            satisfies @plan.Roadmap.{O2,O1}",
+    "",
+  ].join("\n");
+  const phase = parsePhaseTasks(phaseSource, phasePath);
+  assert.deepEqual(phase.diagnostics, []);
+  const groupedTask = phase.model.tasks[2]!;
+  assert.deepEqual(groupedTask.parent.map(({ value }) => value), ["@task.Example.T1"]);
+  assert.deepEqual(groupedTask.blockedBy.map(({ value }) => value), [
+    "@task.Example.T1",
+    "@task.Example.T2",
+  ]);
+  assert.deepEqual(groupedTask.derivesFrom.map(({ value }) => value), [
+    "@plan.Roadmap.D1",
+    "@plan.Roadmap.C1",
+  ]);
+  assert.deepEqual(groupedTask.satisfies.map(({ value }) => value), [
+    "@plan.Roadmap.O2",
+    "@plan.Roadmap.O1",
+  ]);
+
+  const expandedSource = phaseSource
+    .replace("parent @task.Example.{T1}", "parent [@task.Example.T1]")
+    .replace(
+      "blocked_by @task.Example.{T1,T2}",
+      "blocked_by [@task.Example.T1, @task.Example.T2]",
+    )
+    .replace(
+      "derives_from @plan.Roadmap.{D1,C1}",
+      "derives_from [@plan.Roadmap.D1, @plan.Roadmap.C1]",
+    )
+    .replace(
+      "satisfies @plan.Roadmap.{O2,O1}",
+      "satisfies [@plan.Roadmap.O2, @plan.Roadmap.O1]",
+    );
+  const expanded = parsePhaseTasks(expandedSource, phasePath);
+  assert.deepEqual(expanded.diagnostics, []);
+  assert.deepEqual(groupedTask, expanded.model.tasks[2]);
+
+  const formattedPhase = formatPhaseTasks(phaseSource, phasePath);
+  assert.equal(formatPhaseTasks(formattedPhase, phasePath), formattedPhase);
+  assert.match(formattedPhase, /parent \[@T1\]/);
+  assert.match(formattedPhase, /blocked_by \[@T1, @T2\]/);
+  assert.match(formattedPhase, /derives_from @plan\.Roadmap\.\{D1,C1\}/);
+  assert.match(formattedPhase, /satisfies @plan\.Roadmap\.\{O2,O1\}/);
+
+  const overfullParent = phaseSource.replace(
+    "parent @task.Example.{T1}",
+    "parent @task.Example.{T1,T2}",
+  );
+  const overfullParentArray = phaseSource.replace(
+    "parent @task.Example.{T1}",
+    "parent [@task.Example.T1, @task.Example.T2]",
+  );
+  assert.deepEqual(
+    validatePhaseTasks(overfullParent, phasePath).diagnostics.map(({ code }) => code),
+    validatePhaseTasks(overfullParentArray, phasePath).diagnostics.map(({ code }) => code),
+  );
+  assert.ok(
+    validatePhaseTasks(overfullParent, phasePath).diagnostics.some(
+      ({ code }) => code === "TASK_PARENT_CARDINALITY",
+    ),
+  );
+
+  const malformed = validatePhaseTasks(
+    phaseSource.replace(
+      "blocked_by @task.Example.{T1,T2}",
+      "blocked_by @task.Example.{T1,}",
+    ),
+    phasePath,
+  );
+  assert.ok(malformed.diagnostics.some(({ code }) => code === "REFERENCE_ARRAY"));
+  assert.deepEqual(malformed.model.tasks[2]?.blockedBy, []);
+});
+
 test("phase formatter preserves task addresses in title prose", () => {
   const path = "workflow/tasks/Example/P1.task";
   const source = [

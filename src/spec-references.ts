@@ -135,19 +135,72 @@ export function parseReferenceArray(
   value: string,
   context?: ReferenceContext,
 ): QualifiedReference[] | undefined {
-  const match = /^\[\s*(.*?)\s*\]$/.exec(value.trim());
-  if (!match) return undefined;
-  const body = match[1]!.trim();
-  if (!body) return [];
-
-  const targets = body.split(",").map((target) => target.trim());
-  if (targets.some((target) => !target)) return undefined;
+  const targets = expandReferenceArraySyntax(value);
+  if (!targets) return undefined;
   const references = targets.map((target) =>
     context ? parseReference(target, context) : parseQualifiedReference(target),
   );
   return references.every((reference) => reference !== undefined)
     ? (references as QualifiedReference[])
     : undefined;
+}
+
+const sharedPrefixGroupPattern =
+  /^(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}$/;
+
+function splitReferenceArrayItems(value: string): string[] | undefined {
+  const items: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (character === "{") {
+      if (depth !== 0) return undefined;
+      depth = 1;
+    } else if (character === "}") {
+      if (depth !== 1) return undefined;
+      depth = 0;
+    } else if (character === "," && depth === 0) {
+      items.push(value.slice(start, index).trim());
+      start = index + 1;
+    }
+  }
+  if (depth !== 0) return undefined;
+  items.push(value.slice(start).trim());
+  return items.some((item) => !item) ? undefined : items;
+}
+
+function expandReferenceTarget(value: string): string[] | undefined {
+  const group = sharedPrefixGroupPattern.exec(value);
+  if (!group) return /[{}]/.test(value) ? undefined : [value];
+  const members = group[2]!.split(",").map((member) => member.trim());
+  if (!members.length || members.some((member) => !member)) return undefined;
+  const targets = members.map((member) => `${group[1]}.${member}`);
+  return targets.every((target) => parseQualifiedReference(target) !== undefined)
+    ? targets
+    : undefined;
+}
+
+/** Expand an array spelling or qualified shared-prefix group without resolving its targets. */
+export function expandReferenceArraySyntax(value: string): string[] | undefined {
+  const trimmed = value.trim();
+  const array = /^\[\s*(.*?)\s*\]$/.exec(trimmed);
+  let items: string[] | undefined;
+  if (array) {
+    const body = array[1]!.trim();
+    items = body ? splitReferenceArrayItems(body) : [];
+  } else if (sharedPrefixGroupPattern.test(trimmed)) {
+    items = [trimmed];
+  }
+  if (!items) return undefined;
+
+  const targets: string[] = [];
+  for (const item of items) {
+    const expanded = expandReferenceTarget(item);
+    if (!expanded) return undefined;
+    targets.push(...expanded);
+  }
+  return targets;
 }
 
 export function parseReferenceArrayPrefix(value: string):
@@ -174,7 +227,12 @@ export function parseReferenceArrayPrefix(
       readonly suffix: string;
     }
   | undefined {
-  const match = /^\s*(\[[^\]]*\])(?:\s*,\s*(.*))?\s*$/.exec(value);
+  const arrayMatch = /^\s*(\[[^\]]*\])(?:\s*,\s*(.*))?\s*$/.exec(value);
+  const groupMatch =
+    /^\s*((?:@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{[^{}]*\})(?:\s*,\s*(.*))?\s*$/.exec(
+      value,
+    );
+  const match = arrayMatch ?? groupMatch;
   if (!match) return undefined;
   const references = context
     ? parseReferenceArray(match[1]!, context)
@@ -183,9 +241,11 @@ export function parseReferenceArrayPrefix(
 }
 
 export function containsUnqualifiedStableId(value: string): boolean {
-  const withoutQualifiedTargets = value.replace(
-    /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?/g,
-    " ",
-  );
+  const withoutQualifiedTargets = value
+    .replace(/@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}/g, " ")
+    .replace(
+      /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?/g,
+      " ",
+    );
   return /\b(?:FB|RK|ST|R|Q|I|A|T)\d+(?:[A-Z]\d?)*\b/.test(withoutQualifiedTargets);
 }

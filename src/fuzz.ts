@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import {
   decodeWorkflowModelProjection,
   formatPlan,
+  formatPhaseTasks,
   parseEpicTask,
   parsePhaseTasks,
   parsePlan,
@@ -1319,6 +1320,53 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
     return;
   }
 
+  if (scenario.kind === "shared-prefix-references") {
+    const plan = scenario.plan as { readonly id: string; readonly source: string };
+    const planPath = `workflow/plans/${plan.id}.plan`;
+    const parsedPlan = parsePlan(plan.source, planPath);
+    assert.deepEqual(parsedPlan.diagnostics, []);
+    const epicSources = scenario.epics as { readonly id: string; readonly source: string }[];
+    const phaseSources = scenario.phases as {
+      readonly epic: string;
+      readonly id: string;
+      readonly source: string;
+    }[];
+    const discovery = parseGraphSources(epicSources, phaseSources);
+    const withPlan: RepositoryDiscovery = {
+      ...discovery,
+      plans: [{ path: planPath, model: parsedPlan.model, diagnostics: [] }],
+    };
+    const expectedTargets = scenario.expectedTargets as readonly string[];
+    const compactValues = discovery.phases[0]!.model.tasks[0]!.derivesFrom.map(
+      ({ value }) => value,
+    );
+    const expandedValues = discovery.phases[1]!.model.tasks[0]!.derivesFrom.map(
+      ({ value }) => value,
+    );
+
+    assert.deepEqual(compactValues, expectedTargets);
+    assert.deepEqual(expandedValues, expectedTargets);
+    assert.deepEqual(compactValues, expandedValues);
+    assert.ok(
+      discovery.phases.every((phase) =>
+        phase.model.tasks[0]!.derivesFrom.every(({ kind }) => kind === "plan"),
+      ),
+      "derives_from retains its plan-reference direction",
+    );
+    assert.equal(
+      discovery.phases[0]!.model.tasks[0]!.derivesFrom.length,
+      expectedTargets.length,
+    );
+    assert.deepEqual(validateRepository(withPlan), []);
+
+    for (const phase of phaseSources) {
+      const path = `workflow/tasks/${phase.epic}/${phase.id}.task`;
+      const formatted = formatPhaseTasks(phase.source, path);
+      assert.equal(formatPhaseTasks(formatted, path), formatted);
+    }
+    return;
+  }
+
   const epicSources = scenario.epics as { readonly id: string; readonly source: string }[];
   const phaseSources = scenario.phases as {
     readonly epic: string;
@@ -1439,8 +1487,23 @@ function graphScenarioStillFails(candidate: string): boolean {
     ) {
       return false;
     }
+    if (scenario.kind === "shared-prefix-references") {
+      const plan = recordValue(scenario.plan);
+      if (
+        !plan ||
+        typeof plan.id !== "string" ||
+        typeof plan.source !== "string" ||
+        !Array.isArray(scenario.expectedTargets) ||
+        !scenario.expectedTargets.every((target) => typeof target === "string")
+      ) {
+        return false;
+      }
+    }
   }
-  if (scenario.kind !== "invalid-phase") {
+  if (
+    scenario.kind !== "invalid-phase" &&
+    scenario.kind !== "shared-prefix-references"
+  ) {
     try {
       const epicSources = scenario.epics as { readonly id: string; readonly source: string }[];
       const phaseSources = scenario.phases as {
@@ -1563,6 +1626,58 @@ function referenceGraphCase(context: FuzzCaseContext): void {
   ].join("\n");
   const phase = (id: string, taskLines: readonly string[]) =>
     [`phase ${id}`, `    title Generated ${id} phase`, "    tasks", ...taskLines, ""].join("\n");
+  if (context.caseIndex % 64 === 63) {
+    const candidates = ["D1", "C1", "D2", "O1"] as const;
+    const selected = new Set<string>();
+    const targetCount = 2 + context.random.int(3);
+    while (selected.size < targetCount) selected.add(context.random.pick(candidates));
+    const targetIds = [...selected];
+    const targets = targetIds.map((id) => `@plan.FuzzPlan.${id}`);
+    const planSource = [
+      "plan FuzzPlan",
+      "    title Generated reference plan",
+      "    status active",
+      "    goal",
+      "        Supply stable targets for reference expansion.",
+      "    outcomes",
+      "        O1 Shared-prefix group targets remain ordered.",
+      "    decisions",
+      "        D1 The first decision is addressable.",
+      "        D2 The second decision is addressable.",
+      "    constraints",
+      "        C1 The constraint is addressable.",
+      "",
+    ].join("\n");
+    const taskPhase = (phaseId: string, taskId: string, references: string) =>
+      phase(phaseId, [
+        `        ${taskId}`,
+        `            title Generated ${taskId} reference task`,
+        "            status open",
+        "            priority high",
+        `            derives_from ${references}`,
+      ]);
+    const scenario = {
+      kind: "shared-prefix-references",
+      plan: { id: "FuzzPlan", source: planSource },
+      epics: [{ id: "FuzzEpic", source: epicSource }],
+      phases: [
+        {
+          epic: "FuzzEpic",
+          id: "P1",
+          source: taskPhase("P1", "T1", `@plan.FuzzPlan.{${targetIds.join(",")}}`),
+        },
+        {
+          epic: "FuzzEpic",
+          id: "P2",
+          source: taskPhase("P2", "T2", `[${targets.join(", ")}]`),
+        },
+      ],
+      expectedTargets: targets,
+    };
+    context.captureInput(scenario, graphScenarioStillFails);
+    assertGraphScenario(scenario);
+    return;
+  }
   if (mode <= 1) {
     if (mode === 1) {
       const parentBlockerStatus = context.random.pick(["done", "in_progress"] as const);

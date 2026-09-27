@@ -46,6 +46,17 @@ function matching(
   return nodes.filter((node) => pattern.test(node.content.trim()));
 }
 
+function expandSharedPrefixGroups(value: string): string {
+  return value.replace(
+    /(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}/g,
+    (_group, prefix: string, members: string) =>
+      members
+        .split(",")
+        .map((member) => `${prefix}.${member.trim()}`)
+        .join(", "),
+  );
+}
+
 function canonicalLocalReferences(
   value: string,
   model: SpecModel,
@@ -72,7 +83,13 @@ function canonicalLocalReferences(
       value,
     );
   if (arrayField)
-    return `${arrayField[1]}${shorten(arrayField[2]!)}${arrayField[3]}`;
+    return `${arrayField[1]}${shorten(expandSharedPrefixGroups(arrayField[2]!))}${arrayField[3]}`;
+
+  const localGroupField = new RegExp(
+    `^(\\s*(?:supersedes|enforced_by|proven_by|open_by)\\s+)(@spec\\.${model.name}\\.\\{[^{}]*\\})(.*)$`,
+  ).exec(value);
+  if (localGroupField)
+    return `${localGroupField[1]}[${shorten(expandSharedPrefixGroups(localGroupField[2]!))}]${localGroupField[3]}`;
 
   const qualifiedCoverage = new RegExp(
     `^(\\s*)@spec\\.${model.name}\\.(R\\d+)(?=\\s|$)`,
@@ -86,7 +103,7 @@ function canonicalLocalReferences(
   if (model.invariants.some((invariant) => invariant.line === line)) {
     const citation = /(\[[^\]]*\]\s*)$/.exec(value);
     if (citation)
-      return `${value.slice(0, citation.index)}${shorten(citation[1]!)}`;
+      return `${value.slice(0, citation.index)}${shorten(expandSharedPrefixGroups(citation[1]!))}`;
   }
   return value;
 }

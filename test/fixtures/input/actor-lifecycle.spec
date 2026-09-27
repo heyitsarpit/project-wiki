@@ -138,16 +138,16 @@ coverage
    proven_by [@spec.ActorLeaseDisposal.T1]
  @spec.ActorLeaseDisposal.R2
    enforced_by failed preflight rejects only while the atomic re-read remains Idle
-   proven_by [@spec.ActorLeaseDisposal.T1, @spec.ActorLeaseDisposal.T2]
+   proven_by @spec.ActorLeaseDisposal.{T1,T2}
  @spec.ActorLeaseDisposal.R3
-   enforced_by [@spec.ActorLeaseDisposal.I2, @spec.ActorLeaseDisposal.I3], and the single shared settlement
+   enforced_by [@spec.ActorLeaseDisposal.{I2,I3}], and the single shared settlement
    proven_by [@spec.ActorLeaseDisposal.T3]
  @spec.ActorLeaseDisposal.R4
    enforced_by [@spec.ActorLeaseDisposal.I4], and cleanup-before-retirement sequencing
-   proven_by [@spec.ActorLeaseDisposal.T4, @spec.ActorLeaseDisposal.T5]
+   proven_by @spec.ActorLeaseDisposal.{T4,T5}
  @spec.ActorLeaseDisposal.R5
    enforced_by owner-lifetime worker and restored waiter interruption
-   proven_by [@spec.ActorLeaseDisposal.T3, @spec.ActorLeaseDisposal.T6]
+   proven_by @spec.ActorLeaseDisposal.{T3,T6}
 attacks
  A1 two callers both pass the initial Idle read
    blocked_by the atomic claim re-read makes one start and the other join

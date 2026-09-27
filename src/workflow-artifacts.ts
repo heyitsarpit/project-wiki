@@ -1,4 +1,5 @@
 import { parseLayout, type SourceLine } from "./parser.js";
+import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
   EpicModel,
@@ -542,20 +543,17 @@ function referenceArray<T extends WorkflowReference>(
   diagnostics: WorkflowArtifactDiagnostic[],
   parse: (item: string) => T | undefined,
 ): T[] {
-  const trimmed = value.trim();
-  if (!/^\[.*\]$/.test(trimmed)) {
+  const items = expandReferenceArraySyntax(value);
+  if (!items) {
     diagnostic(
       diagnostics,
       filePath,
       "REFERENCE_ARRAY",
       line,
-      "Relationship values must use a bracketed reference array.",
+      "Relationship values must use a bracketed reference array or a qualified shared-prefix group.",
     );
     return [];
   }
-  const content = trimmed.slice(1, -1).trim();
-  if (!content) return [];
-  const items = content.split(",").map((item) => item.trim());
   const values: T[] = [];
   for (const item of items) {
     if (!item) {
@@ -575,12 +573,16 @@ function referenceArray<T extends WorkflowReference>(
 }
 
 function canonicalReferenceArray(value: string): string {
-  const content = value.trim().slice(1, -1).trim();
-  if (!content) return "[]";
-  return `[${content
-    .split(",")
-    .map((item) => item.trim())
-    .join(", ")}]`;
+  const trimmed = value.trim();
+  const group =
+    /^(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}$/.exec(trimmed);
+  if (group) {
+    const members = group[2]!.split(",").map((member) => member.trim());
+    if (members.every(Boolean)) return `${group[1]}.{${members.join(",")}}`;
+  }
+  const items = expandReferenceArraySyntax(trimmed);
+  if (!items) return trimmed;
+  return `[${items.join(", ")}]`;
 }
 
 function typedReferenceArray(
@@ -1437,11 +1439,26 @@ export function formatPhaseTasks(source: string, filePath: string): string {
       line,
       {
         ...role,
-        content: /^(?:parent|blocked_by) \[.*\]$/.test(role.content)
-          ? role.content.replace(qualifiedLocalTask, (reference, epicId: string, taskId: string) =>
-              epicId === model.epicId && localTaskIds.has(taskId) ? `@${taskId}` : reference,
-            )
-          : role.content,
+        content: (() => {
+          const group =
+            /^(parent|blocked_by) (@task\.([A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\})$/.exec(
+              role.content,
+            );
+          if (group && group[3] === model.epicId) {
+            const members = group[4]!.split(",").map((member) => member.trim());
+            if (members.every((member) => localTaskIds.has(member)))
+              return `${group[1]} [${members.map((member) => `@${member}`).join(", ")}]`;
+          }
+          return /^(?:parent|blocked_by) \[.*\]$/.test(role.content)
+            ? role.content.replace(
+                qualifiedLocalTask,
+                (reference, epicId: string, taskId: string) =>
+                  epicId === model.epicId && localTaskIds.has(taskId)
+                    ? `@${taskId}`
+                    : reference,
+              )
+            : role.content;
+        })(),
       },
     ]),
   );

@@ -56,9 +56,9 @@ owner TransactionAttemptLedger
  lifetime concurrent attempts for one actor transaction id
  state active attempts by generation, latest publication generation, and per-attempt preview layers
  invariants
-   I1 each admitted allow attempt owns one completion lifetime until it settles [@spec.AllowTransactionOverlap.R1, @spec.AllowTransactionOverlap.R4]
-   I2 publication ownership moves only to a newer started generation and never moves back [@spec.AllowTransactionOverlap.R2, @spec.AllowTransactionOverlap.R3]
-   I3 stale outcomes cannot replace the current transaction state or publish their routed event [@spec.AllowTransactionOverlap.R2, @spec.AllowTransactionOverlap.R3]
+   I1 each admitted allow attempt owns one completion lifetime until it settles [@spec.AllowTransactionOverlap.{R1,R4}]
+   I2 publication ownership moves only to a newer started generation and never moves back [@spec.AllowTransactionOverlap.{R2,R3}]
+   I3 stale outcomes cannot replace the current transaction state or publish their routed event [@spec.AllowTransactionOverlap.{R2,R3}]
    I4 reconciling one attempt's preview cannot apply its stale returned value or overwrite a newer surviving preview [@spec.AllowTransactionOverlap.R3]
 operations
  submit(transaction: Transaction, params: Params) -> AttemptGeneration
@@ -133,16 +133,16 @@ rules
 coverage
  @spec.AllowTransactionOverlap.R1
    enforced_by [@spec.AllowTransactionOverlap.I1], submit steps 1-2
-   proven_by [@spec.AllowTransactionOverlap.T1, @spec.AllowTransactionOverlap.T2]
+   proven_by @spec.AllowTransactionOverlap.{T1,T2}
  @spec.AllowTransactionOverlap.R2
-   enforced_by [@spec.AllowTransactionOverlap.I2, @spec.AllowTransactionOverlap.I3], observe steps 2-4, publication rule
-   proven_by [@spec.AllowTransactionOverlap.T1, @spec.AllowTransactionOverlap.T2]
+   enforced_by [@spec.AllowTransactionOverlap.{I2,I3}], observe steps 2-4, publication rule
+   proven_by @spec.AllowTransactionOverlap.{T1,T2}
  @spec.AllowTransactionOverlap.R3
-   enforced_by [@spec.AllowTransactionOverlap.I3, @spec.AllowTransactionOverlap.I4], observe step 4
-   proven_by [@spec.AllowTransactionOverlap.T2, @spec.AllowTransactionOverlap.T3]
+   enforced_by [@spec.AllowTransactionOverlap.{I3,I4}], observe step 4
+   proven_by @spec.AllowTransactionOverlap.{T2,T3}
  @spec.AllowTransactionOverlap.R4
    enforced_by [@spec.AllowTransactionOverlap.I1], observe step 1, lifetime rule
-   proven_by [@spec.AllowTransactionOverlap.T1, @spec.AllowTransactionOverlap.T2]
+   proven_by @spec.AllowTransactionOverlap.{T1,T2}
 attacks
  A1 complete older Draft A with failure after Draft B has started
    blocked_by I2 I3; Draft B stays pending and no stale failure is routed

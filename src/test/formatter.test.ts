@@ -42,7 +42,16 @@ test("every recoverable fixture has the same relative path under input and expec
 function semanticProjection(source: string) {
   const model = buildSpecModel(parseLayout(source));
   const local = (value: string) =>
-    value.replaceAll(`@spec.${model.name}.`, "@");
+    value
+      .replace(
+        /(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}/g,
+        (_group, prefix: string, members: string) =>
+          members
+            .split(",")
+            .map((member) => `${prefix}.${member.trim()}`)
+            .join(", "),
+      )
+      .replaceAll(`@spec.${model.name}.`, "@");
   return {
     name: model.name,
     header: model.header,
@@ -164,6 +173,63 @@ test("formatter shortens qualified references that resolve inside the current Sp
   assert.match(formatted, /@plan\.RebuildWorkflow\.O1/);
   assert.match(formatted, /@task\.RebuildWorkflow\.T1A23/);
   assert.doesNotMatch(formatted, /@spec\.QualifiedReferences\./);
+});
+
+test("spec shared-prefix groups validate, expand in order, shorten local targets, and format idempotently", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const source = canonical
+    .replace(
+      "derives_from  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A23]",
+      "derives_from  @plan.RebuildWorkflow.{O1,O2}",
+    )
+    .replace("supersedes  [@R1]", "supersedes  @spec.QualifiedReferences.{R1}")
+    .replace(
+      "I1 local requirement citations retain both spec and object identity [@R1, @R2]",
+      "I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]",
+    )
+    .replace(
+      "enforced_by  [@I1]",
+      "enforced_by  @spec.QualifiedReferences.{I1}, this is the invariant explanation",
+    )
+    .replace(
+      "proven_by    [@T1]",
+      "proven_by    [@spec.QualifiedReferences.{T1}]",
+    );
+  const expected = canonical
+    .replace(
+      "derives_from  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A23]",
+      "derives_from  @plan.RebuildWorkflow.{O1,O2}",
+    )
+    .replace(
+      "enforced_by  [@I1]",
+      "enforced_by  [@I1], this is the invariant explanation",
+    );
+  const checked = validateSpec(parseLayout(source));
+  assert.deepEqual(checked.diagnostics, []);
+  assert.deepEqual(checked.model.header.derivesFrom, [
+    "@plan.RebuildWorkflow.O1",
+    "@plan.RebuildWorkflow.O2",
+  ]);
+  assert.deepEqual(checked.model.requirements[1]?.supersedes, [
+    "@spec.QualifiedReferences.R1",
+  ]);
+  assert.deepEqual(checked.model.invariants[0]?.requirementRefs, [
+    "@spec.QualifiedReferences.R1",
+    "@spec.QualifiedReferences.R2",
+  ]);
+  assert.deepEqual(checked.model.coverage[0]?.enforcedBy, [
+    "@spec.QualifiedReferences.I1",
+  ]);
+  assert.deepEqual(checked.model.coverage[0]?.provenBy, [
+    "@spec.QualifiedReferences.T1",
+  ]);
+
+  const formatted = formatSpec(source);
+  assert.equal(formatted, expected);
+  assert.equal(formatSpec(formatted), formatted);
 });
 
 test("formatter preserves qualified reference text outside typed reference fields", async () => {

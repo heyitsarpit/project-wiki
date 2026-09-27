@@ -7,7 +7,7 @@ phase P1
             priority high
             work_type identity
             labels [event-identity, tenant-ownership]
-            derives_from [@plan.StressPlan.D1, @plan.StressPlan.C1]
+            derives_from @plan.StressPlan.{D1,C1}
             satisfies [@plan.StressPlan.O1]
             description
                 Producers need a key that remains stable through retries, schema upgrades, and storage migration.
@@ -57,7 +57,7 @@ phase P1
             priority high
             work_type identity
             labels [unicode-normalization, collision-reporting]
-            derives_from [@plan.StressPlan.D2, @plan.StressPlan.C2]
+            derives_from @plan.StressPlan.{D2,C2}
             satisfies [@plan.StressPlan.O2]
             parent [@task.StressEpic.T1]
             description
@@ -108,7 +108,7 @@ phase P1
             priority medium
             work_type storage
             labels [conditional-insert, first-writer-preservation]
-            derives_from [@plan.StressPlan.D3, @plan.StressPlan.C3]
+            derives_from @plan.StressPlan.{D3,C3}
             satisfies [@plan.StressPlan.O3]
             parent [@task.StressEpic.T1]
             description
@@ -158,7 +158,7 @@ phase P1
             priority medium
             work_type migration
             labels [checkpointed-batches, collision-quarantine]
-            derives_from [@plan.StressPlan.D4, @plan.StressPlan.C4]
+            derives_from @plan.StressPlan.{D4,C4}
             satisfies [@plan.StressPlan.O4]
             parent [@task.StressEpic.T1]
             description
@@ -210,7 +210,7 @@ phase P1
             priority high
             work_type runtime
             labels [item-and-byte-budgets, per-tenant-accounting]
-            derives_from [@plan.StressPlan.D5, @plan.StressPlan.C5]
+            derives_from @plan.StressPlan.{D5,C5}
             satisfies [@plan.StressPlan.O5]
             parent [@task.StressEpic.T1]
             description
@@ -262,7 +262,7 @@ phase P1
             priority medium
             work_type scheduler
             labels [minimum-service-share, bounded-burst-credit]
-            derives_from [@plan.StressPlan.D6, @plan.StressPlan.C6]
+            derives_from @plan.StressPlan.{D6,C6}
             satisfies [@plan.StressPlan.O6]
             parent [@task.StressEpic.T2]
             description
@@ -312,7 +312,7 @@ phase P1
             priority medium
             work_type storage
             labels [atomic-ledger-receipt, partition-generation]
-            derives_from [@plan.StressPlan.D7, @plan.StressPlan.C7]
+            derives_from @plan.StressPlan.{D7,C7}
             satisfies [@plan.StressPlan.O7]
             parent [@task.StressEpic.T2]
             description
@@ -363,7 +363,7 @@ phase P1
             priority low
             work_type data
             labels [content-digest, data-class-retention]
-            derives_from [@plan.StressPlan.D8, @plan.StressPlan.C8]
+            derives_from @plan.StressPlan.{D8,C8}
             satisfies [@plan.StressPlan.O8]
             parent [@task.StressEpic.T2]
             description
@@ -412,7 +412,7 @@ phase P1
             priority high
             work_type contracts
             labels [registry-snapshot, adjacent-version-support]
-            derives_from [@plan.StressPlan.D9, @plan.StressPlan.C9]
+            derives_from @plan.StressPlan.{D9,C9}
             satisfies [@plan.StressPlan.O9]
             parent [@task.StressEpic.T1]
             description
@@ -462,7 +462,7 @@ phase P1
             priority medium
             work_type contracts
             labels [signed-approval, offline-cache-policy]
-            derives_from [@plan.StressPlan.D10, @plan.StressPlan.C10]
+            derives_from @plan.StressPlan.{D10,C10}
             satisfies [@plan.StressPlan.O10]
             parent [@task.StressEpic.T3]
             description
@@ -512,7 +512,7 @@ phase P1
             priority medium
             work_type operations
             labels [reason-taxonomy, payload-redaction]
-            derives_from [@plan.StressPlan.D11, @plan.StressPlan.C11]
+            derives_from @plan.StressPlan.{D11,C11}
             satisfies [@plan.StressPlan.O11]
             parent [@task.StressEpic.T3]
             description
@@ -562,7 +562,7 @@ phase P1
             priority low
             work_type contracts
             labels [contract-matrix, deprecation-notice]
-            derives_from [@plan.StressPlan.D12, @plan.StressPlan.C12]
+            derives_from @plan.StressPlan.{D12,C12}
             satisfies [@plan.StressPlan.O12]
             parent [@task.StressEpic.T3]
             description
@@ -613,7 +613,7 @@ phase P1
             priority high
             work_type delivery
             labels [stable-message-identity, fenced-relay-lease]
-            derives_from [@plan.StressPlan.D13, @plan.StressPlan.C13]
+            derives_from @plan.StressPlan.{D13,C13}
             satisfies [@plan.StressPlan.O13]
             parent [@task.StressEpic.T2]
             description
@@ -664,7 +664,7 @@ phase P1
             priority medium
             work_type delivery
             labels [dedupe-key, receipt-lookup]
-            derives_from [@plan.StressPlan.D14, @plan.StressPlan.C14]
+            derives_from @plan.StressPlan.{D14,C14}
             satisfies [@plan.StressPlan.O14]
             parent [@task.StressEpic.T4]
             description
@@ -712,7 +712,7 @@ phase P1
             priority medium
             work_type replay
             labels [start-and-end-bounds, chunk-ledger]
-            derives_from [@plan.StressPlan.D15, @plan.StressPlan.C15]
+            derives_from @plan.StressPlan.{D15,C15}
             satisfies [@plan.StressPlan.O15]
             parent [@task.StressEpic.T4]
             description
@@ -764,7 +764,7 @@ phase P1
             priority low
             work_type audit
             labels [append-only-action-receipt, safe-payload-linkage]
-            derives_from [@plan.StressPlan.D16, @plan.StressPlan.C16]
+            derives_from @plan.StressPlan.{D16,C16}
             satisfies [@plan.StressPlan.O16]
             parent [@task.StressEpic.T4]
             description

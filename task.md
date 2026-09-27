@@ -172,7 +172,7 @@ These are ordered, independently reviewable follow-ups. The standard execution p
     - **Slices:** Migrate `.spec` field keys and workflow task/Epic fields plus priority in separate parser/formatter slices. Migrate each side's paired repository fixtures with its parser slice; finish with the workflow examples, grammar notes, and repository-owned fixture audit. Defer VS Code extension code and presentation fixtures to T5 after T1L, but migrate `.spec` documents used as shared repository fixtures with the core parser.
     - **Depends/contracts:** T1I, T1A–T1C, and BUILD_PLAN.md “Approved artifact syntax and formatting”.
 
-13. [ ] **T1K — Expand shared-prefix reference groups as arrays.** Parse approved brace groups such as `derives_from @plan.RebuildWorkflow.{D1,C1}` into the ordered semantic reference array they represent.
+13. [x] **T1K — Expand shared-prefix reference groups as arrays.** Parse approved brace groups such as `derives_from @plan.RebuildWorkflow.{D1,C1}` into the ordered semantic reference array they represent.
     - **TDD/migration acceptance:** Assert brace groups and their expanded arrays resolve and validate to the same ordered targets, preserve relationship direction/cardinality, and format idempotently. Cover malformed groups and migrate paired fixtures, documentation/artifact examples, and stress-repository references to the approved compact form.
     - **Depends/contracts:** T1I, T1D–T1F, and BUILD_PLAN.md “References and graph behavior”.
 

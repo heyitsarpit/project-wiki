@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseReference, parseReferenceArray } from "../spec-references.js";
+import {
+  containsUnqualifiedStableId,
+  parseReference,
+  parseReferenceArray,
+  parseReferenceArrayPrefix,
+} from "../spec-references.js";
 
 test("reference parser accepts bare stable IDs with their artifact candidates", () => {
   assert.deepEqual(parseReference("@T1"), {
@@ -58,5 +63,92 @@ test("reference arrays bind bare IDs to their physical artifact context", () => 
         objectId: "D2",
       },
     ],
+  );
+});
+
+test("shared-prefix reference groups expand to ordered qualified references", () => {
+  assert.deepEqual(
+    parseReferenceArray("@plan.RebuildWorkflow.{D1,C1}"),
+    [
+      {
+        target: "@plan.RebuildWorkflow.D1",
+        artifactKind: "plan",
+        artifactId: "RebuildWorkflow",
+        objectId: "D1",
+      },
+      {
+        target: "@plan.RebuildWorkflow.C1",
+        artifactKind: "plan",
+        artifactId: "RebuildWorkflow",
+        objectId: "C1",
+      },
+    ],
+  );
+});
+
+test("shared-prefix groups work inside arrays and preserve their order among other targets", () => {
+  assert.deepEqual(
+    parseReferenceArray("[@plan.RebuildWorkflow.{D1, C1}, @task.Other.T3]")?.map(
+      ({ target }) => target,
+    ),
+    ["@plan.RebuildWorkflow.D1", "@plan.RebuildWorkflow.C1", "@task.Other.T3"],
+  );
+  assert.deepEqual(
+    parseReferenceArrayPrefix(
+      "@spec.Example.{R1,R2}, additional evidence",
+      { artifactKind: "spec", artifactId: "Example" },
+    ),
+    {
+      references: [
+        {
+          target: "@spec.Example.R1",
+          artifactKind: "spec",
+          artifactId: "Example",
+          objectId: "R1",
+          specObjectKind: "R",
+        },
+        {
+          target: "@spec.Example.R2",
+          artifactKind: "spec",
+          artifactId: "Example",
+          objectId: "R2",
+          specObjectKind: "R",
+        },
+      ],
+      suffix: "additional evidence",
+    },
+  );
+});
+
+test("malformed and partial shared-prefix groups are rejected", () => {
+  for (const value of [
+    "@plan.RebuildWorkflow.{D1,}",
+    "@plan.RebuildWorkflow.{,D1}",
+    "@plan.RebuildWorkflow.{D1,C1",
+    "@plan.RebuildWorkflow.{D1,{C1}}",
+    "[@plan.RebuildWorkflow.{D1,C1},]",
+    "@RebuildWorkflow.{D1,C1}",
+  ]) {
+    assert.equal(parseReferenceArray(value), undefined, value);
+  }
+});
+
+test("groups preserve duplicate members, authored order, and case-sensitive IDs", () => {
+  assert.deepEqual(
+    parseReferenceArray("@plan.RebuildWorkflow.{C1,D1,C1}")?.map(({ target }) => target),
+    ["@plan.RebuildWorkflow.C1", "@plan.RebuildWorkflow.D1", "@plan.RebuildWorkflow.C1"],
+  );
+  assert.deepEqual(
+    parseReferenceArray("@task.Example.{T1A,T1a}")?.map(({ target }) => target),
+    ["@task.Example.T1A", "@task.Example.T1a"],
+  );
+  assert.equal(parseReferenceArray("@PLAN.RebuildWorkflow.{D1,C1}"), undefined);
+  assert.equal(
+    containsUnqualifiedStableId("reference @spec.Example.{R1,R2} only"),
+    false,
+  );
+  assert.equal(
+    containsUnqualifiedStableId("reference @spec.Example.{R1,R2} and unqualified T3"),
+    true,
   );
 });

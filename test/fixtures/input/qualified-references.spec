@@ -15,7 +15,7 @@ open
     Q1 further proof for R2 is not available in this fixture
 owner QualifiedOwner
     invariants
-        I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.R1, @spec.QualifiedReferences.R2]
+        I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]
 coverage
     @spec.QualifiedReferences.R1
         enforced_by [@spec.QualifiedReferences.I1]

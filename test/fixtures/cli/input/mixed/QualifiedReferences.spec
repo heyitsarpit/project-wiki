@@ -19,7 +19,7 @@ open
 
 owner QualifiedOwner
     invariants
-        I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.R1, @spec.QualifiedReferences.R2]
+        I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]
 
 coverage
     @spec.QualifiedReferences.R1
