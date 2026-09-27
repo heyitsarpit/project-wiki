@@ -4,4 +4,4 @@ phase P1
         T1A
             title Referenced migration task
             status done
-            priority P2
+            priority medium

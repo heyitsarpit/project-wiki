@@ -5,20 +5,20 @@ phase P1
         T1
             title Parent task
             status open
-            priority P2
+            priority medium
 
         T1A
             title Child task
             status open
-            priority P2
+            priority medium
 
         T1A1A2B
             title Deep task
             status open
-            priority P2
-            PARENT [@T1A]
+            priority medium
+            parent [@T1A]
 
         T2
             title Later task
             status open
-            priority P2
+            priority medium

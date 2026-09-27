@@ -5,15 +5,15 @@
           T3
               title Retain a deleted task until references are cleared
               status tombstone
-              priority P4
-              PARENT []
-              BLOCKED_BY [@task.RebuildWorkflow.T1, @task.Other.T99]
-              DERIVES_FROM [@plan.RebuildWorkflow, @plan.Other.D2]
-              SATISFIES [@plan.RebuildWorkflow.O2]
-              work-type maintenance
+              priority low
+              parent []
+              blocked_by [@task.RebuildWorkflow.T1, @task.Other.T99]
+              derives_from [@plan.RebuildWorkflow, @plan.Other.D2]
+              satisfies [@plan.RebuildWorkflow.O2]
+              work_type maintenance
               assignee arpit
               labels [cleanup, migration]
-              defer-until 2026-10-01
+              defer_until 2026-10-01
               description
                   Keep its logical address resolvable until incoming relationships disappear.
 
@@ -22,7 +22,7 @@
                   The retained task satisfies blockers and is excluded from active-work progress.
               comment 2026-09-26T12:00:00+05:30
                   Cleanup was requested after migrating the incoming links.
-              deleted-at 2026-09-26T12:05:00Z
-              deletion-reason
+              deleted_at 2026-09-26T12:05:00Z
+              deletion_reason
                   Replaced by the stable implementation task T1.
-              cleanup-when-unreferenced true
+              cleanup_when_unreferenced true

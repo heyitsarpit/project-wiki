@@ -340,10 +340,10 @@ function buildTaskSource(
   for (const name of ["title", "status", "priority"]) {
     if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
   }
-  for (const name of ["labels", "PARENT", "BLOCKED_BY", "DERIVES_FROM", "SATISFIES"]) {
+  for (const name of ["labels", "parent", "blocked_by", "derives_from", "satisfies"]) {
     if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
   }
-  for (const name of ["work-type", "assignee", "defer-until"]) {
+  for (const name of ["work_type", "assignee", "defer_until"]) {
     if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
   }
   let source = `${lines.join("\n")}\n`;
@@ -598,13 +598,13 @@ function handleCreate(
           "status",
           "priority",
           "labels",
-          "work-type",
+          "work_type",
           "assignee",
-          "defer-until",
-          "PARENT",
-          "BLOCKED_BY",
-          "DERIVES_FROM",
-          "SATISFIES",
+          "defer_until",
+          "parent",
+          "blocked_by",
+          "derives_from",
+          "satisfies",
         ]);
   const invalidSet = [...fields.keys()].find((field) => !allowedSet.has(field));
   if (invalidSet) {

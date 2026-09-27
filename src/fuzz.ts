@@ -413,7 +413,7 @@ function schemaScenarioForCase(random: CaseRandom, caseIndex: number): WorkflowS
           id: "T1",
           title: `Task ${randomWord(random)}`,
           status: "open",
-          priority: "P2",
+          priority: "medium",
           parent: [],
           blockedBy: [],
           derivesFrom: [],
@@ -511,7 +511,7 @@ function minimalSchemaScenario(scenario: WorkflowSchemaScenario): WorkflowSchema
                 id: "T1",
                 title: "X",
                 status: "open",
-                priority: "P2",
+                priority: "medium",
                 parent: [],
                 blockedBy: [],
                 derivesFrom: [],
@@ -1197,7 +1197,7 @@ function schemaDiagnosticsCase(context: FuzzCaseContext): void {
 export interface GeneratedTask {
   readonly id: string;
   readonly status: "open" | "in_progress" | "review" | "done" | "tombstone";
-  readonly priority: "P0" | "P1" | "P2" | "P3" | "P4";
+  readonly priority: "low" | "medium" | "high" | "max";
   readonly parentIndex?: number;
   readonly blockers: readonly number[];
   readonly deferUntil?: string;
@@ -1205,7 +1205,7 @@ export interface GeneratedTask {
 
 const ORDERED_TASK_IDS = ["T1", "T1A", "T1A1A2B", "T2", "T10", "T11"] as const;
 const STATUSES = ["open", "in_progress", "review", "done", "tombstone"] as const;
-const PRIORITIES = ["P0", "P1", "P2", "P3", "P4"] as const;
+const PRIORITIES = ["max", "high", "medium", "low"] as const;
 const DEFER_DATES = [undefined, "2026-09-25", "2026-09-26", "2026-09-27"] as const;
 
 function compareNaturalTaskIds(left: string, right: string): number {
@@ -1273,18 +1273,18 @@ function taskStatusLines(task: GeneratedTask, index: number): string[] {
     `            status ${task.status}`,
     `            priority ${task.priority}`,
     ...(task.parentIndex !== undefined
-      ? [`            PARENT [@${ORDERED_TASK_IDS[task.parentIndex]}]`]
+      ? [`            parent [@${ORDERED_TASK_IDS[task.parentIndex]}]`]
       : []),
     ...(task.blockers.length
       ? [
-          `            BLOCKED_BY [${task.blockers
+          `            blocked_by [${task.blockers
             .map((blocker) => `@${ORDERED_TASK_IDS[blocker]}`)
             .join(", ")}]`,
         ]
       : []),
-    ...(task.deferUntil ? [`            defer-until ${task.deferUntil}`] : []),
+    ...(task.deferUntil ? [`            defer_until ${task.deferUntil}`] : []),
     ...(task.status === "tombstone"
-      ? ["            deletion-reason", "                Deterministic fuzz tombstone"]
+      ? ["            deletion_reason", "                Deterministic fuzz tombstone"]
       : []),
   ];
 }
@@ -1533,7 +1533,8 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
     .filter((_, index) => readinessByTask[index]!.ready)
     .sort(
       (left, right) =>
-        Number(left.priority.slice(1)) - Number(right.priority.slice(1)) ||
+        ({ max: 0, high: 1, medium: 2, low: 3 }[left.priority] ?? 4) -
+        ({ max: 0, high: 1, medium: 2, low: 3 }[right.priority] ?? 4) ||
         compareNaturalTaskIds(left.id, right.id),
     );
 
@@ -1570,19 +1571,19 @@ function referenceGraphCase(context: FuzzCaseContext): void {
         "epic FuzzEpic",
         "    title Generated graph Epic",
         "    status active",
-        "    BLOCKED_BY [@task.Blockers.T4]",
+        "    blocked_by [@task.Blockers.T4]",
         "",
       ].join("\n");
       const parent = phase("P1", [
         "        T1",
         "            title Cross-phase ancestor",
         "            status in_progress",
-        "            priority P3",
-        "            BLOCKED_BY [@task.FuzzEpic.T3]",
+        "            priority low",
+        "            blocked_by [@task.FuzzEpic.T3]",
         "        T3",
         "            title Parent blocker",
         `            status ${parentBlockerStatus}`,
-        "            priority P4",
+        "            priority low",
       ]);
       const blockerEpicSource = [
         "epic Blockers",
@@ -1594,7 +1595,7 @@ function referenceGraphCase(context: FuzzCaseContext): void {
         "        T4",
         "            title Epic blocker",
         `            status ${epicBlockerStatus}`,
-        "            priority P4",
+        "            priority low",
       ]);
       const tiePriority = context.random.pick(PRIORITIES);
       const child = phase("P2", [
@@ -1606,7 +1607,7 @@ function referenceGraphCase(context: FuzzCaseContext): void {
         "            title Cross-phase child",
         "            status open",
         `            priority ${tiePriority}`,
-        "            PARENT [@task.FuzzEpic.T1]",
+        "            parent [@task.FuzzEpic.T1]",
       ]);
       const expectedReady = parentBlockerStatus === "done" && epicBlockerStatus === "done";
       const unresolvedBlockers = [
@@ -1691,7 +1692,7 @@ function referenceGraphCase(context: FuzzCaseContext): void {
           "        T1",
           `            title ${title}`,
           "            status open",
-          "            priority P1",
+          "            priority high",
         ]),
       },
       {
@@ -1700,7 +1701,7 @@ function referenceGraphCase(context: FuzzCaseContext): void {
           "        T1",
           `            title ${title}`,
           "            status open",
-          "            priority P2",
+          "            priority medium",
         ]),
       },
     ];
@@ -1713,8 +1714,8 @@ function referenceGraphCase(context: FuzzCaseContext): void {
           "        T1",
           `            title ${title}`,
           "            status open",
-          "            priority P1",
-          "            BLOCKED_BY [@task.FuzzEpic.T404]",
+          "            priority high",
+          "            blocked_by [@task.FuzzEpic.T404]",
         ]),
       },
     ];
@@ -1727,14 +1728,14 @@ function referenceGraphCase(context: FuzzCaseContext): void {
       "        T9",
       "            title Satisfied cross-Epic blocker",
       "            status done",
-      "            priority P1",
+      "            priority high",
     ]);
     const alphaPhaseSource = phase("P1", [
       "        T1",
       `            title ${title}`,
       "            status open",
-      "            priority P1",
-      "            BLOCKED_BY [@task.Beta.T9]",
+      "            priority high",
+      "            blocked_by [@task.Beta.T9]",
     ]);
     const scenario = {
       kind: "valid-cross-epic-blocker",
@@ -1755,8 +1756,8 @@ function referenceGraphCase(context: FuzzCaseContext): void {
       "        T1",
       `            title ${title}`,
       "            status open",
-      "            priority P1",
-      "            PARENT [@task.Beta.T9]",
+      "            priority high",
+      "            parent [@task.Beta.T9]",
     ]);
     const scenario = {
       kind: "invalid-phase",
@@ -1774,23 +1775,23 @@ function referenceGraphCase(context: FuzzCaseContext): void {
           "        T1",
           `            title ${title}`,
           "            status open",
-          "            priority P1",
-          "            PARENT [@T2]",
+          "            priority high",
+          "            parent [@T2]",
           "        T2",
           `            title ${title}`,
           "            status open",
-          "            priority P2",
-          "            PARENT [@T1]",
+          "            priority medium",
+          "            parent [@T1]",
           "        T3",
           `            title ${title}`,
           "            status open",
-          "            priority P1",
-          "            BLOCKED_BY [@T4]",
+          "            priority high",
+          "            blocked_by [@T4]",
           "        T4",
           `            title ${title}`,
           "            status open",
-          "            priority P2",
-          "            BLOCKED_BY [@T3]",
+          "            priority medium",
+          "            blocked_by [@T3]",
         ]),
       },
     ];
@@ -1800,17 +1801,17 @@ function referenceGraphCase(context: FuzzCaseContext): void {
       "        T1",
       `            title ${title}`,
       "            status open",
-      "            priority P1",
+      "            priority high",
       "        T2",
       `            title ${title}`,
       "            status open",
-      "            priority P2",
-      "            PARENT [@task.FuzzEpic.T1, @task.FuzzEpic.T3]",
-      "            DERIVES_FROM [@task.FuzzEpic.T1]",
+      "            priority medium",
+      "            parent [@task.FuzzEpic.T1, @task.FuzzEpic.T3]",
+      "            derives_from [@task.FuzzEpic.T1]",
       "        T3",
       `            title ${title}`,
       "            status open",
-      "            priority P3",
+      "            priority low",
     ]);
     const scenario = {
       kind: "invalid-phase",

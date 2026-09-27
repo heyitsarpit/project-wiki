@@ -5,5 +5,5 @@ phase P2
         T1A
             title Cross phase child
             status open
-            priority P2
-            PARENT [@task.Build.T1]
+            priority medium
+            parent [@task.Build.T1]

@@ -59,7 +59,7 @@
         "spec.index": "docs/Feature.spec\n",
         "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Resolve a mixed spec reference.\n    outcomes\n        O1 Keep a stable source outcome.\n",
         "workflow/tasks/SourceEpic/epic.task": "epic SourceEpic\n    title Source epic\n    status active\n",
-        "workflow/tasks/SourceEpic/P1.task": "phase P1\n    title Source phase\n\n    tasks\n        T1\n            title Source task\n            status open\n            priority P2\n"
+        "workflow/tasks/SourceEpic/P1.task": "phase P1\n    title Source phase\n\n    tasks\n        T1\n            title Source task\n            status open\n            priority medium\n"
       }
     },
     {

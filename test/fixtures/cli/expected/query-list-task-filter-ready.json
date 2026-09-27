@@ -2,7 +2,7 @@
   "results": [
     {
       "status": 0,
-      "stdout": "@task.Demo.T1 [open P1] Query the workflow\n",
+      "stdout": "@task.Demo.T1 [open high] Query the workflow\n",
       "stderr": ""
     },
     {
@@ -16,7 +16,7 @@
             "filePath": "workflow/tasks/Demo/P1.task",
             "title": "Query the workflow",
             "status": "open",
-            "priority": "P1",
+            "priority": "high",
             "assignee": "arpit",
             "labels": ["backend"],
             "parent": [],

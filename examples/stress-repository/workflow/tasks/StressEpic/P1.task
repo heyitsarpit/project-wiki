@@ -4,11 +4,11 @@ phase P1
         T1
             title Define event identity and tenant boundaries
             status open
-            priority P1
-            work-type identity
+            priority high
+            work_type identity
             labels [event-identity, tenant-ownership]
-            DERIVES_FROM [@plan.StressPlan.D1, @plan.StressPlan.C1]
-            SATISFIES [@plan.StressPlan.O1]
+            derives_from [@plan.StressPlan.D1, @plan.StressPlan.C1]
+            satisfies [@plan.StressPlan.O1]
             description
                 Producers need a key that remains stable through retries, schema upgrades, and storage migration.
                 This work item owns the identity boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -54,12 +54,12 @@ phase P1
         T1A
             title Specify canonical tenant-qualified names
             status open
-            priority P1
-            work-type identity
+            priority high
+            work_type identity
             labels [unicode-normalization, collision-reporting]
-            DERIVES_FROM [@plan.StressPlan.D2, @plan.StressPlan.C2]
-            SATISFIES [@plan.StressPlan.O2]
-            PARENT [@task.StressEpic.T1]
+            derives_from [@plan.StressPlan.D2, @plan.StressPlan.C2]
+            satisfies [@plan.StressPlan.O2]
+            parent [@task.StressEpic.T1]
             description
                 A display name is not a storage identity and must never escape its authenticated tenant scope.
                 This work item owns the identity boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -105,12 +105,12 @@ phase P1
         T1B
             title Build scoped lookup and conflict behavior
             status open
-            priority P2
-            work-type storage
+            priority medium
+            work_type storage
             labels [conditional-insert, first-writer-preservation]
-            DERIVES_FROM [@plan.StressPlan.D3, @plan.StressPlan.C3]
-            SATISFIES [@plan.StressPlan.O3]
-            PARENT [@task.StressEpic.T1]
+            derives_from [@plan.StressPlan.D3, @plan.StressPlan.C3]
+            satisfies [@plan.StressPlan.O3]
+            parent [@task.StressEpic.T1]
             description
                 The lookup path must bind tenant scope before it checks whether an event key exists.
                 This work item owns the storage boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -155,12 +155,12 @@ phase P1
         T1C
             title Backfill stable identity without changing payload bytes
             status open
-            priority P2
-            work-type migration
+            priority medium
+            work_type migration
             labels [checkpointed-batches, collision-quarantine]
-            DERIVES_FROM [@plan.StressPlan.D4, @plan.StressPlan.C4]
-            SATISFIES [@plan.StressPlan.O4]
-            PARENT [@task.StressEpic.T1]
+            derives_from [@plan.StressPlan.D4, @plan.StressPlan.C4]
+            satisfies [@plan.StressPlan.O4]
+            parent [@task.StressEpic.T1]
             description
                 Existing rows need a canonical key while their retained envelopes remain byte-for-byte verifiable.
                 This work item owns the migration boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -207,12 +207,12 @@ phase P1
         T2
             title Implement bounded ingestion admission
             status open
-            priority P1
-            work-type runtime
+            priority high
+            work_type runtime
             labels [item-and-byte-budgets, per-tenant-accounting]
-            DERIVES_FROM [@plan.StressPlan.D5, @plan.StressPlan.C5]
-            SATISFIES [@plan.StressPlan.O5]
-            PARENT [@task.StressEpic.T1]
+            derives_from [@plan.StressPlan.D5, @plan.StressPlan.C5]
+            satisfies [@plan.StressPlan.O5]
+            parent [@task.StressEpic.T1]
             description
                 Admission owns memory and fairness decisions before a producer can enqueue more work.
                 This work item owns the runtime boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -259,12 +259,12 @@ phase P1
         T2A
             title Add fair per-tenant shard scheduling
             status open
-            priority P2
-            work-type scheduler
+            priority medium
+            work_type scheduler
             labels [minimum-service-share, bounded-burst-credit]
-            DERIVES_FROM [@plan.StressPlan.D6, @plan.StressPlan.C6]
-            SATISFIES [@plan.StressPlan.O6]
-            PARENT [@task.StressEpic.T2]
+            derives_from [@plan.StressPlan.D6, @plan.StressPlan.C6]
+            satisfies [@plan.StressPlan.O6]
+            parent [@task.StressEpic.T2]
             description
                 A burst from one tenant must not occupy every worker or hold every checkpoint.
                 This work item owns the scheduler boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -309,12 +309,12 @@ phase P1
         T2B
             title Persist acceptance receipts with commit watermarks
             status open
-            priority P2
-            work-type storage
+            priority medium
+            work_type storage
             labels [atomic-ledger-receipt, partition-generation]
-            DERIVES_FROM [@plan.StressPlan.D7, @plan.StressPlan.C7]
-            SATISFIES [@plan.StressPlan.O7]
-            PARENT [@task.StressEpic.T2]
+            derives_from [@plan.StressPlan.D7, @plan.StressPlan.C7]
+            satisfies [@plan.StressPlan.O7]
+            parent [@task.StressEpic.T2]
             description
                 A producer needs a durable watermark that can distinguish an accepted write from an uncertain response.
                 This work item owns the storage boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -360,12 +360,12 @@ phase P1
         T2C
             title Preserve immutable raw envelopes
             status open
-            priority P3
-            work-type data
+            priority low
+            work_type data
             labels [content-digest, data-class-retention]
-            DERIVES_FROM [@plan.StressPlan.D8, @plan.StressPlan.C8]
-            SATISFIES [@plan.StressPlan.O8]
-            PARENT [@task.StressEpic.T2]
+            derives_from [@plan.StressPlan.D8, @plan.StressPlan.C8]
+            satisfies [@plan.StressPlan.O8]
+            parent [@task.StressEpic.T2]
             description
                 Corrections to decoders must not rewrite the source bytes used to explain the original admission.
                 This work item owns the data boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -409,12 +409,12 @@ phase P1
         T3
             title Add explicit schema negotiation
             status open
-            priority P1
-            work-type contracts
+            priority high
+            work_type contracts
             labels [registry-snapshot, adjacent-version-support]
-            DERIVES_FROM [@plan.StressPlan.D9, @plan.StressPlan.C9]
-            SATISFIES [@plan.StressPlan.O9]
-            PARENT [@task.StressEpic.T1]
+            derives_from [@plan.StressPlan.D9, @plan.StressPlan.C9]
+            satisfies [@plan.StressPlan.O9]
+            parent [@task.StressEpic.T1]
             description
                 Decoder selection uses approved versions and rejects unknown major contracts before persistence.
                 This work item owns the contracts boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -459,12 +459,12 @@ phase P1
         T3A
             title Version the decoder registry snapshot
             status open
-            priority P2
-            work-type contracts
+            priority medium
+            work_type contracts
             labels [signed-approval, offline-cache-policy]
-            DERIVES_FROM [@plan.StressPlan.D10, @plan.StressPlan.C10]
-            SATISFIES [@plan.StressPlan.O10]
-            PARENT [@task.StressEpic.T3]
+            derives_from [@plan.StressPlan.D10, @plan.StressPlan.C10]
+            satisfies [@plan.StressPlan.O10]
+            parent [@task.StressEpic.T3]
             description
                 Every accepted batch must identify the exact registry revision used for decoding.
                 This work item owns the contracts boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -509,12 +509,12 @@ phase P1
         T3B
             title Quarantine malformed and unsupported records
             status open
-            priority P2
-            work-type operations
+            priority medium
+            work_type operations
             labels [reason-taxonomy, payload-redaction]
-            DERIVES_FROM [@plan.StressPlan.D11, @plan.StressPlan.C11]
-            SATISFIES [@plan.StressPlan.O11]
-            PARENT [@task.StressEpic.T3]
+            derives_from [@plan.StressPlan.D11, @plan.StressPlan.C11]
+            satisfies [@plan.StressPlan.O11]
+            parent [@task.StressEpic.T3]
             description
                 A failed decode retains only policy-approved diagnostic material and a pointer to the protected envelope.
                 This work item owns the operations boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -559,12 +559,12 @@ phase P1
         T3C
             title Prove rolling compatibility at the API boundary
             status open
-            priority P3
-            work-type contracts
+            priority low
+            work_type contracts
             labels [contract-matrix, deprecation-notice]
-            DERIVES_FROM [@plan.StressPlan.D12, @plan.StressPlan.C12]
-            SATISFIES [@plan.StressPlan.O12]
-            PARENT [@task.StressEpic.T3]
+            derives_from [@plan.StressPlan.D12, @plan.StressPlan.C12]
+            satisfies [@plan.StressPlan.O12]
+            parent [@task.StressEpic.T3]
             description
                 Current and previous readers must coexist while producers roll forward independently.
                 This work item owns the contracts boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -610,12 +610,12 @@ phase P1
         T4
             title Build idempotent outbox delivery
             status open
-            priority P1
-            work-type delivery
+            priority high
+            work_type delivery
             labels [stable-message-identity, fenced-relay-lease]
-            DERIVES_FROM [@plan.StressPlan.D13, @plan.StressPlan.C13]
-            SATISFIES [@plan.StressPlan.O13]
-            PARENT [@task.StressEpic.T2]
+            derives_from [@plan.StressPlan.D13, @plan.StressPlan.C13]
+            satisfies [@plan.StressPlan.O13]
+            parent [@task.StressEpic.T2]
             description
                 The outbox owns the interval between a committed event and a broker-confirmed publication.
                 This work item owns the delivery boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -661,12 +661,12 @@ phase P1
         T4A
             title Reconcile ambiguous broker acknowledgments
             status open
-            priority P2
-            work-type delivery
+            priority medium
+            work_type delivery
             labels [dedupe-key, receipt-lookup]
-            DERIVES_FROM [@plan.StressPlan.D14, @plan.StressPlan.C14]
-            SATISFIES [@plan.StressPlan.O14]
-            PARENT [@task.StressEpic.T4]
+            derives_from [@plan.StressPlan.D14, @plan.StressPlan.C14]
+            satisfies [@plan.StressPlan.O14]
+            parent [@task.StressEpic.T4]
             description
                 A lost acknowledgment repeats the same message identity and cannot create a second domain effect.
                 This work item owns the delivery boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -709,12 +709,12 @@ phase P1
         T4B
             title Add bounded replay with durable checkpoints
             status open
-            priority P2
-            work-type replay
+            priority medium
+            work_type replay
             labels [start-and-end-bounds, chunk-ledger]
-            DERIVES_FROM [@plan.StressPlan.D15, @plan.StressPlan.C15]
-            SATISFIES [@plan.StressPlan.O15]
-            PARENT [@task.StressEpic.T4]
+            derives_from [@plan.StressPlan.D15, @plan.StressPlan.C15]
+            satisfies [@plan.StressPlan.O15]
+            parent [@task.StressEpic.T4]
             description
                 Replay names an explicit scope and commits progress in chunks that survive cancellation and process exit.
                 This work item owns the replay boundary and documents its durable inputs, outputs, and recovery behavior.
@@ -761,12 +761,12 @@ phase P1
         T4C
             title Publish operator audit records for mutations
             status open
-            priority P3
-            work-type audit
+            priority low
+            work_type audit
             labels [append-only-action-receipt, safe-payload-linkage]
-            DERIVES_FROM [@plan.StressPlan.D16, @plan.StressPlan.C16]
-            SATISFIES [@plan.StressPlan.O16]
-            PARENT [@task.StressEpic.T4]
+            derives_from [@plan.StressPlan.D16, @plan.StressPlan.C16]
+            satisfies [@plan.StressPlan.O16]
+            parent [@task.StressEpic.T4]
             description
                 Administrative changes require actor, reason, scope, and request identity before work is scheduled.
                 This work item owns the audit boundary and documents its durable inputs, outputs, and recovery behavior.

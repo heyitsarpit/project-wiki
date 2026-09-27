@@ -36,7 +36,7 @@ export const queryUsage =
   "Next: workflow query next [--epic <id>]\n";
 
 export const queryListUsage =
-  "Usage: workflow query list <task|epic> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <P0-P4>] [--label <label>] [--ready|--blocked]\n";
+  "Usage: workflow query list <task|epic> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
 export const queryShowUsage =
   "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1> [--tree|--why]\n";
 export const queryNextUsage = "Usage: workflow query next [--epic <id>]\n";
@@ -694,9 +694,16 @@ function showHandler(
   });
 }
 
+const taskPriorityRank: Record<TaskModel["priority"], number> = {
+  max: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
 function compareNextRecords(left: TaskRecord, right: TaskRecord): number {
   return (
-    Number(left.task.priority.slice(1)) - Number(right.task.priority.slice(1)) ||
+    taskPriorityRank[left.task.priority] - taskPriorityRank[right.task.priority] ||
     compareNaturalId(left.task.id, right.task.id) ||
     compareRepositoryText(left.epicId, right.epicId) ||
     compareNaturalId(left.phaseId, right.phaseId) ||

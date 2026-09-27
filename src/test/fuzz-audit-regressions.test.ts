@@ -197,7 +197,7 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
     const oracleTasks: GeneratedTask[] = sourceOrder.map((id) => ({
       id,
       status: NATURAL_TASK_IDS.indexOf(id) < nextIndex ? "done" : "open",
-      priority: "P1",
+      priority: "high",
       blockers: [],
     }));
     const expected = NATURAL_TASK_IDS[nextIndex]!;
@@ -225,7 +225,7 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
         `        ${id}`,
         `            title ${id}`,
         "            status open",
-        "            priority P1",
+        "            priority high",
       ]),
       "",
     ].join("\n"),
@@ -245,10 +245,10 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
 
 test("graph oracle derives readiness reasons and effective blockers for every task", () => {
   const tasks: readonly GeneratedTask[] = [
-    { id: "T1", status: "open", priority: "P2", blockers: [2] },
-    { id: "T1A", status: "open", priority: "P1", parentIndex: 0, blockers: [3] },
-    { id: "T2", status: "done", priority: "P3", blockers: [] },
-    { id: "T10", status: "open", priority: "P0", blockers: [], deferUntil: "2026-09-27" },
+    { id: "T1", status: "open", priority: "medium", blockers: [2] },
+    { id: "T1A", status: "open", priority: "high", parentIndex: 0, blockers: [3] },
+    { id: "T2", status: "done", priority: "low", blockers: [] },
+    { id: "T10", status: "open", priority: "max", blockers: [], deferUntil: "2026-09-27" },
   ];
   assert.deepEqual(graphOracle(tasks), {
     progress: {

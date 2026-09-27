@@ -47,7 +47,7 @@ test("checked discovery preserves the full check result and supports batch readi
   await writeFileAt(
     root,
     "workflow/tasks/Demo/P1.task",
-    "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority P1\n",
+    "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
   );
 
   const checked = await checkRepositoryWithDiscovery(root);
@@ -126,8 +126,8 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
       "        T1",
       "            title First task",
       "            status open",
-      "            priority P1",
-      "            BLOCKED_BY [@task.Missing.T9]",
+      "            priority high",
+      "            blocked_by [@task.Missing.T9]",
       "",
     ].join("\n"),
   );
@@ -210,7 +210,7 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       `    status ${epicStatuses.get(epicId)}`,
     ];
     lines.push(
-      `    BLOCKED_BY [${blockers.map((reference) => `@task.${reference}`).join(", ")}]`,
+      `    blocked_by [${blockers.map((reference) => `@task.${reference}`).join(", ")}]`,
       "",
     );
     await writeFileAt(root, `workflow/tasks/${epicId}/epic.task`, lines.join("\n"));
@@ -225,7 +225,7 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       phaseId: `P${index}`,
       id,
       status: "open",
-      priority: "P1",
+      priority: "high",
       ...(parent ? { parent } : {}),
       ...(blockedBy ? { blockedBy } : {}),
     };
@@ -237,9 +237,9 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       `        ${id}`,
       `            title ${id} chain task`,
       "            status open",
-      "            priority P1",
-      ...(parent ? [`            PARENT [@task.${parent}]`] : []),
-      ...(blockedBy ? [`            BLOCKED_BY [@task.${blockedBy}]`] : []),
+      "            priority high",
+      ...(parent ? [`            parent [@task.${parent}]`] : []),
+      ...(blockedBy ? [`            blocked_by [@task.${blockedBy}]`] : []),
       "",
     ];
     await writeFileAt(root, `workflow/tasks/AChain/${task.phaseId}.task`, lines.join("\n"));
@@ -268,7 +268,7 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
         phaseId: "P1",
         id,
         status,
-        priority: `P${Math.min(taskIndex, 4)}`,
+        priority: ["max", "high", "medium", "low", "low"][Math.min(taskIndex, 4)]!,
         ...(blockedBy ? { blockedBy } : {}),
         ...(deferUntil ? { deferUntil } : {}),
       });
@@ -276,12 +276,12 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
         `        ${id}`,
         `            title ${epicId} ${id}`,
         `            status ${status}`,
-        `            priority P${Math.min(taskIndex, 4)}`,
-        ...(blockedBy ? [`            BLOCKED_BY [@task.${blockedBy}]`] : []),
-        ...(deferUntil ? [`            defer-until ${deferUntil}`] : []),
+        `            priority ${["max", "high", "medium", "low", "low"][Math.min(taskIndex, 4)]}`,
+        ...(blockedBy ? [`            blocked_by [@task.${blockedBy}]`] : []),
+        ...(deferUntil ? [`            defer_until ${deferUntil}`] : []),
         ...(status === "tombstone"
           ? [
-              "            deletion-reason",
+              "            deletion_reason",
               "                Retained as a satisfied dependency target.",
             ]
           : []),

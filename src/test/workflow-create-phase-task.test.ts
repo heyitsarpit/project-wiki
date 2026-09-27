@@ -190,7 +190,7 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
                 "--set",
                 "status=open",
                 "--set",
-                "priority=P2",
+                "priority=medium",
               ];
         const result = spawnSync(process.execPath, [cli, ...args, "--root", root], {
           cwd: root,

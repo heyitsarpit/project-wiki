@@ -159,7 +159,7 @@ test("captured discovery bytes reject a phase edit before source-span preparatio
     "epic Demo\n    title Demo\n    status active\n",
   );
   const originalPhase =
-    "phase P1\n    title Cleanup\n    tasks\n        T1\n            title Tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                It is eligible for cleanup.\n            cleanup-when-unreferenced true\n";
+    "phase P1\n    title Cleanup\n    tasks\n        T1\n            title Tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                It is eligible for cleanup.\n            cleanup_when_unreferenced true\n";
   const phasePath = join(root, "workflow/tasks/Demo/P1.task");
   await writeRepositoryFile(root, "workflow/tasks/Demo/P1.task", originalPhase);
 

@@ -5,14 +5,14 @@ phase P1
         T01
             title Leading zero task
             status open
-            priority P2
+            priority medium
 
         T1
             title Parent task
             status open
-            priority P2
+            priority medium
 
         T2
             title Later task
             status open
-            priority P2
+            priority medium

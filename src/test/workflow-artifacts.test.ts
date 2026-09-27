@@ -191,13 +191,13 @@ test("phase references accept bare same-file tasks and format redundant local qu
     "        T1",
     "            title First task",
     "            status open",
-    "            priority P1",
+    "            priority high",
     "        T2",
     "            title Second task",
     "            status open",
-    "            priority P1",
-    "            PARENT [@T1]",
-    "            BLOCKED_BY [@task.Example.T1]",
+    "            priority high",
+    "            parent [@T1]",
+    "            blocked_by [@task.Example.T1]",
     "",
   ].join("\n");
   const path = "workflow/tasks/Example/P1.task";
@@ -206,8 +206,8 @@ test("phase references accept bare same-file tasks and format redundant local qu
   assert.deepEqual(parsed.diagnostics, []);
   assert.equal(parsed.model.tasks[1]?.parent[0]?.value, "@T1");
   assert.equal(parsed.model.tasks[1]?.blockedBy[0]?.value, "@task.Example.T1");
-  assert.match(formatPhaseTasks(source, path), /PARENT \[@T1\]/);
-  assert.match(formatPhaseTasks(source, path), /BLOCKED_BY \[@T1\]/);
+  assert.match(formatPhaseTasks(source, path), /parent \[@T1\]/);
+  assert.match(formatPhaseTasks(source, path), /blocked_by \[@T1\]/);
 });
 
 test("phase formatter preserves task addresses in title prose", () => {
@@ -219,18 +219,18 @@ test("phase formatter preserves task addresses in title prose", () => {
     "        T1",
     "            title Mentions @task.Example.T2 in prose",
     "            status open",
-    "            priority P1",
-    "            BLOCKED_BY [@task.Example.T2]",
+    "            priority high",
+    "            blocked_by [@task.Example.T2]",
     "        T2",
     "            title Target",
     "            status open",
-    "            priority P2",
+    "            priority medium",
     "",
   ].join("\n");
 
   const formatted = formatPhaseTasks(source, path);
   assert.match(formatted, /title Mentions @task\.Example\.T2 in prose/);
-  assert.match(formatted, /BLOCKED_BY \[@T2\]/);
+  assert.match(formatted, /blocked_by \[@T2\]/);
 });
 
 test("paired Epic and phase fixtures format to their canonical four-space files", async () => {
@@ -274,15 +274,15 @@ test("task validators enforce required fields, typed arrays, local parent scope,
     "        T1",
     "            title Retain the stable task identity",
     "            status tombstone",
-    "            priority P2",
-    "            PARENT [@task.Other.T9, @task.RebuildWorkflow.T2]",
-    "            BLOCKED_BY [@task.Other.T9]",
-    "            DERIVES_FROM [@plan.RebuildWorkflow, @plan.Other.D2]",
-    "            SATISFIES [@plan.RebuildWorkflow.O1]",
+    "            priority medium",
+    "            parent [@task.Other.T9, @task.RebuildWorkflow.T2]",
+    "            blocked_by [@task.Other.T9]",
+    "            derives_from [@plan.RebuildWorkflow, @plan.Other.D2]",
+    "            satisfies [@plan.RebuildWorkflow.O1]",
     "            labels [cleanup, reviewed]",
     "            comment 2026-09-26T12:00:00Z",
     "                Removed after its references were migrated.",
-    "            deletion-reason",
+    "            deletion_reason",
     "                Replaced by a smaller implementation task.",
     "",
   ].join("\n");
@@ -305,7 +305,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   );
 
   const missingReason = valid.replace(
-    "            deletion-reason\n                Replaced by a smaller implementation task.\n",
+    "            deletion_reason\n                Replaced by a smaller implementation task.\n",
     "",
   );
   assert.ok(
@@ -337,7 +337,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
     "        T1",
     "            title Keep one label",
     "            status open",
-    "            priority P2",
+    "            priority medium",
     "            label cleanup",
     "",
   ].join("\n");
@@ -387,7 +387,7 @@ test("tombstone fields, repeated labels, dated comments, and plan/task arrays pr
   assert.equal(result.model.id, "P1A");
   assert.equal(tombstone.id, "T3");
   assert.equal(tombstone.status, "tombstone");
-  assert.equal(tombstone.priority, "P4");
+  assert.equal(tombstone.priority, "low");
   assert.deepEqual(tombstone.parent, []);
   assert.deepEqual(
     tombstone.blockedBy.map(({ taskId }) => taskId),
@@ -487,4 +487,106 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
       ({ code }) => code === "TASK_DESCRIPTION_BOTH",
     ),
   );
+});
+
+
+test("lowercase workflow fields and priorities format through paired fixtures", async () => {
+  const path = "workflow/tasks/CanonicalWorkflow/epic.task";
+  const input = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/input/tasks/CanonicalWorkflow/epic.task", import.meta.url)),
+    "utf8",
+  );
+  const expected = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/CanonicalWorkflow/epic.task", import.meta.url)),
+    "utf8",
+  );
+  const epic = parseEpicTask(input, path);
+
+  assert.deepEqual(epic.diagnostics, []);
+  assert.deepEqual(formatEpicTask(input, path), expected);
+  assert.deepEqual(epic.model.blockedBy, []);
+  assert.deepEqual(epic.model.derivesFrom.map(({ value }) => value), ["@plan.RebuildWorkflow.O1"]);
+
+  const phasePath = "workflow/tasks/CanonicalWorkflow/P1A.task";
+  const phaseInput = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/input/tasks/CanonicalWorkflow/P1A.task", import.meta.url)),
+    "utf8",
+  );
+  const phaseExpected = await readFile(
+    fileURLToPath(new URL("../../test/fixtures/workflow/expected/tasks/CanonicalWorkflow/P1A.task", import.meta.url)),
+    "utf8",
+  );
+  const phase = parsePhaseTasks(phaseInput, phasePath);
+
+  assert.deepEqual(phase.diagnostics, []);
+  assert.equal(phase.model.id, "P1A");
+  assert.deepEqual(phase.model.tasks.map(({ priority }) => priority), ["low", "medium", "high", "max"]);
+  assert.deepEqual(formatPhaseTasks(phaseInput, phasePath), phaseExpected);
+});
+
+test("workflow runtime rejects legacy field aliases and P0 through P4 priorities", () => {
+  const legacyTaskFields = [
+    ["PARENT", "[@T2]"],
+    ["BLOCKED_BY", "[]"],
+    ["DERIVES_FROM", "[@plan.RebuildWorkflow.D1]"],
+    ["SATISFIES", "[@plan.RebuildWorkflow.O1]"],
+    ["work-type", "implementation"],
+    ["defer-until", "2026-09-27"],
+    ["deleted-at", "2026-09-27T12:00:00Z"],
+    ["deletion-reason", "Keep the old spelling invalid."],
+    ["cleanup-when-unreferenced", "true"],
+  ] as const;
+
+  for (const [alias, value] of legacyTaskFields) {
+    const source = [
+      "phase P1A",
+      "    title Legacy field rejection",
+      "    tasks",
+      "        T1",
+      "            title Existing task",
+      "            status open",
+      "            priority high",
+      `            ${alias} ${value}`,
+      "",
+    ].join("\n");
+    assert.ok(
+      parsePhaseTasks(source, "workflow/tasks/CanonicalWorkflow/P1A.task").diagnostics.some(
+        ({ code }) => code === "UNKNOWN_TASK_FIELD",
+      ),
+      `accepted legacy task field ${alias}`,
+    );
+  }
+
+  const legacyEpic = [
+    "epic CanonicalWorkflow",
+    "    title Legacy field rejection",
+    "    status active",
+    "    BLOCKED_BY []",
+    "    DERIVES_FROM []",
+    "",
+  ].join("\n");
+  assert.ok(
+    parseEpicTask(legacyEpic, "workflow/tasks/CanonicalWorkflow/epic.task").diagnostics.some(
+      ({ code }) => code === "UNKNOWN_EPIC_FIELD",
+    ),
+  );
+
+  for (const priority of ["P0", "P1", "P2", "P3", "P4"]) {
+    const source = [
+      "phase P1A",
+      "    title Legacy priority rejection",
+      "    tasks",
+      "        T1",
+      "            title Existing task",
+      "            status open",
+      `            priority ${priority}`,
+      "",
+    ].join("\n");
+    assert.ok(
+      parsePhaseTasks(source, "workflow/tasks/CanonicalWorkflow/P1A.task").diagnostics.some(
+        ({ code }) => code === "TASK_PRIORITY",
+      ),
+      `accepted legacy priority ${priority}`,
+    );
+  }
 });

@@ -2,7 +2,7 @@
   "runs": [
     ["query", "list", "epic", "--phase", "P1"],
     ["query", "list", "epic", "--assignee", "Ada"],
-    ["query", "list", "epic", "--priority", "P0"],
+    ["query", "list", "epic", "--priority", "max"],
     ["query", "list", "epic", "--label", "urgent"]
   ],
   "files": { "spec.index": "" }

@@ -4,7 +4,7 @@ phase P1
         T1
             title Retain while a Markdown spec references it
             status tombstone
-            priority P4
-            deletion-reason
+            priority low
+            deletion_reason
                 A Markdown spec still references this tombstone.
-            cleanup-when-unreferenced true
+            cleanup_when_unreferenced true

@@ -5,4 +5,4 @@ phase P1
         T1
             title Parent task
             status open
-            priority P2
+            priority medium

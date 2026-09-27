@@ -50,11 +50,11 @@ test("repository validation resolves logical IDs and reports source paths and li
       "        T90",
       "            title Exercise graph reference validation",
       "            status open",
-      "            priority P1",
-      "            PARENT [@plan.RebuildWorkflow.O1]",
-      "            BLOCKED_BY [@task.RebuildWorkflow.T100]",
-      "            DERIVES_FROM [@plan.RebuildWorkflow.O99]",
-      "            SATISFIES [@plan.RebuildWorkflow.D1]",
+      "            priority high",
+      "            parent [@plan.RebuildWorkflow.O1]",
+      "            blocked_by [@task.RebuildWorkflow.T100]",
+      "            derives_from [@plan.RebuildWorkflow.O99]",
+      "            satisfies [@plan.RebuildWorkflow.D1]",
       "",
     ].join("\n");
     const spec = await readFile(
@@ -158,7 +158,7 @@ test("repository validation accepts mixed spec provenance when both targets reso
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
-      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+      phaseSource("P1", queryTaskSource("T1", "open", "high")),
     );
     await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
 
@@ -186,7 +186,7 @@ test("bare task references resolve only inside their physical phase file", async
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P2.task",
-      phaseSource("P2", taskSource("T2", ["PARENT [@T1]"])),
+      phaseSource("P2", taskSource("T2", ["parent [@T1]"])),
     );
 
     const diagnostics = validateRepository(await discoverRepository(root));
@@ -210,7 +210,7 @@ function epicSource(id: string): string {
     `epic ${id}`,
     "    title Example",
     "    status active",
-    "    BLOCKED_BY []",
+    "    blocked_by []",
     "",
   ].join("\n");
 }
@@ -226,7 +226,7 @@ function taskSource(id: string, extra: readonly string[] = []): string[] {
     `        ${id}`,
     "            title Example task",
     "            status open",
-    "            priority P1",
+    "            priority high",
     ...extra.map((line) => `            ${line}`),
   ];
 }
@@ -249,12 +249,12 @@ test("repository IDs are unique across artifacts while parent scope stays inside
     );
     const alphaOne = phaseSource("P1", [...taskSource("T1")]);
     const alphaTwo = phaseSource("P2", [
-      ...taskSource("T2", ["PARENT [@task.Alpha.T1]"]),
+      ...taskSource("T2", ["parent [@task.Alpha.T1]"]),
     ]);
     const alphaThree = phaseSource("P3", [...taskSource("T2")]);
     const betaOne = phaseSource("P1", [...taskSource("T1")]);
     const betaTwo = phaseSource("P2", [
-      ...taskSource("T2", ["PARENT [@task.Alpha.T1]"]),
+      ...taskSource("T2", ["parent [@task.Alpha.T1]"]),
     ]);
 
     await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", plan);
@@ -333,12 +333,12 @@ test("repository validation rejects parent, direct blocker, and inherited blocke
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-cycles-"));
   try {
     const cycleTasks = [
-      ...taskSource("T1", ["PARENT [@task.Alpha.T2]"]),
-      ...taskSource("T2", ["PARENT [@task.Alpha.T1]"]),
-      ...taskSource("T3", ["BLOCKED_BY [@task.Alpha.T4]"]),
-      ...taskSource("T4", ["BLOCKED_BY [@task.Alpha.T3]"]),
-      ...taskSource("T5", ["BLOCKED_BY [@task.Alpha.T6]"]),
-      ...taskSource("T6", ["PARENT [@task.Alpha.T5]"]),
+      ...taskSource("T1", ["parent [@task.Alpha.T2]"]),
+      ...taskSource("T2", ["parent [@task.Alpha.T1]"]),
+      ...taskSource("T3", ["blocked_by [@task.Alpha.T4]"]),
+      ...taskSource("T4", ["blocked_by [@task.Alpha.T3]"]),
+      ...taskSource("T5", ["blocked_by [@task.Alpha.T6]"]),
+      ...taskSource("T6", ["parent [@task.Alpha.T5]"]),
     ];
     await writeRepositoryFile(
       root,
@@ -379,8 +379,8 @@ test("Epic inherited blockers remain part of effective-cycle validation", async 
       root,
       "workflow/tasks/Alpha/epic.task",
       epicSource("Alpha").replace(
-        "BLOCKED_BY []",
-        "BLOCKED_BY [@task.Beta.T1]",
+        "blocked_by []",
+        "blocked_by [@task.Beta.T1]",
       ),
     );
     await writeRepositoryFile(
@@ -391,14 +391,14 @@ test("Epic inherited blockers remain part of effective-cycle validation", async 
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
-      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+      phaseSource("P1", queryTaskSource("T1", "open", "high")),
     );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Beta/P1.task",
       phaseSource(
         "P1",
-        queryTaskSource("T1", "open", "P1", ["BLOCKED_BY [@task.Alpha.T1]"]),
+        queryTaskSource("T1", "open", "high", ["blocked_by [@task.Alpha.T1]"]),
       ),
     );
 
@@ -425,11 +425,11 @@ test("duplicate Epic IDs retain first-artifact blocker semantics during cycle va
   const duplicatePath = "workflow/tasks/Copy/epic.task";
   const first = parseEpicTask(epicSource("Alpha"), firstPath);
   const duplicate = parseEpicTask(
-    epicSource("Alpha").replace("BLOCKED_BY []", "BLOCKED_BY [@task.Alpha.T1]"),
+    epicSource("Alpha").replace("blocked_by []", "blocked_by [@task.Alpha.T1]"),
     firstPath,
   );
   const phases: RepositoryDiscovery["phases"][number][] = [];
-  addLargeGraphPhase(phases, "Alpha", queryTaskSource("T1", "open", "P1"));
+  addLargeGraphPhase(phases, "Alpha", queryTaskSource("T1", "open", "high"));
 
   assert.deepEqual(
     validateRepository({
@@ -469,7 +469,7 @@ test("task readiness fails closed when a parent reference is unresolved", async 
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
-      phaseSource("P1", [...taskSource("T1", ["PARENT [@task.Alpha.T404]"])]),
+      phaseSource("P1", [...taskSource("T1", ["parent [@task.Alpha.T404]"])]),
     );
 
     const discovery = await discoverRepository(root);
@@ -505,12 +505,12 @@ test("all task queries fail closed when duplicate task IDs make progress ambiguo
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P1.task",
-      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+      phaseSource("P1", queryTaskSource("T1", "open", "high")),
     );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Alpha/P2.task",
-      phaseSource("P2", queryTaskSource("T1", "done", "P2")),
+      phaseSource("P2", queryTaskSource("T1", "done", "medium")),
     );
 
     const discovery = await discoverRepository(root);
@@ -572,32 +572,32 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-readiness-"));
   try {
     const alphaTasks = [
-      ...queryTaskSource("T1", "open", "P1", ["BLOCKED_BY [@task.Alpha.T9]"]),
-      ...queryTaskSource("T1A", "open", "P1", [
-        "PARENT [@task.Alpha.T1]",
-        "DERIVES_FROM [@plan.AlphaPlan.D1]",
-        "SATISFIES [@plan.AlphaPlan.O1]",
+      ...queryTaskSource("T1", "open", "high", ["blocked_by [@task.Alpha.T9]"]),
+      ...queryTaskSource("T1A", "open", "high", [
+        "parent [@task.Alpha.T1]",
+        "derives_from [@plan.AlphaPlan.D1]",
+        "satisfies [@plan.AlphaPlan.O1]",
       ]),
-      ...queryTaskSource("T1B", "open", "P1", [
-        "PARENT [@task.Alpha.T1]",
-        "defer-until 2026-09-27",
+      ...queryTaskSource("T1B", "open", "high", [
+        "parent [@task.Alpha.T1]",
+        "defer_until 2026-09-27",
       ]),
-      ...queryTaskSource("T2", "open", "P1", ["BLOCKED_BY [@task.Alpha.T10]"]),
-      ...queryTaskSource("T3", "draft", "P1"),
-      ...queryTaskSource("T8", "tombstone", "P4", [
-        "deletion-reason",
+      ...queryTaskSource("T2", "open", "high", ["blocked_by [@task.Alpha.T10]"]),
+      ...queryTaskSource("T3", "draft", "high"),
+      ...queryTaskSource("T8", "tombstone", "low", [
+        "deletion_reason",
         "                Removed from active work.",
       ]),
-      ...queryTaskSource("T9", "done", "P4"),
-      ...queryTaskSource("T10", "in_progress", "P4"),
-      ...queryTaskSource("T11", "tombstone", "P4", [
-        "deletion-reason",
+      ...queryTaskSource("T9", "done", "low"),
+      ...queryTaskSource("T10", "in_progress", "low"),
+      ...queryTaskSource("T11", "tombstone", "low", [
+        "deletion_reason",
         "                Replaced by a retained successor.",
       ]),
-      ...queryTaskSource("T12", "in_progress", "P1", [
-        "BLOCKED_BY [@task.Alpha.T10]",
+      ...queryTaskSource("T12", "in_progress", "high", [
+        "blocked_by [@task.Alpha.T10]",
       ]),
-      ...queryTaskSource("T12A", "open", "P1", ["PARENT [@task.Alpha.T12]"]),
+      ...queryTaskSource("T12A", "open", "high", ["parent [@task.Alpha.T12]"]),
     ];
     await writeRepositoryFile(
       root,
@@ -608,8 +608,8 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
       root,
       "workflow/tasks/Alpha/epic.task",
       epicSource("Alpha").replace(
-        "BLOCKED_BY []",
-        "BLOCKED_BY [@task.Delta.T8]",
+        "blocked_by []",
+        "blocked_by [@task.Delta.T8]",
       ),
     );
     await writeRepositoryFile(
@@ -625,20 +625,20 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
     await writeRepositoryFile(
       root,
       "workflow/tasks/Beta/P1.task",
-      phaseSource("P1", queryTaskSource("T1", "open", "P0")),
+      phaseSource("P1", queryTaskSource("T1", "open", "max")),
     );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Gamma/epic.task",
       epicSource("Gamma").replace(
-        "BLOCKED_BY []",
-        "BLOCKED_BY [@task.Alpha.T10]",
+        "blocked_by []",
+        "blocked_by [@task.Alpha.T10]",
       ),
     );
     await writeRepositoryFile(
       root,
       "workflow/tasks/Gamma/P1.task",
-      phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+      phaseSource("P1", queryTaskSource("T1", "open", "high")),
     );
     await writeRepositoryFile(
       root,
@@ -650,8 +650,8 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
       "workflow/tasks/Delta/P1.task",
       phaseSource(
         "P1",
-        queryTaskSource("T8", "tombstone", "P4", [
-          "deletion-reason",
+        queryTaskSource("T8", "tombstone", "low", [
+          "deletion_reason",
           "                Removed from active work.",
         ]),
       ),
@@ -713,11 +713,11 @@ test("next task orders ready leaves by priority and numeric OrderedKey segments"
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-"));
   try {
     const tasks = [
-      ...queryTaskSource("T1", "open", "P1"),
-      ...queryTaskSource("T1A10", "open", "P0"),
-      ...queryTaskSource("T1A2", "open", "P0"),
-      ...queryTaskSource("T2", "open", "P0"),
-      ...queryTaskSource("T10", "open", "P0"),
+      ...queryTaskSource("T1", "open", "high"),
+      ...queryTaskSource("T1A10", "open", "max"),
+      ...queryTaskSource("T1A2", "open", "max"),
+      ...queryTaskSource("T2", "open", "max"),
+      ...queryTaskSource("T10", "open", "max"),
     ];
     await writeRepositoryFile(
       root,
@@ -753,7 +753,7 @@ test("next task uses a text tie-break for equal natural IDs regardless of declar
       ["T1", "T01"],
       ["T01", "T1"],
     ]) {
-      const tasks = ids.flatMap((id) => queryTaskSource(id, "open", "P1"));
+      const tasks = ids.flatMap((id) => queryTaskSource(id, "open", "high"));
       await writeRepositoryFile(
         root,
         "workflow/tasks/Alpha/P1.task",
@@ -783,7 +783,7 @@ test("next task breaks a readiness tie by code-point Epic ID under every locale"
       await writeRepositoryFile(
         root,
         `workflow/tasks/${epicId}/P1.task`,
-        phaseSource("P1", queryTaskSource("T1", "open", "P1")),
+        phaseSource("P1", queryTaskSource("T1", "open", "high")),
       );
     }
 
@@ -846,10 +846,10 @@ test("Epic and phase progress count non-tombstone leaf tasks once across phases"
       root,
       "workflow/tasks/Alpha/P1.task",
       phaseSource("P1", [
-        ...queryTaskSource("T1", "open", "P1"),
-        ...queryTaskSource("T2", "done", "P2"),
-        ...queryTaskSource("T3", "tombstone", "P4", [
-          "deletion-reason",
+        ...queryTaskSource("T1", "open", "high"),
+        ...queryTaskSource("T2", "done", "medium"),
+        ...queryTaskSource("T3", "tombstone", "low", [
+          "deletion_reason",
           "                Removed from active work.",
         ]),
       ]),
@@ -859,7 +859,7 @@ test("Epic and phase progress count non-tombstone leaf tasks once across phases"
       "workflow/tasks/Alpha/P2.task",
       phaseSource(
         "P2",
-        queryTaskSource("T1A", "open", "P1", ["PARENT [@task.Alpha.T1]"]),
+        queryTaskSource("T1A", "open", "high", ["parent [@task.Alpha.T1]"]),
       ),
     );
 
@@ -929,7 +929,7 @@ test("large graph queries preserve results with linear relationship visits", () 
   const next = getNextTask(discovery, "2026-09-27");
   assert.equal(next?.epicId, "E00");
   assert.equal(next?.task.id, "T2");
-  assert.equal(next?.task.priority, "P0");
+  assert.equal(next?.task.priority, "max");
   assert.equal(next?.ready, true);
   assert.deepEqual(next?.reasons, []);
   assert.deepEqual(next?.unresolvedBlockers, []);
@@ -1035,7 +1035,7 @@ function largeGraphDiscovery(): RepositoryDiscovery {
         `epic ${epicId}`,
         "    title Example",
         "    status active",
-        "    BLOCKED_BY []",
+        "    blocked_by []",
         "",
       ].join("\n"),
       path,
@@ -1047,15 +1047,15 @@ function largeGraphDiscovery(): RepositoryDiscovery {
   for (let index = 1; index <= 512; index += 1) {
     const id = `T${index}`;
     const parent =
-      index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
+      index > 1 ? `            parent [@task.AChain.T${index - 1}]` : undefined;
     const blocker =
-      index === 1 ? "            BLOCKED_BY [@task.E00.T1]" : undefined;
+      index === 1 ? "            blocked_by [@task.E00.T1]" : undefined;
     chainTasks.push(
       [
         `        ${id}`,
         "            title Chain task",
         "            status open",
-        index === 512 ? "            priority P0" : "            priority P1",
+        index === 512 ? "            priority max" : "            priority high",
         ...(parent ? [parent] : []),
         ...(blocker ? [blocker] : []),
       ].join("\n"),
@@ -1084,7 +1084,7 @@ function largeGraphDiscovery(): RepositoryDiscovery {
                     ? "draft"
                     : "open";
       const priority =
-        isFirstEpic && taskIndex === 2 ? "P0" : `P${Math.min(taskIndex, 4)}`;
+        isFirstEpic && taskIndex === 2 ? "max" : ["max", "high", "medium", "low", "low"][Math.min(taskIndex, 4)]!;
       tasks.push(
         [
           `        ${taskId}`,
@@ -1093,7 +1093,7 @@ function largeGraphDiscovery(): RepositoryDiscovery {
           `            priority ${priority}`,
           ...(status === "tombstone"
             ? [
-                "            deletion-reason",
+                "            deletion_reason",
                 "                Removed from active work.",
               ]
             : []),
@@ -1121,20 +1121,20 @@ function satisfiedBlockerChainDiscovery(
   const tasks: string[] = [];
   for (let index = 1; index <= taskCount; index += 1) {
     const parent =
-      index > 1 ? `            PARENT [@task.AChain.T${index - 1}]` : undefined;
+      index > 1 ? `            parent [@task.AChain.T${index - 1}]` : undefined;
     tasks.push(
       [
         `        T${index}`,
         "            title Chain task",
         "            status open",
-        "            priority P1",
-        "            BLOCKED_BY [@task.ZBlocker.T1]",
+        "            priority high",
+        "            blocked_by [@task.ZBlocker.T1]",
         ...(parent ? [parent] : []),
       ].join("\n"),
     );
   }
   addLargeGraphPhase(phases, "AChain", tasks);
-  addLargeGraphPhase(phases, "ZBlocker", queryTaskSource("T1", "done", "P4"));
+  addLargeGraphPhase(phases, "ZBlocker", queryTaskSource("T1", "done", "low"));
   return { plans: [], epics, phases, specs: [] };
 }
 
@@ -1273,3 +1273,37 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
   });
   return { discovery: { ...discovery, epics, phases }, counters };
 }
+
+
+test("next task orders max, high, medium, then low priorities", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-priority-ranks-"));
+  try {
+    const path = "workflow/tasks/Alpha/P1.task";
+    const priorities = ["low", "medium", "high", "max"] as const;
+    const tasks = priorities.flatMap((priority, index) =>
+      queryTaskSource(`T${index + 1}`, "open", priority),
+    );
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(root, path, phaseSource("P1", tasks));
+
+    const observed: string[] = [];
+    for (const expected of ["T4:max", "T3:high", "T2:medium", "T1:low"]) {
+      const next = getNextTask(await discoverRepository(root), "2026-09-27");
+      assert.ok(next);
+      observed.push(`${next.task.id}:${next.task.priority}`);
+      const current = await readFile(join(root, path), "utf8");
+      const taskStart = current.indexOf(`        ${next.task.id}\n`);
+      const statusLine = current.indexOf("            status open\n", taskStart);
+      assert.notEqual(taskStart, -1);
+      assert.notEqual(statusLine, -1);
+      await writeFile(
+        join(root, path),
+        `${current.slice(0, statusLine)}            status done\n${current.slice(statusLine + "            status open\n".length)}`,
+      );
+      assert.equal(observed.at(-1), expected);
+    }
+    assert.deepEqual(observed, ["T4:max", "T3:high", "T2:medium", "T1:low"]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

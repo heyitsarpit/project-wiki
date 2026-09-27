@@ -122,7 +122,7 @@ function buildEpicSource(
   fields: ReadonlyMap<string, string>,
   descriptionFile: string | undefined,
 ): string {
-  const references = ["BLOCKED_BY", "DERIVES_FROM"]
+  const references = ["blocked_by", "derives_from"]
     .filter((field) => fields.has(field))
     .map((field) => `    ${field} ${fields.get(field)}\n`)
     .join("");
@@ -471,7 +471,7 @@ function handleCreate(
   const allowedSetFields =
     kind === "plan"
       ? new Set(["title", "status"])
-      : new Set(["title", "status", "description", "BLOCKED_BY", "DERIVES_FROM"]);
+      : new Set(["title", "status", "description", "blocked_by", "derives_from"]);
   const invalidSet = [...fields.keys()].find((field) => !allowedSetFields.has(field));
   const allowedFileFields = kind === "plan" ? new Set(["goal"]) : new Set(["description"]);
   const invalidFile = [...files.values.keys()].find((field) => !allowedFileFields.has(field));

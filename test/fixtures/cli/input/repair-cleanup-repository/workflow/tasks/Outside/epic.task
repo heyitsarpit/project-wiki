@@ -1,4 +1,4 @@
 epic Outside
     title External reference
     status active
-    BLOCKED_BY [@task.Demo.T3]
+    blocked_by [@task.Demo.T3]

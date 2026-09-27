@@ -1,0 +1,5 @@
+epic CanonicalWorkflow
+    title Canonical workflow
+    status active
+    blocked_by []
+    derives_from [@plan.RebuildWorkflow.O1]

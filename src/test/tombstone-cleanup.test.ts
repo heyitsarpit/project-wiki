@@ -46,7 +46,7 @@ test("cleanup validates a Markdown spec only once when removing a tombstone", as
   );
   const phaseSource =
     "phase P1\n    title Cleanup\n    tasks\n" +
-    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                No longer needed.\n            cleanup-when-unreferenced true\n";
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n";
   const expectedPhase = "phase P1\n    title Cleanup\n    tasks\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
   await writeFixture(
@@ -101,11 +101,11 @@ test("cleanup previews eligible tombstone record removal and preserves all other
     "epic Demo\n    title Demo\n    status active\n",
   );
   const tombstoneRecord =
-    "        T1\r\n            title Remove this task\r\n            status tombstone\r\n            priority P4\r\n            deletion-reason\r\n                No longer needed.\r\n            cleanup-when-unreferenced true\r\n            comment 2026-09-26T12:00:00Z\r\n                First nested comment line.\r\n                Second nested comment line.\r\n";
+    "        T1\r\n            title Remove this task\r\n            status tombstone\r\n            priority low\r\n            deletion_reason\r\n                No longer needed.\r\n            cleanup_when_unreferenced true\r\n            comment 2026-09-26T12:00:00Z\r\n                First nested comment line.\r\n                Second nested comment line.\r\n";
   const completedRecord =
-    "        T2\r\n            title Keep completed task\r\n            status done\r\n            priority P2\r\n            cleanup-when-unreferenced true\r\n";
+    "        T2\r\n            title Keep completed task\r\n            status done\r\n            priority medium\r\n            cleanup_when_unreferenced true\r\n";
   const unflaggedTombstoneRecord =
-    "        T3\r\n            title Keep unflagged tombstone\r\n            status tombstone\r\n            priority P4\r\n            deletion-reason\r\n                Retain unless explicitly cleanup marked.\r\n            cleanup-when-unreferenced false\r\n";
+    "        T3\r\n            title Keep unflagged tombstone\r\n            status tombstone\r\n            priority low\r\n            deletion_reason\r\n                Retain unless explicitly cleanup marked.\r\n            cleanup_when_unreferenced false\r\n";
   const phaseSource =
     "phase P1\r\n    title Build\r\n    tasks\r\n" +
     tombstoneRecord +
@@ -151,8 +151,8 @@ test("cleanup cascades tombstones and keeps the now-empty phase file", async (t)
   );
   const phaseSource =
     "phase P1\n    title Cascade\n    tasks\n" +
-    "        T1\n            title Parent tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                Parent can be removed after its child.\n            cleanup-when-unreferenced true\n" +
-    "        T2\n            title Child tombstone\n            status tombstone\n            priority P4\n            PARENT [@task.Demo.T1]\n            deletion-reason\n                Child is the first cascade leaf.\n            cleanup-when-unreferenced true\n";
+    "        T1\n            title Parent tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                Parent can be removed after its child.\n            cleanup_when_unreferenced true\n" +
+    "        T2\n            title Child tombstone\n            status tombstone\n            priority low\n            parent [@task.Demo.T1]\n            deletion_reason\n                Child is the first cascade leaf.\n            cleanup_when_unreferenced true\n";
   const expectedPhase = "phase P1\n    title Cascade\n    tasks\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
 
@@ -185,9 +185,9 @@ test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown 
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const epicSource =
-    "epic Outside\n    title Outside\n    status active\n    BLOCKED_BY [@task.Demo.T3]\n";
+    "epic Outside\n    title Outside\n    status active\n    blocked_by [@task.Demo.T3]\n";
   const candidate = (id: string) =>
-    `        ${id}\n            title Keep referenced ${id}\n            status tombstone\n            priority P4\n            deletion-reason\n                Preserve this referenced tombstone.\n            cleanup-when-unreferenced true\n`;
+    `        ${id}\n            title Keep referenced ${id}\n            status tombstone\n            priority low\n            deletion_reason\n                Preserve this referenced tombstone.\n            cleanup_when_unreferenced true\n`;
   const phaseOne =
     "phase P1\n    title Cleanup targets\n    tasks\n" +
     candidate("T1") +
@@ -197,8 +197,8 @@ test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown 
     candidate("T5");
   const phaseTwo =
     "phase P2\n    title Cross-phase references\n    tasks\n" +
-    "        T10\n            title Child in another phase\n            status open\n            priority P1\n            PARENT [@task.Demo.T1]\n" +
-    "        T11\n            title Blocked task\n            status open\n            priority P1\n            BLOCKED_BY [@task.Demo.T2]\n";
+    "        T10\n            title Child in another phase\n            status open\n            priority high\n            parent [@task.Demo.T1]\n" +
+    "        T11\n            title Blocked task\n            status open\n            priority high\n            blocked_by [@task.Demo.T2]\n";
   const planSource =
     "plan Workflow\n    title Workflow\n    goal\n        Keep mixed provenance targets valid.\n    outcomes\n        O1 Preserve IDs.\n";
   const specSource =
@@ -250,16 +250,16 @@ test("malformed workflow, .spec, or fenced references refuse the entire cleanup"
       filePath: "workflow/tasks/Demo/P1.task",
       contents:
         "phase P1\n    title Cleanup\n    tasks\n" +
-        "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n" +
-        "        T2\n            title Malformed task ref\n            status open\n            priority P1\n            BLOCKED_BY [@task.Demo]\n",
+        "        T1\n            title Eligible\n            status tombstone\n            priority low\n            deletion_reason\n                Remove when unreferenced.\n            cleanup_when_unreferenced true\n" +
+        "        T2\n            title Malformed task ref\n            status open\n            priority high\n            blocked_by [@task.Demo]\n",
     },
     {
       filePath: "workflow/tasks/Demo/P1.task",
       contents:
         "phase P1\n    title Cleanup\n    tasks\n" +
-        "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n" +
-        "        T2\n            title Invalid provenance target\n            status open\n            priority P1\n            DERIVES_FROM [@task.Demo.T1]\n" +
-        "        T3\n            title Invalid satisfaction target\n            status open\n            priority P1\n            SATISFIES [@task.Demo.T1]\n",
+        "        T1\n            title Eligible\n            status tombstone\n            priority low\n            deletion_reason\n                Remove when unreferenced.\n            cleanup_when_unreferenced true\n" +
+        "        T2\n            title Invalid provenance target\n            status open\n            priority high\n            derives_from [@task.Demo.T1]\n" +
+        "        T3\n            title Invalid satisfaction target\n            status open\n            priority high\n            satisfies [@task.Demo.T1]\n",
     },
     {
       filePath: "specs/bad.spec",
@@ -280,7 +280,7 @@ test("malformed workflow, .spec, or fenced references refuse the entire cleanup"
     t.after(async () => rm(root, { recursive: true, force: true }));
     const phase =
       "phase P1\n    title Cleanup\n    tasks\n" +
-      "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n";
+      "        T1\n            title Eligible\n            status tombstone\n            priority low\n            deletion_reason\n                Remove when unreferenced.\n            cleanup_when_unreferenced true\n";
     await writeFixture(
       root,
       "workflow/tasks/Demo/epic.task",
@@ -317,8 +317,8 @@ test("cleanup refuses unresolved typed references before selecting tombstones", 
   );
   const phaseSource =
     "phase P1\n    title Cleanup\n    tasks\n" +
-    "        T1\n            title Eligible\n            status tombstone\n            priority P4\n            deletion-reason\n                Remove when unreferenced.\n            cleanup-when-unreferenced true\n" +
-    "        T2\n            title Unresolved task edge\n            status open\n            priority P1\n            BLOCKED_BY [@task.Demo.T404]\n";
+    "        T1\n            title Eligible\n            status tombstone\n            priority low\n            deletion_reason\n                Remove when unreferenced.\n            cleanup_when_unreferenced true\n" +
+    "        T2\n            title Unresolved task edge\n            status open\n            priority high\n            blocked_by [@task.Demo.T404]\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
 
   const result = await cleanupTombstones(root);
@@ -344,8 +344,8 @@ test("cleanup refuses a cyclic tombstone component without writing", async (t) =
   );
   const phaseSource =
     "phase P1\n    title Cycle\n    tasks\n" +
-    "        T1\n            title First tombstone\n            status tombstone\n            priority P4\n            PARENT [@task.Demo.T2]\n            deletion-reason\n                In a parent cycle.\n            cleanup-when-unreferenced true\n" +
-    "        T2\n            title Second tombstone\n            status tombstone\n            priority P4\n            PARENT [@task.Demo.T1]\n            deletion-reason\n                In a parent cycle.\n            cleanup-when-unreferenced true\n";
+    "        T1\n            title First tombstone\n            status tombstone\n            priority low\n            parent [@task.Demo.T2]\n            deletion_reason\n                In a parent cycle.\n            cleanup_when_unreferenced true\n" +
+    "        T2\n            title Second tombstone\n            status tombstone\n            priority low\n            parent [@task.Demo.T1]\n            deletion_reason\n                In a parent cycle.\n            cleanup_when_unreferenced true\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
 
   const result = await cleanupTombstones(root);

@@ -4,5 +4,5 @@ phase P2
         T20
             title Live referrer
             status open
-            priority P2
-            BLOCKED_BY [@task.Demo.T2]
+            priority medium
+            blocked_by [@task.Demo.T2]

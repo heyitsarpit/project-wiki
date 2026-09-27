@@ -15,7 +15,7 @@
       "--assignee",
       "arpit",
       "--priority",
-      "P1",
+      "high",
       "--label",
       "backend",
       "--ready"
@@ -35,7 +35,7 @@
       "--assignee",
       "arpit",
       "--priority",
-      "P1",
+      "high",
       "--label",
       "backend",
       "--ready",
@@ -45,7 +45,7 @@
   ],
   "files": {
     "spec.index": "",
-    "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    BLOCKED_BY []\n",
-    "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T1\n            title Query the workflow\n            status open\n            priority P1\n            assignee arpit\n            labels [backend]\n"
+    "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n",
+    "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T1\n            title Query the workflow\n            status open\n            priority high\n            assignee arpit\n            labels [backend]\n"
   }
 }

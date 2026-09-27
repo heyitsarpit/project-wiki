@@ -5,9 +5,9 @@
           T1
               title Define the artifact and reference model
               status in_progress
-              priority P1
-              DERIVES_FROM [@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]
-              SATISFIES [@plan.RebuildWorkflow.O1]
+              priority high
+              derives_from [@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]
+              satisfies [@plan.RebuildWorkflow.O1]
               description
                   Define stable artifact IDs and the allowed reference directions.
                   Keep the source files readable and directly editable by humans.
@@ -21,19 +21,19 @@
           T1A
               title Specify stable object IDs and qualified references
               status done
-            priority P2
-              PARENT [@task.RebuildWorkflow.T1]
-              DERIVES_FROM [@plan.RebuildWorkflow.O1]
+            priority medium
+              parent [@task.RebuildWorkflow.T1]
+              derives_from [@plan.RebuildWorkflow.O1]
               acceptance
                   Local and cross-artifact references use the same @-qualified shape.
 
           T1B
               title Implement repository-wide graph validation
               status open
-            priority P2
-              PARENT [@task.RebuildWorkflow.T1]
-              BLOCKED_BY [ @task.RebuildWorkflow.T1A ]
-              DERIVES_FROM [@plan.RebuildWorkflow.C1, @plan.RebuildWorkflow.C2]
+            priority medium
+              parent [@task.RebuildWorkflow.T1]
+              blocked_by [ @task.RebuildWorkflow.T1A ]
+              derives_from [@plan.RebuildWorkflow.C1, @plan.RebuildWorkflow.C2]
               description
                   Report dangling references, forbidden directions, and dependency cycles.
                   Keep each diagnostic connected to its file and line.
@@ -41,5 +41,5 @@
           T1A1A2B
               title Accept a stable deep insertion key
               status open
-              priority P3
-              PARENT [@task.RebuildWorkflow.T1A]
+              priority low
+              parent [@task.RebuildWorkflow.T1A]

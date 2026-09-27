@@ -53,7 +53,7 @@ test("task ID rename previews and atomically updates task and spec references", 
   await writeFixture(
     root,
     "workflow/tasks/Demo/P1.task",
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n        T2\n            title Second\n            status open\n            priority P1\n            PARENT [@task.Demo.T1]\n",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority high\n            parent [@task.Demo.T1]\n",
   );
   await writeFixture(
     root,
@@ -108,7 +108,7 @@ test("task ID rename previews and atomically updates task and spec references", 
   assert.match(await readFile(phasePath, "utf8"), /\n        T1A\n/);
   assert.match(
     await readFile(phasePath, "utf8"),
-    /PARENT \[@task\.Demo\.T1A\]/,
+    /parent \[@task\.Demo\.T1A\]/,
   );
   assert.match(
     await readFile(specPath, "utf8"),
@@ -130,12 +130,12 @@ test("plan ID rename previews a path move and updates typed references without t
   await writeFixture(
     root,
     "workflow/tasks/Demo/epic.task",
-    "epic Demo\n    title Demo\n    status active\n    DERIVES_FROM [@plan.OldPlan, @plan.OldPlan.O1]\n",
+    "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan, @plan.OldPlan.O1]\n",
   );
   await writeFixture(
     root,
     "workflow/tasks/Demo/P1.task",
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n            DERIVES_FROM [@plan.OldPlan.D1]\n            SATISFIES [@plan.OldPlan.O1]\n",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.D1]\n            satisfies [@plan.OldPlan.O1]\n",
   );
   await writeFixture(
     root,
@@ -193,7 +193,7 @@ test("plan ID rename previews a path move and updates typed references without t
   );
   assert.match(
     await readFile(join(root, "workflow/tasks/Demo/epic.task"), "utf8"),
-    /DERIVES_FROM \[@plan\.NewPlan, @plan\.NewPlan\.O1\]/,
+    /derives_from \[@plan\.NewPlan, @plan\.NewPlan\.O1\]/,
   );
   assert.match(
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
@@ -225,12 +225,12 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   await writeFixture(
     root,
     "workflow/tasks/Demo/epic.task",
-    "epic Demo\n    title Demo\n    status active\n    DERIVES_FROM [@plan.OldPlan.O1, @plan.OldPlan.Q1]\n",
+    "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan.O1, @plan.OldPlan.Q1]\n",
   );
   await writeFixture(
     root,
     "workflow/tasks/Demo/P1.task",
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n            DERIVES_FROM [@plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1]\n            SATISFIES [@plan.OldPlan.O1]\n",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1]\n            satisfies [@plan.OldPlan.O1]\n",
   );
   const specSource =
     "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1]\n";
@@ -511,22 +511,22 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   await writeFixture(
     root,
     "workflow/tasks/OldEpic/P1.task",
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n        T2\n            title Second\n            status open\n            priority P1\n            PARENT [@task.OldEpic.T1]\n            BLOCKED_BY [@task.OldEpic.T1]\n",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority high\n            parent [@task.OldEpic.T1]\n            blocked_by [@task.OldEpic.T1]\n",
   );
   await writeFixture(
     root,
     "workflow/tasks/OldEpic/P2.task",
-    "phase P2\n    title Verify\n    tasks\n        T3\n            title Third\n            status open\n            priority P2\n",
+    "phase P2\n    title Verify\n    tasks\n        T3\n            title Third\n            status open\n            priority medium\n",
   );
   await writeFixture(
     root,
     "workflow/tasks/Consumer/epic.task",
-    "epic Consumer\n    title Consumer\n    status active\n    BLOCKED_BY [@task.OldEpic.T1]\n",
+    "epic Consumer\n    title Consumer\n    status active\n    blocked_by [@task.OldEpic.T1]\n",
   );
   await writeFixture(
     root,
     "workflow/tasks/Consumer/P1.task",
-    "phase P1\n    title Consume\n    tasks\n        T9\n            title Consumer task\n            status open\n            priority P2\n            BLOCKED_BY [@task.OldEpic.T2]\n",
+    "phase P1\n    title Consume\n    tasks\n        T9\n            title Consumer task\n            status open\n            priority medium\n            blocked_by [@task.OldEpic.T2]\n",
   );
   await writeFixture(
     root,
@@ -618,15 +618,15 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     "utf8",
   );
   assert.match(movedPhaseOne, /phase P1/);
-  assert.match(movedPhaseOne, /PARENT \[@task\.NewEpic\.T1\]/);
-  assert.match(movedPhaseOne, /BLOCKED_BY \[@task\.NewEpic\.T1\]/);
+  assert.match(movedPhaseOne, /parent \[@task\.NewEpic\.T1\]/);
+  assert.match(movedPhaseOne, /blocked_by \[@task\.NewEpic\.T1\]/);
   assert.match(
     await readFile(join(root, "workflow/tasks/Consumer/epic.task"), "utf8"),
-    /BLOCKED_BY \[@task\.NewEpic\.T1\]/,
+    /blocked_by \[@task\.NewEpic\.T1\]/,
   );
   assert.match(
     await readFile(join(root, "workflow/tasks/Consumer/P1.task"), "utf8"),
-    /BLOCKED_BY \[@task\.NewEpic\.T2\]/,
+    /blocked_by \[@task\.NewEpic\.T2\]/,
   );
   assert.equal(
     await readFile(join(root, "specs/distributed.spec"), "utf8"),
@@ -664,9 +664,9 @@ test("Epic rename collision and invalid repository preflight leave every source 
   const oldEpic = "epic OldEpic\n    title Old Epic\n    status active\n";
   const newEpic = "epic NewEpic\n    title New Epic\n    status active\n";
   const oldPhase =
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n";
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
   const newPhase =
-    "phase P1\n    title Build\n    tasks\n        T9\n            title Other\n            status open\n            priority P1\n";
+    "phase P1\n    title Build\n    tasks\n        T9\n            title Other\n            status open\n            priority high\n";
   await writeFixture(
     collisionRoot,
     "workflow/tasks/OldEpic/epic.task",
@@ -724,7 +724,7 @@ test("Epic rename collision and invalid repository preflight leave every source 
   await writeFixture(invalidRoot, "workflow/tasks/OldEpic/epic.task", oldEpic);
   await writeFixture(invalidRoot, "workflow/tasks/OldEpic/P1.task", oldPhase);
   const invalidConsumer =
-    "epic Consumer\n    title Consumer\n    status active\n    BLOCKED_BY [@task.OldEpic.T99]\n";
+    "epic Consumer\n    title Consumer\n    status active\n    blocked_by [@task.OldEpic.T99]\n";
   await writeFixture(
     invalidRoot,
     "workflow/tasks/Consumer/epic.task",
@@ -771,9 +771,9 @@ test("phase ID rename previews a path move and preserves its tasks, siblings, an
     "epic Demo\n    title Demo\n    status active\n",
   );
   const source =
-    "phase P1\n    title Build\n    tasks\n        T1\n            title Preserve this task\n            status open\n            priority P1\n            description Keep these authored bytes.\n";
+    "phase P1\n    title Build\n    tasks\n        T1\n            title Preserve this task\n            status open\n            priority high\n            description Keep these authored bytes.\n";
   const sibling =
-    "phase P2\n    title Verify\n    tasks\n        T2\n            title Keep this sibling stable\n            status open\n            priority P2\n";
+    "phase P2\n    title Verify\n    tasks\n        T2\n            title Keep this sibling stable\n            status open\n            priority medium\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", source);
   await writeFixture(root, "workflow/tasks/Demo/P2.task", sibling);
   const oldPath = join(root, "workflow/tasks/Demo/P1.task");

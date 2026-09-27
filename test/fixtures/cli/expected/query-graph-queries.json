@@ -15,7 +15,7 @@
           "filePath": "workflow/tasks/Demo/P2.task",
           "title": "Child inherits blocker",
           "status": "open",
-          "priority": "P2",
+          "priority": "medium",
           "labels": [],
           "parent": ["@task.Demo.T9"],
           "blockedBy": [],
@@ -32,7 +32,7 @@
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n  @task.Demo.T1 [open P2] Child inherits blocker\n    Parent: @task.Demo.T9\n  @task.Demo.T2 [open P3] Second child\n    Parent: @task.Demo.T9\n",
+      "stdout": "@task.Demo.T9 [open high] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n  @task.Demo.T1 [open medium] Child inherits blocker\n    Parent: @task.Demo.T9\n  @task.Demo.T2 [open low] Second child\n    Parent: @task.Demo.T9\n",
       "stderr": ""
     },
     {
@@ -85,7 +85,7 @@
           "filePath": "workflow/tasks/Demo/P1.task",
           "title": "Blocked parent",
           "status": "open",
-          "priority": "P1",
+          "priority": "high",
           "labels": [],
           "parent": [],
           "blockedBy": ["@task.Other.T9"],
@@ -112,12 +112,12 @@
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n@task.Demo.T1 [open P2] Child inherits blocker\n@task.Demo.T2 [open P3] Second child\n",
+      "stdout": "@task.Demo.T9 [open high] Blocked parent\n@task.Demo.T1 [open medium] Child inherits blocker\n@task.Demo.T2 [open low] Second child\n",
       "stderr": ""
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
+      "stdout": "@task.Demo.T9 [open high] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
       "stderr": ""
     },
     {

@@ -174,7 +174,7 @@
         "--set",
         "status=active",
         "--set",
-        "DERIVES_FROM=[@plan.SourcePlan.O1]",
+        "derives_from=[@plan.SourcePlan.O1]",
         "--file",
         "description=-",
         "--root",
@@ -253,7 +253,7 @@
         "--set",
         "status=active",
         "--set",
-        "DERIVES_FROM=[@plan.MissingPlan.O1]",
+        "derives_from=[@plan.MissingPlan.O1]",
         "--root",
         "$ROOT"
       ]

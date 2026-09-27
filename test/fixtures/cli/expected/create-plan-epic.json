@@ -87,7 +87,7 @@
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/tasks/DerivedEpic/epic.task": "epic DerivedEpic\n    title Derived epic\n    status active\n    description\n        Coordinate the migration.\n\n        Preserve the source plan link.\n    DERIVES_FROM [@plan.SourcePlan.O1]\n"
+        "workflow/tasks/DerivedEpic/epic.task": "epic DerivedEpic\n    title Derived epic\n    status active\n    description\n        Coordinate the migration.\n\n        Preserve the source plan link.\n    derives_from [@plan.SourcePlan.O1]\n"
       },
       "createdDirectories": ["workflow/tasks/DerivedEpic"]
     },

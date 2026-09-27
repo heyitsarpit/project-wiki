@@ -438,9 +438,13 @@ export function formatPlan(source: string, filePath: string): string {
 }
 
 const taskStatuses = new Set(["draft", "open", "in_progress", "review", "done", "tombstone"]);
-const priorities = new Set(["P0", "P1", "P2", "P3", "P4"]);
+const priorities = new Set<TaskModel["priority"]>(["low", "medium", "high", "max"]);
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
+
+function isTaskPriority(value: string): value is TaskModel["priority"] {
+  return priorities.has(value as TaskModel["priority"]);
+}
 const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
 
 function parseLabelArray(
@@ -588,16 +592,16 @@ function typedReferenceArray(
   localTaskEpicId?: string,
 ): WorkflowReference[] {
   switch (field) {
-    case "PARENT":
-    case "BLOCKED_BY":
+    case "parent":
+    case "blocked_by":
       return referenceArray(value, line, filePath, diagnostics, (item) =>
         parseTaskAddress(item, line, filePath, diagnostics, localTaskEpicId),
       );
-    case "DERIVES_FROM":
+    case "derives_from":
       return referenceArray(value, line, filePath, diagnostics, (item) =>
         parsePlanAddress(item, line, filePath, diagnostics),
       );
-    case "SATISFIES":
+    case "satisfies":
       return referenceArray(value, line, filePath, diagnostics, (item) =>
         parsePlanAddress(item, line, filePath, diagnostics, true),
       );
@@ -705,7 +709,7 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       continue;
     }
     if (
-      !new Set(["title", "status", "description", "BLOCKED_BY", "DERIVES_FROM"]).has(field.name)
+      !new Set(["title", "status", "description", "blocked_by", "derives_from"]).has(field.name)
     ) {
       diagnostic(
         diagnostics,
@@ -772,10 +776,10 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       markBlockRoles(formatRoles, lines, block!, 8);
       index = block!.next;
       continue;
-    } else if (field.name === "BLOCKED_BY") {
+    } else if (field.name === "blocked_by") {
       formatRoles.set(line.number, {
         indentation: 4,
-        content: `BLOCKED_BY ${canonicalReferenceArray(field.value)}`,
+        content: `blocked_by ${canonicalReferenceArray(field.value)}`,
       });
       blockedBy = typedReferenceArray(
         field.name,
@@ -787,7 +791,7 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     } else {
       formatRoles.set(line.number, {
         indentation: 4,
-        content: `DERIVES_FROM ${canonicalReferenceArray(field.value)}`,
+        content: `derives_from ${canonicalReferenceArray(field.value)}`,
       });
       derivesFrom = typedReferenceArray(
         field.name,
@@ -884,19 +888,19 @@ function parseTaskRecord(
     "title",
     "status",
     "priority",
-    "work-type",
+    "work_type",
     "assignee",
-    "defer-until",
+    "defer_until",
     "description",
     "acceptance",
-    "deleted-at",
-    "deletion-reason",
-    "cleanup-when-unreferenced",
+    "deleted_at",
+    "deletion_reason",
+    "cleanup_when_unreferenced",
     "labels",
-    "PARENT",
-    "BLOCKED_BY",
-    "DERIVES_FROM",
-    "SATISFIES",
+    "parent",
+    "blocked_by",
+    "derives_from",
+    "satisfies",
   ]);
   while (index < lines.length) {
     const line = lines[index]!;
@@ -943,7 +947,7 @@ function parseTaskRecord(
     if (
       field.name === "description" ||
       field.name === "acceptance" ||
-      field.name === "deletion-reason" ||
+      field.name === "deletion_reason" ||
       field.name === "comment"
     ) {
       const block = blockText(lines, index + 1, line.indentation.length + 4);
@@ -983,7 +987,7 @@ function parseTaskRecord(
             `${field.name} uses an indented text block.`,
           );
         if (field.name === "acceptance") acceptance = block.text;
-        if (field.name === "deletion-reason") deletionReason = block.text;
+        if (field.name === "deletion_reason") deletionReason = block.text;
         formatRoles.set(line.number, { indentation: 12, content: field.name });
       }
       markBlockRoles(formatRoles, lines, block, 16);
@@ -991,10 +995,10 @@ function parseTaskRecord(
       continue;
     }
     if (
-      field.name === "PARENT" ||
-      field.name === "BLOCKED_BY" ||
-      field.name === "DERIVES_FROM" ||
-      field.name === "SATISFIES"
+      field.name === "parent" ||
+      field.name === "blocked_by" ||
+      field.name === "derives_from" ||
+      field.name === "satisfies"
     ) {
       const references = typedReferenceArray(
         field.name,
@@ -1004,7 +1008,7 @@ function parseTaskRecord(
         diagnostics,
         epicId,
       );
-      if (field.name === "PARENT") {
+      if (field.name === "parent") {
         parents.push(...(references as WorkflowTaskReference[]));
         if (references.length > 1)
           diagnostic(
@@ -1025,8 +1029,8 @@ function parseTaskRecord(
             "A task parent must belong to the same Epic.",
           );
         }
-      } else if (field.name === "BLOCKED_BY") blockedBy = references as WorkflowTaskReference[];
-      else if (field.name === "DERIVES_FROM") derivesFrom = references as WorkflowPlanReference[];
+      } else if (field.name === "blocked_by") blockedBy = references as WorkflowTaskReference[];
+      else if (field.name === "derives_from") derivesFrom = references as WorkflowPlanReference[];
       else satisfies = references as WorkflowPlanReference[];
       formatRoles.set(line.number, {
         indentation: 12,
@@ -1078,15 +1082,15 @@ function parseTaskRecord(
         );
     } else if (field.name === "priority") {
       formatRoles.set(line.number, { indentation: 12, content: `priority ${field.value}` });
-      if (!priorities.has(field.value))
+      if (!isTaskPriority(field.value))
         diagnostic(
           diagnostics,
           filePath,
           "TASK_PRIORITY",
           line.number,
-          "Task priority must be P0, P1, P2, P3, or P4.",
+          "Task priority must be low, medium, high, or max.",
         );
-    } else if (field.name === "work-type" || field.name === "assignee") {
+    } else if (field.name === "work_type" || field.name === "assignee") {
       formatRoles.set(line.number, {
         indentation: 12,
         content: `${field.name} ${field.value}`.trimEnd(),
@@ -1099,30 +1103,30 @@ function parseTaskRecord(
           line.number,
           `${field.name} must be a non-empty identifier.`,
         );
-    } else if (field.name === "defer-until") {
-      formatRoles.set(line.number, { indentation: 12, content: `defer-until ${field.value}` });
+    } else if (field.name === "defer_until") {
+      formatRoles.set(line.number, { indentation: 12, content: `defer_until ${field.value}` });
       if (!dateIsValid(field.value))
         diagnostic(
           diagnostics,
           filePath,
           "TASK_DATE",
           line.number,
-          "defer-until must be an ISO-8601 date.",
+          "defer_until must be an ISO-8601 date.",
         );
-    } else if (field.name === "deleted-at") {
-      formatRoles.set(line.number, { indentation: 12, content: `deleted-at ${field.value}` });
+    } else if (field.name === "deleted_at") {
+      formatRoles.set(line.number, { indentation: 12, content: `deleted_at ${field.value}` });
       if (!timestampIsValid(field.value))
         diagnostic(
           diagnostics,
           filePath,
           "TASK_TIMESTAMP",
           line.number,
-          "deleted-at must be an ISO-8601 date-time with a UTC offset.",
+          "deleted_at must be an ISO-8601 date-time with a UTC offset.",
         );
-    } else if (field.name === "cleanup-when-unreferenced") {
+    } else if (field.name === "cleanup_when_unreferenced") {
       formatRoles.set(line.number, {
         indentation: 12,
-        content: `cleanup-when-unreferenced ${field.value}`,
+        content: `cleanup_when_unreferenced ${field.value}`,
       });
       if (field.value !== "true" && field.value !== "false")
         diagnostic(
@@ -1130,7 +1134,7 @@ function parseTaskRecord(
           filePath,
           "TASK_BOOLEAN",
           line.number,
-          "cleanup-when-unreferenced must be true or false.",
+          "cleanup_when_unreferenced must be true or false.",
         );
     }
     index += 1;
@@ -1152,29 +1156,30 @@ function parseTaskRecord(
       filePath,
       "TASK_TOMBSTONE_REASON",
       heading.number,
-      `Tombstone ${id} requires a non-empty deletion-reason.`,
+      `Tombstone ${id} requires a non-empty deletion_reason.`,
     );
   }
+  const priority = values.get("priority") ?? "";
   const task: TaskModel = {
     id,
     title: values.get("title") ?? "",
     status: values.get("status") ?? "",
-    priority: values.get("priority") ?? "",
+    priority: isTaskPriority(priority) ? priority : "low",
     parent: parents,
     blockedBy,
     derivesFrom,
     satisfies,
-    ...(values.has("work-type") ? { workType: values.get("work-type") } : {}),
+    ...(values.has("work_type") ? { workType: values.get("work_type") } : {}),
     ...(values.has("assignee") ? { assignee: values.get("assignee") } : {}),
     labels,
-    ...(values.has("defer-until") ? { deferUntil: values.get("defer-until") } : {}),
+    ...(values.has("defer_until") ? { deferUntil: values.get("defer_until") } : {}),
     ...(description !== undefined ? { description } : {}),
     ...(acceptance !== undefined ? { acceptance } : {}),
     comments,
-    ...(values.has("deleted-at") ? { deletedAt: values.get("deleted-at") } : {}),
+    ...(values.has("deleted_at") ? { deletedAt: values.get("deleted_at") } : {}),
     ...(deletionReason !== undefined ? { deletionReason } : {}),
-    ...(values.has("cleanup-when-unreferenced")
-      ? { cleanupWhenUnreferenced: values.get("cleanup-when-unreferenced") === "true" }
+    ...(values.has("cleanup_when_unreferenced")
+      ? { cleanupWhenUnreferenced: values.get("cleanup_when_unreferenced") === "true" }
       : {}),
     line: heading.number,
   };
@@ -1432,7 +1437,7 @@ export function formatPhaseTasks(source: string, filePath: string): string {
       line,
       {
         ...role,
-        content: /^(?:PARENT|BLOCKED_BY) \[.*\]$/.test(role.content)
+        content: /^(?:parent|blocked_by) \[.*\]$/.test(role.content)
           ? role.content.replace(qualifiedLocalTask, (reference, epicId: string, taskId: string) =>
               epicId === model.epicId && localTaskIds.has(taskId) ? `@${taskId}` : reference,
             )

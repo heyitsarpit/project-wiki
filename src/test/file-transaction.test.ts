@@ -817,11 +817,11 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
   const markdownPath = join(root, "notes/ref.md");
   const phaseOne =
     "phase P1\n    title One\n    tasks\n" +
-    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                Wait for reference checks.\n            cleanup-when-unreferenced true\n";
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                Wait for reference checks.\n            cleanup_when_unreferenced true\n";
   const phaseOneAfterDelete = "phase P1\n    title One\n    tasks\n";
   const phaseTwo =
     "phase P2\n    title Two\n    tasks\n" +
-    "        T2\n            title Other task\n            status open\n            priority P1\n";
+    "        T2\n            title Other task\n            status open\n            priority high\n";
   const spec = "spec Ref\nstatus proposed\nbasis inferred\nlocation tests\n";
   const markdown = "# Notes\n\nNo references yet.\n";
   await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
@@ -894,11 +894,11 @@ test("rolls back task deletion when a new spec candidate appears during commit",
   const newSpecPath = join(root, "specs/new-ref.spec");
   const phaseOne =
     "phase P1\n    title One\n    tasks\n" +
-    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority P4\n            deletion-reason\n                Wait for reference checks.\n            cleanup-when-unreferenced true\n";
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                Wait for reference checks.\n            cleanup_when_unreferenced true\n";
   const phaseOneAfterDelete = "phase P1\n    title One\n    tasks\n";
   const phaseTwo =
     "phase P2\n    title Two\n    tasks\n" +
-    "        T2\n            title Other task\n            status open\n            priority P1\n";
+    "        T2\n            title Other task\n            status open\n            priority high\n";
   await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
   await writeFile(phaseOnePath, phaseOne);
   await writeFile(phaseTwoPath, phaseTwo);

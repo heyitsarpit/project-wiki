@@ -57,7 +57,7 @@ async function makeTaskRepository(root: string): Promise<void> {
   await writeRepositoryFile(
     root,
     "workflow/tasks/Demo/P1.task",
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority P1\n",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n",
   );
 }
 

@@ -1016,7 +1016,7 @@ export function getTaskReadinessDetail(
 /**
  * v1 query defaults are implementation policy and remain revisable without changing the artifact
  * schema: only open leaf tasks can be ready; blockers need done/tombstone targets; only active
- * Epics release ready work; defer-until is inclusive of asOf; parent status does not gate children.
+ * Epics release ready work; defer_until is inclusive of asOf; parent status does not gate children.
  */
 export function getTaskReadiness(
   discovery: RepositoryDiscovery,
@@ -1069,16 +1069,22 @@ function compareOrderedTaskIds(left: string, right: string): number {
   );
 }
 
+const taskPriorityRank: Record<TaskModel["priority"], number> = {
+  max: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
 function compareTaskEntries(left: TaskEntry, right: TaskEntry): number {
   return (
-    Number(left.task.priority.slice(1)) -
-      Number(right.task.priority.slice(1)) ||
+    taskPriorityRank[left.task.priority] - taskPriorityRank[right.task.priority] ||
     compareOrderedTaskIds(left.task.id, right.task.id) ||
     compareRepositoryText(left.epicId, right.epicId)
   );
 }
 
-/** Return the first ready leaf task by P0-P4 priority, then OrderedKey, then Epic ID. */
+/** Return the first ready leaf task by max/high/medium/low priority, then OrderedKey, then Epic ID. */
 export function getNextTask(
   discovery: RepositoryDiscovery,
   asOf?: string,

@@ -13,7 +13,7 @@
         "id": "T1",
         "title": "Retain exact source mapping",
         "status": "open",
-        "priority": "P1",
+        "priority": "high",
         "parent": [],
         "blockedBy": [
           {

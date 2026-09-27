@@ -71,7 +71,7 @@ export const TaskModelSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   status: Schema.String,
-  priority: Schema.String,
+  priority: Schema.Literals(["low", "medium", "high", "max"]),
   parent: Schema.Array(WorkflowTaskReferenceSchema),
   blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
   derivesFrom: Schema.Array(WorkflowPlanReferenceSchema),
