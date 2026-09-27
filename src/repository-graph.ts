@@ -1078,7 +1078,8 @@ const taskPriorityRank: Record<TaskModel["priority"], number> = {
 
 function compareTaskEntries(left: TaskEntry, right: TaskEntry): number {
   return (
-    taskPriorityRank[left.task.priority] - taskPriorityRank[right.task.priority] ||
+    taskPriorityRank[left.task.priority] -
+      taskPriorityRank[right.task.priority] ||
     compareOrderedTaskIds(left.task.id, right.task.id) ||
     compareRepositoryText(left.epicId, right.epicId)
   );

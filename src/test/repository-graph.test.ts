@@ -582,7 +582,9 @@ test("task readiness applies inherited blockers, tombstones, active Epics, and i
         "parent [@task.Alpha.T1]",
         "defer_until 2026-09-27",
       ]),
-      ...queryTaskSource("T2", "open", "high", ["blocked_by [@task.Alpha.T10]"]),
+      ...queryTaskSource("T2", "open", "high", [
+        "blocked_by [@task.Alpha.T10]",
+      ]),
       ...queryTaskSource("T3", "draft", "high"),
       ...queryTaskSource("T8", "tombstone", "low", [
         "deletion_reason",
@@ -1055,7 +1057,9 @@ function largeGraphDiscovery(): RepositoryDiscovery {
         `        ${id}`,
         "            title Chain task",
         "            status open",
-        index === 512 ? "            priority max" : "            priority high",
+        index === 512
+          ? "            priority max"
+          : "            priority high",
         ...(parent ? [parent] : []),
         ...(blocker ? [blocker] : []),
       ].join("\n"),
@@ -1084,7 +1088,9 @@ function largeGraphDiscovery(): RepositoryDiscovery {
                     ? "draft"
                     : "open";
       const priority =
-        isFirstEpic && taskIndex === 2 ? "max" : ["max", "high", "medium", "low", "low"][Math.min(taskIndex, 4)]!;
+        isFirstEpic && taskIndex === 2
+          ? "max"
+          : ["max", "high", "medium", "low", "low"][Math.min(taskIndex, 4)]!;
       tasks.push(
         [
           `        ${taskId}`,
@@ -1274,7 +1280,6 @@ function trackGraphVisits(discovery: RepositoryDiscovery): {
   return { discovery: { ...discovery, epics, phases }, counters };
 }
 
-
 test("next task orders max, high, medium, then low priorities", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-priority-ranks-"));
   try {
@@ -1283,7 +1288,11 @@ test("next task orders max, high, medium, then low priorities", async () => {
     const tasks = priorities.flatMap((priority, index) =>
       queryTaskSource(`T${index + 1}`, "open", priority),
     );
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+    await writeRepositoryFile(
+      root,
+      "workflow/tasks/Alpha/epic.task",
+      epicSource("Alpha"),
+    );
     await writeRepositoryFile(root, path, phaseSource("P1", tasks));
 
     const observed: string[] = [];
@@ -1293,7 +1302,10 @@ test("next task orders max, high, medium, then low priorities", async () => {
       observed.push(`${next.task.id}:${next.task.priority}`);
       const current = await readFile(join(root, path), "utf8");
       const taskStart = current.indexOf(`        ${next.task.id}\n`);
-      const statusLine = current.indexOf("            status open\n", taskStart);
+      const statusLine = current.indexOf(
+        "            status open\n",
+        taskStart,
+      );
       assert.notEqual(taskStart, -1);
       assert.notEqual(statusLine, -1);
       await writeFile(
