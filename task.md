@@ -58,7 +58,7 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 - [ ] T3A — Implement CLI mutations for plans, Epics, phases, tasks, and distributed specs.
   - **Scope:** Add `write create <kind>`, `write edit <@id> [fields]`, and `write link add|remove <source> <target> --type <kind>`. Support title/status/priority, assignee claims, labels, defer dates, dated comments, tombstones/cleanup opt-in, multiline values, and the finite link types `parent`, `blocked-by`, `derives-from`, `satisfies`, and `spec-trace`. Validate under the repository lock and use the staged file transaction with the T2C rollback/crash-recovery boundary. `.spec DERIVES_FROM` remains one mixed `@plan`/`@task` array.
   - **Revisable defaults:** Require plan/Epic IDs; choose the next stable phase/task key unless `--id` is given; require a repository-relative path for distributed spec creation. Use repeated `--set field=value` for scalar values and `--file field=path` (or `-` for stdin) for multiline values.
-  - **Slices:** T3A.1a plan/Epic create; T3A.1b phase/task create; T3A.1c distributed spec create; T3A.2 edit; T3A.3 link add/remove. Keep each artifact-model/verb slice independently testable and reviewable.
+  - **Slices:** [x] T3A.1a plan/Epic create; [ ] T3A.1b phase/task create; [ ] T3A.1c distributed spec create; [ ] T3A.2 edit; [ ] T3A.3 link add/remove. Keep each artifact-model/verb slice independently testable and reviewable.
   - **TDD cases:** Temporary-repository input/expected cases cover create/edit by artifact kind, multiline edits, add/remove for each supported link, and invalid direction/cardinality/cycle, path/ID collision, and no-partial-write refusal. Assert conflicts and lock/transaction/operational failures return exit `1` with errors on stderr.
   - **Depends/contracts:** T3, T2B, T2C, and T2C.6. BUILD_PLAN.md “References and graph behavior”, “.spec upgrade”, “Task model”, and “Repository consistency and write guarantees”; design/grammar-and-cli-proposal.md “Compact workflow CLI” and artifact examples.
 - [ ] T3B — Implement read queries with human-readable and JSON output.
@@ -99,15 +99,15 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 
 These are ordered, independently reviewable follow-ups. The standard execution procedure above applies to each task and its named TDD slice.
 
-1. [ ] **T1D — Parse bare local references.** Extend the shared reference parser to accept bare @<logical-id> references alongside the existing qualified @kind... forms. Preserve reference kind, source span, and the distinction between bare and qualified input without resolving targets here.
+1. [x] **T1D — Parse bare local references.** Extend the shared reference parser to accept bare @<logical-id> references alongside the existing qualified @kind... forms. Preserve reference kind, source span, and the distinction between bare and qualified input without resolving targets here.
    - **TDD/acceptance:** Add red-first parser cases for .spec, plan, Epic, and phase/task files with single and array references. Cover bare @R1, @D2, and @T1, qualified same-file references, qualified cross-file references, malformed separators, and exact source ranges. Parsing must retain enough information for validation and canonical formatting.
    - **Depends/contracts:** T1C and BUILD_PLAN.md “References and graph behavior” and “.spec upgrade”.
 
-2. [ ] **T1E — Validate reference scope and targets.** Resolve bare references only against declarations in the current source file; never fall back to repository-wide lookup for a bare target. Resolve qualified references through the existing object notation. A qualified reference that resolves to the current file is local; one that resolves elsewhere is cross-file. Preserve current direction, target-kind, and graph validation rules.
+2. [x] **T1E — Validate reference scope and targets.** Resolve bare references only against declarations in the current source file; never fall back to repository-wide lookup for a bare target. Resolve qualified references through the existing object notation. A qualified reference that resolves to the current file is local; one that resolves elsewhere is cross-file. Preserve current direction, target-kind, and graph validation rules.
    - **TDD/acceptance:** Add red-first validator cases for found/missing local IDs, wrong local target kinds, qualified same-file targets, qualified cross-file targets, and unresolved qualified targets. Assert that a missing bare ID reports a local diagnostic and never resolves to an identically named object in another file.
    - **Depends/contracts:** T1D, T2, T2A, and BUILD_PLAN.md “References and graph behavior”.
 
-3. [ ] **T1F — Canonicalize references in the artifact formatter.** Format references resolving to the current file as bare @<logical-id>; keep cross-file references in the existing qualified notation. Preserve arrays, authored Markdown, line breaks, and path-valued metadata.
+3. [x] **T1F — Canonicalize references in the artifact formatter.** Format references resolving to the current file as bare @<logical-id>; keep cross-file references in the existing qualified notation. Preserve arrays, authored Markdown, line breaks, and path-valued metadata.
    - **TDD/acceptance:** Add paired input/expected cases showing bare input remains bare, qualified same-file input becomes bare, and cross-file input stays qualified. Assert idempotence and unchanged multiline/Markdown content. Demonstrate the new canonicalization case fails before the formatter change.
    - **Depends/contracts:** T1D, T1E, T1B, T1C, and BUILD_PLAN.md “.spec upgrade”.
 
@@ -115,7 +115,7 @@ These are ordered, independently reviewable follow-ups. The standard execution p
    - **TDD/acceptance:** Add a regression for the effective formatter configuration and a representative breakable source expression before changing configuration. Verify the output follows the 120-column setting and `nub run fmt:check` passes without unrelated mass reformatting.
    - **Depends/contracts:** T1F and the current Vite+ formatter setup.
 
-5. [ ] **T1H — Parse and format task label arrays.** Require the one-line task syntax labels [value1, value2]; reject repeated label value fields and preserve label order and values.
+5. [x] **T1H — Parse and format task label arrays.** Require the one-line task syntax labels [value1, value2]; reject repeated label value fields and preserve label order and values.
    - **TDD/acceptance:** Add red-first input/expected cases for a missing labels field, one label, multiple labels, and repeated singular label fields. Assert rejection of repeated fields, one-line canonical output, label order preservation, and formatter idempotence. Keep this core parser/formatter task separate from extension hover behavior.
    - **Depends/contracts:** T1A, T1B, and BUILD_PLAN.md “Task model”.
 
