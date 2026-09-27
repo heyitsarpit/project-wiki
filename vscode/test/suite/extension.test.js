@@ -46,7 +46,7 @@ suite("Workflow language support", () => {
   test("sends unsaved spec.index edits to the server without parsing the index as an artifact", async () => {
     const extension = vscode.extensions.getExtension("workflow-spec.workflow-language-support");
     assert.ok(extension, "extension is installed in the Extension Development Host");
-    await extension.activate();
+    const extensionApi = await extension.activate();
 
     const workspace = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspace, "fixture repository is the active workspace");
@@ -96,6 +96,19 @@ suite("Workflow language support", () => {
       new TextDecoder().decode(await vscode.workspace.fs.readFile(indexUri)),
       "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
       "the server resolves from the unsaved index buffer",
+    );
+
+    const restartLanguageServer = extensionApi?.restartLanguageServerForTesting;
+    assert.equal(typeof restartLanguageServer, "function");
+    await restartLanguageServer();
+    const definitionsAfterRestart = await vscode.commands.executeCommand(
+      "vscode.executeDefinitionProvider",
+      source.uri,
+      position,
+    );
+    assert.ok(
+      !definitionsAfterRestart || definitionsAfterRestart.length === 0,
+      "the running server receives the still-open unsaved index after restart",
     );
   });
 });
