@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stdout": "@task.Demo.T1 [open P1] Query the workflow\n",
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutJson": {
+        "tasks": [
+          {
+            "id": "T1",
+            "epicId": "Demo",
+            "phaseId": "P1",
+            "filePath": "workflow/tasks/Demo/P1.task",
+            "title": "Query the workflow",
+            "status": "open",
+            "priority": "P1",
+            "assignee": "arpit",
+            "labels": ["backend"],
+            "parent": [],
+            "blockedBy": [],
+            "readiness": { "ready": true, "reasons": [] }
+          }
+        ]
+      },
+      "stderr": ""
+    }
+  ],
+  "repositoryState": "unchanged"
+}

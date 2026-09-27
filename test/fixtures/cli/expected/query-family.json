@@ -1,6 +1,6 @@
 {
   "status": 2,
   "stdout": "",
-  "stderr": "workflow query is not implemented in this release stage.\n",
+  "stderr": "Usage: workflow query <list|show|next> ...\nList: workflow query list <task|epic> [filters]\nShow: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1> [--tree|--why]\nNext: workflow query next [--epic <id>]\n",
   "repositoryState": "unchanged"
 }

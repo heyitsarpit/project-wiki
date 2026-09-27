@@ -6,7 +6,13 @@ import { CliConfig, CliError, Command } from "effect/unstable/cli";
 
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommand } from "./workflow-cli/commands/data.js";
-import { makeQueryCommand } from "./workflow-cli/commands/query.js";
+import {
+  makeQueryCommand,
+  queryListUsage,
+  queryNextUsage,
+  queryShowUsage,
+  queryUsage,
+} from "./workflow-cli/commands/query.js";
 import { makeRepairCommand } from "./workflow-cli/commands/repair.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
 import { makeWriteCommand } from "./workflow-cli/commands/write.js";
@@ -99,6 +105,12 @@ function parseErrorMessage(error: CliError.NonShowHelpErrors | undefined): strin
 function usageForPath(path: readonly string[], error: unknown): string {
   const family = path[1];
   if (family === "check") return `${checkUsage}\n${helpText}`;
+  if (family === "query") {
+    if (path[2] === "list") return `${queryListUsage}${helpText}`;
+    if (path[2] === "show") return `${queryShowUsage}${helpText}`;
+    if (path[2] === "next") return `${queryNextUsage}${helpText}`;
+    return `${queryUsage}\n${helpText}`;
+  }
   if (family === "repair") {
     if (path[2] === "format") return `${formatRepairUsage}\n${helpText}`;
     if (path[2] === "index") return `${indexRepairUsage}\n${helpText}`;
@@ -118,7 +130,7 @@ function renderParseFailure(error: unknown, args: readonly string[]): number {
   const first = details[0];
   const family = path[1] as (typeof workflowFamilies)[number] | undefined;
   const message = parseErrorMessage(first);
-  if (family === "write" || family === "query" || family === "data") {
+  if (family === "write" || family === "data") {
     process.stderr.write(`workflow ${family} is not implemented in this release stage.\n`);
     return 2;
   }

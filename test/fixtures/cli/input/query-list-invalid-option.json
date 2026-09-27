@@ -1,0 +1,4 @@
+{
+  "args": ["query", "list", "task", "--unknown-filter"],
+  "files": { "spec.index": "" }
+}

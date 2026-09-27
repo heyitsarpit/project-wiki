@@ -1,0 +1,50 @@
+{
+  "runs": [
+    [
+      "query",
+      "list",
+      "task",
+      "--text",
+      "workflow",
+      "--status",
+      "open",
+      "--epic",
+      "Demo",
+      "--phase",
+      "P1",
+      "--assignee",
+      "arpit",
+      "--priority",
+      "P1",
+      "--label",
+      "backend",
+      "--ready"
+    ],
+    [
+      "query",
+      "list",
+      "task",
+      "--text",
+      "workflow",
+      "--status",
+      "open",
+      "--epic",
+      "Demo",
+      "--phase",
+      "P1",
+      "--assignee",
+      "arpit",
+      "--priority",
+      "P1",
+      "--label",
+      "backend",
+      "--ready",
+      "--json"
+    ]
+  ],
+  "files": {
+    "spec.index": "",
+    "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    BLOCKED_BY []\n",
+    "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T1\n            title Query the workflow\n            status open\n            priority P1\n            assignee arpit\n            labels [backend]\n"
+  }
+}

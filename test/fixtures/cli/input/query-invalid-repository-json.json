@@ -1,0 +1,7 @@
+{
+  "args": ["query", "list", "task", "--json"],
+  "files": {
+    "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    BLOCKED_BY []\n",
+    "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T1\n            title A would-be partial row\n            status open\n            priority P1\n            BLOCKED_BY [@task.Missing.T9]\n"
+  }
+}

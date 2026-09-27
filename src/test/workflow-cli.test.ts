@@ -37,6 +37,11 @@ const scenarioNames = [
   "check-help-json-before-family",
   "write-family",
   "query-family",
+  "query-list-task-filter-ready",
+  "query-list-invalid-option",
+  "query-list-epic-task-filter",
+  "query-graph-queries",
+  "query-invalid-repository-json",
   "data-family",
   "repair-help-json",
   "repair-missing-command",
@@ -99,6 +104,7 @@ for (const name of scenarioNames) {
       stdoutContains?: string[];
       stderr?: string;
       stdoutJson?: Record<string, unknown>;
+      stdoutJsonAbsent?: string[];
       stderrNonEmpty?: boolean;
       stderrContains?: string[];
       results?: Array<{
@@ -107,6 +113,7 @@ for (const name of scenarioNames) {
         stdoutContains?: string[];
         stderr?: string;
         stdoutJson?: Record<string, unknown>;
+        stdoutJsonAbsent?: string[];
         stderrNonEmpty?: boolean;
         stderrContains?: string[];
       }>;
@@ -195,6 +202,9 @@ for (const name of scenarioNames) {
           const actualJson = JSON.parse(result.stdout) as Record<string, unknown>;
           for (const [key, value] of Object.entries(expectedRun.stdoutJson)) {
             assert.deepEqual(actualJson[key], value, `JSON stdout field ${key}`);
+          }
+          for (const key of expectedRun.stdoutJsonAbsent ?? []) {
+            assert.equal(key in actualJson, false, `JSON stdout omits ${key}`);
           }
         }
       }

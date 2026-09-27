@@ -1,0 +1,26 @@
+{
+  "runs": [
+    ["query", "next", "--json"],
+    ["query", "show", "@task.Demo.T1", "--why", "--json"],
+    ["query", "show", "@task.Demo.T9", "--tree"],
+    ["query", "list", "task", "--blocked", "--json"],
+    ["query", "show", "@epic.Demo", "--json"],
+    ["query", "list", "epic", "--status", "active", "--text", "Demo", "--json"],
+    ["query", "list", "task", "--text", "no match", "--json"],
+    ["query", "show", "@task.Demo.T9", "--why", "--json"],
+    ["query", "show", "@phase.Demo.P2", "--tree", "--json"],
+    ["query", "next", "--epic", "Nowhere", "--json"],
+    ["query", "list", "task", "--blocked"]
+  ],
+  "files": {
+    "spec.index": "",
+    "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    BLOCKED_BY []\n",
+    "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T9\n            title Blocked parent\n            status open\n            priority P1\n            BLOCKED_BY [@task.Other.T9]\n",
+    "workflow/tasks/Demo/P2.task": "phase P2\n    title Second phase\n    tasks\n        T1\n            title Child inherits blocker\n            status open\n            priority P2\n            PARENT [@task.Demo.T9]\n        T2\n            title Second child\n            status open\n            priority P3\n            PARENT [@task.Demo.T9]\n",
+    "workflow/tasks/Demo/P3.task": "phase P3\n    title Third phase\n    tasks\n        T10\n            title Stable key competitor\n            status open\n            priority P1\n",
+    "workflow/tasks/Aardvark/epic.task": "epic Aardvark\n    title Lower priority workflow\n    status active\n    BLOCKED_BY []\n",
+    "workflow/tasks/Aardvark/P1.task": "phase P1\n    title Lower priority task\n    tasks\n        T100\n            title Priority loses to P1\n            status open\n            priority P2\n        T10\n            title Stable task-key competitor\n            status open\n            priority P1\n",
+    "workflow/tasks/Other/epic.task": "epic Other\n    title Other workflow\n    status active\n    BLOCKED_BY []\n",
+    "workflow/tasks/Other/P1.task": "phase P1\n    title Other tasks\n    tasks\n        T1\n            title Other ready task\n            status open\n            priority P1\n        T9\n            title Open blocker\n            status in_progress\n            priority P1\n"
+  }
+}

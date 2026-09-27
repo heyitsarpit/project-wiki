@@ -1,0 +1,6 @@
+{
+  "status": 2,
+  "stderrNonEmpty": true,
+  "stderrContains": ["Usage: workflow query list", "Usage: workflow <check"],
+  "repositoryState": "unchanged"
+}

@@ -1,0 +1,104 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stdoutContains": ["\"id\":\"T1\"", "\"epicId\":\"Other\""],
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutJson": {
+        "task": {
+          "id": "T1",
+          "epicId": "Demo",
+          "phaseId": "P2",
+          "filePath": "workflow/tasks/Demo/P2.task",
+          "title": "Child inherits blocker",
+          "status": "open",
+          "priority": "P2",
+          "labels": [],
+          "parent": ["@task.Demo.T9"],
+          "blockedBy": [],
+          "readiness": {
+            "ready": false,
+            "reasons": ["unresolved-blocker"],
+            "unresolvedBlockers": ["@task.Other.T9"]
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n  @task.Demo.T1 [open P2] Child inherits blocker\n  @task.Demo.T2 [open P3] Second child\n",
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutContains": ["\"id\":\"T9\"", "\"id\":\"T1\"", "unresolved-blocker"],
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutJson": {
+        "progress": {
+          "totalLeafTasks": 3,
+          "unfinishedLeafTasks": 3,
+          "finishedLeafTasks": 0,
+          "tombstoneLeafTasks": 0,
+          "statusCounts": { "open": 3 }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutContains": ["\"id\":\"Demo\"", "\"title\":\"Demo workflow\""],
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutJson": { "tasks": [] },
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutJson": {
+        "task": {
+          "id": "T9",
+          "epicId": "Demo",
+          "phaseId": "P1",
+          "filePath": "workflow/tasks/Demo/P1.task",
+          "title": "Blocked parent",
+          "status": "open",
+          "priority": "P1",
+          "labels": [],
+          "parent": [],
+          "blockedBy": ["@task.Other.T9"],
+          "readiness": {
+            "ready": false,
+            "reasons": ["not-leaf", "unresolved-blocker"],
+            "unresolvedBlockers": ["@task.Other.T9"]
+          }
+        }
+      },
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutContains": ["\"id\":\"P2\"", "\"totalLeafTasks\":2", "\"id\":\"T1\""],
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdoutJson": { "task": null },
+      "stderr": ""
+    },
+    {
+      "status": 0,
+      "stdout": "@task.Demo.T9 [open P1] Blocked parent\n@task.Demo.T1 [open P2] Child inherits blocker\n@task.Demo.T2 [open P3] Second child\n",
+      "stderr": ""
+    }
+  ],
+  "repositoryState": "unchanged"
+}
