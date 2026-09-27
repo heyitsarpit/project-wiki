@@ -47,7 +47,7 @@ requirements
             The original envelope bytes and their digest must remain immutable for the declared retention period.
             Reprocessing records the decoder revision and source digest.
             Digest mismatch prevents replay and preserves protected diagnostic evidence.
-        supersedes [@spec.StressContracts.R2, @spec.StressContracts.R4]
+        supersedes [@R2, @R4]
     R6 Explicit decoder selection
         source
             Producers roll versions independently and malformed records must not choose a permissive fallback.
@@ -81,7 +81,7 @@ requirements
             Every replay request must name tenant, start, end, decoder revision, and policy revision.
             The operator preview estimates affected rows and capacity before scheduling.
             Progress commits in restartable chunks and cancellation stops only future chunks.
-        supersedes [@spec.StressContracts.R6, @spec.StressContracts.R8]
+        supersedes [@R6, @R8]
     R10 Reviewable administrative mutations
         source
             Operators may request replay, quarantine release, or a configuration override.
@@ -115,7 +115,7 @@ requirements
             Adapters must preserve domain ordering, conflict categories, and cursor semantics.
             An adapter missing required conditional-write behavior fails startup conformance.
             Engine-specific diagnostics remain protected from public API responses.
-        supersedes [@spec.StressContracts.R10, @spec.StressContracts.R12]
+        supersedes [@R10, @R12]
     R14 Verified restore gate
         source
             A recovered region can contain stale data, incompatible schema, or unavailable decryption keys.
@@ -149,7 +149,7 @@ requirements
             Stored records must preserve occurredAt and receivedAt as distinct values.
             Extreme skew is flagged and does not silently reorder the immutable ledger.
             Derived windows identify which clock and correction revision they use.
-        supersedes [@spec.StressContracts.R14, @spec.StressContracts.R16]
+        supersedes [@R14, @R16]
     R18 Inspectable configuration precedence
         source
             Global defaults and tenant overrides can define the same setting.
@@ -315,26 +315,26 @@ owner CatalogCoordinator
     state tenant-scoped, revisioned, and recoverable from durable receipts
     derived read projections may be rebuilt from immutable envelopes and versioned policy
     invariants
-        I1 tenant predicates precede identity resolution [@spec.StressContracts.R1, @spec.StressContracts.R8]
-        I2 cursor movement follows durable sequence commit [@spec.StressContracts.R2, @spec.StressContracts.R9]
-        I3 retry preserves the original operation key [@spec.StressContracts.R3, @spec.StressContracts.R10]
-        I4 redaction is applied before secondary output [@spec.StressContracts.R4, @spec.StressContracts.R11]
-        I5 replay scope remains fixed after scheduling [@spec.StressContracts.R5, @spec.StressContracts.R12]
-        I6 audit receipt precedes administrative success [@spec.StressContracts.R6, @spec.StressContracts.R13]
-        I7 outbox fencing rejects a stale relay generation [@spec.StressContracts.R7, @spec.StressContracts.R14]
-        I8 restore remains read-only while a gate is unresolved [@spec.StressContracts.R8, @spec.StressContracts.R15]
-        I9 cleanup work survives process restart [@spec.StressContracts.R9, @spec.StressContracts.R16]
-        I10 decoder selection uses an approved pinned revision [@spec.StressContracts.R10, @spec.StressContracts.R17]
-        I11 tenant predicates precede identity resolution [@spec.StressContracts.R11, @spec.StressContracts.R18]
-        I12 cursor movement follows durable sequence commit [@spec.StressContracts.R12, @spec.StressContracts.R19]
-        I13 retry preserves the original operation key [@spec.StressContracts.R13, @spec.StressContracts.R20]
-        I14 redaction is applied before secondary output [@spec.StressContracts.R14, @spec.StressContracts.R1]
-        I15 replay scope remains fixed after scheduling [@spec.StressContracts.R15, @spec.StressContracts.R2]
-        I16 audit receipt precedes administrative success [@spec.StressContracts.R16, @spec.StressContracts.R3]
-        I17 outbox fencing rejects a stale relay generation [@spec.StressContracts.R17, @spec.StressContracts.R4]
-        I18 restore remains read-only while a gate is unresolved [@spec.StressContracts.R18, @spec.StressContracts.R5]
-        I19 cleanup work survives process restart [@spec.StressContracts.R19, @spec.StressContracts.R6]
-        I20 decoder selection uses an approved pinned revision [@spec.StressContracts.R20, @spec.StressContracts.R7]
+        I1 tenant predicates precede identity resolution [@R1, @R8]
+        I2 cursor movement follows durable sequence commit [@R2, @R9]
+        I3 retry preserves the original operation key [@R3, @R10]
+        I4 redaction is applied before secondary output [@R4, @R11]
+        I5 replay scope remains fixed after scheduling [@R5, @R12]
+        I6 audit receipt precedes administrative success [@R6, @R13]
+        I7 outbox fencing rejects a stale relay generation [@R7, @R14]
+        I8 restore remains read-only while a gate is unresolved [@R8, @R15]
+        I9 cleanup work survives process restart [@R9, @R16]
+        I10 decoder selection uses an approved pinned revision [@R10, @R17]
+        I11 tenant predicates precede identity resolution [@R11, @R18]
+        I12 cursor movement follows durable sequence commit [@R12, @R19]
+        I13 retry preserves the original operation key [@R13, @R20]
+        I14 redaction is applied before secondary output [@R14, @R1]
+        I15 replay scope remains fixed after scheduling [@R15, @R2]
+        I16 audit receipt precedes administrative success [@R16, @R3]
+        I17 outbox fencing rejects a stale relay generation [@R17, @R4]
+        I18 restore remains read-only while a gate is unresolved [@R18, @R5]
+        I19 cleanup work survives process restart [@R19, @R6]
+        I20 decoder selection uses an approved pinned revision [@R20, @R7]
 
 operations
     accept(event: EventEnvelope) -> EventReceipt
@@ -846,66 +846,66 @@ realization CatalogRuntime
     These realization notes constrain observable behavior while leaving internal module names revisable.
 
 coverage
-    @spec.StressContracts.R1
-        enforced-by [@spec.StressContracts.I1]
-        proven-by [@spec.StressContracts.T1]
-    @spec.StressContracts.R2
-        enforced-by [@spec.StressContracts.I2]
-        proven-by [@spec.StressContracts.T2]
-    @spec.StressContracts.R3
-        enforced-by [@spec.StressContracts.I3]
-        proven-by [@spec.StressContracts.T3]
-    @spec.StressContracts.R4
-        enforced-by [@spec.StressContracts.I4]
-        proven-by [@spec.StressContracts.T4]
-    @spec.StressContracts.R5
-        enforced-by [@spec.StressContracts.I5]
-        proven-by [@spec.StressContracts.T5]
-    @spec.StressContracts.R6
-        enforced-by [@spec.StressContracts.I6]
-        proven-by [@spec.StressContracts.T6]
-    @spec.StressContracts.R7
-        enforced-by [@spec.StressContracts.I7]
-        proven-by [@spec.StressContracts.T7]
-    @spec.StressContracts.R8
-        enforced-by [@spec.StressContracts.I8]
-        proven-by [@spec.StressContracts.T8]
-    @spec.StressContracts.R9
-        enforced-by [@spec.StressContracts.I9]
-        proven-by [@spec.StressContracts.T9]
-    @spec.StressContracts.R10
-        enforced-by [@spec.StressContracts.I10]
-        proven-by [@spec.StressContracts.T10]
-    @spec.StressContracts.R11
-        enforced-by [@spec.StressContracts.I11]
-        proven-by [@spec.StressContracts.T11]
-    @spec.StressContracts.R12
-        enforced-by [@spec.StressContracts.I12]
-        proven-by [@spec.StressContracts.T12]
-    @spec.StressContracts.R13
-        enforced-by [@spec.StressContracts.I13]
-        proven-by [@spec.StressContracts.T13]
-    @spec.StressContracts.R14
-        enforced-by [@spec.StressContracts.I14]
-        proven-by [@spec.StressContracts.T14]
-    @spec.StressContracts.R15
-        enforced-by [@spec.StressContracts.I15]
-        proven-by [@spec.StressContracts.T15]
-    @spec.StressContracts.R16
-        enforced-by [@spec.StressContracts.I16]
-        proven-by [@spec.StressContracts.T16]
-    @spec.StressContracts.R17
-        enforced-by [@spec.StressContracts.I17]
-        proven-by [@spec.StressContracts.T17]
-    @spec.StressContracts.R18
-        enforced-by [@spec.StressContracts.I18]
-        proven-by [@spec.StressContracts.T18]
-    @spec.StressContracts.R19
-        enforced-by [@spec.StressContracts.I19]
-        proven-by [@spec.StressContracts.T19]
-    @spec.StressContracts.R20
-        enforced-by [@spec.StressContracts.I20]
-        proven-by [@spec.StressContracts.T20]
+    @R1
+        enforced-by [@I1]
+        proven-by [@T1]
+    @R2
+        enforced-by [@I2]
+        proven-by [@T2]
+    @R3
+        enforced-by [@I3]
+        proven-by [@T3]
+    @R4
+        enforced-by [@I4]
+        proven-by [@T4]
+    @R5
+        enforced-by [@I5]
+        proven-by [@T5]
+    @R6
+        enforced-by [@I6]
+        proven-by [@T6]
+    @R7
+        enforced-by [@I7]
+        proven-by [@T7]
+    @R8
+        enforced-by [@I8]
+        proven-by [@T8]
+    @R9
+        enforced-by [@I9]
+        proven-by [@T9]
+    @R10
+        enforced-by [@I10]
+        proven-by [@T10]
+    @R11
+        enforced-by [@I11]
+        proven-by [@T11]
+    @R12
+        enforced-by [@I12]
+        proven-by [@T12]
+    @R13
+        enforced-by [@I13]
+        proven-by [@T13]
+    @R14
+        enforced-by [@I14]
+        proven-by [@T14]
+    @R15
+        enforced-by [@I15]
+        proven-by [@T15]
+    @R16
+        enforced-by [@I16]
+        proven-by [@T16]
+    @R17
+        enforced-by [@I17]
+        proven-by [@T17]
+    @R18
+        enforced-by [@I18]
+        proven-by [@T18]
+    @R19
+        enforced-by [@I19]
+        proven-by [@T19]
+    @R20
+        enforced-by [@I20]
+        proven-by [@T20]
 
 attacks
     A1 Retry after commit with a lost producer response

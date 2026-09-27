@@ -28,7 +28,7 @@
 | workflow/plans/<id>.plan | Plan title and goal; addressable outcomes (O), decisions (D), constraints (C), and questions (Q); no task/spec links. |
 | workflow/tasks/<epic>/epic.task | Epic identity from epic <id>; title, status, description, plan provenance. Epics cannot nest. |
 | workflow/tasks/<epic>/<phase>.task | Phase ID and title; all tasks in that phase; stable task IDs, separate title fields, status, priority, multiline details, parent, blockers, provenance, and outcome links. |
-| Distributed *.spec | Existing spec sections and local declarations; local qualified references and one optional top-level derivation array; preserved multiline algorithm text and surrounding Markdown. |
+| Distributed *.spec | Existing spec sections and local declarations; bare same-file references, qualified cross-file references, and one optional top-level derivation array; preserved multiline algorithm text and surrounding Markdown. |
 | Root spec.index | Sorted POSIX repository-relative spec file paths, one per line; same basenames are allowed. |
 | Shared generic line grammar and semantic models | Keep the existing generic line-tree parser as the syntax layer for all artifacts; add typed plan, task, and upgraded spec models, then validate and format those models. |
 | Workflow model, index, validator, formatter, CLI modules (proposed) | Typed records; repository discovery; stable-ID resolution; graph/progress queries; safe writes and diagnostics. |
@@ -39,12 +39,13 @@
 - Candidate .spec discovery scans the repository independently of spec.index and prunes .git, node_modules, generated output, and test/fixtures. spec.index is a sorted list of POSIX repository-relative paths; path identity allows same-basename specs.
 - A plan has one title and goal and addressable outcomes, decisions, constraints, and questions. It has no task or spec references.
 - An Epic is top-level. The settled policy is that Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, separate from the six settled task statuses; closed or archived Epics have no ready descendants.
-- Each task has exactly one title, status, and priority. Optional scalar fields occur at most once; labels and dated comments may repeat.
+- Each task has exactly one title, status, and priority. Optional scalar fields occur at most once. Labels use one array-valued field, labels [value1, value2], and repeated singular label fields are invalid. Dated comments may repeat.
 - Each relationship collection is one array-valued field. Parent accepts zero or one task reference in the same Epic; blocker collections may contain multiple task references; provenance references plans; satisfaction references plan outcomes. Every task in an Epic inherits the Epic's blockers.
 - The relationship vocabulary is finite: parent, blocker, provenance, satisfaction, and spec traceability. The spellings shown below are proposals; no generic relationship-kind registry is part of the schema.
 - Across artifact kinds, plans reference neither tasks nor specs; task provenance/satisfaction references plans but not specs; a .spec references plans and tasks only through its top-level DERIVES_FROM array. Task parent/blocker fields still reference tasks within the task graph. spec.index remains a sorted, newline-separated list of POSIX repository-relative spec paths.
 - A .spec has at most one optional top-level DERIVES_FROM array, whose entries may mix qualified @plan and @task references.
-- Local declaration links use @spec-qualified references or arrays of them; coverage.proven-by contains local spec test references only. Other .spec field cardinalities remain proposals.
+- A bare @<logical-id> is always scoped to the current source file and never falls back to repository lookup. Qualified references use existing object notation and usually identify cross-file targets. Qualified references that resolve to the source file are accepted and canonicalized by the formatter to bare @<logical-id>; cross-file references remain qualified. The same-file examples are @T1 for a task, @D2 for a plan object, and @R1 for a spec declaration.
+- Local declaration links use bare @<logical-id> references or arrays of them; coverage.proven-by contains local @<test-id> references only. Other .spec field cardinalities remain proposals.
 - Four spaces represent one structural level. Multiline fields preserve authored line breaks and blank lines without wrapping or reflow.
 
 ## Task file example
@@ -59,6 +60,7 @@ The full examples are in examples/workflow/tasks/RebuildWorkflow/. This excerpt 
                 title Define the artifact and reference model
                 status in_progress
                 priority P1
+                labels [grammar, references]
                 DERIVES_FROM [@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]
                 SATISFIES [@plan.RebuildWorkflow.O1]
                 description
@@ -80,33 +82,34 @@ The proposed task and Epic relationship fields are PARENT, BLOCKED_BY, DERIVES_F
 
 ## .spec syntax and format changes
 
-Keep the current spec Name header, local declaration IDs such as R1, sections such as requirements, model, operations, algorithm, and coverage, and four-space indentation. Upgrade every reference position to use qualified @ references. For example:
+Keep the current spec Name header, local declaration IDs such as R1, sections such as requirements, model, operations, algorithm, and coverage, and four-space indentation. Use bare @<logical-id> references for same-file targets and the existing qualified @ notation for references that need an explicit artifact path. The parser accepts both bare and qualified forms; when a qualified reference resolves to the current file, the formatter emits the bare form. References to other files remain qualified. For example:
 
     owner TaskClaims
         invariants
-            I1 A claim has one stable identity [@spec.TaskClaims.R1, @spec.TaskClaims.R2]
+            I1 A claim has one stable identity [@R1, @R2]
 
     algorithm
         resolve-reference
             1. Parse the artifact kind, stable ID, and optional local object ID.
-                Preserve every qualifier so local and cross-file references share one shape.
-            2. Validate local @spec references against declarations in this file.
+                Treat bare @<logical-id> references as source-file scoped; never search other files for a bare target.
+                Keep cross-file targets qualified.
+            2. Validate same-file references against declarations in this file.
                 coverage.proven-by targets local test declarations only.
             3. Preserve top-level DERIVES_FROM targets for repository lookup after discovery.
 
 | Existing .spec area | Proposed change |
 |---|---|
-| Local declaration links | Use @spec.<source-spec-id>.<local-id> references or arrays of them. |
+| Local declaration links | Use bare @<local-id> references or arrays of them; qualified same-file input formats back to the bare form. |
 | Top-level spec derivation | At most one optional DERIVES_FROM array; entries may mix @plan... and @task... references. |
-| coverage.proven-by | Use local @spec-qualified test references only. |
+| coverage.proven-by | Use local @<test-id> references only; qualified same-file input formats back to the bare form. |
 | Path metadata such as location and realized-by | Keep as paths. |
 | Multiline algorithm and prose | Preserve indentation, authored line breaks, and blank lines. |
 | Markdown outside a fenced spec block | Preserve as today. |
-| Old unqualified references | Convert using one-time migration; reject ambiguity without writing any files. |
+| Obsolete pre-upgrade references | Convert using one-time migration; reject ambiguity without writing any files. Bare @<id> same-file references are part of the current syntax. |
 
 The spec semantic model needs typed local declaration links and a non-owning DERIVES_FROM relation while retaining existing requirement, invariant, algorithm, and coverage meanings. DERIVES_FROM is the settled top-level field name and accepts plan/task references as specified in BUILD_PLAN.md. Other syntax spellings and .spec field cardinalities remain proposals. A spec may outlive the task that motivated it. Path-valued metadata such as location and realized-by is never resolved as a logical reference.
 
-T1C parses and formats qualified references, validates local declarations and the local-only coverage.proven-by target kind, and preserves DERIVES_FROM without repository lookup. T2 discovers workflow artifacts and candidate specs independently of spec.index, preflights parsing/local schema and duplicate spec IDs, then repairs the sorted POSIX path index atomically. T2A performs repository-wide lookup of DERIVES_FROM plan/task targets and validates cross-file direction and graph rules.
+T1C established the initial qualified-reference parser and formatter. Follow-up tasks T1D–T1F accept bare same-file references, validate them only against declarations in their source file, and canonicalize qualified same-file input to bare @<logical-id> while preserving qualified cross-file references. T2 discovers workflow artifacts and candidate specs independently of spec.index, preflights parsing/local schema and duplicate spec IDs, then repairs the sorted POSIX path index atomically. T2A performs repository-wide lookup of DERIVES_FROM plan/task targets and validates cross-file direction and graph rules.
 
 ## Compact workflow CLI
 

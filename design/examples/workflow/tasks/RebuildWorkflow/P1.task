@@ -18,20 +18,20 @@ phase P1
                 Validation enforces the allowed reference directions.
 
         T1A
-            title Specify stable object IDs and qualified references
+            title Specify stable object IDs and local/cross-file references
             status done
             priority P2
-            PARENT [@task.RebuildWorkflow.T1]
+            PARENT [@T1]
             DERIVES_FROM [@plan.RebuildWorkflow.O1]
             acceptance
-                Local and cross-artifact references use the same @-qualified shape.
+                Same-file references use bare @<logical-id>; cross-file references remain qualified.
 
         T1B
             title Implement repository-wide graph validation
             status open
             priority P2
-            PARENT [@task.RebuildWorkflow.T1]
-            BLOCKED_BY [@task.RebuildWorkflow.T1A]
+            PARENT [@T1]
+            BLOCKED_BY [@T1A]
             DERIVES_FROM [@plan.RebuildWorkflow.C1, @plan.RebuildWorkflow.C2]
             description
                 Report dangling references, forbidden directions, and dependency cycles.

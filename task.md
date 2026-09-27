@@ -5,7 +5,9 @@
 ## References
 
 - BUILD_PLAN.md — settled model and build order.
+- CONTEXT.md — project glossary.
 - design/grammar-and-cli-proposal.md — artifact examples, .spec upgrade, and compact CLI.
+- design/vscode-extension-proposal.md — extension architecture and styling proposal.
 - design/grammar/*.ebnf — grammar sketches.
 - design/examples/ — proposed artifact examples.
 - test/fixtures/input/ and test/fixtures/expected/ — existing paired fixture convention.
@@ -32,7 +34,7 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 - [x] T1 — Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the repository's check and test commands while retaining Langium generation. Keep the eventual published CLI package for Stage 2.
 - [x] T1A — Define workflow artifact models and validation over the shared generic line parser. Specify and implement plan, Epic, phase, and task structures from the T0 schema; keep task and phase insertion IDs stable and ordered.
 - [x] T1B — Parse and format workflow artifacts. Support four-space nesting, arrays, and multiline content. Add paired fixtures under the existing input/expected convention.
-- [x] T1C — Upgrade .spec reference parsing and formatting. Validate qualified local @spec references and local declaration targets, including local test targets in coverage.proven-by; preserve Markdown and path metadata. Parse and preserve top-level DERIVES_FROM arrays without cross-file lookup. The regular reader accepts only the upgraded syntax.
+- [x] T1C — Establish the initial .spec reference parser and formatter. Validate local declaration targets, including local test targets in coverage.proven-by; preserve Markdown and path metadata. Parse and preserve top-level DERIVES_FROM arrays without cross-file lookup. Follow-up tasks T1D–T1F refine same-file reference spelling and canonical formatting.
 - [x] T2 — Add repository discovery and spec.index repair. Scan candidate .spec files independently of spec.index; prune `.git/`, `node_modules/`, `dist/`, `src/language/generated/`, and `test/fixtures/`, and do not follow symlinked directories. Allow same basenames because paths identify files. Preflight parsing/local-schema validation and duplicate spec IDs, then atomically write sorted POSIX repository-relative paths.
 - [x] T2A — Implement cross-file reference validation, graph validation, and queries. Resolve .spec DERIVES_FROM plan/task targets after T2 discovery; enforce cross-file direction, stable-ID uniqueness, hierarchy and cycle rules; calculate readiness, blockers, task/phase/Epic progress, and priority order.
 - [x] T2B — Add safe graph mutations and migration. Implement atomic reference/ID updates, task tombstones and cleanup eligibility, phase rename rules, and all-or-nothing migration of unambiguous legacy .spec references.
@@ -79,19 +81,59 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 ## Stage 3 — VS Code authoring experience
 
 - [x] T5 — Research, design, then build a VS Code extension MVP for workflow/spec files.
-  - **User goals:** Provide polished, readable semantic styling for `.spec` and workflow artifacts; Ctrl/Cmd-click (and Go to Definition) on any qualified `@` reference should open its target file at the referenced declaration line.
+  - **User goals:** Provide readable semantic styling for .spec and workflow artifacts; Ctrl/Cmd-click or Go to Definition on a supported bare same-file or qualified cross-file @ reference should open its target file and declaration line.
   - **MVP result:** Merged as `a40507b`; full suite 312/312, VS Code bundle passed, Extension Host 2/2, and the VSIX installed and listed successfully in an isolated profile.
   - **T5.1 research:** Completed; preserve the implementation proposal in `design/vscode-extension-proposal.md`. The MVP uses native TextMate scopes plus LSP semantic tokens for editor styling; CSS remains an option for a custom webview.
   - **T5.2 extension shell and styling:** Register `.spec`, `.plan`, and `.task` in the VS Code client; launch the Langium server; generate or contribute readable lexical scopes for artifact headers, fields, IDs, statuses, priorities, and `@` references; add semantic tokens where the generic AST and repository services can classify resolved declarations and references.
-  - **T5.3 reference navigation:** Implement a custom Langium `DefinitionProvider` for the existing opaque-line grammar. Resolve `.spec` file paths through `spec.index`, plan files through `workflow/plans/<id>.plan`, and task/phase declarations through the Epic's phase files. Reuse the current parsers/models and one-based declaration lines; do not infer spec paths from basenames or introduce a competing physical-line parser. Support the existing `@spec`, `@plan`, and `@task` forms; phase references remain out of scope unless the language model accepts them.
-  - **T5.4 follow-on ideas:** Prioritize diagnostics with source locations, completion, hover previews, Find All References, outline, then a Workflow Explorer. Defer rename until reference indexing and transactional conflict preview are proven.
-  - **TDD/verification cases:** Use paired `.spec`, plan, Epic, phase, and task fixtures. Test token classes, exact cross-file definition locations (including same-basename specs, missing/stale index, duplicate IDs, LF/CRLF, and cursor positions), diagnostics/source ranges, and Extension Development Host behavior. Package and install a local VSIX for a reproducible smoke test; do not publish.
+  - **T5.3 reference navigation:** Implement a custom Langium DefinitionProvider for the opaque-line grammar. Resolve qualified spec targets through spec.index, plans through workflow/plans/<id>.plan, and task/phase declarations through the Epic phase files. Reuse the admitted models and one-based declaration lines; do not infer spec paths from basenames or add a competing physical-line parser. Phase references remain out of scope unless the language model accepts them. Bare same-file navigation is the separate T5.4 follow-up.
+  - **Other follow-on ideas:** After T5.4–T5.7, prioritize diagnostics with source locations, completion, Find All References, outline, then a Workflow Explorer. Defer rename until reference indexing and transactional conflict preview are proven.
+  - **TDD/verification cases:** Use paired .spec, plan, Epic, phase, and task inputs. Test token roles and qualified spec/plan/task definition locations, including same-basename specs, missing/stale index, duplicate IDs, LF/CRLF, and cursor positions. Test diagnostics/source ranges and Extension Development Host behavior. Package and install a local VSIX for a reproducible smoke test; do not publish. Add bare same-file definition cases in T5.4.
   - **Depends/reference:** T1C and T2 for the isolated MVP; integrate after T3A/T3B stabilize. Use T4 as the local packaging reference. Langium's [Building an Extension](https://langium.org/docs/learn/minilogo/building_an_extension/), [service customization](https://langium.org/docs/reference/configuration-services/), [API documentation](https://eclipse-langium.github.io/langium/), and [editing support features](https://langium.org/docs/features/).
 - [x] T6 — Audit our Langium usage against its documented generation and language services.
   - **Scope:** Compare the current Langium grammar/parser/AST pipeline and the hand-written workflow parser, schema, validation, cross-file resolution, formatting, and mutation code with Langium's built-in and generated capabilities. Separate language infrastructure Langium can own from repository-domain rules it cannot replace, such as stable IDs, `spec.index`, graph invariants, and transactional writes.
   - **Research deliverable:** Write `design/langium-capabilities-audit.md` with an evidence-backed map of capability → current files/implementation → keep/adopt/extend recommendation → migration risk and verification. Clarify that Langium's MiniLogo “generation” tutorial describes application-specific AST-to-output generation, not a replacement for grammar parsing or repository mutations.
   - **Guardrail:** Research only; do not refactor during the audit. Any recommended adoption or removal becomes its own reviewed task after the audit, and must preserve the existing grammar, four-space/multiline format, and single-parser ownership.
   - **Depends/reference:** T1C, T2, and T2A; run alongside T5 implementation. Langium's [Generation](https://langium.org/docs/learn/minilogo/generation/) tutorial, [AST generation](https://langium.org/docs/learn/workflow/generate_ast/), [cross-reference resolution](https://langium.org/docs/learn/workflow/resolve_cross_references/), [service configuration](https://langium.org/docs/reference/configuration-services/), and [API documentation](https://eclipse-langium.github.io/langium/).
+
+## Stage 4 — Reference, formatting, labels, and VS Code refinements
+
+These are ordered, independently reviewable follow-ups. The standard execution procedure above applies to each task and its named TDD slice.
+
+1. [ ] **T1D — Parse bare local references.** Extend the shared reference parser to accept bare @<logical-id> references alongside the existing qualified @kind... forms. Preserve reference kind, source span, and the distinction between bare and qualified input without resolving targets here.
+   - **TDD/acceptance:** Add red-first parser cases for .spec, plan, Epic, and phase/task files with single and array references. Cover bare @R1, @D2, and @T1, qualified same-file references, qualified cross-file references, malformed separators, and exact source ranges. Parsing must retain enough information for validation and canonical formatting.
+   - **Depends/contracts:** T1C and BUILD_PLAN.md “References and graph behavior” and “.spec upgrade”.
+
+2. [ ] **T1E — Validate reference scope and targets.** Resolve bare references only against declarations in the current source file; never fall back to repository-wide lookup for a bare target. Resolve qualified references through the existing object notation. A qualified reference that resolves to the current file is local; one that resolves elsewhere is cross-file. Preserve current direction, target-kind, and graph validation rules.
+   - **TDD/acceptance:** Add red-first validator cases for found/missing local IDs, wrong local target kinds, qualified same-file targets, qualified cross-file targets, and unresolved qualified targets. Assert that a missing bare ID reports a local diagnostic and never resolves to an identically named object in another file.
+   - **Depends/contracts:** T1D, T2, T2A, and BUILD_PLAN.md “References and graph behavior”.
+
+3. [ ] **T1F — Canonicalize references in the artifact formatter.** Format references resolving to the current file as bare @<logical-id>; keep cross-file references in the existing qualified notation. Preserve arrays, authored Markdown, line breaks, and path-valued metadata.
+   - **TDD/acceptance:** Add paired input/expected cases showing bare input remains bare, qualified same-file input becomes bare, and cross-file input stays qualified. Assert idempotence and unchanged multiline/Markdown content. Demonstrate the new canonicalization case fails before the formatter change.
+   - **Depends/contracts:** T1D, T1E, T1B, T1C, and BUILD_PLAN.md “.spec upgrade”.
+
+4. [ ] **T1G — Set code formatter print width.** Set `fmt.printWidth` to 120 in the Vite+ configuration at `vite.config.ts`. This governs source formatting only; it does not reflow authored artifact prose or change the workflow artifact formatter's line-preservation contract.
+   - **TDD/acceptance:** Add a regression for the effective formatter configuration and a representative breakable source expression before changing configuration. Verify the output follows the 120-column setting and `nub run fmt:check` passes without unrelated mass reformatting.
+   - **Depends/contracts:** T1F and the current Vite+ formatter setup.
+
+5. [ ] **T1H — Parse and format task label arrays.** Require the one-line task syntax labels [value1, value2]; reject repeated label value fields and preserve label order and values.
+   - **TDD/acceptance:** Add red-first input/expected cases for a missing labels field, one label, multiple labels, and repeated singular label fields. Assert rejection of repeated fields, one-line canonical output, label order preservation, and formatter idempotence. Keep this core parser/formatter task separate from extension hover behavior.
+   - **Depends/contracts:** T1A, T1B, and BUILD_PLAN.md “Task model”.
+
+6. [ ] **T5.4 — Navigate bare same-file references in VS Code.** Extend the definition provider so a bare @<logical-id> opens its declaration in the current source file; retain existing qualified cross-file navigation.
+   - **TDD/acceptance:** In the Extension Development Host, test @T1, @D2, and @R1 from multiple cursor positions and assert the exact source URI, line, and identifier range. Test a missing local ID, a qualified same-file input, and a qualified cross-file target. Bare IDs must never trigger repository-wide lookup.
+   - **Depends/contracts:** T1D, T1E, T1F, T5.3, and the local-reference contract in BUILD_PLAN.md.
+
+7. [ ] **T5.5 — Make semantic styling consistent across themes.** Titles remain bold. Syntax keywords and attribute names are muted. Semantic values are bold and use distinct colors adapted to the active theme. The exact non-title value-to-color mapping is a proposed map for review.
+   - **TDD/acceptance:** Verify token roles and rendered styling for the same fixtures in VS Code Light+, Dark+, and High Contrast themes. Assert bold titles and values, muted syntax keywords and attribute names, distinct semantic value colors, and readable contrast in every theme. Keep palette values adapted to the active theme rather than fixed to one theme.
+   - **Depends/contracts:** T1D–T1F, T5.2, and design/vscode-extension-proposal.md “Styling model”.
+
+8. [ ] **T5.6 — Highlight inline code like Markdown.** Apply the built-in VS Code Markdown extension's inline-code tokenization and TextMate scopes to backtick-delimited code within artifact prose.
+   - **TDD/acceptance:** Verify inline-code spans in description and algorithm prose use the Markdown extension's inline-code scope behavior; delimiters and code content remain intact; an @ID inside an inline-code span is styled as code, while the same reference outside a span retains its reference role. Cover LF/CRLF and unmatched delimiters.
+   - **Depends/contracts:** T5.5 and design/vscode-extension-proposal.md “Styling model”.
+
+9. [ ] **T5.7 — Add standard VS Code hovers.** A reference hover shows the resolved target's content in VS Code's standard hover surface. Hovering an enum-valued attribute documents its allowed values and their meanings.
+   - **TDD/acceptance:** Use the Extension Development Host to assert reference hovers contain the resolved spec/plan/task target content for bare local and qualified references. Assert enum hovers use approved task-status help exactly (draft=being prepared; open=not started, readiness depends on dependencies; in_progress=active; review=awaiting review; done=complete; tombstone=deleted but retained for references/cleanup) and priority help (P0 highest through P4 lowest). Spec status values are proposed, accepted, and superseded, with UI help copy proposed=under consideration; accepted=adopted/current; superseded=replaced by a newer spec. These descriptions are help text, not a schema-rule change. This extension task remains separate from T1H's core label parser/formatter task.
+   - **Depends/contracts:** T1D, T1E, T2A, T5.3, and BUILD_PLAN.md task-status/priority meanings plus the enum-help copy in design/vscode-extension-proposal.md.
 
 ## Coordination notes
 

@@ -16,7 +16,8 @@ BlankLine      = Newline ;
 ReferenceField = FieldName, Space, ReferenceValue, Newline ;
 ReferenceValue = ObjectRef | ReferenceArray ;
 ReferenceArray = "[", [ ObjectRef, { ",", Space, ObjectRef } ], "]" ;
-ObjectRef      = PlanRef | TaskRef | SpecRef ;
+ObjectRef      = PlanRef | TaskRef | SpecRef | LocalRef ;
+LocalRef       = "@", Identifier ;
 PlanRef        = "@plan.", PlanId, [".", PlanObjectId] ;
 TaskRef        = "@task.", EpicId, ".", TaskId ;
 SpecRef        = "@spec.", SpecId, ".", SpecObjectId ;
@@ -32,10 +33,11 @@ SpecObjectId   = StableSpecObjectId ;
      mix @plan and @task references. This is the .spec cross-artifact relation.
      Plan references may address a plan or typed O/D/C/Q objects. Task
      references include the Epic ID and stable task ID.
-   - Local declaration references use @spec.<source-spec-id>.<local-id>;
-     references to other specs are not allowed. StableSpecObjectId covers
-     the existing R, Q, FB, RK, ST, I, A, and T declaration namespaces.
-     coverage.proven-by contains only local @spec-qualified test references.
+   - Bare local references use @<logical-id> and resolve only in this source
+     file. Qualified same-file references are accepted as input and format
+     to the bare form; cross-file targets remain qualified. StableSpecObjectId
+     covers the existing R, Q, FB, RK, ST, I, A, and T declarations.
+     coverage.proven-by contains only local test references. Qualified references to another spec file are not allowed.
    - Cross-artifact directions are fixed: plans reference neither tasks nor
      specs; task and Epic provenance fields reference plans; task satisfaction
      fields reference plan outcomes; task parent/blocker and Epic blocker
@@ -47,7 +49,8 @@ SpecObjectId   = StableSpecObjectId ;
      top-level DERIVES_FROM array rule and local-only coverage.proven-by target
      kind above are settled here. Other field names and cardinalities remain
      proposals.
-   - Legacy bare IDs are diagnosed and are never resolved as references. *)
+   - A bare @<logical-id> with no declaration in this file is unresolved; it
+     is never searched in other files. *)
 
 (* Multi-line prose is represented by child lines in the generic line tree.
    Four additional spaces indicate a nested child; continuation lines and

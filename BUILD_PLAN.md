@@ -4,7 +4,7 @@
 
 ## Current project baseline
 
-The repository currently provides a line-oriented .spec parser, validator, formatter, and CLI with parse, check, and format operations. The design keeps the four-space, section-oriented authoring style and upgrades .spec references to qualified @ references and arrays. The normal reader will not retain the old reference syntax.
+The repository currently provides a line-oriented .spec parser, validator, formatter, and CLI with parse, check, and format operations. The design keeps the four-space, section-oriented authoring style and uses bare @ID references for same-file targets and qualified @ references for cross-file targets. Relationship collections remain arrays. The normal reader will not retain obsolete pre-upgrade reference syntax.
 
 The existing generic physical-line parser remains the shared syntax layer for .plan, .task, and .spec files. Typed models and validators assign artifact-specific meaning above its line tree; this design does not add a second physical-line parser.
 
@@ -42,7 +42,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Each task is a short ID heading followed by a separate title field. Its Epic and phase come from its directory and file.
 - Long fields use indented multiline blocks. Preserve authored line breaks and blank lines, including algorithm steps.
 - Relationship fields use array notation so multiple references are representable. Parentage has a maximum of one parent; blocker, provenance, satisfaction, and spec trace collections may have multiple references.
-- A regular task has exactly one title, status, and priority. Optional scalar fields occur at most once; labels and dated comments may repeat. Each relationship collection is serialized as one array-valued field, even when it contains one target.
+- A regular task has exactly one title, status, and priority. Optional scalar fields occur at most once. Labels use one array-valued field, labels [value1, value2], and repeated singular label fields are invalid. Dated comments may repeat. Each relationship collection is serialized as one array-valued field, even when it contains one target.
 - A task has at most one assignee. Claiming or assigning a task sets that assignee; v1 has no lease or renewal fields.
 - An Epic has exactly one title and status. Its optional description and relationship collections occur at most once each.
 - A tombstone retains its task ID and title and has one non-empty deletion reason. Tombstones resolve references, satisfy blockers, and are excluded from active-work progress.
@@ -68,8 +68,9 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 
 ### References and graph behavior
 
-- All reference syntax uses @, both locally and across files. Examples: @spec.TaskClaims.R1, @plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A.
-- Relationship collections use arrays, for example [@spec.TaskClaims.R1, @spec.TaskClaims.R2].
+- Every logical reference starts with @. A bare @<logical-id> always targets an object declared in the current source file (for example @T1, @D2, or @R1); it never falls back to repository-wide lookup. Qualified references use existing object notation, such as @plan.RebuildWorkflow.O1 or @task.RebuildWorkflow.T1A, and may resolve to this file or another file.
+- The parser accepts bare and qualified reference forms. If a qualified reference resolves to the current source file, canonical formatting emits @<logical-id>; a cross-file reference remains fully qualified. Qualified same-file references remain readable for compatibility.
+- Relationship collections use arrays, for example [@R1, @R2] for same-file targets and [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A] for cross-file targets.
 - Renaming a logical ID rewrites all affected references as one atomic operation with a preview.
 - The initial relationship model represents:
   - parent/child grouping;
@@ -87,21 +88,21 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 ### .spec upgrade
 
 - Keep the spec Name header, local declaration IDs, section structure, four-space nesting, and surrounding Markdown behavior.
-- References to local objects become qualified, such as @spec.TaskClaims.R1. Cross-artifact references use @plan... and @task....
+- References to objects declared in the same .spec use bare @<logical-id> references, such as @R1; qualified same-file references are accepted on input and canonicalized to that form. References targeting other files retain the existing qualified @plan... and @task... notation.
 - Reference collections use arrays where multiple targets are allowed.
-- A .spec has one optional top-level DERIVES_FROM array. Its entries may mix qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
-- Local declaration links use @spec-qualified references or arrays of them. coverage.proven-by contains only local @spec-qualified test references.
+- A .spec has one optional top-level DERIVES_FROM array. Its entries may mix fully qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
+- Local declaration links use bare @<logical-id> references or arrays of them. coverage.proven-by contains only local @<test-id> references.
 - Other .spec field cardinalities remain syntax proposals unless listed here.
 - Preserve path metadata such as location and realized-by as paths, not logical object references.
-- Do not support the legacy reference syntax in the normal parser.
-- Provide a one-time migration. It recognizes unambiguous existing references, previews every file, and refuses all writes if any reference is ambiguous. Migration writes atomically.
+- Do not support obsolete pre-upgrade reference syntax in the normal parser. For compatibility, accept the previously qualified same-file spelling and format it back to bare @<logical-id>.
+- Provide a one-time migration for older reference syntax. It recognizes unambiguous existing references, previews every file, and refuses all writes if any reference is ambiguous. Migration writes atomically.
 
 ### Task model
 
 - Follow Beads' task graph behavior while keeping records repository-native, human-editable, and directly editable.
-- A regular task has a stable ID, title, explicit status, and priority. Optional fields include description, acceptance criteria, work type, assignee, defer-until date, labels, and dated comments. Estimates and fixed due dates are deferred from v1.
-- Task statuses are exactly draft, open, in_progress, review, done, and tombstone. An Epic's lifecycle is separate from task status. Settled policy: Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, with closed and archived Epics having no ready descendants. This proposal does not rewrite task statuses; detailed lifecycle transition rules remain an implementation choice.
-- Readiness and blocked state are computed. task next is ordered by priority first (P0 highest through P4) and stable task key second.
+- A regular task has a stable ID, title, explicit status, and priority. Optional fields include description, acceptance criteria, work type, assignee, defer-until date, the single-line labels array, and dated comments. Labels use one array-valued field, labels [value1, value2]; repeated singular label fields are invalid. Estimates and fixed due dates are deferred from v1.
+- Task statuses are exactly draft (being prepared), open (not started; readiness depends on dependencies), in_progress (active), review (awaiting review), done (complete), and tombstone (deleted but retained for references/cleanup). An Epic's lifecycle is separate from task status. Settled policy: Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, with closed and archived Epics having no ready descendants. This proposal does not rewrite task statuses; detailed lifecycle transition rules remain an implementation choice.
+- Readiness and blocked state are computed. task next is ordered by priority first (P0 highest through P4 lowest) and stable task key second.
 - Support dependency add/remove, ready and blocked queries, claims/assignment through the single-valued assignee field, search and filters, parent/child trees, and Epic/phase progress. Claims have no lease or renewal fields in v1.
 - One-time JSON import/export supports portability. Ongoing synchronization, external integrations, conditional workflow gates, and wait-for-all gates are outside the first CLI release.
 - Deleting a task retains an ID-preserving tombstone with title and reason. Tombstones resolve references and count as complete for blockers. --cleanup opts a tombstone into automatic purge once no incoming reference of any kind remains; a cleanup sweep finds eligible tombstones.
@@ -174,6 +175,17 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 5. Add tombstone cleanup and one-time JSON import/export.
 6. Package the stable `workflow` executable with Vite+ after the core and CLI routes are stable; verify the local package tarball in a scratch consumer without publishing.
 
+### Approved follow-up: reference syntax, formatting, labels, and editor behavior
+
+1. Extend reference parsing to accept bare same-file @<logical-id> references alongside qualified forms.
+2. Validate bare references only within the current source file; resolve qualified references through their existing object notation.
+3. Canonicalize same-file references to bare @<logical-id> and retain fully qualified cross-file references.
+4. Set the Vite+ code formatter maximum print width to 120; keep this separate from the artifact formatter's authored-line preservation.
+5. Adopt one task labels field in the one-line form labels [value1, value2]; reject repeated singular label fields.
+6. Extend VS Code definition navigation to resolve bare same-file references while keeping qualified cross-file navigation.
+7. Update VS Code token styling and tests across light, dark, and high-contrast themes: titles and semantic values are bold, syntax keywords and attribute names are muted, and value colors adapt to the active theme. The exact non-title value-to-color map is proposed for review.
+8. Add inline-code syntax highlighting that follows the built-in VS Code Markdown extension's inline-code tokenization and scopes.
+9. Add standard VS Code hovers for reference target content and enum values. Task-status help is draft=being prepared, open=not started with readiness depending on dependencies, in_progress=active, review=awaiting review, done=complete, and tombstone=deleted but retained for references/cleanup. Priority help states P0 is highest and P4 lowest. Spec-status values are proposed, accepted, and superseded; their hover copy is proposed=under consideration, accepted=adopted/current, and superseded=replaced by a newer spec. The spec-status wording is UI help copy and does not change schema rules.
 ## Remaining implementation-level choices
 
 These do not change the settled product direction and can be finalized while writing the detailed grammar and CLI specifications:

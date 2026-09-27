@@ -33,7 +33,7 @@ TaskField(m)    = Indent(m), "title", Space, SingleLineText, Newline
                  | Indent(m), "priority", Space, Priority, Newline
                  | Indent(m), "work-type", Space, Identifier, Newline
                  | Indent(m), "assignee", Space, Identifier, Newline
-                 | Indent(m), "label", Space, Identifier, Newline
+                 | Indent(m), "labels", Space, LabelArray, Newline
                  | Indent(m), "defer-until", Space, Date, Newline
                  | TaskDescription(m)
                  | Indent(m), "acceptance", Newline, TextBlock(m + 4)
@@ -59,8 +59,9 @@ TaskDescription(m) = Indent(m), "description", Space, SingleLineText, Newline
      the same description field cannot combine both forms.
    - Each task belongs to that Epic and phase, has a unique task ID within
      that Epic, and has exactly one title, status, and priority.
-   - Every other scalar task field occurs at most once. label and dated
-     comment entries may repeat. A tombstone retains its title and requires
+   - Every scalar task field occurs at most once. The optional labels field
+     is one single-line array; repeated singular label fields are invalid.
+     Dated comment entries may repeat. A tombstone retains its title and requires
      exactly one non-empty deletion-reason field.
    - Each relationship field occurs at most once and contains an array.
    - PARENT is array-shaped but accepts at most one task reference.
@@ -84,9 +85,12 @@ TaskId          = "T", OrderedKey ;
 PhaseId         = "P", OrderedKey ;
 OrderedKey      = Integer, { Letter, [Integer] } ;
 TaskRefArray    = "[", [ TaskRef, { ",", Space, TaskRef } ], "]" ;
+TaskRef         = LocalTaskRef | QualifiedTaskRef ;
+LocalTaskRef    = "@", TaskId ;
+QualifiedTaskRef = "@task.", EpicId, ".", TaskId ;
+LabelArray      = "[", [ Identifier, { ",", Space, Identifier } ], "]" ;
 PlanRefArray    = "[", [ PlanRef, { ",", Space, PlanRef } ], "]" ;
 OutcomeRefArray = "[", [ OutcomeRef, { ",", Space, OutcomeRef } ], "]" ;
-TaskRef         = "@task.", EpicId, ".", TaskId ;
 PlanRef         = "@plan.", PlanId, [".", PlanObjectId] ;
 OutcomeRef      = "@plan.", PlanId, ".O", Integer ;
 PlanId          = Identifier ;

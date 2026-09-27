@@ -27,6 +27,9 @@ PlanStatus     = NonEmptyStatusValue ; (* proposal value, not an enforced enum *
 NonEmptyStatusValue = ? non-empty, trimmed single-line text ? ;
 PlanId         = Identifier ;
 
+(* Same-file plan-object references use bare @<logical-id> tokens such as @D2;
+   target existence and field-allowed target kinds are validated semantically. *)
+
 (* Semantic constraints:
    - The header PlanId matches the filename under workflow/plans/.
    - There is exactly one title and one goal; status is optional and occurs
