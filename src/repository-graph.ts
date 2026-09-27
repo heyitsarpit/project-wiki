@@ -812,7 +812,6 @@ function canBeReadyIgnoringBlockers(entry: TaskEntry, index: QueryIndex, asOf: s
 }
 
 function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskReadiness {
-  const taskKey = key(entry.epicId, entry.task.id);
   const unresolvedBlockers = [
     ...new Set(
       effectiveBlockers(entry, index)

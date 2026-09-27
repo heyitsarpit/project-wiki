@@ -314,30 +314,46 @@ function instrumentGraphOperations(): {
     flatMapCalls: 0,
     dateConstructions: 0,
   };
-  const originalMapGet = Map.prototype.get;
-  const originalMapSet = Map.prototype.set;
-  const originalMapHas = Map.prototype.has;
-  const originalSetAdd = Set.prototype.add;
-  const originalSetHas = Set.prototype.has;
+  const originalMapGet = Reflect.get(Map.prototype, "get") as (
+    this: Map<unknown, unknown>,
+    key: unknown,
+  ) => unknown;
+  const originalMapSet = Reflect.get(Map.prototype, "set") as (
+    this: Map<unknown, unknown>,
+    key: unknown,
+    value: unknown,
+  ) => Map<unknown, unknown>;
+  const originalMapHas = Reflect.get(Map.prototype, "has") as (
+    this: Map<unknown, unknown>,
+    key: unknown,
+  ) => boolean;
+  const originalSetAdd = Reflect.get(Set.prototype, "add") as (
+    this: Set<unknown>,
+    value: unknown,
+  ) => Set<unknown>;
+  const originalSetHas = Reflect.get(Set.prototype, "has") as (
+    this: Set<unknown>,
+    value: unknown,
+  ) => boolean;
   Map.prototype.get = function (key) {
     counts.mapGets += 1;
-    return originalMapGet.call(this, key);
+    return Reflect.apply(originalMapGet, this, [key]);
   };
   Map.prototype.set = function (key, value) {
     counts.mapSets += 1;
-    return originalMapSet.call(this, key, value);
+    return Reflect.apply(originalMapSet, this, [key, value]);
   };
   Map.prototype.has = function (key) {
     counts.mapHas += 1;
-    return originalMapHas.call(this, key);
+    return Reflect.apply(originalMapHas, this, [key]);
   };
   Set.prototype.add = function (value) {
     counts.setAdds += 1;
-    return originalSetAdd.call(this, value);
+    return Reflect.apply(originalSetAdd, this, [value]);
   };
   Set.prototype.has = function (value) {
     counts.setHas += 1;
-    return originalSetHas.call(this, value);
+    return Reflect.apply(originalSetHas, this, [value]);
   };
 
   const mapIteratorNames = ["entries", "keys", "values", Symbol.iterator] as const;
