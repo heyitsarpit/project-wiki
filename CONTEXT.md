@@ -25,6 +25,9 @@ An ordered grouping of tasks within an Epic; it is not a task hierarchy level.
 **Task**:
 An addressable work item that belongs to one Epic and one phase.
 
+**Priority**:
+Task urgency ordered from lowest to highest: low, medium, high, max.
+
 **Label**:
 A short marker attached to a task for grouping or filtering.
 

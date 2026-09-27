@@ -4,7 +4,7 @@
 
 ## Current project baseline
 
-The repository currently provides a line-oriented .spec parser, validator, formatter, and CLI with parse, check, and format operations. The design keeps the four-space, section-oriented authoring style and uses bare @ID references for same-file targets and qualified @ references for cross-file targets. Relationship collections remain arrays. The normal reader will not retain obsolete pre-upgrade reference syntax.
+The repository currently provides a line-oriented .spec parser, validator, formatter, and CLI with parse, check, and format operations. The design uses boundary-disambiguating indentation and keeps bare @ID references for same-file targets and qualified @ references for cross-file targets. Relationship collections are ordered arrays semantically, with shared-prefix brace expansion as a compact spelling. The normal reader will not retain obsolete pre-upgrade reference syntax.
 
 The existing generic physical-line parser remains the shared syntax layer for .plan, .task, and .spec files. Typed models and validators assign artifact-specific meaning above its line tree; this design does not add a second physical-line parser.
 
@@ -36,17 +36,24 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 
 ### Grammar and examples
 
-- Keep the four-space indentation style in examples such as test/fixtures/expected/actor-lifecycle.spec.
+- Indent only where sibling fields or section boundaries need disambiguation; flatten singleton direct fields at the true file root.
 - Epic files start with epic <id>; there is no kind field and no E suffix.
 - Phase files start with phase <phase-id> and define a human-readable title.
 - Each task is a short ID heading followed by a separate title field. Its Epic and phase come from its directory and file.
-- Long fields use indented multiline blocks. Preserve authored line breaks and blank lines, including algorithm steps.
-- Relationship fields use array notation so multiple references are representable. Parentage has a maximum of one parent; blocker, provenance, satisfaction, and spec trace collections may have multiple references.
-- A regular task has exactly one title, status, and priority. Optional scalar fields occur at most once. Labels use one array-valued field, labels [value1, value2], and repeated singular label fields are invalid. Dated comments may repeat. Each relationship collection is serialized as one array-valued field, even when it contains one target.
+- For titled ID headings, use exactly two spaces between the ID and title. Child content begins in the title-aligned column; for example:
+
+          R1  Stable claim identity
+              must Every claim ...
+
+  Workflow task IDs remain followed by the separate `title` field unless the user broadens that rule.
+- Indent multiline content only as needed to preserve field ownership and distinguish sibling or section boundaries. Preserve authored line breaks and blank lines, including algorithm steps.
+- Relationship fields carry ordered arrays semantically. A shared-prefix brace group expands to the same ordered references; for example, `derives_from @plan.RebuildWorkflow.{D1,C1}` is equivalent to `[@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]`. Parentage has a maximum of one parent; blocker, provenance, satisfaction, and spec trace collections may have multiple references.
+- A regular task has exactly one title, status, and priority. Optional scalar fields occur at most once. Labels use one array-valued field, `labels [value1, value2]`, and repeated singular label fields are invalid. Dated comments may repeat. Each relationship collection is one semantic array-valued field, even when it contains one target.
+- Align key/value attributes within a sibling group in the gofmt-style layout approved in the before/after examples.
 - A task has at most one assignee. Claiming or assigning a task sets that assignee; v1 has no lease or renewal fields.
 - An Epic has exactly one title and status. Its optional description and relationship collections occur at most once each.
 - A tombstone retains its task ID and title and has one non-empty deletion reason. Tombstones resolve references, satisfy blockers, and are excluded from active-work progress.
-- The exact field spellings in the grammar files are syntax proposals; they must preserve the relationship meanings and cardinalities in this decision record.
+- Use lowercase snake_case for every serialized syntax keyword and field key, including `derives_from` and `blocked_by`. Grammar sketches and examples must preserve the relationship meanings and cardinalities in this decision record.
 
 ### Schema and parser ownership
 
@@ -55,7 +62,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Cross-file graph validation, readiness, ordering, and progress remain plain functions over schema-admitted models. Effect owns filesystem and repository-lock coordination; it does not replace or wrap pure validation algorithms as effectful services.
 - Pin the `effect` package to `4.0.0-rc.112`, matching the current `/Users/arpit/Developer/flow-state/package.json` and `nub.lock`. Revisit that exact pin only if focused compatibility evidence from this project or official Effect v4 documentation supports changing it.
 - Effect v4 Schema reference: [official introduction](https://effect.website/docs/v4/schema/introduction).
-- These boundaries do not change the accepted grammar, artifact layout, relationship model, or CLI families.
+- These boundaries do not change the approved artifact layout, relationship model, or CLI families.
 
 ### Stable IDs and ordering
 
@@ -87,27 +94,50 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 
 ### .spec upgrade
 
-- Keep the spec Name header, local declaration IDs, section structure, four-space nesting, and surrounding Markdown behavior.
+- Keep the spec Name header, local declaration IDs, section structure, boundary-disambiguating indentation, and surrounding Markdown behavior.
+- Use exactly two spaces between a titled ID and its title; align child content as in the approved form:
+
+          R1  Stable claim identity
+              must Every claim ...
+
+  Workflow task IDs continue to use their separate `title` field.
 - References to objects declared in the same .spec use bare @<logical-id> references, such as @R1; qualified same-file references are accepted on input and canonicalized to that form. References targeting other files retain the existing qualified @plan... and @task... notation.
-- Reference collections use arrays where multiple targets are allowed.
-- A .spec has one optional top-level DERIVES_FROM array. Its entries may mix fully qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
-- Local declaration links use bare @<logical-id> references or arrays of them. coverage.proven-by contains only local @<test-id> references.
+- Reference collections are ordered arrays semantically. Shared-prefix brace groups expand to ordered arrays, for example `derives_from @plan.RebuildWorkflow.{D1,C1}`.
+- A .spec has one optional top-level `derives_from` array. Its entries may mix fully qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
+- Local declaration links use bare @<logical-id> references or arrays of them. coverage.proven_by contains only local @<test-id> references.
 - Other .spec field cardinalities remain syntax proposals unless listed here.
-- Preserve path metadata such as location and realized-by as paths, not logical object references.
+- Preserve path metadata such as location and `realized_by` as paths, not logical object references.
 - Do not support obsolete pre-upgrade reference syntax in the normal parser. For compatibility, accept the previously qualified same-file spelling and format it back to bare @<logical-id>.
 - Provide a one-time migration for older reference syntax. It recognizes unambiguous existing references, previews every file, and refuses all writes if any reference is ambiguous. Migration writes atomically.
 
 ### Task model
 
 - Follow Beads' task graph behavior while keeping records repository-native, human-editable, and directly editable.
-- A regular task has a stable ID, title, explicit status, and priority. Optional fields include description, acceptance criteria, work type, assignee, defer-until date, the single-line labels array, and dated comments. Labels use one array-valued field, labels [value1, value2]; repeated singular label fields are invalid. Estimates and fixed due dates are deferred from v1.
+- A regular task has a stable ID, title, explicit status, and priority. Optional fields include description, acceptance criteria, work type, assignee, `defer_until` date, the single-line labels array, and dated comments. Labels use one array-valued field, labels [value1, value2]; repeated singular label fields are invalid. Estimates and fixed due dates are deferred from v1.
 - Task statuses are exactly draft (being prepared), open (not started; readiness depends on dependencies), in_progress (active), review (awaiting review), done (complete), and tombstone (deleted but retained for references/cleanup). An Epic's lifecycle is separate from task status. Settled policy: Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, with closed and archived Epics having no ready descendants. This proposal does not rewrite task statuses; detailed lifecycle transition rules remain an implementation choice.
-- Readiness and blocked state are computed. task next is ordered by priority first (P0 highest through P4 lowest) and stable task key second.
+- Task `priority` values are `low`, `medium`, `high`, and `max`, from lowest to highest urgency. Legacy values map as P0=max, P1=high, P2=medium, and P3/P4=low. Phase IDs such as P1 and P1A are unchanged and remain identifiers, not priority values.
+- Readiness and blocked state are computed. `task next` is ordered by priority (`max`, `high`, `medium`, `low`) and stable task key second.
 - Support dependency add/remove, ready and blocked queries, claims/assignment through the single-valued assignee field, search and filters, parent/child trees, and Epic/phase progress. Claims have no lease or renewal fields in v1.
 - One-time JSON import/export supports portability. Ongoing synchronization, external integrations, conditional workflow gates, and wait-for-all gates are outside the first CLI release.
 - Deleting a task retains an ID-preserving tombstone with title and reason. Tombstones resolve references and count as complete for blockers. --cleanup opts a tombstone into automatic purge once no incoming reference of any kind remains; a cleanup sweep finds eligible tombstones.
 - Epics are closed or archived, not removed while they contain tasks. A phase is removable only when empty.
 - An Epic is a top-level work stream with its own lifecycle status and optional blocker array. Epic blockers are task references and gate every task below that Epic; this does not add an Epic task status or a new task status.
+
+### Approved artifact syntax and formatting
+
+The user reviewed and approved before/after examples for .plan, .task, and .spec artifacts. These spellings and layout rules are now part of the implementation contract:
+
+- Use lowercase snake_case for every serialized syntax keyword and field key across .plan, .task, and .spec, including `derives_from` and `blocked_by`.
+- The task `priority` attribute uses `low`, `medium`, `high`, and `max`, from lowest to highest urgency. Migrate legacy values as P0=max, P1=high, P2=medium, and P3/P4=low. This mapping applies only to the attribute; phase IDs such as P1 and P1A keep their spelling and identity.
+- Relationship values are ordered arrays semantically. A shared-prefix brace group is shorthand for the corresponding ordered array; for example, `derives_from @plan.RebuildWorkflow.{D1,C1}` expands to `[@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]`. It does not change relationship kind, direction, or cardinality.
+- Indent only where sibling fields or section boundaries need disambiguation. Flatten singleton direct fields at the true file root. Preserve authored multiline content and blank lines.
+- Titled ID headings use exactly two spaces between the ID and title. Child content follows the approved alignment, for example:
+
+          R1  Stable claim identity
+              must Every claim ...
+
+  Workflow task IDs continue to use the separate `title` field.
+- Align key/value attributes in the gofmt-style layout shown in the approved examples.
 
 ### Repository consistency and write guarantees
 
@@ -139,7 +169,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 These document the current v1 graph-query behavior. They are revisable implementation defaults, not settled artifact-schema or Epic lifecycle decisions.
 
 - A task is ready only when its own status is `open`, it has no children, and its Epic has exactly one record with status `active`. A task's own blockers, blockers on each ancestor task, and Epic blockers all gate readiness; each blocker is satisfied only by a target task whose status is `done` or `tombstone`. A parent's status does not itself gate a child's readiness.
-- `defer-until` is inclusive: a task remains deferred before that date and may become ready on the date itself, assuming its other gates pass.
+- `defer_until` is inclusive: a task remains deferred before that date and may become ready on the date itself, assuming its other gates pass.
 - Epic and phase progress count each non-tombstone leaf once. Tombstone leaves are reported separately and excluded from total, unfinished, finished, and status counts. A non-tombstone leaf is finished when `done`; every other status counts as unfinished. Phase leaf checks use the repository-wide parent graph, including children in other phases.
 - Graph query APIs for task readiness, next task, and Epic/phase progress validate the full repository snapshot before computing a result. Any repository validation diagnostic, including parse/schema, identity, reference, or cycle errors, causes `InvalidRepositoryError` with diagnostics; queries do not return partial results for an invalid repository.
 
@@ -185,12 +215,15 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 6. Extend VS Code definition navigation to resolve bare same-file references while keeping qualified cross-file navigation.
 7. Update VS Code token styling and tests across light, dark, and high-contrast themes: titles and semantic values are bold, syntax keywords and attribute names are muted, and value colors adapt to the active theme. The exact non-title value-to-color map is proposed for review.
 8. Add inline-code syntax highlighting that follows the built-in VS Code Markdown extension's inline-code tokenization and scopes.
-9. Add standard VS Code hovers for reference target content and enum values. Task-status help is draft=being prepared, open=not started with readiness depending on dependencies, in_progress=active, review=awaiting review, done=complete, and tombstone=deleted but retained for references/cleanup. Priority help states P0 is highest and P4 lowest. Spec-status values are proposed, accepted, and superseded; their hover copy is proposed=under consideration, accepted=adopted/current, and superseded=replaced by a newer spec. The spec-status wording is UI help copy and does not change schema rules.
+9. Add standard VS Code hovers for reference target content and enum values. Task-status help is draft=being prepared, open=not started with readiness depending on dependencies, in_progress=active, review=awaiting review, done=complete, and tombstone=deleted but retained for references/cleanup. Task-priority help uses low, medium, high, and max in increasing urgency; legacy values map P0=max, P1=high, P2=medium, and P3/P4=low. P-prefixed phase IDs such as P1 and P1A remain unchanged. Spec-status values are proposed, accepted, and superseded; their hover copy is proposed=under consideration, accepted=adopted/current, and superseded=replaced by a newer spec. The spec-status wording is UI help copy and does not change schema rules.
+10. Lowercase every serialized syntax keyword and field key; migrate task priority values using P0=max, P1=high, P2=medium, and P3/P4=low without changing phase IDs.
+11. Parse shared-prefix brace groups as the ordered semantic arrays they represent and migrate approved fixture, documentation, and stress-repository examples.
+12. Apply the approved disambiguating indentation, singleton root-field flattening, ID/title spacing, child-content alignment, and gofmt-style key/value alignment; test and migrate paired fixtures, documentation, and stress-repository examples.
 ## Remaining implementation-level choices
 
 These do not change the settled product direction and can be finalized while writing the detailed grammar and CLI specifications:
 
-- Exact serialized field names and punctuation for relationship arrays and dated comments; names in the EBNF are proposals.
+- Detailed EBNF productions for shared-prefix brace groups and dated comments; they must implement the approved examples and preserve the settled relationship and cardinality rules above.
 - The key allocator and comparator details for every insertion gap.
 - Exact JSON import/export envelope and command flags.
 - Complete task and Epic lifecycle transition rules and diagnostic wording.
