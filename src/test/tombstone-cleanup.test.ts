@@ -2,10 +2,24 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after, before } from "node:test";
 
 import { checkRepository } from "../repository-check.js";
 import { cleanupTombstones } from "../workflow-mutations.js";
+
+const previousStateHome = process.env.XDG_STATE_HOME;
+let isolatedStateHome: string | undefined;
+
+before(async () => {
+  isolatedStateHome = await mkdtemp(join(tmpdir(), "workflow-tombstone-cleanup-state-"));
+  process.env.XDG_STATE_HOME = isolatedStateHome;
+});
+
+after(async () => {
+  if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+  else process.env.XDG_STATE_HOME = previousStateHome;
+  if (isolatedStateHome) await rm(isolatedStateHome, { recursive: true, force: true });
+});
 
 async function writeFixture(root: string, path: string, source: string): Promise<void> {
   const absolutePath = join(root, path);

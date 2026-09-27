@@ -4,9 +4,23 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { after, before } from "node:test";
 
 import { migrateSpecReferences } from "../spec-reference-migration.js";
+
+const previousStateHome = process.env.XDG_STATE_HOME;
+let isolatedStateHome: string | undefined;
+
+before(async () => {
+  isolatedStateHome = await mkdtemp(join(tmpdir(), "spec-reference-migration-state-"));
+  process.env.XDG_STATE_HOME = isolatedStateHome;
+});
+
+after(async () => {
+  if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+  else process.env.XDG_STATE_HOME = previousStateHome;
+  if (isolatedStateHome) await rm(isolatedStateHome, { recursive: true, force: true });
+});
 
 const inputFixture = fileURLToPath(
   new URL("../../test/fixtures/input/spec-reference-migration.spec", import.meta.url),
