@@ -13,6 +13,10 @@ import { LocationLink, Range, type DefinitionParams } from "vscode-languageserve
 
 import { resolveWorkflowDefinition } from "./definition.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
+import {
+  workflowSpecIndexDocumentNotification,
+  type WorkflowSpecIndexDocumentUpdate,
+} from "./spec-index-notification.js";
 import { workflowSemanticTokenSpans } from "./semantic-tokens.js";
 import { repositoryDocumentContext } from "./workspace-path.js";
 
@@ -25,6 +29,12 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
 
   constructor(private readonly services: LangiumServices) {
     this.repositoryIndex = new WorkflowRepositoryIndex(services);
+    services.shared.lsp.Connection?.onNotification(
+      workflowSpecIndexDocumentNotification,
+      ({ uri, text }: WorkflowSpecIndexDocumentUpdate) => {
+        this.repositoryIndex.updateOpenSpecIndexDocument(uri, text);
+      },
+    );
   }
 
   async getDefinition(

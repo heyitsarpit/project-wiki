@@ -45,6 +45,7 @@ export class WorkflowRepositoryIndex {
   ) => Promise<RepositoryDiscovery>;
   private readonly generations = new Map<string, number>();
   private readonly roots = new Set<string>();
+  private readonly openSpecIndexContents = new Map<string, string>();
 
   constructor(
     private readonly services: LangiumServices,
@@ -91,8 +92,13 @@ export class WorkflowRepositoryIndex {
     const generation = this.generations.get(root) ?? 0;
     const cached = this.cache.get(root);
     if (cached) {
-      const snapshot = await cached;
-      return generation === (this.generations.get(root) ?? 0) ? snapshot : this.get(root);
+      try {
+        const snapshot = await cached;
+        if (generation === (this.generations.get(root) ?? 0)) return snapshot;
+      } catch (error) {
+        if (generation === (this.generations.get(root) ?? 0)) throw error;
+      }
+      return this.get(root);
     }
 
     const pending = this.load(root);
@@ -102,8 +108,17 @@ export class WorkflowRepositoryIndex {
       return generation === (this.generations.get(root) ?? 0) ? snapshot : this.get(root);
     } catch (error) {
       if (this.cache.get(root) === pending) this.cache.delete(root);
+      if (generation !== (this.generations.get(root) ?? 0)) return this.get(root);
       throw error;
     }
+  }
+
+  updateOpenSpecIndexDocument(uri: string, text: string | null): void {
+    const path = resolve(pathFromUri(uri));
+    if (!path.endsWith(`${sep}spec.index`)) return;
+    if (text === null) this.openSpecIndexContents.delete(path);
+    else this.openSpecIndexContents.set(path, text);
+    this.invalidateUris([uri]);
   }
 
   private invalidateUris(uris: readonly (string | URI)[]): void {
@@ -131,17 +146,18 @@ export class WorkflowRepositoryIndex {
 
     let specIndexContent: string | undefined;
     const indexPath = join(root, "spec.index");
-    try {
-      const details = await lstat(indexPath);
-      if (details.isFile() && !details.isSymbolicLink()) {
-        specIndexContent = await readFile(indexPath, "utf8");
-        const openIndex = this.services.shared.workspace.TextDocuments.get(
-          pathToFileURL(indexPath).toString(),
-        );
-        if (openIndex) specIndexContent = openIndex.getText();
+    const openIndex = this.openSpecIndexContents.get(resolve(indexPath));
+    if (openIndex !== undefined) {
+      specIndexContent = openIndex;
+    } else {
+      try {
+        const details = await lstat(indexPath);
+        if (details.isFile() && !details.isSymbolicLink()) {
+          specIndexContent = await readFile(indexPath, "utf8");
+        }
+      } catch {
+        // A missing or unreadable index prevents @spec resolution, while other artifact kinds remain usable.
       }
-    } catch {
-      // A missing or unreadable index prevents @spec resolution, while other artifact kinds remain usable.
     }
 
     return { discovery, source, specIndexContent };

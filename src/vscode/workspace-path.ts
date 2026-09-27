@@ -48,6 +48,17 @@ export async function repositoryDocumentContext(
     indexedDirectory = parent;
   }
 
+  const pathSegments = documentPath.split(sep);
+  const workflowIndex = pathSegments.findIndex(
+    (segment, index) =>
+      segment === "workflow" && ["plans", "tasks"].includes(pathSegments[index + 1] ?? ""),
+  );
+  if (workflowIndex > 0) {
+    const root = pathSegments.slice(0, workflowIndex).join(sep) || sep;
+    const path = pathSegments.slice(workflowIndex).join("/");
+    return { root, path };
+  }
+
   const folders = services.shared.workspace.WorkspaceManager.workspaceFolders ?? [];
   const folderRoots = folders
     .map((folder) => toFilePath(folder.uri))
@@ -61,27 +72,5 @@ export async function repositoryDocumentContext(
     }
   }
 
-  const pathSegments = documentPath.split(sep);
-  const workflowIndex = pathSegments.findIndex(
-    (segment, index) =>
-      segment === "workflow" && ["plans", "tasks"].includes(pathSegments[index + 1] ?? ""),
-  );
-  if (workflowIndex > 0) {
-    const root = pathSegments.slice(0, workflowIndex).join(sep) || sep;
-    const path = pathSegments.slice(workflowIndex).join("/");
-    return { root, path };
-  }
-
-  let directory = dirname(documentPath);
-  while (true) {
-    if (await hasRegularSpecIndex(directory)) {
-      const path = relative(directory, documentPath);
-      if (path && path !== ".." && !path.startsWith(`..${sep}`)) {
-        return { root: directory, path: path.split(sep).join("/") };
-      }
-    }
-    const parent = dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
-  }
+  return undefined;
 }

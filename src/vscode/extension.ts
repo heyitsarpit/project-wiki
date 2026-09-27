@@ -3,6 +3,8 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { LanguageClient, TransportKind } from "vscode-languageclient/node";
 
+import { workflowSpecIndexDocumentNotification } from "./spec-index-notification.js";
+
 let client: LanguageClient | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -27,6 +29,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
   context.subscriptions.push(client);
   await client.start();
+
+  const syncSpecIndexDocument = (
+    document: vscode.TextDocument,
+    text: string | null = document.getText(),
+  ): void => {
+    if (document.uri.scheme !== "file" || path.basename(document.uri.fsPath) !== "spec.index") {
+      return;
+    }
+    void client?.sendNotification(workflowSpecIndexDocumentNotification, {
+      uri: document.uri.toString(),
+      text,
+    });
+  };
+  context.subscriptions.push(
+    vscode.workspace.onDidOpenTextDocument((document) => syncSpecIndexDocument(document)),
+    vscode.workspace.onDidChangeTextDocument(({ document }) => syncSpecIndexDocument(document)),
+    vscode.workspace.onDidSaveTextDocument((document) => syncSpecIndexDocument(document)),
+    vscode.workspace.onDidCloseTextDocument((document) => syncSpecIndexDocument(document, null)),
+  );
+  for (const document of vscode.workspace.textDocuments) syncSpecIndexDocument(document);
 }
 
 export async function deactivate(): Promise<void> {

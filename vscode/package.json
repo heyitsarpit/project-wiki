@@ -30,6 +30,15 @@
           ".task"
         ],
         "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "workflow-index",
+        "aliases": [
+          "Workflow Index"
+        ],
+        "filenames": [
+          "spec.index"
+        ]
       }
     ],
     "grammars": [
@@ -41,7 +50,8 @@
     ]
   },
   "activationEvents": [
-    "onLanguage:code-spec"
+    "onLanguage:code-spec",
+    "onLanguage:workflow-index"
   ],
   "extensionKind": [
     "workspace"
