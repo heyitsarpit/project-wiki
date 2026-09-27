@@ -16,10 +16,18 @@
         "basis=observed behavior",
         "--set",
         "location=src/new.ts",
+        "--set",
+        "realized-by=src/new.ts",
+        "--set",
+        "provides=newCapability",
         "--root",
         "$ROOT"
       ],
       "files": {}
+    },
+    {
+      "name": "create-spec-help-documents-all-set-fields",
+      "args": ["write", "create", "spec", "--help", "--root", "$ROOT"]
     },
     {
       "name": "create-spec-json-mixed-derives-multiline-same-basename",

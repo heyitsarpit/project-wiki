@@ -28,7 +28,7 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 const usage =
-  "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--file body=<path|->]";
+  "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--set realized-by=<value>] [--set provides=<value>] [--file body=<path|->]";
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 type IndexSnapshot =
