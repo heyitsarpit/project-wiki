@@ -1,0 +1,13 @@
+{
+  "comments": {
+    "lineComment": "#"
+  },
+  "brackets": [["[", "]"]],
+  "autoClosingPairs": [{ "open": "[", "close": "]", "notIn": ["string", "comment"] }],
+  "surroundingPairs": [["[", "]"]],
+  "indentationRules": {
+    "increaseIndentPattern": "^(?:spec|plan|epic|phase|requirements|open|model|owner|operations|algorithm|composition|rules|coverage|attacks|tests|outcomes|decisions|constraints|questions|tasks|goal|description|acceptance)\\b.*$",
+    "decreaseIndentPattern": "^\\s*(?:spec|plan|epic|phase|requirements|open|model|owner|operations|algorithm|composition|rules|coverage|attacks|tests|outcomes|decisions|constraints|questions|tasks)\\b"
+  },
+  "wordPattern": "@?[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z][A-Za-z0-9_-]*)*"
+}

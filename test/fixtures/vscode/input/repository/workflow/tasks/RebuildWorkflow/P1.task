@@ -1,0 +1,8 @@
+phase P1
+    title Core model
+    tasks
+        T1A
+            title Define stable task identity
+            status open
+            priority P1
+            DERIVES_FROM [@plan.RebuildWorkflow.O1]

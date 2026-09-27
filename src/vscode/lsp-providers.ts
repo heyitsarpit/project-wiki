@@ -1,0 +1,76 @@
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+
+import type { AstNode, LangiumDocument } from "langium";
+import { AbstractSemanticTokenProvider } from "langium/lsp";
+import type {
+  DefinitionProvider,
+  LangiumServices,
+  SemanticTokenAcceptor,
+  SemanticTokenProvider,
+} from "langium/lsp";
+import { LocationLink, Range, type DefinitionParams } from "vscode-languageserver";
+
+import { resolveWorkflowDefinition } from "./definition.js";
+import { workflowSemanticTokenSpans } from "./semantic-tokens.js";
+import { repositoryDocumentContext } from "./workspace-path.js";
+
+type SemanticCancellationToken = NonNullable<
+  Parameters<SemanticTokenProvider["semanticHighlight"]>[2]
+>;
+
+export class WorkflowDefinitionProvider implements DefinitionProvider {
+  constructor(private readonly services: LangiumServices) {}
+
+  async getDefinition(
+    document: LangiumDocument,
+    params: DefinitionParams,
+  ): Promise<LocationLink[] | undefined> {
+    const context = await repositoryDocumentContext(this.services, document.uri);
+    if (!context) return undefined;
+
+    const source = document.textDocument.getText();
+    const target = await resolveWorkflowDefinition(context.root, source, params.position);
+    if (!target) return undefined;
+
+    const targetUri = pathToFileURL(resolve(context.root, target.path)).toString();
+    const line = target.line - 1;
+    const targetRange = Range.create(line, 0, line, target.endCharacter);
+    const selectionRange = Range.create(line, target.startCharacter, line, target.endCharacter);
+    const originRange = Range.create(
+      target.originLine - 1,
+      target.originStartCharacter,
+      target.originLine - 1,
+      target.originEndCharacter,
+    );
+    return [LocationLink.create(targetUri, targetRange, selectionRange, originRange)];
+  }
+}
+
+export class WorkflowSemanticTokenProvider extends AbstractSemanticTokenProvider {
+  constructor(private readonly services: LangiumServices) {
+    super(services);
+  }
+
+  protected override async computeHighlighting(
+    document: LangiumDocument,
+    acceptor: SemanticTokenAcceptor,
+    _cancelToken?: SemanticCancellationToken,
+  ): Promise<void> {
+    const context = await repositoryDocumentContext(this.services, document.uri);
+    if (!context) return;
+
+    const source = document.textDocument.getText();
+    for (const token of workflowSemanticTokenSpans(source, context.path)) {
+      acceptor({
+        line: token.line,
+        char: token.character,
+        length: token.length,
+        type: token.type,
+        modifier: token.modifier,
+      });
+    }
+  }
+
+  protected override highlightElement(_node: AstNode, _acceptor: SemanticTokenAcceptor): void {}
+}
