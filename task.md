@@ -111,8 +111,8 @@ These are ordered, independently reviewable follow-ups. The standard execution p
    - **TDD/acceptance:** Add paired input/expected cases showing bare input remains bare, qualified same-file input becomes bare, and cross-file input stays qualified. Assert idempotence and unchanged multiline/Markdown content. Demonstrate the new canonicalization case fails before the formatter change.
    - **Depends/contracts:** T1D, T1E, T1B, T1C, and BUILD_PLAN.md “.spec upgrade”.
 
-4. [ ] **T1G — Set code formatter print width.** Set `fmt.printWidth` to 120 in the Vite+ configuration at `vite.config.ts`. This governs source formatting only; it does not reflow authored artifact prose or change the workflow artifact formatter's line-preservation contract.
-   - **TDD/acceptance:** Add a regression for the effective formatter configuration and a representative breakable source expression before changing configuration. Verify the output follows the 120-column setting and `nub run fmt:check` passes without unrelated mass reformatting.
+4. [ ] **T1G — Set code formatter print width.** Set `fmt.printWidth` to 80 in the Vite+ configuration at `vite.config.ts`. This governs source formatting only; it does not reflow authored artifact prose or change the workflow artifact formatter's line-preservation contract.
+   - **TDD/acceptance:** Add a regression for the effective formatter configuration and a representative breakable source expression before changing configuration. Verify the output follows the 80-column setting and `nub run fmt:check` passes without unrelated mass reformatting.
    - **Depends/contracts:** T1F and the current Vite+ formatter setup.
 
 5. [x] **T1H — Parse and format task label arrays.** Require the one-line task syntax labels [value1, value2]; reject repeated label value fields and preserve label order and values.

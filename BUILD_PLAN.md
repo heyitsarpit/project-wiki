@@ -211,7 +211,7 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 1. Extend reference parsing to accept bare same-file @<logical-id> references alongside qualified forms.
 2. Validate bare references only within the current source file; resolve qualified references through their existing object notation.
 3. Canonicalize same-file references to bare @<logical-id> and retain fully qualified cross-file references.
-4. Set the Vite+ code formatter maximum print width to 120; keep this separate from the artifact formatter's authored-line preservation.
+4. Set the Vite+ code formatter maximum print width to 80; keep this separate from the artifact formatter's authored-line preservation.
 5. Adopt one task labels field in the one-line form labels [value1, value2]; reject repeated singular label fields.
 6. Extend VS Code definition navigation to resolve bare same-file references while keeping qualified cross-file navigation.
 7. Update VS Code token styling and tests across light, dark, and high-contrast themes: titles and semantic values are bold, syntax keywords and attribute names are muted, and value colors adapt to the active theme. The exact non-title value-to-color map is proposed for review.
