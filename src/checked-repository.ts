@@ -218,7 +218,10 @@ function registerCheckedRepositorySnapshot(
     discovery: stableDiscovery,
     result: stableResult,
   }) as unknown as CheckedRepositorySnapshot;
-  checkedSnapshots.set(snapshot, { discovery: stableDiscovery, result: stableResult });
+  checkedSnapshots.set(
+    snapshot,
+    Object.freeze({ discovery: stableDiscovery, result: stableResult }),
+  );
   return snapshot;
 }
 

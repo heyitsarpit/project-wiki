@@ -5,7 +5,10 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { checkRepository, checkRepositoryWithDiscovery } from "../repository-check.js";
-import { freezeCheckedRepositoryValue } from "../checked-repository.js";
+import {
+  freezeCheckedRepositoryValue,
+  readCheckedRepositorySnapshot,
+} from "../checked-repository.js";
 import { getTaskReadinessSummaries } from "../repository-graph.js";
 import type { CheckedRepositorySnapshot } from "../checked-repository.js";
 
@@ -49,6 +52,10 @@ test("checked discovery preserves the full check result and supports batch readi
 
   const checked = await checkRepositoryWithDiscovery(root);
 
+  const registeredSnapshot = readCheckedRepositorySnapshot(checked);
+  assert.ok(registeredSnapshot);
+  assert.ok(Object.isFrozen(registeredSnapshot));
+  assert.equal(Reflect.set(registeredSnapshot, "result", { ok: true, diagnostics: [] }), false);
   assert.deepEqual(Object.keys(checked).sort(), ["discovery", "result"]);
   assert.ok(Object.isFrozen(checked));
   assert.ok(Object.isFrozen(checked.discovery));
