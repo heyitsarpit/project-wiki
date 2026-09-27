@@ -330,7 +330,7 @@ async function createArtifact(
   id: string,
   source: string,
   root: string,
-): Promise<string> {
+): Promise<{ readonly path: string; readonly cleanupWarnings: readonly string[] }> {
   const path = kind === "plan" ? `workflow/plans/${id}.plan` : `workflow/tasks/${id}/epic.task`;
 
   return withRepositoryLock(root, async () => {
@@ -417,11 +417,11 @@ async function createArtifact(
       await sourceSnapshotAssertion(root, snapshot, path, content)();
       await index.assertUnchanged();
     };
-    await applyFileTransaction(root, [{ path, expected: null, content }], {
+    const transaction = await applyFileTransaction(root, [{ path, expected: null, content }], {
       createDirectories,
       assertReadSnapshot,
     });
-    return path;
+    return { path, cleanupWarnings: transaction.cleanupWarnings };
   });
 }
 
@@ -536,10 +536,15 @@ function handleCreate(
         process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
         state.exitCode = 1;
       },
-      onSuccess: (path) => {
+      onSuccess: ({ path, cleanupWarnings }) => {
+        const warningFields =
+          cleanupWarnings.length === 0 ? {} : options.json ? { warnings: cleanupWarnings } : {};
+        if (!options.json) {
+          for (const warning of cleanupWarnings) process.stderr.write(`Warning: ${warning}\n`);
+        }
         const resultId = `@${kind}.${id}`;
         writeWorkflowResult(
-          { ok: true, command: `write create ${kind}`, id: resultId, path },
+          { ok: true, command: `write create ${kind}`, id: resultId, path, ...warningFields },
           { json: options.json, human: `Created ${kind} ${resultId} at ${path}.\n` },
         );
         state.exitCode = 0;

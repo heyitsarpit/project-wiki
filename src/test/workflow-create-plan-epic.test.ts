@@ -141,6 +141,127 @@ test("workflow write create plan/epic matches paired CLI and repository fixtures
   }
 });
 
+test("workflow write create reports transaction cleanup warnings in JSON", async (t) => {
+  const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-cleanup-warning-"));
+  const root = join(sandbox, "repository");
+  const stateHome = join(sandbox, "state");
+  const preload = join(sandbox, "fail-stage-cleanup.mjs");
+  await mkdir(root);
+  await mkdir(join(root, "workflow", "plans"), { recursive: true });
+  await mkdir(join(root, "workflow", "tasks"), { recursive: true });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(
+    preload,
+    [
+      'import fs from "node:fs/promises";',
+      'import { syncBuiltinESMExports } from "node:module";',
+      "const originalRm = fs.rm.bind(fs);",
+      "fs.rm = async (path, options) => {",
+      '  if (String(path).endsWith(".tmp")) {',
+      '    const error = new Error("fixture refused stage cleanup");',
+      '    error.code = "EACCES";',
+      "    throw error;",
+      "  }",
+      "  return originalRm(path, options);",
+      "};",
+      "syncBuiltinESMExports();",
+      "",
+    ].join("\n"),
+    "utf8",
+  );
+  t.after(async () => rm(sandbox, { recursive: true, force: true }));
+
+  const result = spawnSync(
+    process.execPath,
+    [
+      cli,
+      "write",
+      "create",
+      "plan",
+      "--id",
+      "CleanupWarning",
+      "--set",
+      "title=Cleanup warning",
+      "--file",
+      "goal=-",
+      "--root",
+      root,
+      "--json",
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
+        XDG_STATE_HOME: stateHome,
+      },
+      input: "Record cleanup status.\n",
+      timeout: 10_000,
+    },
+  );
+
+  assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
+  assert.equal(result.status, 0, "committed creation remains successful");
+  assert.equal(result.stderr, "");
+  const output = JSON.parse(result.stdout) as {
+    readonly ok: boolean;
+    readonly warnings?: readonly string[];
+  };
+  assert.equal(output.ok, true);
+  assert.equal(output.warnings?.length, 1);
+  assert.match(
+    output.warnings?.[0] ?? "",
+    /could not remove stage .*fixture refused stage cleanup/,
+  );
+  assert.equal(
+    await readFile(join(root, "workflow", "plans", "CleanupWarning.plan"), "utf8"),
+    "plan CleanupWarning\n    title Cleanup warning\n    goal\n        Record cleanup status.\n",
+  );
+  const humanResult = spawnSync(
+    process.execPath,
+    [
+      cli,
+      "write",
+      "create",
+      "plan",
+      "--id",
+      "CleanupWarningHuman",
+      "--set",
+      "title=Cleanup warning human",
+      "--file",
+      "goal=-",
+      "--root",
+      root,
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
+        XDG_STATE_HOME: stateHome,
+      },
+      input: "Record cleanup status.\n",
+      timeout: 10_000,
+    },
+  );
+  assert.equal(humanResult.error, undefined, humanResult.error?.message ?? "CLI should spawn");
+  assert.equal(humanResult.status, 0, "committed creation remains successful");
+  assert.equal(
+    humanResult.stdout,
+    "Created plan @plan.CleanupWarningHuman at workflow/plans/CleanupWarningHuman.plan.\n",
+  );
+  assert.match(
+    humanResult.stderr,
+    /^Warning: Committed file transaction, but could not remove stage .*fixture refused stage cleanup\n$/,
+  );
+  const stageFiles = (await readdir(join(root, "workflow", "plans"))).filter((name) =>
+    name.endsWith(".tmp"),
+  );
+  assert.equal(stageFiles.length, 2, "injected cleanup failures leave stages for diagnosis");
+});
+
 test("seeded plan ID path adversaries exit before any repository write", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-plan-id-fuzz-"));
   const root = join(sandbox, "repository");
