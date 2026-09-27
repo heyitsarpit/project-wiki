@@ -352,6 +352,29 @@ test("phase formatter preserves task addresses in title prose", () => {
   assert.match(formatted, /blocked_by \[@T2\]/);
 });
 
+test("phase formatter shortens local members of cross-phase reference groups", () => {
+  const path = "workflow/tasks/Example/P1.task";
+  const source = [
+    "phase P1",
+    "    title First phase",
+    "    tasks",
+    "        T1",
+    "            title Local task",
+    "            status done",
+    "            priority high",
+    "        T3",
+    "            title Depends across phases",
+    "            status open",
+    "            priority medium",
+    "            blocked_by @task.Example.{T1,T2}",
+    "",
+  ].join("\n");
+
+  const formatted = formatPhaseTasks(source, path);
+  assert.match(formatted, /blocked_by \[@T1, @task\.Example\.T2\]/);
+  assert.equal(formatPhaseTasks(formatted, path), formatted);
+});
+
 test("paired Epic and phase fixtures format to their canonical four-space files", async () => {
   for (const name of ["epic.task", "P1.task", "P2.task", "P1A.task"]) {
     const path = `workflow/tasks/RebuildWorkflow/${name}`;

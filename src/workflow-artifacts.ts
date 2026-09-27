@@ -1446,8 +1446,12 @@ export function formatPhaseTasks(source: string, filePath: string): string {
             );
           if (group && group[3] === model.epicId) {
             const members = group[4]!.split(",").map((member) => member.trim());
-            if (members.every((member) => localTaskIds.has(member)))
-              return `${group[1]} [${members.map((member) => `@${member}`).join(", ")}]`;
+            if (!members.some((member) => localTaskIds.has(member))) return role.content;
+            return `${group[1]} [${members
+              .map((member) =>
+                localTaskIds.has(member) ? `@${member}` : `@task.${model.epicId}.${member}`,
+              )
+              .join(", ")}]`;
           }
           return /^(?:parent|blocked_by) \[.*\]$/.test(role.content)
             ? role.content.replace(
