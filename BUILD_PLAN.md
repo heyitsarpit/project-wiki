@@ -58,7 +58,8 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 ### Schema and parser ownership
 
 - Effect v4 `Schema` is the single source of truth for runtime schemas of authored semantic artifacts and for their inferred TypeScript model types: plans, Epics, phases, tasks, and specs. Do not maintain a separate hand-written model interface or a duplicate semantic validator for the same shape.
-- Langium remains the `.spec` and workflow grammar parser and owns source spans. Decode each artifact's Langium parse projection once at the semantic admission boundary with its Effect `Schema`; carry source-span information through the projection so schema issues retain the correct repository path and source location.
+- Langium remains the `.spec` and workflow text parser and owns source spans. It projects parsed artifacts into JSON-shaped in-memory values, which the existing admission path decodes once with Effect `Schema` into the typed internal representation; carry source-span information through the projection so schema issues retain the correct repository path and source location.
+- T3D target behavior completes the artifact round trip: Effect `Schema` encodes the typed model and the artifact-specific canonical formatter emits human-readable text. The JSON-shaped intermediate values stay in memory; no stringify/parse hop is required, and on-disk artifacts remain canonical text. T3D acceptance covers parse/project/decode/encode/format round trips for `.spec`, `.plan`, and `.task`.
 - Cross-file graph validation, readiness, ordering, and progress remain plain functions over schema-admitted models. Effect owns filesystem and repository-lock coordination; it does not replace or wrap pure validation algorithms as effectful services.
 - Pin the `effect` package to `4.0.0-rc.112`, matching the current `/Users/arpit/Developer/flow-state/package.json` and `nub.lock`. Revisit that exact pin only if focused compatibility evidence from this project or official Effect v4 documentation supports changing it.
 - Effect v4 Schema reference: [official introduction](https://effect.website/docs/v4/schema/introduction).
@@ -118,7 +119,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Task `priority` values are `low`, `medium`, `high`, and `max`, from lowest to highest urgency. Phase IDs such as P1 and P1A remain identifiers, not priority values.
 - Readiness and blocked state are computed. `task next` is ordered by priority (`max`, `high`, `medium`, `low`) and stable task key second.
 - Support dependency add/remove, ready and blocked queries, claims/assignment through the single-valued assignee field, search and filters, parent/child trees, and Epic/phase progress. Claims have no lease or renewal fields in v1.
-- One-time JSON import/export supports portability. Ongoing synchronization, external integrations, conditional workflow gates, and wait-for-all gates are outside the first CLI release.
+- One-time JSON data import/export supports portability through a data envelope distinct from the CLI command request/result protocol. Ongoing synchronization, external integrations, conditional workflow gates, and wait-for-all gates are outside the first CLI release.
 - Deleting a task retains an ID-preserving tombstone with title and reason. Tombstones resolve references and count as complete for blockers. --cleanup opts a tombstone into automatic purge once no incoming reference of any kind remains; a cleanup sweep finds eligible tombstones.
 - Epics are closed or archived, not removed while they contain tasks. A phase is removable only when empty.
 - An Epic is a top-level work stream with its own lifecycle status and optional blocker array. Epic blockers are task references and gate every task below that Epic; this does not add an Epic task status or a new task status.
@@ -162,8 +163,12 @@ The user reviewed and approved before/after examples for .plan, .task, and .spec
 - Build the CLI parser and command tree with `effect/unstable/cli` from the pinned `effect@4.0.0-rc.112`: `Command`, `Argument`, `Flag`, and `Command.runWith`. Verify the API against the local pinned package and `/Users/arpit/Developer/flow-state/packages/flow-state/src/cli/index.ts`, which uses the same import and runner; do not base implementation choices only on current website documentation.
 - Keep exactly five top-level families: `check`, `write`, `query`, `repair`, and `data`. This is an implementation direction, not permission to grow the family list.
 - Preserve the settled argv forms and `--root` behavior. Human output remains the default. `--json` emits one machine-readable result to stdout, including check diagnostics. Exit mapping: success, help, and version are `0`; invalid repository/content, lock/transaction/other operational failure, conflict, and `repair format --check` finding changes are `1`; malformed/unknown commands and invalid/missing arguments are `2`. A JSON check with invalid content keeps its diagnostic result on stdout while returning `1`.
+- T3D target behavior uses Effect v4 Schema from the pinned `effect@4.0.0-rc.112` as the shared encoder/decoder for a versioned JSON stdin/stdout CLI request/result protocol. T3D refactors the current Effect argv commands into adapters for the same typed application/request service; the new JSON protocol validates requests, invokes that service, and schema-encodes results and structured diagnostics. Both transports share application behavior. This protocol is not part of the current runtime until T3D is implemented.
+- Keep stored `.spec`, `.plan`, and `.task` artifacts as human-readable text on their separate Langium and artifact-specific codec path. The T3D artifact-encoding target is recorded under “Schema and parser ownership”; Effect Schema for the CLI JSON protocol does not replace artifact parsing or formatting. T3C's one-time JSON data import/export envelope remains separate from the CLI command protocol.
+- T3D freezes the typed request/service contract before unfinished route work fans out. Once it is complete, the remaining T3A slices and T3C may proceed in parallel against that contract; T3D also adapts and verifies existing argv routes, including query behavior.
+- The exact CLI protocol activation flag and JSON request/result envelope shape remain implementation choices pending concrete request/response examples. Existing `--json` result output does not itself define the stdin request protocol.
 - Add help, version, invalid-argument, repository/content failure, operational failure, conflict, and format-check scenarios asserting argv, stdout, stderr, and exit code. Effect CLI owns parsing/help dispatch; command handlers preserve the core/CLI boundary above.
-- T3.1 is the existing dispatcher/output bootstrap, and T3.2 is its initial read-only check integration. After T3.2 is integrated, T2C.4 extracts the shared check service; T2C.6 then refactors the existing T3.1 dispatcher to Effect CLI and migrates T3.2 through the typed command tree. Complete T2C.6 before implementing T3.3/T3.4 or T3A/T3B/T3C routes.
+- T3.1 is the existing dispatcher/output bootstrap, and T3.2 is its initial read-only check integration. After T3.2 is integrated, T2C.4 extracts the shared check service; T2C.6 then refactors the existing T3.1 dispatcher to Effect CLI and migrates T3.2 through the typed command tree. Complete T2C.6 before implementing T3.3/T3.4 or T3D; T3D freezes the contract before remaining T3A/T3C route work.
 
 ### Revisable implementation defaults
 
@@ -200,11 +205,12 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 ### Stage 2: workflow CLI
 
 1. Expose check, format, and index repair through the workflow command, with human output and JSON output.
-2. Add create and edit for plans, Epics, phases, tasks, and specs, including multiline input and atomic writes.
-3. Add link operations for parentage, blockers, provenance, satisfaction, and spec traceability.
-4. Add list, show, and next queries for filters, search, trees, readiness explanations, and Epic/phase progress.
-5. Add tombstone cleanup and one-time JSON import/export.
-6. Package the stable `workflow` executable with Vite+ after the core and CLI routes are stable; verify the local package tarball in a scratch consumer without publishing.
+2. Establish the versioned JSON CLI request/result protocol through the shared typed application service; retain the Effect argv interface as an adapter.
+3. Add create and edit for plans, Epics, phases, tasks, and specs, including multiline input and atomic writes.
+4. Add link operations for parentage, blockers, provenance, satisfaction, and spec traceability.
+5. Add list, show, and next queries for filters, search, trees, readiness explanations, and Epic/phase progress.
+6. Add tombstone cleanup and one-time JSON data import/export with its separate data envelope.
+7. Package the stable `workflow` executable with Vite+ after the core and CLI routes are stable; verify the local package tarball in a scratch consumer without publishing.
 
 ### Approved follow-up: reference syntax, formatting, labels, and editor behavior
 
@@ -226,5 +232,5 @@ These do not change the settled product direction and can be finalized while wri
 
 - Detailed EBNF productions for shared-prefix brace groups and dated comments; they must implement the approved examples and preserve the settled relationship and cardinality rules above.
 - The key allocator and comparator details for every insertion gap.
-- Exact JSON import/export envelope and command flags.
+- Exact T3C data import/export envelope and flags. For the T3D CLI request/result protocol, choose the activation flag and envelope shape only after concrete request/response examples are prepared.
 - Complete task and Epic lifecycle transition rules and diagnostic wording.
