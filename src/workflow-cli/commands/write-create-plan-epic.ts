@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/unstable/cli";
+import type { Command as CliCommand } from "effect/unstable/cli/Command";
 
 import { applyFileTransaction } from "../../file-transaction.js";
 import { buildRepositoryCheckResult } from "../../repository-check.js";
@@ -561,7 +562,10 @@ export function makeCreateEpicCommand(state: CliExecutionState) {
   return writeOptions("epic", state);
 }
 
-export function makeCreatePlanEpicCommand(state: CliExecutionState) {
+export function makeCreatePlanEpicCommand(
+  state: CliExecutionState,
+  additionalSubcommands: readonly CliCommand.Any[] = [],
+) {
   return Command.make("create", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
@@ -571,10 +575,10 @@ export function makeCreatePlanEpicCommand(state: CliExecutionState) {
             {
               ok: true,
               command: "write create help",
-              usage: "workflow write create <plan|epic> ...",
+              usage: "workflow write create <plan|epic|phase|task> ...",
             },
             options,
-            "Usage: workflow write create <plan|epic> ...\n",
+            "Usage: workflow write create <plan|epic|phase|task> ...\n",
           );
         })
       ) {
@@ -582,5 +586,11 @@ export function makeCreatePlanEpicCommand(state: CliExecutionState) {
       }
       state.exitCode = usageError("Usage: workflow write create <plan|epic> ...", "");
     }),
-  ).pipe(Command.withSubcommands([makeCreatePlanCommand(state), makeCreateEpicCommand(state)]));
+  ).pipe(
+    Command.withSubcommands([
+      makeCreatePlanCommand(state),
+      makeCreateEpicCommand(state),
+      ...additionalSubcommands,
+    ]),
+  );
 }

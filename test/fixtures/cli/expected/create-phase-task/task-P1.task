@@ -1,0 +1,29 @@
+phase P1
+    title Foundation
+
+    tasks
+        T1
+            title Parent task
+            status open
+            priority P2
+
+        T2
+            title Validate output
+            status open
+            priority P1
+            labels [cli, references]
+            PARENT [@T1]
+            BLOCKED_BY [@T1]
+            DERIVES_FROM [@plan.Roadmap.O1]
+            SATISFIES [@plan.Roadmap.O1]
+            work-type implementation
+            assignee Arpit
+            defer-until 2026-10-01
+            description
+                Add creation routes for workflow phases and tasks.
+
+                Keep local references file-scoped.
+            acceptance
+                The task remains valid after writing.
+
+                The validator resolves its local parent.

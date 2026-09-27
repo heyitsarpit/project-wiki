@@ -1,0 +1,9 @@
+phase P2
+    title Delivery
+
+    tasks
+        T1A
+            title Cross phase child
+            status open
+            priority P2
+            PARENT [@task.Build.T1]

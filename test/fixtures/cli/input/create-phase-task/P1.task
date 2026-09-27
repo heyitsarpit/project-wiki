@@ -1,0 +1,8 @@
+phase P1
+    title Foundation
+
+    tasks
+        T1
+            title Parent task
+            status open
+            priority P2

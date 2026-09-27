@@ -1,0 +1,6 @@
+plan Roadmap
+    title Workflow roadmap
+    goal
+        Deliver the workflow CLI.
+    outcomes
+        O1 Create phase and task records.

@@ -1,0 +1,24 @@
+phase P1
+    title Foundation
+
+    tasks
+        T1
+            title Parent task
+            status open
+            priority P2
+
+        T1A
+            title Child task
+            status open
+            priority P2
+
+        T1A1A2B
+            title Deep task
+            status open
+            priority P2
+            PARENT [@T1A]
+
+        T2
+            title Later task
+            status open
+            priority P2

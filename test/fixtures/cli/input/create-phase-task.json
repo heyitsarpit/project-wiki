@@ -1,0 +1,530 @@
+{
+  "scenarios": [
+    {
+      "name": "phase-auto-id-human",
+      "args": [
+        "write",
+        "create",
+        "phase",
+        "--epic",
+        "Build",
+        "--set",
+        "title=Core model",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        }
+      }
+    },
+    {
+      "name": "phase-auto-id-json-after-existing-keys",
+      "args": [
+        "write",
+        "create",
+        "phase",
+        "--epic",
+        "Build",
+        "--set",
+        "title=Delivery",
+        "--json",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        },
+        "workflow/tasks/Build/P1A.task": {
+          "fixture": "../input/create-phase-task/P1A.task"
+        }
+      }
+    },
+    {
+      "name": "phase-explicit-P1A-inserts-between-root-phases",
+      "args": [
+        "write",
+        "create",
+        "phase",
+        "--epic",
+        "Build",
+        "--id",
+        "P1A",
+        "--set",
+        "title=Inserted phase",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        },
+        "workflow/tasks/Build/P2.task": {
+          "fixture": "../input/create-phase-task/P2.task"
+        }
+      }
+    },
+    {
+      "name": "phase-invalid-id",
+      "args": [
+        "write",
+        "create",
+        "phase",
+        "--epic",
+        "Build",
+        "--id",
+        "bad",
+        "--set",
+        "title=Invalid phase",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        }
+      }
+    },
+    {
+      "name": "phase-id-conflict",
+      "args": [
+        "write",
+        "create",
+        "phase",
+        "--epic",
+        "Build",
+        "--id",
+        "P1",
+        "--set",
+        "title=Duplicate phase",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    },
+    {
+      "name": "phase-missing-epic",
+      "args": [
+        "write",
+        "create",
+        "phase",
+        "--epic",
+        "Missing",
+        "--set",
+        "title=No epic",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "task-auto-id-arrays-and-multiline-json",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--set",
+        "title=Validate output",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P1",
+        "--set",
+        "labels=[cli, references]",
+        "--set",
+        "PARENT=[@task.Build.T1]",
+        "--set",
+        "BLOCKED_BY=[@task.Build.T1]",
+        "--set",
+        "DERIVES_FROM=[@plan.Roadmap.O1]",
+        "--set",
+        "SATISFIES=[@plan.Roadmap.O1]",
+        "--set",
+        "assignee=Arpit",
+        "--set",
+        "work-type=implementation",
+        "--set",
+        "defer-until=2026-10-01",
+        "--file",
+        "description=$VALUE:description.md",
+        "--file",
+        "acceptance=-",
+        "--root",
+        "$ROOT",
+        "--json"
+      ],
+      "values": {
+        "description.md": { "fixture": "../input/create-phase-task/description.md" }
+      },
+      "stdin": "The task remains valid after writing.\n\nThe validator resolves its local parent.\n",
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        },
+        "workflow/plans/Roadmap.plan": {
+          "fixture": "../input/create-phase-task/Roadmap.plan"
+        }
+      }
+    },
+    {
+      "name": "task-explicit-T1A-inserts-before-T2",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--id",
+        "T1A",
+        "--set",
+        "title=Inserted task A",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/ordered-P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-explicit-T1B-inserts-after-T1A",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--id",
+        "T1B",
+        "--set",
+        "title=Inserted task B",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/nested-order-P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-deep-ID-sorts-and-local-reference-is-bare",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--id",
+        "T1A1A2B",
+        "--set",
+        "title=Deep task",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--set",
+        "PARENT=[@task.Build.T1A]",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/nested-order-P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-local-reference-is-bare-and-cross-phase-stays-qualified",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P2",
+        "--id",
+        "T1A",
+        "--set",
+        "title=Cross phase child",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--set",
+        "PARENT=[@task.Build.T1]",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        },
+        "workflow/tasks/Build/P2.task": {
+          "fixture": "../input/create-phase-task/empty-P2.task"
+        }
+      }
+    },
+    {
+      "name": "task-invalid-id",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--id",
+        "nope",
+        "--set",
+        "title=Invalid task",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-unresolved-reference",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--set",
+        "title=Invalid parent",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--set",
+        "PARENT=[@T999]",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-parent-cycle",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--set",
+        "title=Self parent",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--set",
+        "PARENT=[@T2]",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-bare-reference-does-not-resolve-in-another-phase",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P2",
+        "--id",
+        "T1A",
+        "--set",
+        "title=Invalid cross-phase bare parent",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--set",
+        "PARENT=[@T1]",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        },
+        "workflow/tasks/Build/P2.task": {
+          "fixture": "../input/create-phase-task/empty-P2.task"
+        }
+      }
+    },
+    {
+      "name": "task-id-conflict",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--id",
+        "T1",
+        "--set",
+        "title=Duplicate task",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-missing-phase",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P9",
+        "--set",
+        "title=Missing phase",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    },
+    {
+      "name": "repository-lock-failure",
+      "args": [
+        "write",
+        "create",
+        "task",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--set",
+        "title=Lock refusal",
+        "--set",
+        "status=open",
+        "--set",
+        "priority=P2",
+        "--root",
+        "$ROOT"
+      ],
+      "lockStateHome": "file",
+      "files": {
+        "workflow/tasks/Build/epic.task": {
+          "fixture": "../input/create-phase-task/epic.task"
+        },
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../input/create-phase-task/P1.task"
+        }
+      }
+    }
+  ]
+}

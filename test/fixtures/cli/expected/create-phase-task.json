@@ -1,0 +1,170 @@
+{
+  "scenarios": [
+    {
+      "name": "phase-auto-id-human",
+      "status": 0,
+      "stdout": "Created phase @phase.Build.P1 at workflow/tasks/Build/P1.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../expected/create-phase-task/phase-P1.task"
+        }
+      }
+    },
+    {
+      "name": "phase-auto-id-json-after-existing-keys",
+      "status": 0,
+      "stdout": "{\"ok\":true,\"command\":\"write create phase\",\"id\":\"@phase.Build.P2\",\"path\":\"workflow/tasks/Build/P2.task\"}\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P2.task": {
+          "fixture": "../expected/create-phase-task/phase-P2.task"
+        }
+      }
+    },
+    {
+      "name": "phase-explicit-P1A-inserts-between-root-phases",
+      "status": 0,
+      "stdout": "Created phase @phase.Build.P1A at workflow/tasks/Build/P1A.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1A.task": {
+          "fixture": "../expected/create-phase-task/phase-P1A.task"
+        }
+      }
+    },
+    {
+      "name": "phase-invalid-id",
+      "status": 2,
+      "stdout": "",
+      "stderr": "Invalid phase ID \"bad\".\nUsage: workflow write create phase --epic <id> [--id <phase-id>] --set title=<title>\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "phase-id-conflict",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: phase ID P1 already exists at workflow/tasks/Build/P1.task.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "phase-missing-epic",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: Epic Missing does not exist.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "task-auto-id-arrays-and-multiline-json",
+      "status": 0,
+      "stdout": "{\"ok\":true,\"command\":\"write create task\",\"id\":\"@task.Build.T2\",\"path\":\"workflow/tasks/Build/P1.task\"}\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../expected/create-phase-task/task-P1.task"
+        }
+      }
+    },
+    {
+      "name": "task-explicit-T1A-inserts-before-T2",
+      "status": 0,
+      "stdout": "Created task @task.Build.T1A at workflow/tasks/Build/P1.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../expected/create-phase-task/task-T1A.task"
+        }
+      }
+    },
+    {
+      "name": "task-explicit-T1B-inserts-after-T1A",
+      "status": 0,
+      "stdout": "Created task @task.Build.T1B at workflow/tasks/Build/P1.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../expected/create-phase-task/task-T1B.task"
+        }
+      }
+    },
+    {
+      "name": "task-deep-ID-sorts-and-local-reference-is-bare",
+      "status": 0,
+      "stdout": "Created task @task.Build.T1A1A2B at workflow/tasks/Build/P1.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P1.task": {
+          "fixture": "../expected/create-phase-task/task-T1A1A2B.task"
+        }
+      }
+    },
+    {
+      "name": "task-local-reference-is-bare-and-cross-phase-stays-qualified",
+      "status": 0,
+      "stdout": "Created task @task.Build.T1A at workflow/tasks/Build/P2.task.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "workflow/tasks/Build/P2.task": {
+          "fixture": "../expected/create-phase-task/task-P2.task"
+        }
+      }
+    },
+    {
+      "name": "task-invalid-id",
+      "status": 2,
+      "stdout": "",
+      "stderr": "Invalid task ID \"nope\".\nUsage: workflow write create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "task-unresolved-reference",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/tasks/Build/P1.task:14: UNRESOLVED_TASK_REFERENCE: Task reference @T999 does not resolve in this file.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "task-parent-cycle",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/tasks/Build/P1.task:14: TASK_PARENT_CYCLE: Parent relationship cycle: @task.Build.T2 -> @task.Build.T2.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "task-bare-reference-does-not-resolve-in-another-phase",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/tasks/Build/P2.task:9: UNRESOLVED_TASK_REFERENCE: Task reference @T1 does not resolve in this file.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "task-id-conflict",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: Task ID T1 already exists in Epic Build at workflow/tasks/Build/P1.task.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "task-missing-phase",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: Phase P9 does not exist in Epic Build.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "repository-lock-failure",
+      "status": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '$TMP/blocked state home/workflow/locks'\n",
+      "repositoryState": "unchanged"
+    }
+  ]
+}

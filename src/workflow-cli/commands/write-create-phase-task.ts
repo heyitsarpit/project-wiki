@@ -1,0 +1,694 @@
+import { readFileSync } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+import { Effect, Option } from "effect";
+import { Command, Flag } from "effect/unstable/cli";
+
+import { applyFileTransaction } from "../../file-transaction.js";
+import { buildRepositoryCheckResult } from "../../repository-check.js";
+import { compareRepositoryText } from "../../repository-order.js";
+import {
+  captureRepositorySourceSnapshot,
+  discoverRepository,
+  type RepositoryDiagnostic,
+  type RepositoryDiscovery,
+} from "../../repository.js";
+import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
+import { withRepositoryLock } from "../../repository-lock.js";
+import { formatPhaseTasks, parsePhaseTasks } from "../../workflow-artifacts.js";
+import type { PhaseTasksModel } from "../../workflow-schema.js";
+import {
+  usageError,
+  versionOrHelp,
+  workflow,
+  writeHelpResult,
+  writeWorkflowResult,
+} from "../context.js";
+import type { CliExecutionState, WorkflowOptions } from "../context.js";
+
+const phaseUsage =
+  "Usage: workflow write create phase --epic <id> [--id <phase-id>] --set title=<title>";
+const taskUsage =
+  "Usage: workflow write create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]";
+const epicIdPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
+const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
+const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
+
+type Kind = "phase" | "task";
+type IndexSnapshot =
+  | { readonly kind: "missing" }
+  | { readonly kind: "other" }
+  | {
+      readonly kind: "file";
+      readonly device: number;
+      readonly inode: number;
+      readonly mode: number;
+      readonly bytes: Buffer;
+    };
+
+interface CreateOptions {
+  readonly epic: Option.Option<string>;
+  readonly phase: Option.Option<string>;
+  readonly id: Option.Option<string>;
+  readonly set: readonly string[];
+  readonly file: readonly string[];
+}
+
+interface ParsedFields {
+  readonly values: ReadonlyMap<string, string>;
+  readonly errors: readonly string[];
+}
+
+interface CreateResult {
+  readonly id: string;
+  readonly path: string;
+  readonly cleanupWarnings: readonly string[];
+}
+
+interface SpecIndexInspection {
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+  readonly assertUnchanged: () => Promise<void>;
+}
+
+function parseFieldEntries(values: readonly string[], argument: string): ParsedFields {
+  const entries = new Map<string, string>();
+  const errors: string[] = [];
+  for (const value of values) {
+    const separator = value.indexOf("=");
+    if (separator <= 0) {
+      errors.push(`--${argument} must use field=value.`);
+      continue;
+    }
+    const field = value.slice(0, separator);
+    if (entries.has(field)) {
+      errors.push(`--${argument} ${field} may be provided only once.`);
+      continue;
+    }
+    entries.set(field, value.slice(separator + 1));
+  }
+  return { values: entries, errors };
+}
+
+function usage(kind: Kind): string {
+  return kind === "phase" ? phaseUsage : taskUsage;
+}
+
+function failUsage(state: CliExecutionState, message: string, kind: Kind): void {
+  state.exitCode = usageError(message, `${usage(kind)}\n`);
+}
+
+function createHelp(kind: Kind, options: WorkflowOptions, state: CliExecutionState): void {
+  state.exitCode = writeHelpResult(
+    {
+      ok: true,
+      command: `write create ${kind} help`,
+      usage: usage(kind).slice("Usage: ".length),
+    },
+    options,
+    `${usage(kind)}\n`,
+  );
+}
+
+function isNodeError(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return false;
+    throw error;
+  }
+}
+
+function artifactDiagnostics(
+  discovery: RepositoryDiscovery,
+  repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
+): readonly RepositoryDiagnostic[] {
+  return buildRepositoryCheckResult(discovery, repositoryDiagnostics).diagnostics;
+}
+
+async function indexPathSnapshot(path: string): Promise<IndexSnapshot> {
+  try {
+    const details = await lstat(path);
+    if (details.isSymbolicLink() || !details.isFile()) return { kind: "other" };
+    return {
+      kind: "file",
+      device: details.dev,
+      inode: details.ino,
+      mode: details.mode & 0o777,
+      bytes: await readFile(path),
+    };
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { kind: "missing" };
+    throw error;
+  }
+}
+
+function sameIndexSnapshot(actual: IndexSnapshot, expected: IndexSnapshot): boolean {
+  if (actual.kind !== expected.kind) return false;
+  if (actual.kind !== "file" || expected.kind !== "file") return true;
+  return (
+    actual.device === expected.device &&
+    actual.inode === expected.inode &&
+    actual.mode === expected.mode &&
+    actual.bytes.equals(expected.bytes)
+  );
+}
+
+async function inspectSpecIndex(
+  root: string,
+  discovery: RepositoryDiscovery,
+): Promise<SpecIndexInspection> {
+  const path = `${root}/spec.index`;
+  const expected = Buffer.from(
+    discovery.specs.length ? `${discovery.specs.map(({ path }) => path).join("\n")}\n` : "",
+    "utf8",
+  );
+  const snapshot = await indexPathSnapshot(path);
+  let diagnostic: RepositoryDiagnostic | undefined;
+  if (snapshot.kind === "missing") {
+    diagnostic = {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_MISSING",
+      message: "spec.index is missing; run workflow repair index.",
+    };
+  } else if (snapshot.kind === "other") {
+    diagnostic = {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_NOT_REGULAR",
+      message: "spec.index must be a regular file.",
+    };
+  } else if (!snapshot.bytes.equals(expected)) {
+    diagnostic = {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_STALE",
+      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+    };
+  }
+  return {
+    diagnostics: diagnostic ? [diagnostic] : [],
+    assertUnchanged: async () => {
+      if (!sameIndexSnapshot(await indexPathSnapshot(path), snapshot)) {
+        throw new Error("Repository source changed after preflight: spec.index");
+      }
+    },
+  };
+}
+
+function reportDiagnostics(
+  diagnostics: readonly {
+    readonly filePath: string;
+    readonly line: number;
+    readonly code: string;
+    readonly message: string;
+  }[],
+): void {
+  const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
+  process.stderr.write(
+    `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
+      .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+      .join("\n")}\n`,
+  );
+}
+
+function parsedPhaseEntry(path: string, source: string) {
+  const parsed = parsePhaseTasks(source, path);
+  return {
+    parsed,
+    entry: {
+      path,
+      model: parsed.model,
+      diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
+        filePath: path,
+        code,
+        line,
+        message,
+      })),
+    },
+  };
+}
+
+function sourceSnapshotAssertion(
+  root: string,
+  snapshot: RepositorySourceSnapshot,
+  targetPath: string,
+  targetContent: string,
+  operation: "create" | "update",
+  assertAuxiliaryUnchanged: () => Promise<void>,
+): () => Promise<void> {
+  const expected = new Map(snapshot.contents);
+  const expectedPaths = snapshot.files.map(({ path }) => path);
+  const previousTarget = expected.get(targetPath);
+  return async () => {
+    const current = await captureRepositorySourceSnapshot(root);
+    const currentPaths = current.files.map(({ path }) => path);
+    const targetPresent = current.contents.has(targetPath);
+    const wantedPaths =
+      operation === "create" && targetPresent
+        ? [...expectedPaths, targetPath].sort(compareRepositoryText)
+        : expectedPaths;
+    if (
+      currentPaths.length !== wantedPaths.length ||
+      currentPaths.some((path, index) => path !== wantedPaths[index])
+    ) {
+      throw new Error("Repository source inventory changed after preflight.");
+    }
+    for (const [path, content] of expected) {
+      if (path === targetPath && operation === "update") {
+        const actual = current.contents.get(path);
+        if (actual !== content && actual !== targetContent) {
+          throw new Error(`Repository source changed after preflight: ${path}`);
+        }
+      } else if (current.contents.get(path) !== content) {
+        throw new Error(`Repository source changed after preflight: ${path}`);
+      }
+    }
+    if (
+      operation === "create" &&
+      targetPresent &&
+      current.contents.get(targetPath) !== targetContent
+    ) {
+      throw new Error(`Repository source changed after preflight: ${targetPath}`);
+    }
+    if (operation === "update" && previousTarget === undefined) {
+      throw new Error(`Repository source changed after preflight: ${targetPath}`);
+    }
+    await assertAuxiliaryUnchanged();
+  };
+}
+
+function nextKey(prefix: "P" | "T", existingIds: readonly string[]): string {
+  const existing = new Set(existingIds);
+  let ordinal = 1;
+  while (existing.has(`${prefix}${ordinal}`)) ordinal += 1;
+  return `${prefix}${ordinal}`;
+}
+
+function compareIntegerSegments(left: string, right: string): number {
+  const normalizedLeft = left.replace(/^0+(?=\d)/, "");
+  const normalizedRight = right.replace(/^0+(?=\d)/, "");
+  return (
+    normalizedLeft.length - normalizedRight.length ||
+    (normalizedLeft < normalizedRight ? -1 : normalizedLeft > normalizedRight ? 1 : 0)
+  );
+}
+
+function compareTaskIds(left: string, right: string): number {
+  const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
+  const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
+  const sharedLength = Math.min(leftSegments.length, rightSegments.length);
+  for (let index = 0; index < sharedLength; index += 1) {
+    const leftSegment = leftSegments[index]!;
+    const rightSegment = rightSegments[index]!;
+    const leftIsNumber = /^\d+$/.test(leftSegment);
+    const rightIsNumber = /^\d+$/.test(rightSegment);
+    const comparison =
+      leftIsNumber && rightIsNumber
+        ? compareIntegerSegments(leftSegment, rightSegment)
+        : leftSegment < rightSegment
+          ? -1
+          : leftSegment > rightSegment
+            ? 1
+            : 0;
+    if (comparison !== 0) return comparison;
+  }
+  return leftSegments.length - rightSegments.length;
+}
+
+function sourceBlock(name: string, value: string): string {
+  const normalized = value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  const lines = normalized.split("\n").map((line) => (line ? `                ${line}` : ""));
+  return `            ${name}\n${lines.join("\n")}\n`;
+}
+
+function buildPhaseSource(id: string, title: string): string {
+  return `phase ${id}\n    title ${title}\n\n    tasks\n`;
+}
+
+function buildTaskSource(
+  id: string,
+  fields: ReadonlyMap<string, string>,
+  files: ReadonlyMap<string, string>,
+): string {
+  const lines = [`        ${id}`];
+  for (const name of ["title", "status", "priority"]) {
+    if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
+  }
+  for (const name of ["labels", "PARENT", "BLOCKED_BY", "DERIVES_FROM", "SATISFIES"]) {
+    if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
+  }
+  for (const name of ["work-type", "assignee", "defer-until"]) {
+    if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
+  }
+  let source = `${lines.join("\n")}\n`;
+  for (const name of ["description", "acceptance"]) {
+    const value = files.get(name);
+    if (value !== undefined) source += sourceBlock(name, value);
+  }
+  return source;
+}
+
+async function readFieldFile(value: string): Promise<string> {
+  return value === "-" ? readFileSync(0, "utf8") : readFile(resolve(value), "utf8");
+}
+
+class CreateRefusal extends Error {
+  constructor() {
+    super("Workflow artifact creation was refused.");
+    this.name = "CreateRefusal";
+  }
+}
+
+function refuseWithDiagnostics(diagnostics: readonly RepositoryDiagnostic[]): never {
+  reportDiagnostics(diagnostics);
+  throw new CreateRefusal();
+}
+
+function existingDiagnostics(
+  discovery: RepositoryDiscovery,
+  indexDiagnostics: readonly RepositoryDiagnostic[],
+): void {
+  const diagnostics = artifactDiagnostics(discovery, indexDiagnostics);
+  if (diagnostics.length) refuseWithDiagnostics(diagnostics);
+}
+
+async function createPhase(
+  epicId: string,
+  requestedId: string | undefined,
+  title: string,
+  root: string,
+): Promise<CreateResult> {
+  return withRepositoryLock(root, async () => {
+    const snapshot = await captureRepositorySourceSnapshot(root);
+    const discovery = await discoverRepository(root, snapshot);
+    const index = await inspectSpecIndex(root, discovery);
+    existingDiagnostics(discovery, index.diagnostics);
+
+    if (!discovery.epics.some(({ model }) => model.id === epicId)) {
+      process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
+      throw new CreateRefusal();
+    }
+    const phaseIds = discovery.phases
+      .filter(({ model }) => model.epicId === epicId)
+      .map(({ model }) => model.id);
+    const id = requestedId ?? nextKey("P", phaseIds);
+    const existing = discovery.phases.find(
+      ({ model }) => model.epicId === epicId && model.id === id,
+    );
+    if (existing) {
+      process.stderr.write(`Conflict: phase ID ${id} already exists at ${existing.path}.\n`);
+      throw new CreateRefusal();
+    }
+
+    const path = `workflow/tasks/${epicId}/${id}.task`;
+    const target = resolve(root, ...path.split("/"));
+    const parent = dirname(target);
+    const parentDetails = await lstat(parent);
+    if (parentDetails.isSymbolicLink() || !parentDetails.isDirectory()) {
+      throw new Error(`Mutation parent must be a real directory: workflow/tasks/${epicId}`);
+    }
+    if (await pathExists(target)) {
+      process.stderr.write(`Conflict: phase path already exists at ${path}.\n`);
+      throw new CreateRefusal();
+    }
+
+    const source = buildPhaseSource(id, title);
+    const { parsed, entry } = parsedPhaseEntry(path, source);
+    if (parsed.diagnostics.length) {
+      refuseWithDiagnostics(entry.diagnostics);
+    }
+    const content = formatPhaseTasks(source, path);
+    const proposed = { ...discovery, phases: [...discovery.phases, entry] };
+    const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
+    if (diagnostics.length) refuseWithDiagnostics(diagnostics);
+
+    const transaction = await applyFileTransaction(root, [{ path, expected: null, content }], {
+      assertReadSnapshot: sourceSnapshotAssertion(
+        root,
+        snapshot,
+        path,
+        content,
+        "create",
+        index.assertUnchanged,
+      ),
+    });
+    return { id, path, cleanupWarnings: transaction.cleanupWarnings };
+  });
+}
+
+async function createTask(
+  epicId: string,
+  phaseId: string,
+  requestedId: string | undefined,
+  fields: ReadonlyMap<string, string>,
+  files: ReadonlyMap<string, string>,
+  root: string,
+): Promise<CreateResult> {
+  return withRepositoryLock(root, async () => {
+    const snapshot = await captureRepositorySourceSnapshot(root);
+    const discovery = await discoverRepository(root, snapshot);
+    const index = await inspectSpecIndex(root, discovery);
+    existingDiagnostics(discovery, index.diagnostics);
+
+    if (!discovery.epics.some(({ model }) => model.id === epicId)) {
+      process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
+      throw new CreateRefusal();
+    }
+    const phase = discovery.phases.find(
+      ({ model }) => model.epicId === epicId && model.id === phaseId,
+    );
+    if (!phase) {
+      process.stderr.write(`Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.\n`);
+      throw new CreateRefusal();
+    }
+    const taskIds = discovery.phases
+      .filter(({ model }) => model.epicId === epicId)
+      .flatMap(({ model }) => model.tasks.map(({ id }) => id));
+    const id = requestedId ?? nextKey("T", taskIds);
+    const existingTask = discovery.phases
+      .filter(({ model }) => model.epicId === epicId)
+      .flatMap(({ path, model }) => model.tasks.map((task) => ({ path, task })))
+      .find(({ task }) => task.id === id);
+    if (existingTask) {
+      process.stderr.write(
+        `Conflict: Task ID ${id} already exists in Epic ${epicId} at ${existingTask.path}.\n`,
+      );
+      throw new CreateRefusal();
+    }
+
+    const path = phase.path;
+    const originalContent = snapshot.contents.get(path);
+    if (originalContent === undefined)
+      throw new Error(`Phase source is missing from snapshot: ${path}`);
+    const target = resolve(root, ...path.split("/"));
+    const details = await lstat(target);
+    if (details.isSymbolicLink() || !details.isFile()) {
+      throw new Error(`Mutation target must be a regular file: ${path}`);
+    }
+
+    const taskSource = buildTaskSource(id, fields, files).trimEnd();
+    const nextTask = phase.model.tasks.find((task) => compareTaskIds(id, task.id) < 0);
+    let rawContent: string;
+    if (nextTask) {
+      const lines = originalContent.split("\n");
+      const insertionLine = nextTask.line - 1;
+      const before = lines.slice(0, insertionLine).join("\n").trimEnd();
+      const afterLines = lines.slice(insertionLine);
+      while (afterLines[0]?.trim() === "") afterLines.shift();
+      const after = afterLines.join("\n");
+      rawContent = `${before}\n\n${taskSource}\n\n${after}`;
+    } else {
+      const separator = phase.model.tasks.length === 0 ? "\n" : "\n\n";
+      rawContent = `${originalContent.trimEnd()}${separator}${taskSource}\n`;
+    }
+    const { parsed, entry } = parsedPhaseEntry(path, rawContent);
+    if (parsed.diagnostics.length) refuseWithDiagnostics(entry.diagnostics);
+    const content = formatPhaseTasks(rawContent, path);
+    const proposed = {
+      ...discovery,
+      phases: discovery.phases.map((candidate) => (candidate.path === path ? entry : candidate)),
+    };
+    const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
+    if (diagnostics.length) refuseWithDiagnostics(diagnostics);
+
+    const transaction = await applyFileTransaction(
+      root,
+      [{ path, expected: originalContent, content }],
+      {
+        assertReadSnapshot: sourceSnapshotAssertion(
+          root,
+          snapshot,
+          path,
+          content,
+          "update",
+          index.assertUnchanged,
+        ),
+      },
+    );
+    return { id, path, cleanupWarnings: transaction.cleanupWarnings };
+  });
+}
+
+function createFlags() {
+  return {
+    epic: Flag.string("epic").pipe(
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    phase: Flag.string("phase").pipe(
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    id: Flag.string("id").pipe(
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    set: Flag.atLeast(Flag.string("set"), 0),
+    file: Flag.atLeast(Flag.string("file"), 0),
+  };
+}
+
+function handleCreate(
+  kind: Kind,
+  input: CreateOptions,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
+  if (versionOrHelp(options, state, () => createHelp(kind, options, state))) return Effect.void;
+  const epicId = Option.getOrUndefined(input.epic);
+  const phaseId = Option.getOrUndefined(input.phase);
+  const requestedId = Option.getOrUndefined(input.id);
+  if (epicId === undefined) return Effect.sync(() => failUsage(state, "--epic is required.", kind));
+  if (!epicIdPattern.test(epicId)) {
+    return Effect.sync(() => failUsage(state, `Invalid Epic ID "${epicId}".`, kind));
+  }
+  if (kind === "task" && phaseId === undefined) {
+    return Effect.sync(() => failUsage(state, "--phase is required.", kind));
+  }
+  if (phaseId !== undefined && !phaseIdPattern.test(phaseId)) {
+    return Effect.sync(() => failUsage(state, `Invalid phase ID "${phaseId}".`, kind));
+  }
+  if (kind === "phase" && phaseId !== undefined) {
+    return Effect.sync(() => failUsage(state, "--phase is only valid for task creation.", kind));
+  }
+  const idPattern = kind === "phase" ? phaseIdPattern : taskIdPattern;
+  if (requestedId !== undefined && !idPattern.test(requestedId)) {
+    return Effect.sync(() => failUsage(state, `Invalid ${kind} ID "${requestedId}".`, kind));
+  }
+
+  const setters = parseFieldEntries(input.set, "set");
+  const fileFlags = parseFieldEntries(input.file, "file");
+  const fields = setters.values;
+  const files = fileFlags.values;
+  if (setters.errors.length || fileFlags.errors.length) {
+    return Effect.sync(() => failUsage(state, [...setters.errors, ...fileFlags.errors][0]!, kind));
+  }
+  const allowedSet =
+    kind === "phase"
+      ? new Set(["title"])
+      : new Set([
+          "title",
+          "status",
+          "priority",
+          "labels",
+          "work-type",
+          "assignee",
+          "defer-until",
+          "PARENT",
+          "BLOCKED_BY",
+          "DERIVES_FROM",
+          "SATISFIES",
+        ]);
+  const invalidSet = [...fields.keys()].find((field) => !allowedSet.has(field));
+  if (invalidSet) {
+    return Effect.sync(() =>
+      failUsage(state, `Field ${invalidSet} is not valid for ${kind} creation.`, kind),
+    );
+  }
+  const allowedFile = kind === "task" ? new Set(["description", "acceptance"]) : new Set<string>();
+  const invalidFile = [...files.keys()].find((field) => !allowedFile.has(field));
+  if (invalidFile) {
+    return Effect.sync(() =>
+      failUsage(state, `File field ${invalidFile} is not valid for ${kind} creation.`, kind),
+    );
+  }
+  if (files.size > 1 && [...files.values()].filter((value) => value === "-").length > 1) {
+    return Effect.sync(() => failUsage(state, "stdin can be used by only one --file field.", kind));
+  }
+  const missing =
+    kind === "phase"
+      ? [...(!fields.has("title") ? ["title"] : [])]
+      : [
+          ...(!fields.has("title") ? ["title"] : []),
+          ...(!fields.has("status") ? ["status"] : []),
+          ...(!fields.has("priority") ? ["priority"] : []),
+        ];
+  if (missing.length) {
+    const message =
+      missing.length === 1 ? `${missing[0]} is required.` : `${missing.join(", ")} are required.`;
+    return Effect.sync(() => failUsage(state, message, kind));
+  }
+
+  const rootFlag = Option.getOrUndefined(options.root);
+  if (rootFlag === "")
+    return Effect.sync(() => failUsage(state, "--root requires a directory path.", kind));
+  const root = resolve(rootFlag ?? process.cwd());
+  return Effect.tryPromise({
+    try: async () => {
+      const fileContents = new Map<string, string>();
+      for (const [field, value] of files) fileContents.set(field, await readFieldFile(value));
+      return kind === "phase"
+        ? createPhase(epicId, requestedId, fields.get("title")!, root)
+        : createTask(epicId, phaseId!, requestedId, fields, fileContents, root);
+    },
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        if (error instanceof CreateRefusal) {
+          state.exitCode = 1;
+          return;
+        }
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        state.exitCode = 1;
+      },
+      onSuccess: ({ id, path, cleanupWarnings }) => {
+        const warningFields =
+          cleanupWarnings.length === 0 ? {} : options.json ? { warnings: cleanupWarnings } : {};
+        if (!options.json) {
+          for (const warning of cleanupWarnings) process.stderr.write(`Warning: ${warning}\n`);
+        }
+        const resultId = kind === "phase" ? `@phase.${epicId}.${id}` : `@task.${epicId}.${id}`;
+        writeWorkflowResult(
+          { ok: true, command: `write create ${kind}`, id: resultId, path, ...warningFields },
+          { json: options.json, human: `Created ${kind} ${resultId} at ${path}.\n` },
+        );
+        state.exitCode = 0;
+      },
+    }),
+  );
+}
+
+function makeCreateCommand(kind: Kind, state: CliExecutionState) {
+  return Command.make(kind, createFlags(), (input) =>
+    Effect.gen(function* () {
+      const options = yield* workflow;
+      yield* handleCreate(kind, input, options, state);
+    }),
+  );
+}
+
+export function makeCreatePhaseCommand(state: CliExecutionState) {
+  return makeCreateCommand("phase", state);
+}
+
+export function makeCreateTaskCommand(state: CliExecutionState) {
+  return makeCreateCommand("task", state);
+}
