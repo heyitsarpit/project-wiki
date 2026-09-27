@@ -1,38 +1,36 @@
 phase P1
-    title Core model
+title Core model
 
-    tasks
-        T1
-            title Define the artifact and reference model
-            status in_progress
-            priority P1
-            DERIVES_FROM [@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]
-            SATISFIES [@plan.RebuildWorkflow.O1]
-            description
-                Define stable artifact IDs and the allowed reference directions.
-                Keep the source files readable and directly editable by humans.
-
-                The CLI resolves relationships by logical ID, not by path.
-            acceptance
-                Plans, Epics, tasks, and specs have stable addressable IDs.
-                Validation enforces the allowed reference directions.
-
-        T1A
-            title Specify stable object IDs and local/cross-file references
-            status done
-            priority P2
-            PARENT [@T1]
-            DERIVES_FROM [@plan.RebuildWorkflow.O1]
-            acceptance
-                Same-file references use bare @<logical-id>; cross-file references remain qualified.
-
-        T1B
-            title Implement repository-wide graph validation
-            status open
-            priority P2
-            PARENT [@T1]
-            BLOCKED_BY [@T1A]
-            DERIVES_FROM [@plan.RebuildWorkflow.C1, @plan.RebuildWorkflow.C2]
-            description
-                Report dangling references, forbidden directions, and dependency cycles.
-                Keep each diagnostic connected to its file and line.
+tasks
+    T1
+        title        Define the artifact and reference model
+        status       in_progress
+        priority     high
+        labels       [artifact-model, references]
+        derives_from @plan.RebuildWorkflow.{D1,C1}
+        satisfies    [@plan.RebuildWorkflow.O1]
+        description
+            Define stable artifact IDs and the allowed reference directions.
+            Keep the source files readable and directly editable by humans.
+            The CLI resolves relationships by logical ID, not by path.
+        acceptance
+            Plans, Epics, tasks, and specs have stable addressable IDs.
+            Validation enforces the allowed reference directions.
+    T1A
+        title        Specify stable object IDs and local/cross-file references
+        status       done
+        priority     medium
+        parent       [@T1]
+        derives_from [@plan.RebuildWorkflow.O1]
+        acceptance
+            Same-file references use bare @<logical-id>; cross-file references remain qualified.
+    T1B
+        title        Implement repository-wide graph validation
+        status       open
+        priority     medium
+        parent       [@T1]
+        blocked_by   [@T1A]
+        derives_from @plan.RebuildWorkflow.{C1,C2}
+        description
+            Report dangling references, forbidden directions, and dependency cycles.
+            Keep each diagnostic connected to its file and line.

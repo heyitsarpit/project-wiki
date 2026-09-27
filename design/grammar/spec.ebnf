@@ -1,26 +1,56 @@
-(* Proposed typed .spec schema over the existing generic physical-line parser.
-   This is not a second parser. The TypeScript semantic model assigns meaning
-   to sections, declarations, fields, and references. *)
+(* Proposed typed .spec schema over the shared Langium physical-line parser.
+   The semantic model assigns meaning to sections, declarations, fields, and
+   references; this file does not define a second physical-line parser. *)
 
 SpecFile       = SpecHeader, { PhysicalLine } ;
 SpecHeader     = "spec", Space, SpecId, Newline ;
 
-(* Canonical formatting uses four spaces per nesting level. The parser retains
-   the complete line tree; semantic productions below validate known fields
-   and require each structural indentation depth to use four-space multiples. *)
+(* The optional direct metadata fields of the single spec declaration begin
+   in column zero. Repeated declaration IDs and their child content indent
+   under the section that owns them. *)
+SpecRootField  = "status", AlignedSpace, SpecStatus, Newline
+               | "derives_from", AlignedSpace, ReferenceArray, Newline ;
+SpecStatus     = "proposed" | "accepted" | "superseded" ;
+
+(* Owner sections are repeatable top-level service declarations. *)
+OwnerDeclaration = "owner", Space, OwnerName, Newline,
+                   { OwnerField4 | OwnerInvariantSection4 } ;
+OwnerField4       = Indent4, "lifetime", AlignedSpace, SingleLineText, Newline
+                  | Indent4, "state", AlignedSpace, SingleLineText, Newline ;
+OwnerInvariantSection4 = Indent4, "invariants", Newline,
+                         { OwnerInvariant8 } ;
+OwnerInvariant8   = Indent8, InvariantId, TwoSpaces, InvariantDescription,
+                    [ Space, OwnerRequirementArray ], Newline ;
+InvariantDescription = ? single-line invariant description ? ;
+OwnerRequirementArray = "[", RequirementId, { Space, RequirementId }, "]" ;
+OwnerName         = Identifier ;
+
+OperationSection = "operations", Newline, { OperationDeclaration } ;
+OperationDeclaration = Indent4, OperationSignature, Newline,
+                       { OperationField8 } ;
+OperationSignature = SingleLineText ;
+OperationField8 = Indent8, "argument", Newline, TextBlock12
+                | Indent8, "ensures", AlignedSpace, SingleLineText, Newline
+                | Indent8, "fails", AlignedSpace, SingleLineText, Newline ;
+
 PhysicalLine   = Indentation, LineContent, Newline | BlankLine ;
 Indentation    = { " " } ;
 LineContent    = { Character - Newline } ;
 BlankLine      = Newline ;
 
-ReferenceField = FieldName, Space, ReferenceValue, Newline ;
-ReferenceValue = ObjectRef | ReferenceArray ;
+ReferenceField = FieldName, AlignedSpace, ReferenceValue, Newline ;
+ReferenceValue = ObjectRef | ReferenceArray | SharedPrefixReferenceGroup ;
 ReferenceArray = "[", [ ObjectRef, { ",", Space, ObjectRef } ], "]" ;
 ObjectRef      = PlanRef | TaskRef | SpecRef | LocalRef ;
 LocalRef       = "@", Identifier ;
 PlanRef        = "@plan.", PlanId, [".", PlanObjectId] ;
 TaskRef        = "@task.", EpicId, ".", TaskId ;
 SpecRef        = "@spec.", SpecId, ".", SpecObjectId ;
+SharedPrefixReferenceGroup = PlanReferenceGroup | TaskReferenceGroup ;
+PlanReferenceGroup = "@plan.", PlanId, ".{", PlanObjectId,
+                     { ",", PlanObjectId }, "}" ;
+TaskReferenceGroup = "@task.", EpicId, ".{", TaskId,
+                     { ",", TaskId }, "}" ;
 PlanObjectId   = PlanOutcomeId | PlanDecisionId | PlanConstraintId | PlanQuestionId ;
 PlanOutcomeId  = "O", Integer ;
 PlanDecisionId = "D", Integer ;
@@ -28,54 +58,69 @@ PlanConstraintId = "C", Integer ;
 PlanQuestionId = "Q", Integer ;
 SpecObjectId   = StableSpecObjectId ;
 
+(* Titled declarations use exactly two spaces between the ID and title; child
+   content begins in the title column. Key/value attributes align sibling
+   values to one column. Content and blank lines are never wrapped or reflowed. *)
+TitledDeclaration = Indent4, StableSpecObjectId, TwoSpaces, SingleLineText, Newline,
+                    [ TextBlock8 ] ;
+
 (* Semantic constraints:
-   - A .spec has at most one optional top-level DERIVES_FROM array. It may
-     mix @plan and @task references. This is the .spec cross-artifact relation.
+   - A .spec has at most one optional top-level derives_from array. Its entries
+     may mix @plan and @task references. This is the .spec cross-artifact link.
      Plan references may address a plan or typed O/D/C/Q objects. Task
      references include the Epic ID and stable task ID.
+   - Owner declarations may repeat at the file root. Each names a service and
+     may contain lifetime, state, and one nested invariants section. Invariants
+     do not form a standalone top-level section.
    - Bare local references use @<logical-id> and resolve only in this source
      file. Qualified same-file references are accepted as input and format
      to the bare form; cross-file targets remain qualified. StableSpecObjectId
      covers the existing R, Q, FB, RK, ST, I, A, and T declarations.
-     coverage.proven-by contains only local test references. Qualified references to another spec file are not allowed.
+     coverage.proven_by contains only local test references. Qualified refs
+     to another spec file are not allowed.
    - Cross-artifact directions are fixed: plans reference neither tasks nor
-     specs; task and Epic provenance fields reference plans; task satisfaction
-     fields reference plan outcomes; task parent/blocker and Epic blocker
-     fields reference tasks. No task or Epic field references a spec.
-     Path-valued metadata such as location and realized-by does not accept
+     specs; task and Epic derives_from fields reference plans; task satisfies
+     fields reference plan outcomes; task parent/blocked_by and Epic
+     blocked_by fields reference tasks. No task or Epic field references a spec.
+     Path-valued metadata such as location and realized_by does not accept
      ObjectRef.
-   - These productions describe reference and array syntax over the shared
-     line tree; they do not assign cardinality to every .spec field. Only the
-     top-level DERIVES_FROM array rule and local-only coverage.proven-by target
-     kind above are settled here. Other field names and cardinalities remain
-     proposals.
+   - Reference arrays are ordered semantically. Shared-prefix groups such as
+     @plan.RebuildWorkflow.{D1,C1} expand to the equivalent ordered array.
    - A bare @<logical-id> with no declaration in this file is unresolved; it
-     is never searched in other files. *)
+     is never searched in other files.
+   - Spec metadata and owner declarations begin at column zero; owner fields
+     indent four spaces and their invariant records indent eight spaces.
+     Operation arguments belong to their operation and are never root items. *)
 
-(* Multi-line prose is represented by child lines in the generic line tree.
-   Four additional spaces indicate a nested child; continuation lines and
-   blank lines are preserved verbatim and are not reflowed by the formatter. *)
-
-SpecId         = Identifier ;
-PlanId         = Identifier ;
-EpicId         = Identifier ;
-TaskId         = "T", OrderedKey ;
-OrderedKey     = Integer, { Letter, [Integer] } ;
+SpecId          = Identifier ;
+PlanId          = Identifier ;
+EpicId          = Identifier ;
+TaskId          = "T", OrderedKey ;
+OrderedKey      = Integer, { Letter, [Integer] } ;
 StableSpecObjectId = RequirementId | QuestionId | FeedbackId | RiskId
                    | TransitionId | InvariantId | AttackId | TestId ;
-RequirementId  = "R", Integer ;
-QuestionId     = "Q", Integer ;
-FeedbackId     = "FB", Integer ;
-RiskId         = "RK", Integer ;
-TransitionId   = "ST", Integer ;
-InvariantId    = "I", Integer ;
-AttackId       = "A", Integer ;
-TestId         = "T", Integer ;
-FieldName      = Identifier ;
-Identifier     = Letter, { Letter | Digit | "_" | "-" } ;
-Character      = ? any Unicode character ? ;
-Letter         = ? ASCII letter ? ;
-Digit          = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
-Integer        = Digit, { Digit } ;
-Newline        = ? LF or CRLF ? ;
-Space          = " ", { " " } ;
+RequirementId   = "R", Integer ;
+QuestionId      = "Q", Integer ;
+FeedbackId      = "FB", Integer ;
+RiskId          = "RK", Integer ;
+TransitionId    = "ST", Integer ;
+InvariantId     = "I", Integer ;
+AttackId        = "A", Integer ;
+TestId          = "T", Integer ;
+FieldName       = Lowercase, { Lowercase | Digit | "_" } ;
+Identifier      = Letter, { Letter | Digit | "_" | "-" } ;
+Lowercase       = ? ASCII lowercase letter ? ;
+Character       = ? any Unicode character ? ;
+Letter          = ? ASCII letter ? ;
+Digit           = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+Integer         = Digit, { Digit } ;
+Newline         = ? LF or CRLF ? ;
+Space           = " ", { " " } ;
+AlignedSpace    = one or more spaces chosen to align sibling values ;
+TwoSpaces       = "  " ;
+Indent4         = "    " ;
+Indent8         = Indent4, Indent4 ;
+Indent12        = Indent8, Indent4 ;
+SingleLineText  = { Character - Newline } ;
+TextBlock8      = { Indent8, Character - Newline, Newline | BlankLine } ;
+TextBlock12     = { Indent12, Character - Newline, Newline | BlankLine } ;
