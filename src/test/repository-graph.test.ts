@@ -521,6 +521,27 @@ test("next task orders ready leaves by priority and numeric OrderedKey segments"
   }
 });
 
+test("next task uses a text tie-break for equal natural IDs regardless of declaration order", async () => {
+  const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-leading-zero-"));
+  try {
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epicSource("Alpha"));
+
+    for (const ids of [
+      ["T1", "T01"],
+      ["T01", "T1"],
+    ]) {
+      const tasks = ids.flatMap((id) => queryTaskSource(id, "open", "P1"));
+      await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phaseSource("P1", tasks));
+
+      const next = getNextTask(await discoverRepository(root), "2026-09-26");
+
+      assert.equal(next?.task.id, "T01");
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("next task breaks a readiness tie by code-point Epic ID under every locale", async () => {
   const root = await mkdtemp(join(tmpdir(), "code-spec-graph-next-epic-order-"));
   try {
