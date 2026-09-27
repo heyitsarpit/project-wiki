@@ -264,7 +264,7 @@ test("graph oracle derives readiness reasons and effective blockers for every ta
         taskId: "T1A",
         ready: false,
         reasons: ["unresolved-blocker"],
-        unresolvedBlockers: ["@task.FuzzEpic.T10"],
+        unresolvedBlockers: ["@T10"],
       },
       { taskId: "T2", ready: false, reasons: ["task-not-open"], unresolvedBlockers: [] },
       { taskId: "T10", ready: false, reasons: ["deferred"], unresolvedBlockers: [] },

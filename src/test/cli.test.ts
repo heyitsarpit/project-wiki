@@ -128,7 +128,7 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
   }
 });
 
-test("qualified reference arrays retain their full targets and reject legacy IDs at the CLI boundary", async () => {
+test("bare local references and qualified cross-file references parse at the CLI boundary", async () => {
   const expectedPath = fixture("qualified-references", "expected");
   const expected = await readFile(expectedPath, "utf8");
   const parsed = invoke("parse", expectedPath);
@@ -149,27 +149,24 @@ test("qualified reference arrays retain their full targets and reject legacy IDs
     "@task.RebuildWorkflow.T1A23",
   ]);
   assert.equal(model.requirements[0]?.id, "R1");
-  assert.deepEqual(model.requirements[1]?.supersedes, ["@spec.QualifiedReferences.R1"]);
-  assert.deepEqual(model.invariants[0]?.requirementRefs, [
-    "@spec.QualifiedReferences.R1",
-    "@spec.QualifiedReferences.R2",
-  ]);
-  assert.equal(model.coverage[0]?.requirementRef, "@spec.QualifiedReferences.R1");
-  assert.deepEqual(model.coverage[0]?.enforcedBy, ["@spec.QualifiedReferences.I1"]);
-  assert.deepEqual(model.coverage[0]?.provenBy, ["@spec.QualifiedReferences.T1"]);
-  assert.deepEqual(model.coverage[1]?.openBy, ["@spec.QualifiedReferences.Q1"]);
+  assert.deepEqual(model.requirements[1]?.supersedes, ["@R1"]);
+  assert.deepEqual(model.invariants[0]?.requirementRefs, ["@R1", "@R2"]);
+  assert.equal(model.coverage[0]?.requirementRef, "@R1");
+  assert.deepEqual(model.coverage[0]?.enforcedBy, ["@I1"]);
+  assert.deepEqual(model.coverage[0]?.provenBy, ["@T1"]);
+  assert.deepEqual(model.coverage[1]?.openBy, ["@Q1"]);
   assert.equal(invoke("check", expectedPath).status, 0);
   assert.equal(invoke("format", expectedPath).stdout, expected);
 
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-legacy-ref-"));
   try {
     const legacySources = [
-      expected.replace("[@spec.QualifiedReferences.R1, @spec.QualifiedReferences.R2]", "[R1 R2]"),
-      expected.replace(/supersedes\s+\[@spec\.QualifiedReferences\.R1\]/, "supersedes [R1]"),
-      expected.replace("enforced-by  [@spec.QualifiedReferences.I1]", "enforced-by  [I1]"),
-      expected.replace("proven-by    [@spec.QualifiedReferences.T1]", "proven-by    [T1]"),
-      expected.replace("open-by      [@spec.QualifiedReferences.Q1]", "open-by      [Q1]"),
-      expected.replace(/^    @spec\.QualifiedReferences\.R1$/m, "    R1"),
+      expected.replace("[@R1, @R2]", "[R1 R2]"),
+      expected.replace(/supersedes\s+\[@R1\]/, "supersedes [R1]"),
+      expected.replace("enforced-by  [@I1]", "enforced-by  [I1]"),
+      expected.replace("proven-by    [@T1]", "proven-by    [T1]"),
+      expected.replace("open-by      [@Q1]", "open-by      [Q1]"),
+      expected.replace(/^    @R1$/m, "    R1"),
     ];
     for (const [index, legacySource] of legacySources.entries()) {
       assert.notEqual(
@@ -189,15 +186,12 @@ test("qualified reference arrays retain their full targets and reject legacy IDs
     }
     const wrongLocalTargets = [
       {
-        source: expected.replace(
-          /supersedes\s+\[@spec\.QualifiedReferences\.R1\]/,
-          "supersedes [@spec.Other.R1]",
-        ),
+        source: expected.replace(/supersedes\s+\[@R1\]/, "supersedes [@spec.Other.R1]"),
         diagnostic: /REFERENCE_SCOPE/,
       },
       {
         source: expected.replace(
-          /supersedes\s+\[@spec\.QualifiedReferences\.R1\]/,
+          /supersedes\s+\[@R1\]/,
           "supersedes [@spec.QualifiedReferences.I1]",
         ),
         diagnostic: /REFERENCE_TARGET/,
@@ -256,12 +250,9 @@ test("qualified reference arrays retain their full targets and reject legacy IDs
   }
 });
 
-test("parse rejects a bare local ID after an enforced-by reference array", async () => {
+test("parse rejects an unqualified legacy ID after an enforced-by reference array", async () => {
   const expected = await readFile(fixture("qualified-references", "expected"), "utf8");
-  const invalid = expected.replace(
-    "enforced-by  [@spec.QualifiedReferences.I1]",
-    "enforced-by  [@spec.QualifiedReferences.I1], R2",
-  );
+  const invalid = expected.replace("enforced-by  [@I1]", "enforced-by  [@I1], R2");
   assert.notEqual(invalid, expected);
 
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-reference-suffix-"));
@@ -278,10 +269,7 @@ test("parse rejects a bare local ID after an enforced-by reference array", async
 
 test("check rejects an empty enforced-by invariant array", async () => {
   const expected = await readFile(fixture("qualified-references", "expected"), "utf8");
-  const invalid = expected.replace(
-    "enforced-by  [@spec.QualifiedReferences.I1]",
-    "enforced-by  []",
-  );
+  const invalid = expected.replace("enforced-by  [@I1]", "enforced-by  []");
   assert.notEqual(invalid, expected);
 
   const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-empty-enforced-by-"));

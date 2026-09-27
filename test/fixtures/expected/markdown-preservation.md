@@ -22,8 +22,8 @@ model
         | Rejected{reason: Failure | Interrupted}
 
 coverage
-    @spec.MarkdownFence.R1
+    @R1
         enforced-by  verifyMarkdownRoundTrip
-        open-by      [@spec.MarkdownFence.RK1]
+        open-by      [@RK1]
 ```
 tail with punctuation: done
