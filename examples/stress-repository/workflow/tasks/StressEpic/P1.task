@@ -1,0 +1,1000 @@
+phase P1
+    title Event catalog foundation
+    tasks
+        T1
+            title Define event identity and tenant boundaries
+            status open
+            priority P1
+            work-type identity
+            label event-identity
+            label tenant-ownership
+            DERIVES_FROM [@plan.StressPlan.D1, @plan.StressPlan.C1]
+            SATISFIES [@plan.StressPlan.O1]
+            description
+                Producers need a key that remains stable through retries, schema upgrades, and storage migration.
+                This work item owns the identity boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that event identity remain explainable from a repository snapshot.
+                The second invariant is that tenant ownership do not rely on process-local history for correctness.
+                The implementation must keep canonical names reviewable by an operator without exposing unrelated tenants.
+                Input validation for Define event identity and tenant boundaries happens before reservation so rejected work leaves no half-created side record.
+                Successful identity writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for event identity retries with the original request identity and reads the existing receipt first.
+                Every define event identity and tenant boundaries transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for event identity is tested with two workers racing at the exact reservation boundary.
+                Cancellation of define event identity and tenant boundaries stops future chunks while leaving committed chunks visible and idempotent.
+                The identity repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for define event identity and tenant boundaries include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for tenant ownership use bounded dimensions and separate queue age from queue depth.
+                The operator view for define event identity and tenant boundaries links summarized state to the protected source by stable identity.
+                The identity rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for canonical names resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for define event identity and tenant boundaries estimates affected rows and write amplification without reserving production capacity.
+                Verification of event identity compares observable outcomes instead of internal database query plans.
+                The compatibility window for define event identity and tenant boundaries includes one previous reader and the current writer.
+                ```ts
+                type EventKey = { tenantId: string; source: string; producerKey: string };
+                function keyOf(value: EventKey): string {
+                  return `${value.tenantId}:${value.source}:${value.producerKey}`;
+                }
+
+                export function sameEvent(a: EventKey, b: EventKey): boolean {
+                  return keyOf(a) === keyOf(b);
+                }
+                ```
+                The define event identity and tenant boundaries example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Define event identity and tenant boundaries has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                event identity are covered by a deterministic success case and a failure-injection case.
+                tenant ownership remain bounded under the largest declared tenant and payload profile.
+                canonical names can be inspected through a redacted operator query with a correlation id.
+                Process restart during define event identity and tenant boundaries settlement does not duplicate the domain effect.
+                The previous supported reader can consume this identity record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by define event identity and tenant boundaries.
+                The repair procedure for define event identity and tenant boundaries names a verified checkpoint and preserves unexplained evidence.
+
+        T1A
+            title Specify canonical tenant-qualified names
+            status open
+            priority P1
+            work-type identity
+            label unicode-normalization
+            label collision-reporting
+            DERIVES_FROM [@plan.StressPlan.D2, @plan.StressPlan.C2]
+            SATISFIES [@plan.StressPlan.O2]
+            PARENT [@task.StressEpic.T1]
+            description
+                A display name is not a storage identity and must never escape its authenticated tenant scope.
+                This work item owns the identity boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that unicode normalization remain explainable from a repository snapshot.
+                The second invariant is that collision reporting do not rely on process-local history for correctness.
+                The implementation must keep backfill safety reviewable by an operator without exposing unrelated tenants.
+                Input validation for Specify canonical tenant-qualified names happens before reservation so rejected work leaves no half-created side record.
+                Successful identity writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for unicode normalization retries with the original request identity and reads the existing receipt first.
+                Every specify canonical tenant-qualified names transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for unicode normalization is tested with two workers racing at the exact reservation boundary.
+                Cancellation of specify canonical tenant-qualified names stops future chunks while leaving committed chunks visible and idempotent.
+                The identity repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for specify canonical tenant-qualified names include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for collision reporting use bounded dimensions and separate queue age from queue depth.
+                The operator view for specify canonical tenant-qualified names links summarized state to the protected source by stable identity.
+                The identity rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for backfill safety resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for specify canonical tenant-qualified names estimates affected rows and write amplification without reserving production capacity.
+                Verification of unicode normalization compares observable outcomes instead of internal database query plans.
+                The compatibility window for specify canonical tenant-qualified names includes one previous reader and the current writer.
+                ```ts
+                export function canonicalName(input: string): string {
+                  return input.normalize("NFC").trim().toLocaleLowerCase("en-US");
+                }
+
+                export function scopedKey(tenant: string, name: string): string {
+                  if (!tenant) throw new Error("tenant scope required");
+                  return `${tenant}:${canonicalName(name)}`;
+                }
+                ```
+                The specify canonical tenant-qualified names example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Specify canonical tenant-qualified names has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                unicode normalization are covered by a deterministic success case and a failure-injection case.
+                collision reporting remain bounded under the largest declared tenant and payload profile.
+                backfill safety can be inspected through a redacted operator query with a correlation id.
+                Process restart during specify canonical tenant-qualified names settlement does not duplicate the domain effect.
+                The previous supported reader can consume this identity record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by specify canonical tenant-qualified names.
+                The repair procedure for specify canonical tenant-qualified names names a verified checkpoint and preserves unexplained evidence.
+
+        T1B
+            title Build scoped lookup and conflict behavior
+            status open
+            priority P2
+            work-type storage
+            label conditional-insert
+            label first-writer-preservation
+            DERIVES_FROM [@plan.StressPlan.D3, @plan.StressPlan.C3]
+            SATISFIES [@plan.StressPlan.O3]
+            PARENT [@task.StressEpic.T1]
+            description
+                The lookup path must bind tenant scope before it checks whether an event key exists.
+                This work item owns the storage boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that conditional insert remain explainable from a repository snapshot.
+                The second invariant is that first-writer preservation do not rely on process-local history for correctness.
+                The implementation must keep safe conflict response reviewable by an operator without exposing unrelated tenants.
+                Input validation for Build scoped lookup and conflict behavior happens before reservation so rejected work leaves no half-created side record.
+                Successful storage writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for conditional insert retries with the original request identity and reads the existing receipt first.
+                Every build scoped lookup and conflict behavior transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for conditional insert is tested with two workers racing at the exact reservation boundary.
+                Cancellation of build scoped lookup and conflict behavior stops future chunks while leaving committed chunks visible and idempotent.
+                The storage repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for build scoped lookup and conflict behavior include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for first-writer preservation use bounded dimensions and separate queue age from queue depth.
+                The operator view for build scoped lookup and conflict behavior links summarized state to the protected source by stable identity.
+                The storage rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for safe conflict response resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for build scoped lookup and conflict behavior estimates affected rows and write amplification without reserving production capacity.
+                Verification of conditional insert compares observable outcomes instead of internal database query plans.
+                The compatibility window for build scoped lookup and conflict behavior includes one previous reader and the current writer.
+                ```sql
+                INSERT INTO event_ledger (tenant_id, event_key, envelope_hash)
+                VALUES (:tenant_id, :event_key, :envelope_hash)
+                ON CONFLICT (tenant_id, event_key) DO NOTHING;
+
+                SELECT envelope_hash
+                FROM event_ledger
+                WHERE tenant_id = :tenant_id AND event_key = :event_key;
+                ```
+                The build scoped lookup and conflict behavior example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Build scoped lookup and conflict behavior has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                conditional insert are covered by a deterministic success case and a failure-injection case.
+                first-writer preservation remain bounded under the largest declared tenant and payload profile.
+                safe conflict response can be inspected through a redacted operator query with a correlation id.
+                Process restart during build scoped lookup and conflict behavior settlement does not duplicate the domain effect.
+                The previous supported reader can consume this storage record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by build scoped lookup and conflict behavior.
+                The repair procedure for build scoped lookup and conflict behavior names a verified checkpoint and preserves unexplained evidence.
+
+        T1C
+            title Backfill stable identity without changing payload bytes
+            status open
+            priority P2
+            work-type migration
+            label checkpointed-batches
+            label collision-quarantine
+            DERIVES_FROM [@plan.StressPlan.D4, @plan.StressPlan.C4]
+            SATISFIES [@plan.StressPlan.O4]
+            PARENT [@task.StressEpic.T1]
+            description
+                Existing rows need a canonical key while their retained envelopes remain byte-for-byte verifiable.
+                This work item owns the migration boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that checkpointed batches remain explainable from a repository snapshot.
+                The second invariant is that collision quarantine do not rely on process-local history for correctness.
+                The implementation must keep restartable progress reviewable by an operator without exposing unrelated tenants.
+                Input validation for Backfill stable identity without changing payload bytes happens before reservation so rejected work leaves no half-created side record.
+                Successful migration writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for checkpointed batches retries with the original request identity and reads the existing receipt first.
+                Every backfill stable identity without changing payload bytes transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for checkpointed batches is tested with two workers racing at the exact reservation boundary.
+                Cancellation of backfill stable identity without changing payload bytes stops future chunks while leaving committed chunks visible and idempotent.
+                The migration repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for backfill stable identity without changing payload bytes include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for collision quarantine use bounded dimensions and separate queue age from queue depth.
+                The operator view for backfill stable identity without changing payload bytes links summarized state to the protected source by stable identity.
+                The migration rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for restartable progress resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for backfill stable identity without changing payload bytes estimates affected rows and write amplification without reserving production capacity.
+                Verification of checkpointed batches compares observable outcomes instead of internal database query plans.
+                The compatibility window for backfill stable identity without changing payload bytes includes one previous reader and the current writer.
+                ```ts
+                interface BackfillCursor { tenant: string; afterId?: string }
+                async function runBatch(cursor: BackfillCursor) {
+                  const rows = await source.readAfter(cursor, 500);
+                  const candidates = rows.map(toCanonicalIdentity);
+                  const collisions = findCollisions(candidates);
+                  await quarantine(collisions);
+                  await writeNonColliding(candidates);
+                  return nextCursor(rows);
+                }
+                ```
+                The backfill stable identity without changing payload bytes example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Backfill stable identity without changing payload bytes has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                checkpointed batches are covered by a deterministic success case and a failure-injection case.
+                collision quarantine remain bounded under the largest declared tenant and payload profile.
+                restartable progress can be inspected through a redacted operator query with a correlation id.
+                Process restart during backfill stable identity without changing payload bytes settlement does not duplicate the domain effect.
+                The previous supported reader can consume this migration record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by backfill stable identity without changing payload bytes.
+                The repair procedure for backfill stable identity without changing payload bytes names a verified checkpoint and preserves unexplained evidence.
+
+        T2
+            title Implement bounded ingestion admission
+            status open
+            priority P1
+            work-type runtime
+            label item-and-byte-budgets
+            label per-tenant-accounting
+            DERIVES_FROM [@plan.StressPlan.D5, @plan.StressPlan.C5]
+            SATISFIES [@plan.StressPlan.O5]
+            PARENT [@task.StressEpic.T1]
+            description
+                Admission owns memory and fairness decisions before a producer can enqueue more work.
+                This work item owns the runtime boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that item and byte budgets remain explainable from a repository snapshot.
+                The second invariant is that per-tenant accounting do not rely on process-local history for correctness.
+                The implementation must keep retryable overload result reviewable by an operator without exposing unrelated tenants.
+                Input validation for Implement bounded ingestion admission happens before reservation so rejected work leaves no half-created side record.
+                Successful runtime writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for item and byte budgets retries with the original request identity and reads the existing receipt first.
+                Every implement bounded ingestion admission transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for item and byte budgets is tested with two workers racing at the exact reservation boundary.
+                Cancellation of implement bounded ingestion admission stops future chunks while leaving committed chunks visible and idempotent.
+                The runtime repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for implement bounded ingestion admission include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for per-tenant accounting use bounded dimensions and separate queue age from queue depth.
+                The operator view for implement bounded ingestion admission links summarized state to the protected source by stable identity.
+                The runtime rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for retryable overload result resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for implement bounded ingestion admission estimates affected rows and write amplification without reserving production capacity.
+                Verification of item and byte budgets compares observable outcomes instead of internal database query plans.
+                The compatibility window for implement bounded ingestion admission includes one previous reader and the current writer.
+                ```ts
+                type Admission = { accepted: true; receipt: string }
+                  | { accepted: false; retryAfterMs: number; reason: "tenant-budget" | "shard-budget" };
+
+                function mayAdmit(queue: QueueState, event: EncodedEvent): Admission {
+                  if (queue.bytes + event.bytes > queue.byteLimit) {
+                    return { accepted: false, retryAfterMs: queue.backoffMs, reason: "shard-budget" };
+                  }
+                  return { accepted: true, receipt: queue.reserve(event) };
+                }
+                ```
+                The implement bounded ingestion admission example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Implement bounded ingestion admission has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                item and byte budgets are covered by a deterministic success case and a failure-injection case.
+                per-tenant accounting remain bounded under the largest declared tenant and payload profile.
+                retryable overload result can be inspected through a redacted operator query with a correlation id.
+                Process restart during implement bounded ingestion admission settlement does not duplicate the domain effect.
+                The previous supported reader can consume this runtime record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by implement bounded ingestion admission.
+                The repair procedure for implement bounded ingestion admission names a verified checkpoint and preserves unexplained evidence.
+
+        T2A
+            title Add fair per-tenant shard scheduling
+            status open
+            priority P2
+            work-type scheduler
+            label minimum-service-share
+            label bounded-burst-credit
+            DERIVES_FROM [@plan.StressPlan.D6, @plan.StressPlan.C6]
+            SATISFIES [@plan.StressPlan.O6]
+            PARENT [@task.StressEpic.T2]
+            description
+                A burst from one tenant must not occupy every worker or hold every checkpoint.
+                This work item owns the scheduler boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that minimum service share remain explainable from a repository snapshot.
+                The second invariant is that bounded burst credit do not rely on process-local history for correctness.
+                The implementation must keep local throttle visibility reviewable by an operator without exposing unrelated tenants.
+                Input validation for Add fair per-tenant shard scheduling happens before reservation so rejected work leaves no half-created side record.
+                Successful scheduler writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for minimum service share retries with the original request identity and reads the existing receipt first.
+                Every add fair per-tenant shard scheduling transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for minimum service share is tested with two workers racing at the exact reservation boundary.
+                Cancellation of add fair per-tenant shard scheduling stops future chunks while leaving committed chunks visible and idempotent.
+                The scheduler repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for add fair per-tenant shard scheduling include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for bounded burst credit use bounded dimensions and separate queue age from queue depth.
+                The operator view for add fair per-tenant shard scheduling links summarized state to the protected source by stable identity.
+                The scheduler rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for local throttle visibility resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for add fair per-tenant shard scheduling estimates affected rows and write amplification without reserving production capacity.
+                Verification of minimum service share compares observable outcomes instead of internal database query plans.
+                The compatibility window for add fair per-tenant shard scheduling includes one previous reader and the current writer.
+                ```ts
+                for (const tenant of readyTenants) {
+                  const allowance = Math.min(tenant.pending,
+                    tenant.minimumShare + tenant.burstCredit);
+                  const grant = reserveWithinGlobalBudget(tenant.id, allowance);
+                  if (grant > 0) dispatch(tenant.id, grant);
+                  else metrics.throttled(tenant.id, tenant.pending);
+                }
+                ```
+                The add fair per-tenant shard scheduling example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Add fair per-tenant shard scheduling has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                minimum service share are covered by a deterministic success case and a failure-injection case.
+                bounded burst credit remain bounded under the largest declared tenant and payload profile.
+                local throttle visibility can be inspected through a redacted operator query with a correlation id.
+                Process restart during add fair per-tenant shard scheduling settlement does not duplicate the domain effect.
+                The previous supported reader can consume this scheduler record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by add fair per-tenant shard scheduling.
+                The repair procedure for add fair per-tenant shard scheduling names a verified checkpoint and preserves unexplained evidence.
+
+        T2B
+            title Persist acceptance receipts with commit watermarks
+            status open
+            priority P2
+            work-type storage
+            label atomic-ledger-receipt
+            label partition-generation
+            DERIVES_FROM [@plan.StressPlan.D7, @plan.StressPlan.C7]
+            SATISFIES [@plan.StressPlan.O7]
+            PARENT [@task.StressEpic.T2]
+            description
+                A producer needs a durable watermark that can distinguish an accepted write from an uncertain response.
+                This work item owns the storage boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that atomic ledger receipt remain explainable from a repository snapshot.
+                The second invariant is that partition generation do not rely on process-local history for correctness.
+                The implementation must keep public retry hint reviewable by an operator without exposing unrelated tenants.
+                Input validation for Persist acceptance receipts with commit watermarks happens before reservation so rejected work leaves no half-created side record.
+                Successful storage writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for atomic ledger receipt retries with the original request identity and reads the existing receipt first.
+                Every persist acceptance receipts with commit watermarks transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for atomic ledger receipt is tested with two workers racing at the exact reservation boundary.
+                Cancellation of persist acceptance receipts with commit watermarks stops future chunks while leaving committed chunks visible and idempotent.
+                The storage repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for persist acceptance receipts with commit watermarks include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for partition generation use bounded dimensions and separate queue age from queue depth.
+                The operator view for persist acceptance receipts with commit watermarks links summarized state to the protected source by stable identity.
+                The storage rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for public retry hint resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for persist acceptance receipts with commit watermarks estimates affected rows and write amplification without reserving production capacity.
+                Verification of atomic ledger receipt compares observable outcomes instead of internal database query plans.
+                The compatibility window for persist acceptance receipts with commit watermarks includes one previous reader and the current writer.
+                ```ts
+                interface AcceptanceReceipt {
+                  eventId: string;
+                  partition: number;
+                  sequence: bigint;
+                  committedAt: string;
+                  watermark: string;
+                }
+                // The receipt is returned only after the ledger transaction commits.
+                ```
+                The persist acceptance receipts with commit watermarks example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Persist acceptance receipts with commit watermarks has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                atomic ledger receipt are covered by a deterministic success case and a failure-injection case.
+                partition generation remain bounded under the largest declared tenant and payload profile.
+                public retry hint can be inspected through a redacted operator query with a correlation id.
+                Process restart during persist acceptance receipts with commit watermarks settlement does not duplicate the domain effect.
+                The previous supported reader can consume this storage record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by persist acceptance receipts with commit watermarks.
+                The repair procedure for persist acceptance receipts with commit watermarks names a verified checkpoint and preserves unexplained evidence.
+
+        T2C
+            title Preserve immutable raw envelopes
+            status open
+            priority P3
+            work-type data
+            label content-digest
+            label data-class-retention
+            DERIVES_FROM [@plan.StressPlan.D8, @plan.StressPlan.C8]
+            SATISFIES [@plan.StressPlan.O8]
+            PARENT [@task.StressEpic.T2]
+            description
+                Corrections to decoders must not rewrite the source bytes used to explain the original admission.
+                This work item owns the data boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that content digest remain explainable from a repository snapshot.
+                The second invariant is that data-class retention do not rely on process-local history for correctness.
+                The implementation must keep reprocessing lineage reviewable by an operator without exposing unrelated tenants.
+                Input validation for Preserve immutable raw envelopes happens before reservation so rejected work leaves no half-created side record.
+                Successful data writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for content digest retries with the original request identity and reads the existing receipt first.
+                Every preserve immutable raw envelopes transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for content digest is tested with two workers racing at the exact reservation boundary.
+                Cancellation of preserve immutable raw envelopes stops future chunks while leaving committed chunks visible and idempotent.
+                The data repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for preserve immutable raw envelopes include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for data-class retention use bounded dimensions and separate queue age from queue depth.
+                The operator view for preserve immutable raw envelopes links summarized state to the protected source by stable identity.
+                The data rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for reprocessing lineage resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for preserve immutable raw envelopes estimates affected rows and write amplification without reserving production capacity.
+                Verification of content digest compares observable outcomes instead of internal database query plans.
+                The compatibility window for preserve immutable raw envelopes includes one previous reader and the current writer.
+                ```ts
+                async function decodeAgain(row: StoredEnvelope, decoder: Decoder) {
+                  const digest = sha256(row.rawBytes);
+                  if (digest !== row.rawDigest) throw new CorruptEnvelope(row.id);
+                  const projection = await decoder.decode(row.rawBytes);
+                  return { projection, sourceDigest: digest, decoderRevision: decoder.revision };
+                }
+                ```
+                The preserve immutable raw envelopes example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Preserve immutable raw envelopes has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                content digest are covered by a deterministic success case and a failure-injection case.
+                data-class retention remain bounded under the largest declared tenant and payload profile.
+                reprocessing lineage can be inspected through a redacted operator query with a correlation id.
+                Process restart during preserve immutable raw envelopes settlement does not duplicate the domain effect.
+                The previous supported reader can consume this data record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by preserve immutable raw envelopes.
+                The repair procedure for preserve immutable raw envelopes names a verified checkpoint and preserves unexplained evidence.
+
+        T3
+            title Add explicit schema negotiation
+            status open
+            priority P1
+            work-type contracts
+            label registry-snapshot
+            label adjacent-version-support
+            DERIVES_FROM [@plan.StressPlan.D9, @plan.StressPlan.C9]
+            SATISFIES [@plan.StressPlan.O9]
+            PARENT [@task.StressEpic.T1]
+            description
+                Decoder selection uses approved versions and rejects unknown major contracts before persistence.
+                This work item owns the contracts boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that registry snapshot remain explainable from a repository snapshot.
+                The second invariant is that adjacent-version support do not rely on process-local history for correctness.
+                The implementation must keep bounded diagnostics reviewable by an operator without exposing unrelated tenants.
+                Input validation for Add explicit schema negotiation happens before reservation so rejected work leaves no half-created side record.
+                Successful contracts writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for registry snapshot retries with the original request identity and reads the existing receipt first.
+                Every add explicit schema negotiation transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for registry snapshot is tested with two workers racing at the exact reservation boundary.
+                Cancellation of add explicit schema negotiation stops future chunks while leaving committed chunks visible and idempotent.
+                The contracts repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for add explicit schema negotiation include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for adjacent-version support use bounded dimensions and separate queue age from queue depth.
+                The operator view for add explicit schema negotiation links summarized state to the protected source by stable identity.
+                The contracts rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for bounded diagnostics resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for add explicit schema negotiation estimates affected rows and write amplification without reserving production capacity.
+                Verification of registry snapshot compares observable outcomes instead of internal database query plans.
+                The compatibility window for add explicit schema negotiation includes one previous reader and the current writer.
+                ```json
+                {
+                  "schema": "events.v3",
+                  "tenant": "tenant-42",
+                  "eventKey": "billing:invoice:183",
+                  "occurredAt": "2026-09-27T10:30:00Z",
+                  "payload": { "invoiceId": "inv-183", "amountMinor": 4200 }
+                }
+                ```
+                The add explicit schema negotiation example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Add explicit schema negotiation has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                registry snapshot are covered by a deterministic success case and a failure-injection case.
+                adjacent-version support remain bounded under the largest declared tenant and payload profile.
+                bounded diagnostics can be inspected through a redacted operator query with a correlation id.
+                Process restart during add explicit schema negotiation settlement does not duplicate the domain effect.
+                The previous supported reader can consume this contracts record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by add explicit schema negotiation.
+                The repair procedure for add explicit schema negotiation names a verified checkpoint and preserves unexplained evidence.
+
+        T3A
+            title Version the decoder registry snapshot
+            status open
+            priority P2
+            work-type contracts
+            label signed-approval
+            label offline-cache-policy
+            DERIVES_FROM [@plan.StressPlan.D10, @plan.StressPlan.C10]
+            SATISFIES [@plan.StressPlan.O10]
+            PARENT [@task.StressEpic.T3]
+            description
+                Every accepted batch must identify the exact registry revision used for decoding.
+                This work item owns the contracts boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that signed approval remain explainable from a repository snapshot.
+                The second invariant is that offline cache policy do not rely on process-local history for correctness.
+                The implementation must keep reproducible selection reviewable by an operator without exposing unrelated tenants.
+                Input validation for Version the decoder registry snapshot happens before reservation so rejected work leaves no half-created side record.
+                Successful contracts writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for signed approval retries with the original request identity and reads the existing receipt first.
+                Every version the decoder registry snapshot transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for signed approval is tested with two workers racing at the exact reservation boundary.
+                Cancellation of version the decoder registry snapshot stops future chunks while leaving committed chunks visible and idempotent.
+                The contracts repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for version the decoder registry snapshot include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for offline cache policy use bounded dimensions and separate queue age from queue depth.
+                The operator view for version the decoder registry snapshot links summarized state to the protected source by stable identity.
+                The contracts rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for reproducible selection resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for version the decoder registry snapshot estimates affected rows and write amplification without reserving production capacity.
+                Verification of signed approval compares observable outcomes instead of internal database query plans.
+                The compatibility window for version the decoder registry snapshot includes one previous reader and the current writer.
+                ```ts
+                type RegistrySnapshot = { revision: string; digest: string; approved: readonly string[] };
+                function selectDecoder(version: string, snapshot: RegistrySnapshot) {
+                  if (!snapshot.approved.includes(version)) {
+                    throw new UnsupportedSchema(version, snapshot.revision);
+                  }
+                  return decoderFor(version);
+                }
+                ```
+                The version the decoder registry snapshot example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Version the decoder registry snapshot has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                signed approval are covered by a deterministic success case and a failure-injection case.
+                offline cache policy remain bounded under the largest declared tenant and payload profile.
+                reproducible selection can be inspected through a redacted operator query with a correlation id.
+                Process restart during version the decoder registry snapshot settlement does not duplicate the domain effect.
+                The previous supported reader can consume this contracts record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by version the decoder registry snapshot.
+                The repair procedure for version the decoder registry snapshot names a verified checkpoint and preserves unexplained evidence.
+
+        T3B
+            title Quarantine malformed and unsupported records
+            status open
+            priority P2
+            work-type operations
+            label reason-taxonomy
+            label payload-redaction
+            DERIVES_FROM [@plan.StressPlan.D11, @plan.StressPlan.C11]
+            SATISFIES [@plan.StressPlan.O11]
+            PARENT [@task.StressEpic.T3]
+            description
+                A failed decode retains only policy-approved diagnostic material and a pointer to the protected envelope.
+                This work item owns the operations boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that reason taxonomy remain explainable from a repository snapshot.
+                The second invariant is that payload redaction do not rely on process-local history for correctness.
+                The implementation must keep release revalidation reviewable by an operator without exposing unrelated tenants.
+                Input validation for Quarantine malformed and unsupported records happens before reservation so rejected work leaves no half-created side record.
+                Successful operations writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for reason taxonomy retries with the original request identity and reads the existing receipt first.
+                Every quarantine malformed and unsupported records transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for reason taxonomy is tested with two workers racing at the exact reservation boundary.
+                Cancellation of quarantine malformed and unsupported records stops future chunks while leaving committed chunks visible and idempotent.
+                The operations repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for quarantine malformed and unsupported records include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for payload redaction use bounded dimensions and separate queue age from queue depth.
+                The operator view for quarantine malformed and unsupported records links summarized state to the protected source by stable identity.
+                The operations rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for release revalidation resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for quarantine malformed and unsupported records estimates affected rows and write amplification without reserving production capacity.
+                Verification of reason taxonomy compares observable outcomes instead of internal database query plans.
+                The compatibility window for quarantine malformed and unsupported records includes one previous reader and the current writer.
+                ```ts
+                interface QuarantineReceipt {
+                  eventId: string;
+                  reason: "invalid-shape" | "unsupported-version";
+                  schemaRevision?: string;
+                  policyRevision: string;
+                  expiresAt: string;
+                }
+                ```
+                The quarantine malformed and unsupported records example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Quarantine malformed and unsupported records has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                reason taxonomy are covered by a deterministic success case and a failure-injection case.
+                payload redaction remain bounded under the largest declared tenant and payload profile.
+                release revalidation can be inspected through a redacted operator query with a correlation id.
+                Process restart during quarantine malformed and unsupported records settlement does not duplicate the domain effect.
+                The previous supported reader can consume this operations record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by quarantine malformed and unsupported records.
+                The repair procedure for quarantine malformed and unsupported records names a verified checkpoint and preserves unexplained evidence.
+
+        T3C
+            title Prove rolling compatibility at the API boundary
+            status open
+            priority P3
+            work-type contracts
+            label contract-matrix
+            label deprecation-notice
+            DERIVES_FROM [@plan.StressPlan.D12, @plan.StressPlan.C12]
+            SATISFIES [@plan.StressPlan.O12]
+            PARENT [@task.StressEpic.T3]
+            description
+                Current and previous readers must coexist while producers roll forward independently.
+                This work item owns the contracts boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that contract matrix remain explainable from a repository snapshot.
+                The second invariant is that deprecation notice do not rely on process-local history for correctness.
+                The implementation must keep old-client response shape reviewable by an operator without exposing unrelated tenants.
+                Input validation for Prove rolling compatibility at the API boundary happens before reservation so rejected work leaves no half-created side record.
+                Successful contracts writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for contract matrix retries with the original request identity and reads the existing receipt first.
+                Every prove rolling compatibility at the api boundary transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for contract matrix is tested with two workers racing at the exact reservation boundary.
+                Cancellation of prove rolling compatibility at the api boundary stops future chunks while leaving committed chunks visible and idempotent.
+                The contracts repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for prove rolling compatibility at the api boundary include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for deprecation notice use bounded dimensions and separate queue age from queue depth.
+                The operator view for prove rolling compatibility at the api boundary links summarized state to the protected source by stable identity.
+                The contracts rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for old-client response shape resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for prove rolling compatibility at the api boundary estimates affected rows and write amplification without reserving production capacity.
+                Verification of contract matrix compares observable outcomes instead of internal database query plans.
+                The compatibility window for prove rolling compatibility at the api boundary includes one previous reader and the current writer.
+                ```yaml
+                release: catalog-2026-09
+                readers: [v2, v3]
+                writers: [v3]
+                deprecated: []
+                required_checks:
+                  - producer-fixture-matrix
+                  - stored-envelope-replay
+                  - previous-client-response
+                ```
+                The prove rolling compatibility at the api boundary example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Prove rolling compatibility at the API boundary has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                contract matrix are covered by a deterministic success case and a failure-injection case.
+                deprecation notice remain bounded under the largest declared tenant and payload profile.
+                old-client response shape can be inspected through a redacted operator query with a correlation id.
+                Process restart during prove rolling compatibility at the api boundary settlement does not duplicate the domain effect.
+                The previous supported reader can consume this contracts record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by prove rolling compatibility at the api boundary.
+                The repair procedure for prove rolling compatibility at the api boundary names a verified checkpoint and preserves unexplained evidence.
+
+        T4
+            title Build idempotent outbox delivery
+            status open
+            priority P1
+            work-type delivery
+            label stable-message-identity
+            label fenced-relay-lease
+            DERIVES_FROM [@plan.StressPlan.D13, @plan.StressPlan.C13]
+            SATISFIES [@plan.StressPlan.O13]
+            PARENT [@task.StressEpic.T2]
+            description
+                The outbox owns the interval between a committed event and a broker-confirmed publication.
+                This work item owns the delivery boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that stable message identity remain explainable from a repository snapshot.
+                The second invariant is that fenced relay lease do not rely on process-local history for correctness.
+                The implementation must keep receipt reconciliation reviewable by an operator without exposing unrelated tenants.
+                Input validation for Build idempotent outbox delivery happens before reservation so rejected work leaves no half-created side record.
+                Successful delivery writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for stable message identity retries with the original request identity and reads the existing receipt first.
+                Every build idempotent outbox delivery transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for stable message identity is tested with two workers racing at the exact reservation boundary.
+                Cancellation of build idempotent outbox delivery stops future chunks while leaving committed chunks visible and idempotent.
+                The delivery repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for build idempotent outbox delivery include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for fenced relay lease use bounded dimensions and separate queue age from queue depth.
+                The operator view for build idempotent outbox delivery links summarized state to the protected source by stable identity.
+                The delivery rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for receipt reconciliation resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for build idempotent outbox delivery estimates affected rows and write amplification without reserving production capacity.
+                Verification of stable message identity compares observable outcomes instead of internal database query plans.
+                The compatibility window for build idempotent outbox delivery includes one previous reader and the current writer.
+                ```ts
+                async function deliver(row: OutboxRow, broker: Broker) {
+                  const result = await broker.publish({
+                    id: row.messageId,
+                    key: row.eventId,
+                    value: row.payload,
+                  });
+                  await outbox.markDelivered(row.id, result.receipt);
+                }
+                ```
+                The build idempotent outbox delivery example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Build idempotent outbox delivery has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                stable message identity are covered by a deterministic success case and a failure-injection case.
+                fenced relay lease remain bounded under the largest declared tenant and payload profile.
+                receipt reconciliation can be inspected through a redacted operator query with a correlation id.
+                Process restart during build idempotent outbox delivery settlement does not duplicate the domain effect.
+                The previous supported reader can consume this delivery record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by build idempotent outbox delivery.
+                The repair procedure for build idempotent outbox delivery names a verified checkpoint and preserves unexplained evidence.
+
+        T4A
+            title Reconcile ambiguous broker acknowledgments
+            status open
+            priority P2
+            work-type delivery
+            label dedupe-key
+            label receipt-lookup
+            DERIVES_FROM [@plan.StressPlan.D14, @plan.StressPlan.C14]
+            SATISFIES [@plan.StressPlan.O14]
+            PARENT [@task.StressEpic.T4]
+            description
+                A lost acknowledgment repeats the same message identity and cannot create a second domain effect.
+                This work item owns the delivery boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that dedupe key remain explainable from a repository snapshot.
+                The second invariant is that receipt lookup do not rely on process-local history for correctness.
+                The implementation must keep replay audit trail reviewable by an operator without exposing unrelated tenants.
+                Input validation for Reconcile ambiguous broker acknowledgments happens before reservation so rejected work leaves no half-created side record.
+                Successful delivery writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for dedupe key retries with the original request identity and reads the existing receipt first.
+                Every reconcile ambiguous broker acknowledgments transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for dedupe key is tested with two workers racing at the exact reservation boundary.
+                Cancellation of reconcile ambiguous broker acknowledgments stops future chunks while leaving committed chunks visible and idempotent.
+                The delivery repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for reconcile ambiguous broker acknowledgments include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for receipt lookup use bounded dimensions and separate queue age from queue depth.
+                The operator view for reconcile ambiguous broker acknowledgments links summarized state to the protected source by stable identity.
+                The delivery rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for replay audit trail resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for reconcile ambiguous broker acknowledgments estimates affected rows and write amplification without reserving production capacity.
+                Verification of dedupe key compares observable outcomes instead of internal database query plans.
+                The compatibility window for reconcile ambiguous broker acknowledgments includes one previous reader and the current writer.
+                ```ts
+                async function settle(row: OutboxRow) {
+                  const receipt = await broker.findReceipt(row.messageId);
+                  if (receipt) return outbox.confirm(row.id, receipt.id);
+                  return deliver(row, broker);
+                }
+                ```
+                The reconcile ambiguous broker acknowledgments example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Reconcile ambiguous broker acknowledgments has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                dedupe key are covered by a deterministic success case and a failure-injection case.
+                receipt lookup remain bounded under the largest declared tenant and payload profile.
+                replay audit trail can be inspected through a redacted operator query with a correlation id.
+                Process restart during reconcile ambiguous broker acknowledgments settlement does not duplicate the domain effect.
+                The previous supported reader can consume this delivery record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by reconcile ambiguous broker acknowledgments.
+                The repair procedure for reconcile ambiguous broker acknowledgments names a verified checkpoint and preserves unexplained evidence.
+
+        T4B
+            title Add bounded replay with durable checkpoints
+            status open
+            priority P2
+            work-type replay
+            label start-and-end-bounds
+            label chunk-ledger
+            DERIVES_FROM [@plan.StressPlan.D15, @plan.StressPlan.C15]
+            SATISFIES [@plan.StressPlan.O15]
+            PARENT [@task.StressEpic.T4]
+            description
+                Replay names an explicit scope and commits progress in chunks that survive cancellation and process exit.
+                This work item owns the replay boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that start and end bounds remain explainable from a repository snapshot.
+                The second invariant is that chunk ledger do not rely on process-local history for correctness.
+                The implementation must keep pause and resume reviewable by an operator without exposing unrelated tenants.
+                Input validation for Add bounded replay with durable checkpoints happens before reservation so rejected work leaves no half-created side record.
+                Successful replay writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for start and end bounds retries with the original request identity and reads the existing receipt first.
+                Every add bounded replay with durable checkpoints transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for start and end bounds is tested with two workers racing at the exact reservation boundary.
+                Cancellation of add bounded replay with durable checkpoints stops future chunks while leaving committed chunks visible and idempotent.
+                The replay repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for add bounded replay with durable checkpoints include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for chunk ledger use bounded dimensions and separate queue age from queue depth.
+                The operator view for add bounded replay with durable checkpoints links summarized state to the protected source by stable identity.
+                The replay rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for pause and resume resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for add bounded replay with durable checkpoints estimates affected rows and write amplification without reserving production capacity.
+                Verification of start and end bounds compares observable outcomes instead of internal database query plans.
+                The compatibility window for add bounded replay with durable checkpoints includes one previous reader and the current writer.
+                ```ts
+                type ReplayRequest = {
+                  jobId: string; tenant: string; from: string; to: string;
+                  decoderRevision: string; policyRevision: string;
+                };
+                async function replayChunk(job: ReplayRequest, after: Cursor) {
+                  const chunk = await ledger.readRange(job, after, 250);
+                  await applyIdempotently(chunk, job.jobId);
+                  return replayLedger.commit(job.jobId, lastCursor(chunk));
+                }
+                ```
+                The add bounded replay with durable checkpoints example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Add bounded replay with durable checkpoints has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                start and end bounds are covered by a deterministic success case and a failure-injection case.
+                chunk ledger remain bounded under the largest declared tenant and payload profile.
+                pause and resume can be inspected through a redacted operator query with a correlation id.
+                Process restart during add bounded replay with durable checkpoints settlement does not duplicate the domain effect.
+                The previous supported reader can consume this replay record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by add bounded replay with durable checkpoints.
+                The repair procedure for add bounded replay with durable checkpoints names a verified checkpoint and preserves unexplained evidence.
+
+        T4C
+            title Publish operator audit records for mutations
+            status open
+            priority P3
+            work-type audit
+            label append-only-action-receipt
+            label safe-payload-linkage
+            DERIVES_FROM [@plan.StressPlan.D16, @plan.StressPlan.C16]
+            SATISFIES [@plan.StressPlan.O16]
+            PARENT [@task.StressEpic.T4]
+            description
+                Administrative changes require actor, reason, scope, and request identity before work is scheduled.
+                This work item owns the audit boundary and documents its durable inputs, outputs, and recovery behavior.
+                The first invariant is that append-only action receipt remain explainable from a repository snapshot.
+                The second invariant is that safe payload linkage do not rely on process-local history for correctness.
+                The implementation must keep reconciliation query reviewable by an operator without exposing unrelated tenants.
+                Input validation for Publish operator audit records for mutations happens before reservation so rejected work leaves no half-created side record.
+                Successful audit writes return only after the durable owner has committed the selected state transition.
+                An ambiguous response for append-only action receipt retries with the original request identity and reads the existing receipt first.
+                Every publish operator audit records for mutations transition records a monotonic sequence or revision suitable for restart reconciliation.
+                Concurrency for append-only action receipt is tested with two workers racing at the exact reservation boundary.
+                Cancellation of publish operator audit records for mutations stops future chunks while leaving committed chunks visible and idempotent.
+                The audit repair path reports the last confirmed checkpoint and never guesses which records were applied.
+                Diagnostics for publish operator audit records for mutations include a stable reason code, correlation id, and policy revision where applicable.
+                Metrics for safe payload linkage use bounded dimensions and separate queue age from queue depth.
+                The operator view for publish operator audit records for mutations links summarized state to the protected source by stable identity.
+                The audit rollout can pause after one cohort without rewriting keys accepted by the prior release.
+                Backfill for reconciliation query resumes from a saved cursor and reports collision candidates before writes.
+                A dry run for publish operator audit records for mutations estimates affected rows and write amplification without reserving production capacity.
+                Verification of append-only action receipt compares observable outcomes instead of internal database query plans.
+                The compatibility window for publish operator audit records for mutations includes one previous reader and the current writer.
+                ```json
+                {
+                  "actionId": "act-8901",
+                  "actor": "operator-17",
+                  "reason": "approved recovery window",
+                  "scope": { "tenant": "tenant-42", "from": "seq-180", "to": "seq-220" },
+                  "policyRevision": "replay-policy-8"
+                }
+                ```
+                The publish operator audit records for mutations example documents executable shape; production adapters must preserve its declared boundary.
+            acceptance
+                Publish operator audit records for mutations has an explicit owner, a stable identifier, and a recorded compatibility decision.
+                append-only action receipt are covered by a deterministic success case and a failure-injection case.
+                safe payload linkage remain bounded under the largest declared tenant and payload profile.
+                reconciliation query can be inspected through a redacted operator query with a correlation id.
+                Process restart during publish operator audit records for mutations settlement does not duplicate the domain effect.
+                The previous supported reader can consume this audit record or reports a stable refusal.
+                The repository check resolves every plan and task relationship used by publish operator audit records for mutations.
+                The repair procedure for publish operator audit records for mutations names a verified checkpoint and preserves unexplained evidence.
+                Fault case 001: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 002: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 003: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 004: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 005: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 006: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 007: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 008: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 009: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 010: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 011: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 012: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 013: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 014: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 015: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 016: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 017: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 018: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 019: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 020: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 021: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 022: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 023: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 024: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 025: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 026: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 027: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 028: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 029: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 030: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 031: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 032: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 033: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 034: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 035: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 036: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 037: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 038: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 039: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 040: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 041: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 042: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 043: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 044: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 045: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 046: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 047: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 048: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 049: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 050: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 051: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 052: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 053: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 054: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 055: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 056: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 057: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 058: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 059: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 060: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 061: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 062: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 063: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 064: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 065: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 066: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 067: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 068: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 069: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 070: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 071: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 072: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 073: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 074: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 075: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 076: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 077: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 078: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 079: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 080: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 081: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 082: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 083: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 084: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 085: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 086: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 087: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 088: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 089: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 090: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 091: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 092: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 093: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 094: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 095: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 096: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 097: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 098: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 099: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 100: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 101: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 102: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 103: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 104: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 105: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 106: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 107: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 108: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 109: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 110: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 111: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 112: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 113: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 114: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 115: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 116: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 117: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 118: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 119: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 120: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 121: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 122: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 123: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 124: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 125: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 126: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 127: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 128: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 129: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 130: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 131: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 132: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 133: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 134: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 135: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 136: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 137: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 138: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 139: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 140: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 141: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 142: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 143: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 144: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 145: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 146: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 147: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 148: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 149: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 150: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 151: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 152: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 153: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 154: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 155: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
+                Fault case 156: inject clock skew beyond the accepted threshold; preserve both producer time and receive time; compare the durable receipt with the operator timeline.
+                Fault case 157: inject storage adapter lacks conditional insert; fail conformance before startup accepts production traffic; verify that unrelated tenant work continues.
+                Fault case 158: inject operator cancellation during replay; stop future chunks while retaining committed chunk receipts; preserve the exact input bytes for independent review.
+                Fault case 159: inject tenant override has invalid precedence; reject the configuration atomically and retain prior revision; capture the observed checkpoint before retry.
+                Fault case 160: inject retention worker exits during cleanup; resume from the last object-specific work receipt; record the correlation id and policy revision.
+                Fault case 161: inject lost producer acknowledgment; read by event key before retrying the write; compare the durable receipt with the operator timeline.
+                Fault case 162: inject database commit followed by worker exit; recover the receipt from the durable ledger; verify that unrelated tenant work continues.
+                Fault case 163: inject broker publish followed by relay timeout; lookup the same message identity before republishing; preserve the exact input bytes for independent review.
+                Fault case 164: inject cursor save failure after a committed chunk; reconcile cursor and chunk ledger before resuming; capture the observed checkpoint before retry.
+                Fault case 165: inject tenant rename during a paged query; keep the token bound to the original authenticated tenant; record the correlation id and policy revision.
+                Fault case 166: inject unsupported schema beside supported traffic; quarantine only the unsupported envelope; compare the durable receipt with the operator timeline.
+                Fault case 167: inject privacy cleanup store timeout; retain a durable retry obligation for that store; verify that unrelated tenant work continues.
+                Fault case 168: inject corrupt backup chunk during restore; keep the region read-only and report the manifest position; preserve the exact input bytes for independent review.
+                Fault case 169: inject hot partition beside a quiet partition; continue bounded service on the quiet partition; capture the observed checkpoint before retry.
+                Fault case 170: inject expired cursor during export; return a stable restart instruction without widening scope; record the correlation id and policy revision.
+                Fault case 171: inject stale relay lease after process pause; reject writes carrying an old fencing generation; compare the durable receipt with the operator timeline.
+                Fault case 172: inject audit service outage before mutation; reject the mutation before state is changed; verify that unrelated tenant work continues.
+                Fault case 173: inject decoder correction after acceptance; verify the immutable envelope digest before reparsing; preserve the exact input bytes for independent review.
+                Fault case 174: inject redaction policy revision after export; keep the original manifest policy revision visible; capture the observed checkpoint before retry.
+                Fault case 175: inject partial shard response during query; mark the result partial and list the missing shard; record the correlation id and policy revision.
