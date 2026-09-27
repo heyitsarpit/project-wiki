@@ -1,0 +1,130 @@
+{
+  "scenarios": [
+    {
+      "name": "plan-creates-one-parent",
+      "status": 0,
+      "stdout": "Created plan @plan.FolderPlan at workflow/plans/FolderPlan.plan.\n",
+      "stderr": "",
+      "repositoryState": "created-files",
+      "createdDirectories": ["workflow/plans"],
+      "createdFiles": {
+        "workflow/plans/FolderPlan.plan": "plan FolderPlan\n    title Folder plan\n    goal\n        Create one parent transactionally.\n"
+      }
+    },
+    {
+      "name": "plan-missing-workflow-parent",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Cannot create workflow/plans/NoWorkflow.plan: parent directory workflow must exist before the transaction.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "plan-missing-id",
+      "status": 2,
+      "stdout": "",
+      "stderr": "--id is required.\nUsage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "plan-missing-title",
+      "status": 2,
+      "stdout": "",
+      "stderr": "title is required.\nUsage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "plan-missing-goal",
+      "status": 2,
+      "stdout": "",
+      "stderr": "goal is required.\nUsage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "epic-missing-id",
+      "status": 2,
+      "stdout": "",
+      "stderr": "--id is required.\nUsage: workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "epic-missing-title",
+      "status": 2,
+      "stdout": "",
+      "stderr": "title is required.\nUsage: workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "epic-missing-status",
+      "status": 2,
+      "stdout": "",
+      "stderr": "status is required.\nUsage: workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "plan-file-human",
+      "status": 0,
+      "stdout": "Created plan @plan.Release_Plan-2026 at workflow/plans/Release_Plan-2026.plan.\n",
+      "stderr": "",
+      "repositoryState": "created-files",
+      "createdFiles": {
+        "workflow/plans/Release_Plan-2026.plan": "plan Release_Plan-2026\n    title Release plan\n    status planning\n    goal\n        Ship the supported workflow routes.\n\n        Keep repository writes atomic.\n"
+      }
+    },
+    {
+      "name": "plan-stdin-json",
+      "status": 0,
+      "stdout": "{\"ok\":true,\"command\":\"write create plan\",\"id\":\"@plan.StdinPlan\",\"path\":\"workflow/plans/StdinPlan.plan\"}\n",
+      "stderr": "",
+      "repositoryState": "created-files",
+      "createdFiles": {
+        "workflow/plans/StdinPlan.plan": "plan StdinPlan\n    title Stdin plan\n    goal\n        Read the input stream.\n\n        Preserve its paragraphs.\n"
+      }
+    },
+    {
+      "name": "epic-derived-json",
+      "status": 0,
+      "stdout": "{\"ok\":true,\"command\":\"write create epic\",\"id\":\"@epic.DerivedEpic\",\"path\":\"workflow/tasks/DerivedEpic/epic.task\"}\n",
+      "stderr": "",
+      "repositoryState": "created-files",
+      "createdFiles": {
+        "workflow/tasks/DerivedEpic/epic.task": "epic DerivedEpic\n    title Derived epic\n    status active\n    description\n        Coordinate the migration.\n\n        Preserve the source plan link.\n    DERIVES_FROM [@plan.SourcePlan.O1]\n"
+      },
+      "createdDirectories": ["workflow/tasks/DerivedEpic"]
+    },
+    {
+      "name": "invalid-plan-id",
+      "status": 2,
+      "stdout": "",
+      "stderr": "Invalid plan ID \"bad id\".\nUsage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "plan-id-collision",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: plan ID Alpha already exists at workflow/plans/Alpha.plan.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "epic-path-collision",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: Epic path already exists at workflow/tasks/Occupied.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "epic-unresolved-derives-from",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/tasks/UnresolvedEpic/epic.task:4: UNRESOLVED_PLAN_REFERENCE: Plan reference @plan.MissingPlan.O1 does not resolve.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "repository-lock-failure",
+      "status": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '$TMP/blocked state home/workflow/locks'\n",
+      "repositoryState": "unchanged"
+    }
+  ]
+}

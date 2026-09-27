@@ -1,0 +1,280 @@
+{
+  "scenarios": [
+    {
+      "name": "plan-creates-one-parent",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "FolderPlan",
+        "--set",
+        "title=Folder plan",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "Create one parent transactionally.\n" },
+      "missingPlanDirectory": true
+    },
+    {
+      "name": "plan-missing-workflow-parent",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "NoWorkflow",
+        "--set",
+        "title=Missing workflow",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "This cannot be written partially.\n" },
+      "missingWorkflowDirectory": true
+    },
+    {
+      "name": "plan-missing-id",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--set",
+        "title=Missing ID",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "Must never be written.\n" }
+    },
+    {
+      "name": "plan-missing-title",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "MissingTitle",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "Must never be written.\n" }
+    },
+    {
+      "name": "plan-missing-goal",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "MissingGoal",
+        "--set",
+        "title=Missing goal",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "epic-missing-id",
+      "args": [
+        "write",
+        "create",
+        "epic",
+        "--set",
+        "title=Missing ID",
+        "--set",
+        "status=active",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "epic-missing-title",
+      "args": [
+        "write",
+        "create",
+        "epic",
+        "--id",
+        "MissingTitle",
+        "--set",
+        "status=active",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "epic-missing-status",
+      "args": [
+        "write",
+        "create",
+        "epic",
+        "--id",
+        "MissingStatus",
+        "--set",
+        "title=Missing status",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "plan-file-human",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "Release_Plan-2026",
+        "--set",
+        "title=Release plan",
+        "--set",
+        "status=planning",
+        "--file",
+        "goal=$VALUE:plan-goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": {
+        "plan-goal.md": "Ship the supported workflow routes.\n\nKeep repository writes atomic.\n"
+      }
+    },
+    {
+      "name": "plan-stdin-json",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "StdinPlan",
+        "--set",
+        "title=Stdin plan",
+        "--file",
+        "goal=-",
+        "--root",
+        "$ROOT",
+        "--json"
+      ],
+      "stdin": "Read the input stream.\n\nPreserve its paragraphs.\n"
+    },
+    {
+      "name": "epic-derived-json",
+      "args": [
+        "write",
+        "create",
+        "epic",
+        "--id",
+        "DerivedEpic",
+        "--set",
+        "title=Derived epic",
+        "--set",
+        "status=active",
+        "--set",
+        "DERIVES_FROM=[@plan.SourcePlan.O1]",
+        "--file",
+        "description=-",
+        "--root",
+        "$ROOT",
+        "--json"
+      ],
+      "stdin": "Coordinate the migration.\n\nPreserve the source plan link.\n",
+      "files": {
+        "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Provide a resolvable outcome.\n    outcomes\n        O1 Complete the source plan.\n"
+      }
+    },
+    {
+      "name": "invalid-plan-id",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "bad id",
+        "--set",
+        "title=Bad plan",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "Must never be written.\n" }
+    },
+    {
+      "name": "plan-id-collision",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "Alpha",
+        "--set",
+        "title=Another plan",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "Must never be written.\n" },
+      "files": {
+        "workflow/plans/Alpha.plan": "plan Alpha\n    title Existing plan\n    goal\n        Keep this plan.\n"
+      }
+    },
+    {
+      "name": "epic-path-collision",
+      "args": [
+        "write",
+        "create",
+        "epic",
+        "--id",
+        "Occupied",
+        "--set",
+        "title=New epic",
+        "--set",
+        "status=active",
+        "--root",
+        "$ROOT"
+      ],
+      "files": { "workflow/tasks/Occupied/keep.txt": "Preserve the existing path.\n" }
+    },
+    {
+      "name": "epic-unresolved-derives-from",
+      "args": [
+        "write",
+        "create",
+        "epic",
+        "--id",
+        "UnresolvedEpic",
+        "--set",
+        "title=Unresolved epic",
+        "--set",
+        "status=active",
+        "--set",
+        "DERIVES_FROM=[@plan.MissingPlan.O1]",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "repository-lock-failure",
+      "args": [
+        "write",
+        "create",
+        "plan",
+        "--id",
+        "LockedPlan",
+        "--set",
+        "title=Locked plan",
+        "--file",
+        "goal=$VALUE:goal.md",
+        "--root",
+        "$ROOT"
+      ],
+      "values": { "goal.md": "Lock refusal must leave files unchanged.\n" },
+      "lockStateHome": "file"
+    }
+  ]
+}

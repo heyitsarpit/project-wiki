@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import { Command } from "effect/unstable/cli";
 
+import { makeCreatePlanEpicCommand } from "./write-create-plan-epic.js";
 import { unimplementedHandler, workflow } from "../context.js";
 import type { CliExecutionState } from "../context.js";
 
@@ -10,5 +11,8 @@ export function makeWriteCommand(state: CliExecutionState) {
       const options = yield* workflow;
       yield* unimplementedHandler("write", options, state);
     }),
-  ).pipe(Command.withDescription("Create or edit workflow artifacts."));
+  ).pipe(
+    Command.withDescription("Create or edit workflow artifacts."),
+    Command.withSubcommands([makeCreatePlanEpicCommand(state)]),
+  );
 }

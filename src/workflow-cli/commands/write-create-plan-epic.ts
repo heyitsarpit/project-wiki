@@ -1,0 +1,581 @@
+import { readFileSync } from "node:fs";
+import { lstat, readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+
+import { Effect, Option } from "effect";
+import { Command, Flag } from "effect/unstable/cli";
+
+import { applyFileTransaction } from "../../file-transaction.js";
+import { buildRepositoryCheckResult } from "../../repository-check.js";
+import { compareRepositoryText } from "../../repository-order.js";
+import {
+  assertRepositorySourceSnapshot,
+  captureRepositorySourceSnapshot,
+  discoverRepository,
+  type RepositoryDiagnostic,
+  type RepositoryDiscovery,
+} from "../../repository.js";
+import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
+import { withRepositoryLock } from "../../repository-lock.js";
+import { formatEpicTask, formatPlan, parseEpicTask, parsePlan } from "../../workflow-artifacts.js";
+import {
+  usageError,
+  versionOrHelp,
+  workflow,
+  writeHelpResult,
+  writeWorkflowResult,
+} from "../context.js";
+import type { CliExecutionState, WorkflowOptions } from "../context.js";
+
+const planUsage =
+  "Usage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]";
+const epicUsage =
+  "Usage: workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]";
+const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
+
+type Kind = "plan" | "epic";
+
+interface CreateOptions {
+  readonly id: Option.Option<string>;
+  readonly set: readonly string[];
+  readonly file: readonly string[];
+}
+
+interface ParsedFields {
+  readonly values: ReadonlyMap<string, string>;
+  readonly errors: readonly string[];
+}
+
+type SpecIndexPathSnapshot =
+  | { readonly kind: "missing" }
+  | { readonly kind: "other" }
+  | {
+      readonly kind: "file";
+      readonly device: number;
+      readonly inode: number;
+      readonly mode: number;
+      readonly bytes: Buffer;
+    };
+
+interface SpecIndexInspection {
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+  readonly assertUnchanged: () => Promise<void>;
+}
+
+function parseFieldEntries(values: readonly string[], argument: string): ParsedFields {
+  const entries = new Map<string, string>();
+  const errors: string[] = [];
+  for (const value of values) {
+    const separator = value.indexOf("=");
+    if (separator <= 0) {
+      errors.push(`--${argument} must use field=value.`);
+      continue;
+    }
+    const field = value.slice(0, separator);
+    if (entries.has(field)) {
+      errors.push(`--${argument} ${field} may be provided only once.`);
+      continue;
+    }
+    entries.set(field, value.slice(separator + 1));
+  }
+  return { values: entries, errors };
+}
+
+function usage(kind: Kind): string {
+  return kind === "plan" ? planUsage : epicUsage;
+}
+
+function failUsage(state: CliExecutionState, message: string, kind: Kind): void {
+  state.exitCode = usageError(message, `${usage(kind)}\n`);
+}
+
+function createHelp(kind: Kind, options: WorkflowOptions, state: CliExecutionState): void {
+  state.exitCode = writeHelpResult(
+    {
+      ok: true,
+      command: `write create ${kind} help`,
+      usage: usage(kind).slice("Usage: ".length),
+    },
+    options,
+    `${usage(kind)}\n`,
+  );
+}
+
+function createSourceBlock(label: string, text: string): string {
+  const normalized = text.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  const lines = normalized.split("\n").map((line) => (line ? `        ${line}` : ""));
+  return `    ${label}\n${lines.join("\n")}\n`;
+}
+
+function buildPlanSource(id: string, fields: ReadonlyMap<string, string>, goal: string): string {
+  return (
+    `plan ${id}\n` +
+    `    title ${fields.get("title")}\n` +
+    (fields.has("status") ? `    status ${fields.get("status")}\n` : "") +
+    createSourceBlock("goal", goal)
+  );
+}
+
+function buildEpicSource(
+  id: string,
+  fields: ReadonlyMap<string, string>,
+  descriptionFile: string | undefined,
+): string {
+  const references = ["BLOCKED_BY", "DERIVES_FROM"]
+    .filter((field) => fields.has(field))
+    .map((field) => `    ${field} ${fields.get(field)}\n`)
+    .join("");
+  const description =
+    descriptionFile !== undefined
+      ? createSourceBlock("description", descriptionFile)
+      : fields.has("description")
+        ? `    description ${fields.get("description")}\n`
+        : "";
+  return (
+    `epic ${id}\n` +
+    `    title ${fields.get("title")}\n` +
+    `    status ${fields.get("status")}\n` +
+    description +
+    references
+  );
+}
+
+function readStdin(): Promise<string> {
+  return Promise.resolve(readFileSync(0, "utf8"));
+}
+
+function readFieldFile(value: string): Promise<string> {
+  return value === "-" ? readStdin() : readFile(resolve(value), "utf8");
+}
+
+function isNodeError(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return false;
+    throw error;
+  }
+}
+
+function artifactDiagnostics(
+  discovery: RepositoryDiscovery,
+  repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
+): readonly RepositoryDiagnostic[] {
+  return buildRepositoryCheckResult(discovery, repositoryDiagnostics).diagnostics;
+}
+
+async function specIndexPathSnapshot(path: string): Promise<SpecIndexPathSnapshot> {
+  try {
+    const details = await lstat(path);
+    if (details.isSymbolicLink() || !details.isFile()) return { kind: "other" };
+    return {
+      kind: "file",
+      device: details.dev,
+      inode: details.ino,
+      mode: details.mode & 0o777,
+      bytes: await readFile(path),
+    };
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) return { kind: "missing" };
+    throw error;
+  }
+}
+
+function sameSpecIndexSnapshot(
+  actual: SpecIndexPathSnapshot,
+  expected: SpecIndexPathSnapshot,
+): boolean {
+  if (actual.kind !== expected.kind) return false;
+  if (actual.kind !== "file" || expected.kind !== "file") return true;
+  return (
+    actual.device === expected.device &&
+    actual.inode === expected.inode &&
+    actual.mode === expected.mode &&
+    actual.bytes.equals(expected.bytes)
+  );
+}
+
+async function inspectSpecIndex(
+  root: string,
+  discovery: RepositoryDiscovery,
+): Promise<SpecIndexInspection> {
+  const path = `${root}/spec.index`;
+  const paths = discovery.specs.map(({ path: specPath }) => specPath);
+  const expected = Buffer.from(paths.length ? `${paths.join("\n")}\n` : "", "utf8");
+  const snapshot = await specIndexPathSnapshot(path);
+  let diagnostic: RepositoryDiagnostic | undefined;
+  if (snapshot.kind === "missing") {
+    diagnostic = {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_MISSING",
+      message: "spec.index is missing; run workflow repair index.",
+    };
+  } else if (snapshot.kind === "other") {
+    diagnostic = {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_NOT_REGULAR",
+      message: "spec.index must be a regular file.",
+    };
+  } else if (!snapshot.bytes.equals(expected)) {
+    diagnostic = {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_STALE",
+      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+    };
+  }
+  return {
+    diagnostics: diagnostic ? [diagnostic] : [],
+    assertUnchanged: async () => {
+      if (!sameSpecIndexSnapshot(await specIndexPathSnapshot(path), snapshot)) {
+        throw new Error("Repository source changed after preflight: spec.index");
+      }
+    },
+  };
+}
+
+function reportDiagnostics(
+  diagnostics: readonly {
+    readonly filePath: string;
+    readonly line: number;
+    readonly code: string;
+    readonly message: string;
+  }[],
+): void {
+  const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
+  process.stderr.write(
+    `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
+      .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+      .join("\n")}\n`,
+  );
+}
+
+function sourceSnapshotAssertion(
+  root: string,
+  snapshot: RepositorySourceSnapshot,
+  targetPath: string,
+  targetContent: string,
+): () => Promise<void> {
+  const expected = new Map(snapshot.contents);
+  const expectedPaths = snapshot.files.map(({ path }) => path);
+  return async () => {
+    const targetExists = await pathExists(resolve(root, ...targetPath.split("/")));
+    if (!targetExists) {
+      await assertRepositorySourceSnapshot(root, snapshot);
+      return;
+    }
+
+    // A create adds exactly one known candidate path. Compare the full candidate inventory and
+    // every pre-existing source byte, then admit the new path only with the staged content.
+    const current = await captureRepositorySourceSnapshot(root);
+    const currentPaths = current.files.map(({ path }) => path);
+    const wantedPaths = [...expectedPaths, targetPath].sort(compareRepositoryText);
+    if (
+      currentPaths.length !== wantedPaths.length ||
+      currentPaths.some((path, index) => path !== wantedPaths[index])
+    ) {
+      throw new Error("Repository source inventory changed after preflight.");
+    }
+    for (const [path, content] of expected) {
+      if (current.contents.get(path) !== content) {
+        throw new Error(`Repository source changed after preflight: ${path}`);
+      }
+    }
+    if (current.contents.get(targetPath) !== targetContent) {
+      throw new Error(`Repository source changed after preflight: ${targetPath}`);
+    }
+  };
+}
+
+async function transactionDirectory(root: string, targetPath: string): Promise<readonly string[]> {
+  const parent = dirname(targetPath).replaceAll("\\", "/");
+  const parentAbsolute = resolve(root, ...parent.split("/"));
+  try {
+    const details = await lstat(parentAbsolute);
+    if (details.isSymbolicLink() || !details.isDirectory()) {
+      throw new Error(`Mutation parent must be a real directory: ${parent}`);
+    }
+    return [];
+  } catch (error) {
+    if (!isNodeError(error, "ENOENT")) throw error;
+  }
+
+  const grandparent = dirname(parent).replaceAll("\\", "/");
+  const grandparentAbsolute = resolve(root, ...grandparent.split("/"));
+  try {
+    const details = await lstat(grandparentAbsolute);
+    if (details.isSymbolicLink() || !details.isDirectory()) {
+      throw new Error(`Mutation parent must be a real directory: ${grandparent}`);
+    }
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) {
+      throw new Error(
+        `Cannot create ${targetPath}: parent directory ${grandparent} must exist before the transaction.`,
+      );
+    }
+    throw error;
+  }
+  return [parent];
+}
+
+async function createArtifact(
+  kind: Kind,
+  id: string,
+  source: string,
+  root: string,
+): Promise<string> {
+  const path = kind === "plan" ? `workflow/plans/${id}.plan` : `workflow/tasks/${id}/epic.task`;
+
+  return withRepositoryLock(root, async () => {
+    const snapshot = await captureRepositorySourceSnapshot(root);
+    const discovery = await discoverRepository(root, snapshot);
+    const index = await inspectSpecIndex(root, discovery);
+    const existingDiagnostics = artifactDiagnostics(discovery, index.diagnostics);
+    if (existingDiagnostics.length) {
+      reportDiagnostics(existingDiagnostics);
+      throw new CreateRefusal();
+    }
+
+    const existing =
+      kind === "plan"
+        ? discovery.plans.find(({ model }) => model.id === id)
+        : discovery.epics.find(({ model }) => model.id === id);
+    if (existing) {
+      process.stderr.write(
+        `Conflict: ${kind === "plan" ? "plan" : "Epic"} ID ${id} already exists at ${existing.path}.\n`,
+      );
+      throw new CreateRefusal();
+    }
+
+    const target = resolve(root, ...path.split("/"));
+    if (kind === "epic" && (await pathExists(dirname(target)))) {
+      process.stderr.write(`Conflict: Epic path already exists at workflow/tasks/${id}.\n`);
+      throw new CreateRefusal();
+    }
+    if (await pathExists(target)) {
+      process.stderr.write(`Conflict: ${kind} path already exists at ${path}.\n`);
+      throw new CreateRefusal();
+    }
+
+    let proposed: RepositoryDiscovery;
+    let content: string;
+    if (kind === "plan") {
+      const parsed = parsePlan(source, path);
+      content = parsed.diagnostics.length === 0 ? formatPlan(source, path) : source;
+      proposed = {
+        ...discovery,
+        plans: [
+          ...discovery.plans,
+          {
+            path,
+            model: parsed.model,
+            diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
+              filePath: path,
+              code,
+              line,
+              message,
+            })),
+          },
+        ],
+      };
+    } else {
+      const parsed = parseEpicTask(source, path);
+      content = parsed.diagnostics.length === 0 ? formatEpicTask(source, path) : source;
+      proposed = {
+        ...discovery,
+        epics: [
+          ...discovery.epics,
+          {
+            path,
+            model: parsed.model,
+            diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
+              filePath: path,
+              code,
+              line,
+              message,
+            })),
+          },
+        ],
+      };
+    }
+
+    const proposedDiagnostics = artifactDiagnostics(proposed, index.diagnostics);
+    if (proposedDiagnostics.length) {
+      reportDiagnostics(proposedDiagnostics);
+      throw new CreateRefusal();
+    }
+
+    const createDirectories = await transactionDirectory(root, path);
+    const assertReadSnapshot = async () => {
+      await sourceSnapshotAssertion(root, snapshot, path, content)();
+      await index.assertUnchanged();
+    };
+    await applyFileTransaction(root, [{ path, expected: null, content }], {
+      createDirectories,
+      assertReadSnapshot,
+    });
+    return path;
+  });
+}
+
+class CreateRefusal extends Error {
+  constructor() {
+    super("Workflow artifact creation was refused.");
+    this.name = "CreateRefusal";
+  }
+}
+
+function writeOptions(kind: Kind, state: CliExecutionState) {
+  const fields = {
+    id: Flag.string("id").pipe(
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    set: Flag.atLeast(Flag.string("set"), 0),
+    file: Flag.atLeast(Flag.string("file"), 0),
+  };
+  return Command.make(kind, fields, (input) =>
+    Effect.gen(function* () {
+      const options = yield* workflow;
+      yield* handleCreate(kind, input, options, state);
+    }),
+  );
+}
+
+function handleCreate(
+  kind: Kind,
+  input: CreateOptions,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
+  if (versionOrHelp(options, state, () => createHelp(kind, options, state))) return Effect.void;
+  const id = Option.getOrUndefined(input.id);
+  const setters = parseFieldEntries(input.set, "set");
+  const files = parseFieldEntries(input.file, "file");
+  const fields = setters.values;
+  if (id === undefined) return Effect.sync(() => failUsage(state, "--id is required.", kind));
+  if (!identifierPattern.test(id)) {
+    return Effect.sync(() =>
+      failUsage(state, `Invalid ${kind === "plan" ? "plan" : "Epic"} ID "${id}".`, kind),
+    );
+  }
+
+  const allowedSetFields =
+    kind === "plan"
+      ? new Set(["title", "status"])
+      : new Set(["title", "status", "description", "BLOCKED_BY", "DERIVES_FROM"]);
+  const invalidSet = [...fields.keys()].find((field) => !allowedSetFields.has(field));
+  const allowedFileFields = kind === "plan" ? new Set(["goal"]) : new Set(["description"]);
+  const invalidFile = [...files.values.keys()].find((field) => !allowedFileFields.has(field));
+  if (setters.errors.length || files.errors.length) {
+    return Effect.sync(() => failUsage(state, [...setters.errors, ...files.errors][0]!, kind));
+  }
+  if (invalidSet) {
+    return Effect.sync(() =>
+      failUsage(state, `Field ${invalidSet} is not valid for ${kind} creation.`, kind),
+    );
+  }
+  if (invalidFile) {
+    return Effect.sync(() =>
+      failUsage(state, `File field ${invalidFile} is not valid for ${kind} creation.`, kind),
+    );
+  }
+  if (kind === "epic" && fields.has("description") && files.values.has("description")) {
+    return Effect.sync(() =>
+      failUsage(state, "description cannot be provided with both --set and --file.", kind),
+    );
+  }
+
+  const missing = [
+    ...(!fields.has("title") ? ["title"] : []),
+    ...(kind === "epic" && !fields.has("status") ? ["status"] : []),
+    ...(kind === "plan" && !files.values.has("goal") ? ["goal"] : []),
+  ];
+  if (missing.length) {
+    const message =
+      missing.length === 1
+        ? `${missing[0]} is required.`
+        : `${missing.join(" and ")} are required.`;
+    return Effect.sync(() => failUsage(state, message, kind));
+  }
+
+  const rootFlag = Option.getOrUndefined(options.root);
+  if (rootFlag === "") {
+    return Effect.sync(() => failUsage(state, "--root requires a directory path.", kind));
+  }
+  const root = resolve(rootFlag ?? process.cwd());
+
+  return Effect.tryPromise({
+    try: async () => {
+      const goal = kind === "plan" ? await readFieldFile(files.values.get("goal")!) : undefined;
+      const description =
+        kind === "epic" && files.values.has("description")
+          ? await readFieldFile(files.values.get("description")!)
+          : undefined;
+      const source =
+        kind === "plan"
+          ? buildPlanSource(id, fields, goal!)
+          : buildEpicSource(id, fields, description);
+      return createArtifact(kind, id, source, root);
+    },
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        if (error instanceof CreateRefusal) {
+          state.exitCode = 1;
+          return;
+        }
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        state.exitCode = 1;
+      },
+      onSuccess: (path) => {
+        const resultId = `@${kind}.${id}`;
+        writeWorkflowResult(
+          { ok: true, command: `write create ${kind}`, id: resultId, path },
+          { json: options.json, human: `Created ${kind} ${resultId} at ${path}.\n` },
+        );
+        state.exitCode = 0;
+      },
+    }),
+  );
+}
+
+export function makeCreatePlanCommand(state: CliExecutionState) {
+  return writeOptions("plan", state);
+}
+
+export function makeCreateEpicCommand(state: CliExecutionState) {
+  return writeOptions("epic", state);
+}
+
+export function makeCreatePlanEpicCommand(state: CliExecutionState) {
+  return Command.make("create", {}, () =>
+    Effect.gen(function* () {
+      const options = yield* workflow;
+      if (
+        versionOrHelp(options, state, () => {
+          state.exitCode = writeHelpResult(
+            {
+              ok: true,
+              command: "write create help",
+              usage: "workflow write create <plan|epic> ...",
+            },
+            options,
+            "Usage: workflow write create <plan|epic> ...\n",
+          );
+        })
+      ) {
+        return;
+      }
+      state.exitCode = usageError("Usage: workflow write create <plan|epic> ...", "");
+    }),
+  ).pipe(Command.withSubcommands([makeCreatePlanCommand(state), makeCreateEpicCommand(state)]));
+}
