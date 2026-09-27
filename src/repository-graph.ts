@@ -1,4 +1,6 @@
 import { parseReferenceArray } from "./spec-references.js";
+import { readCheckedRepositorySnapshot } from "./checked-repository.js";
+import type { CheckedRepositorySnapshot } from "./checked-repository.js";
 import type { QualifiedReference } from "./spec-references.js";
 import { compareRepositoryText } from "./repository-order.js";
 import type {
@@ -635,6 +637,17 @@ export interface TaskReadiness {
   readonly unresolvedBlockers: readonly string[];
 }
 
+/** Compact batch row. `blocked` means an unresolved dependency, not any reason for unready work. */
+export interface TaskReadinessSummary {
+  readonly epicId: string;
+  readonly phaseId: string;
+  readonly filePath: string;
+  readonly task: TaskModel;
+  readonly ready: boolean;
+  readonly blocked: boolean;
+  readonly reasons: readonly TaskReadinessReason[];
+}
+
 export interface TaskProgress {
   /** Non-tombstone leaf tasks, including completed tasks. */
   readonly totalLeafTasks: number;
@@ -799,17 +812,7 @@ function canBeReadyIgnoringBlockers(entry: TaskEntry, index: QueryIndex, asOf: s
 }
 
 function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskReadiness {
-  const reasons: TaskReadinessReason[] = [];
   const taskKey = key(entry.epicId, entry.task.id);
-  if (index.taskCounts.get(taskKey) !== 1) reasons.push("ambiguous-task");
-  if (entry.task.status !== "open") reasons.push("task-not-open");
-  if (index.children.has(taskKey)) reasons.push("not-leaf");
-  const epic = index.epics.get(entry.epicId);
-  if (index.epicCounts.get(entry.epicId) !== 1 || epic?.status !== "active") {
-    reasons.push("epic-not-active");
-  }
-  if (entry.task.deferUntil && entry.task.deferUntil > asOf) reasons.push("deferred");
-
   const unresolvedBlockers = [
     ...new Set(
       effectiveBlockers(entry, index)
@@ -817,7 +820,7 @@ function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskRe
         .map(({ reference }) => reference.value),
     ),
   ];
-  if (unresolvedBlockers.length > 0) reasons.push("unresolved-blocker");
+  const reasons = readinessReasons(entry, index, asOf, unresolvedBlockers.length > 0);
 
   return {
     epicId: entry.epicId,
@@ -828,6 +831,81 @@ function readinessFor(entry: TaskEntry, index: QueryIndex, asOf: string): TaskRe
     reasons,
     unresolvedBlockers,
   };
+}
+
+function readinessReasons(
+  entry: TaskEntry,
+  index: QueryIndex,
+  asOf: string,
+  blocked: boolean,
+): TaskReadinessReason[] {
+  const reasons: TaskReadinessReason[] = [];
+  const taskKey = key(entry.epicId, entry.task.id);
+  if (index.taskCounts.get(taskKey) !== 1) reasons.push("ambiguous-task");
+  if (entry.task.status !== "open") reasons.push("task-not-open");
+  if (index.children.has(taskKey)) reasons.push("not-leaf");
+  const epic = index.epics.get(entry.epicId);
+  if (index.epicCounts.get(entry.epicId) !== 1 || epic?.status !== "active") {
+    reasons.push("epic-not-active");
+  }
+  if (entry.task.deferUntil && entry.task.deferUntil > asOf) reasons.push("deferred");
+  if (blocked) reasons.push("unresolved-blocker");
+  return reasons;
+}
+
+function checkedRepositoryData(value: CheckedRepositorySnapshot) {
+  const snapshot = readCheckedRepositorySnapshot(value);
+  if (!snapshot) {
+    throw new TypeError("Expected a snapshot returned by checkRepositoryWithDiscovery.");
+  }
+  if (!snapshot.result.ok) throw new InvalidRepositoryError(snapshot.result.diagnostics);
+  return snapshot;
+}
+
+/** Read all task readiness in one checked, request-scoped graph index. */
+export function getTaskReadinessSummaries(
+  checked: CheckedRepositorySnapshot,
+  asOf?: string,
+): TaskReadinessSummary[] {
+  const snapshot = checkedRepositoryData(checked);
+  const date = asOfDate(asOf);
+  const index = queryIndex(snapshot.discovery);
+  const entries = [...index.tasks.values()].sort(
+    (left, right) =>
+      compareRepositoryText(left.epicId, right.epicId) ||
+      compareOrderedTaskIds(left.phaseId, right.phaseId) ||
+      compareOrderedTaskIds(left.task.id, right.task.id) ||
+      compareRepositoryText(left.path, right.path),
+  );
+
+  return entries.map((entry) => {
+    const blocked = hasUnresolvedEffectiveBlocker(entry, index);
+    const reasons = readinessReasons(entry, index, date, blocked);
+    return {
+      epicId: entry.epicId,
+      phaseId: entry.phaseId,
+      filePath: entry.path,
+      task: entry.task,
+      ready: reasons.length === 0,
+      blocked,
+      reasons,
+    };
+  });
+}
+
+/** Read selected-task readiness from an already checked discovery without rechecking the repo. */
+export function getTaskReadinessDetail(
+  checked: CheckedRepositorySnapshot,
+  epicId: string,
+  taskId: string,
+  asOf?: string,
+): TaskReadiness | undefined {
+  const snapshot = checkedRepositoryData(checked);
+  const date = asOfDate(asOf);
+  const index = queryIndex(snapshot.discovery);
+  const entry = index.tasks.get(key(epicId, taskId));
+  if (!entry) return undefined;
+  return readinessFor(entry, index, date);
 }
 
 /**
@@ -876,7 +954,7 @@ function compareOrderedTaskIds(left: string, right: string): number {
             : 0;
     if (comparison !== 0) return comparison;
   }
-  return leftSegments.length - rightSegments.length;
+  return leftSegments.length - rightSegments.length || compareRepositoryText(left, right);
 }
 
 function compareTaskEntries(left: TaskEntry, right: TaskEntry): number {
@@ -941,6 +1019,18 @@ export function getEpicProgress(
   return progressFor(entries, index);
 }
 
+/** Count leaf work for one checked Epic without repeating repository validation. */
+export function getEpicProgressDetail(
+  checked: CheckedRepositorySnapshot,
+  epicId: string,
+): TaskProgress | undefined {
+  const { discovery } = checkedRepositoryData(checked);
+  const index = queryIndex(discovery);
+  if (index.epicCounts.get(epicId) !== 1) return undefined;
+  const entries = [...index.tasks.values()].filter((entry) => entry.epicId === epicId);
+  return progressFor(entries, index);
+}
+
 /** Phase progress uses repository-wide parent links, including children in other phases. */
 export function getPhaseProgress(
   discovery: RepositoryDiscovery,
@@ -952,6 +1042,25 @@ export function getPhaseProgress(
     ({ model }) => model.epicId === epicId && model.id === phaseId,
   );
   if (matchingPhases.length !== 1) return undefined;
+  const index = queryIndex(discovery);
+  if (index.epicCounts.get(epicId) !== 1) return undefined;
+  const entries = [...index.tasks.values()].filter(
+    (entry) => entry.epicId === epicId && entry.phaseId === phaseId,
+  );
+  return progressFor(entries, index);
+}
+
+/** Count phase leaf work using repository-wide parents from one checked snapshot. */
+export function getPhaseProgressDetail(
+  checked: CheckedRepositorySnapshot,
+  epicId: string,
+  phaseId: string,
+): TaskProgress | undefined {
+  const { discovery } = checkedRepositoryData(checked);
+  const matchingPhase = discovery.phases.some(
+    ({ model }) => model.epicId === epicId && model.id === phaseId,
+  );
+  if (!matchingPhase) return undefined;
   const index = queryIndex(discovery);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
   const entries = [...index.tasks.values()].filter(

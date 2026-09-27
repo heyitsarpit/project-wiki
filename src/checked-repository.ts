@@ -1,0 +1,250 @@
+import { lstat, readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+
+import { validateRepository } from "./repository-graph.js";
+import {
+  discoverRepository,
+  type RepositoryDiagnostic,
+  type RepositoryDiscovery,
+} from "./repository.js";
+import { compareRepositoryText } from "./repository-order.js";
+
+/** Stable, structured result of checking one discovered repository snapshot. */
+export interface RepositoryCheckResult {
+  readonly ok: boolean;
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+}
+
+declare const checkedRepositorySnapshotBrand: unique symbol;
+
+/** A checked discovery together with the complete result that admitted it. */
+export interface CheckedRepositorySnapshot {
+  readonly discovery: RepositoryDiscovery;
+  readonly result: RepositoryCheckResult;
+  readonly [checkedRepositorySnapshotBrand]: true;
+}
+
+interface CheckedRepositorySnapshotData {
+  readonly discovery: RepositoryDiscovery;
+  readonly result: RepositoryCheckResult;
+}
+
+const checkedSnapshots = new WeakMap<object, CheckedRepositorySnapshotData>();
+
+function immutableMap(
+  value: Map<unknown, unknown>,
+  seen: WeakMap<object, object>,
+): Map<unknown, unknown> {
+  const target = new Map<unknown, unknown>();
+  let proxy: Map<unknown, unknown>;
+  proxy = new Proxy(target, {
+    get(map, property) {
+      if (property === "set" || property === "delete" || property === "clear") {
+        return () => {
+          throw new TypeError("Checked repository maps are immutable.");
+        };
+      }
+      if (property === "forEach") {
+        return (
+          callback: (value: unknown, key: unknown, map: Map<unknown, unknown>) => void,
+          thisArg?: unknown,
+        ) => map.forEach((entry, key) => callback.call(thisArg, entry, key, proxy));
+      }
+      if (property === "valueOf") return () => proxy;
+      const member = Reflect.get(map, property, map) as unknown;
+      return typeof member === "function" ? member.bind(map) : member;
+    },
+    set: () => false,
+    defineProperty: () => false,
+    deleteProperty: () => false,
+  });
+  seen.set(value, proxy);
+  for (const [key, entry] of value) {
+    target.set(freezeTree(key, seen), freezeTree(entry, seen));
+  }
+  Object.freeze(target);
+  return Object.freeze(proxy);
+}
+
+function immutableSet(value: Set<unknown>, seen: WeakMap<object, object>): Set<unknown> {
+  const target = new Set<unknown>();
+  let proxy: Set<unknown>;
+  proxy = new Proxy(target, {
+    get(set, property) {
+      if (property === "add" || property === "delete" || property === "clear") {
+        return () => {
+          throw new TypeError("Checked repository sets are immutable.");
+        };
+      }
+      if (property === "forEach") {
+        return (
+          callback: (value: unknown, valueAgain: unknown, set: Set<unknown>) => void,
+          thisArg?: unknown,
+        ) => set.forEach((entry) => callback.call(thisArg, entry, entry, proxy));
+      }
+      if (property === "valueOf") return () => proxy;
+      const member = Reflect.get(set, property, set) as unknown;
+      return typeof member === "function" ? member.bind(set) : member;
+    },
+    set: () => false,
+    defineProperty: () => false,
+    deleteProperty: () => false,
+  });
+  seen.set(value, proxy);
+  for (const entry of value) target.add(freezeTree(entry, seen));
+  Object.freeze(target);
+  return Object.freeze(proxy);
+}
+
+function freezeTree<T>(value: T, seen = new WeakMap<object, object>()): T {
+  if (typeof value !== "object" || value === null) return value;
+  const previous = seen.get(value);
+  if (previous) return previous as T;
+  if (value instanceof Map) return immutableMap(value, seen) as T;
+  if (value instanceof Set) return immutableSet(value, seen) as T;
+
+  seen.set(value, value);
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index += 1) {
+      const entry = freezeTree(value[index], seen);
+      if (entry !== value[index]) value[index] = entry;
+    }
+  } else {
+    for (const property of Reflect.ownKeys(value)) {
+      const original = Reflect.get(value, property);
+      const frozen = freezeTree(original, seen);
+      if (frozen !== original && !Reflect.set(value, property, frozen)) {
+        throw new TypeError(`Cannot freeze checked repository property ${String(property)}.`);
+      }
+    }
+  }
+  return Object.freeze(value);
+}
+
+/** @internal Keeps the checked snapshot's nested collections immutable at runtime. */
+export function freezeCheckedRepositoryValue<T>(value: T): T {
+  return freezeTree(value);
+}
+
+function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+  return (
+    compareRepositoryText(left.filePath, right.filePath) ||
+    left.line - right.line ||
+    compareRepositoryText(left.code, right.code)
+  );
+}
+
+/**
+ * Aggregate artifact and graph validation with diagnostics supplied by repository-level checks,
+ * such as the filesystem-backed spec.index check.
+ */
+export function buildRepositoryCheckResult(
+  discovery: RepositoryDiscovery,
+  repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
+): RepositoryCheckResult {
+  const diagnostics = [...validateRepository(discovery), ...repositoryDiagnostics].sort(
+    compareDiagnostics,
+  );
+  return { ok: diagnostics.length === 0, diagnostics };
+}
+
+function isNodeError(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+async function assertRootDirectory(root: string): Promise<void> {
+  let details;
+  try {
+    details = await lstat(root);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) {
+      throw new Error(`Repository root does not exist: ${root}`);
+    }
+    throw error;
+  }
+  if (details.isSymbolicLink() || !details.isDirectory()) {
+    throw new Error(`Repository root must be a real directory: ${root}`);
+  }
+}
+
+async function specIndexDiagnostic(
+  root: string,
+  discoveredPaths: readonly string[],
+): Promise<RepositoryDiagnostic | undefined> {
+  const indexPath = join(root, "spec.index");
+  let details;
+  try {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (isNodeError(error, "ENOENT")) {
+      return {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_MISSING",
+        message: "spec.index is missing; run workflow repair index.",
+      };
+    }
+    throw error;
+  }
+  if (details.isSymbolicLink() || !details.isFile()) {
+    return {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_NOT_REGULAR",
+      message: "spec.index must be a regular file.",
+    };
+  }
+
+  const currentContents = await readFile(indexPath, "utf8");
+  const expectedContents = discoveredPaths.length ? `${discoveredPaths.join("\n")}\n` : "";
+  if (currentContents !== expectedContents) {
+    return {
+      filePath: "spec.index",
+      line: 1,
+      code: "SPEC_INDEX_STALE",
+      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+    };
+  }
+  return undefined;
+}
+
+function registerCheckedRepositorySnapshot(
+  discovery: RepositoryDiscovery,
+  result: RepositoryCheckResult,
+): CheckedRepositorySnapshot {
+  const stableDiscovery = freezeCheckedRepositoryValue(discovery);
+  const stableResult = freezeCheckedRepositoryValue(result);
+  const snapshot = Object.freeze({
+    discovery: stableDiscovery,
+    result: stableResult,
+  }) as unknown as CheckedRepositorySnapshot;
+  checkedSnapshots.set(snapshot, { discovery: stableDiscovery, result: stableResult });
+  return snapshot;
+}
+
+/** Discover and check one repository snapshot, including its filesystem-backed spec.index. */
+export async function checkRepositoryWithDiscovery(
+  rootDirectory: string,
+): Promise<CheckedRepositorySnapshot> {
+  const root = resolve(rootDirectory);
+  await assertRootDirectory(root);
+  const discovery = await discoverRepository(root);
+  const indexDiagnostic = await specIndexDiagnostic(
+    root,
+    discovery.specs.map(({ path }) => path),
+  );
+  const result = buildRepositoryCheckResult(discovery, indexDiagnostic ? [indexDiagnostic] : []);
+  return registerCheckedRepositorySnapshot(discovery, result);
+}
+
+/** Discover and check a repository, including its filesystem-backed spec.index. */
+export async function checkRepository(rootDirectory: string): Promise<RepositoryCheckResult> {
+  return (await checkRepositoryWithDiscovery(rootDirectory)).result;
+}
+
+/** Read a snapshot only if the check boundary minted its handle. */
+export function readCheckedRepositorySnapshot(
+  value: unknown,
+): CheckedRepositorySnapshotData | undefined {
+  return typeof value === "object" && value !== null ? checkedSnapshots.get(value) : undefined;
+}
