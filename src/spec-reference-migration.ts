@@ -158,7 +158,7 @@ function localTarget(
     );
     return undefined;
   }
-  return `@spec.${model.name}.${id}`;
+  return `@${id}`;
 }
 
 function referenceArray(
@@ -171,9 +171,10 @@ function referenceArray(
   diagnostics: RepositoryDiagnostic[],
   allowSuffix = false,
 ): string | undefined {
-  const parsed = allowSuffix ? parseReferenceArrayPrefix(rawValue) : undefined;
+  const context = { artifactKind: "spec" as const, artifactId: model.name };
+  const parsed = allowSuffix ? parseReferenceArrayPrefix(rawValue, context) : undefined;
   const references =
-    parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(rawValue));
+    parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(rawValue, context));
   if (references) {
     for (const reference of references) {
       if (
@@ -202,7 +203,10 @@ function referenceArray(
       );
       return undefined;
     }
-    return rawValue;
+    const canonicalArray = `[${references.map(({ objectId }) => `@${objectId}`).join(", ")}]`;
+    return parsed
+      ? `${canonicalArray}${parsed.suffix ? `, ${parsed.suffix}` : ""}`
+      : canonicalArray;
   }
 
   const ids = rawValue
@@ -321,7 +325,10 @@ function migrateEnforcedByValue(
   line: number,
   diagnostics: RepositoryDiagnostic[],
 ): string | undefined {
-  const qualified = parseReferenceArrayPrefix(value);
+  const qualified = parseReferenceArrayPrefix(value, {
+    artifactKind: "spec",
+    artifactId: model.name,
+  });
   if (qualified) {
     return referenceArray(model, value, ["I"], filePath, line, "enforced-by", diagnostics, true);
   }
@@ -418,7 +425,10 @@ function migrateLocalReferences(
           continue;
         }
         const rawArray = `[${citation[1]}]`;
-        const parsed = parseReferenceArray(rawArray);
+        const parsed = parseReferenceArray(rawArray, {
+          artifactKind: "spec",
+          artifactId: model.name,
+        });
         let replacement: string | undefined;
         if (parsed) {
           if (parsed.length === 0) {
@@ -431,7 +441,7 @@ function migrateLocalReferences(
             );
             continue;
           }
-          replacement = rawArray;
+          replacement = `[${parsed.map(({ objectId }) => `@${objectId}`).join(", ")}]`;
           for (const reference of parsed) {
             if (
               reference.artifactKind !== "spec" ||

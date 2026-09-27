@@ -4,7 +4,7 @@ import { compareRepositoryText } from "./repository-order.js";
 import { buildSpecModelWithDiagnostics, decodeSpecModelProjection } from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
-  parseQualifiedReference,
+  parseReference,
   parseReferenceArray,
   parseReferenceArrayPrefix,
   type QualifiedReference,
@@ -103,7 +103,7 @@ function referenceSyntaxDiagnostic(
       diagnostics,
       "REFERENCE_SYNTAX",
       line,
-      `${field} must use qualified @ references in the required array shape.`,
+      `${field} must use qualified cross-file @ references or bare same-file @ IDs in the required array shape.`,
     );
   }
 }
@@ -148,8 +148,10 @@ function validateLocalArray(
   allowSuffix = false,
   allowProse = false,
 ): void {
-  const parsed = allowSuffix ? parseReferenceArrayPrefix(value) : undefined;
-  const references = parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(value));
+  const context = { artifactKind: "spec" as const, artifactId: specId };
+  const parsed = allowSuffix ? parseReferenceArrayPrefix(value, context) : undefined;
+  const references =
+    parsed?.references ?? (allowSuffix ? undefined : parseReferenceArray(value, context));
   if (!references) {
     if (allowProse && !value.trim().startsWith("[") && !containsUnqualifiedStableId(value)) return;
     referenceSyntaxDiagnostic(diagnostics, line, field, value);
@@ -214,7 +216,10 @@ function validateReferenceSyntax(model: SpecModel, diagnostics: Diagnostic[]): v
   const coverage = model.sections.find((section) => section.kind === "coverage");
   for (const entry of coverage?.entries ?? []) {
     const value = entry.content.trim();
-    const reference = parseQualifiedReference(value.split(/\s+/, 1)[0]!);
+    const reference = parseReference(value.split(/\s+/, 1)[0]!, {
+      artifactKind: "spec",
+      artifactId: specId,
+    });
     if (!reference) {
       if (containsUnqualifiedStableId(value)) {
         push(
@@ -472,12 +477,16 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
 
   const coverage = model.sections.find((section) => section.kind === "coverage");
   for (const entry of coverage?.entries ?? []) {
-    if (!/^@spec\.[^\s]+(?:\s+.*)?$/.test(entry.content.trim())) {
+    if (
+      !/^@(?:spec\.[^\s]+\.[A-Za-z0-9]+|(?:FB|RK|ST|R|Q|I|A|T)\d+)(?:\s+.*)?$/.test(
+        entry.content.trim(),
+      )
+    ) {
       push(
         diagnostics,
         "COVERAGE_ENTRY",
         entry.line,
-        "Expected a qualified local requirement reference in `coverage`.",
+        "Expected a qualified cross-file reference or bare same-file requirement ID in `coverage`.",
       );
     }
   }

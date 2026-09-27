@@ -44,7 +44,7 @@ export type {
 } from "./spec-schema.js";
 
 import {
-  parseQualifiedReference,
+  parseReference,
   parseReferenceArray,
   parseReferenceArrayPrefix,
 } from "./spec-references.js";
@@ -143,10 +143,14 @@ function valuesFor(nodes: readonly SpecLineNode[]): string[] {
   });
 }
 
-function targetsFromArray(value: string, allowSuffix = false): string[] {
+function targetsFromArray(
+  value: string,
+  context: { readonly artifactKind: "spec"; readonly artifactId: string },
+  allowSuffix = false,
+): string[] {
   const references = allowSuffix
-    ? parseReferenceArrayPrefix(value)?.references
-    : parseReferenceArray(value);
+    ? parseReferenceArrayPrefix(value, context)?.references
+    : parseReferenceArray(value, context);
   return references?.map((reference) => reference.target) ?? [];
 }
 
@@ -154,8 +158,9 @@ function localStableReference(
   target: string,
   line: number,
   field: string,
+  context: { readonly artifactKind: "spec"; readonly artifactId: string },
 ): StableReference | undefined {
-  const reference = parseQualifiedReference(target);
+  const reference = parseReference(target, context);
   if (reference?.artifactKind !== "spec" || !reference.objectId || !reference.specObjectKind)
     return undefined;
   return {
@@ -171,9 +176,10 @@ function localStableReferences(
   targets: readonly string[],
   line: number,
   field: string,
+  context: { readonly artifactKind: "spec"; readonly artifactId: string },
 ): StableReference[] {
   return targets.flatMap((target) => {
-    const reference = localStableReference(target, line, field);
+    const reference = localStableReference(target, line, field, context);
     return reference ? [reference] : [];
   });
 }
@@ -235,6 +241,8 @@ function flattenNode(node: SpecLineNode): string[] {
 function projectSpecModel(layout: ParsedLayout): unknown {
   const roots = lineTree(layout.lines);
   const specHeaders = matches(roots, /^spec\s+([A-Za-z][A-Za-z0-9_-]*)\s*$/);
+  const name = specHeaders[0]?.match[1] ?? "";
+  const referenceContext = { artifactKind: "spec" as const, artifactId: name };
   const sections = roots.flatMap((root) => {
     const section = sectionFor(root);
     return section ? [section] : [];
@@ -264,7 +272,9 @@ function projectSpecModel(layout: ParsedLayout): unknown {
         .length,
       mustFieldCount: node.children.filter((child) => parseField(child.content)?.key === "must")
         .length,
-      supersedes: fieldText(node, "supersedes").flatMap((value) => targetsFromArray(value)),
+      supersedes: fieldText(node, "supersedes").flatMap((value) =>
+        targetsFromArray(value, referenceContext),
+      ),
     };
   });
 
@@ -315,7 +325,9 @@ function projectSpecModel(layout: ParsedLayout): unknown {
     const text = node.content.trim();
     const id = /^I\d+/.exec(text)![0];
     const citation = /\[[^\]]*\]\s*$/.exec(text);
-    const citationReferences = citation ? (parseReferenceArray(citation[0]) ?? []) : [];
+    const citationReferences = citation
+      ? (parseReferenceArray(citation[0], referenceContext) ?? [])
+      : [];
     return {
       id,
       line: node.line,
@@ -338,26 +350,29 @@ function projectSpecModel(layout: ParsedLayout): unknown {
   }));
 
   const coverageNodes = section("coverage")?.entries ?? [];
-  const coverage: CoverageRow[] = matches(coverageNodes, /^@spec\.[^\s]+(?:\s|$)/).map(
-    ({ node }) => {
-      const requirementRef = node.content.trim().split(/\s+/, 1)[0]!;
-      const id = parseQualifiedReference(requirementRef)?.objectId ?? requirementRef;
-      const enforcedByText = fieldText(node, "enforced-by");
-      const provenByText = fieldText(node, "proven-by");
-      const openByText = fieldText(node, "open-by");
-      return {
-        requirementId: id,
-        requirementRef,
-        line: node.line,
-        enforcedByText,
-        enforcedBy: enforcedByText.flatMap((value) => targetsFromArray(value, true)),
-        provenByText,
-        provenBy: provenByText.flatMap((value) => targetsFromArray(value)),
-        openByText,
-        openBy: openByText.flatMap((value) => targetsFromArray(value)),
-      };
-    },
-  );
+  const coverage: CoverageRow[] = matches(
+    coverageNodes,
+    /^@(?:spec\.[A-Za-z][A-Za-z0-9_-]*\.(?:FB|RK|ST|R|Q|I|A|T)\d+|(?:FB|RK|ST|R|Q|I|A|T)\d+)(?:\s|$)/,
+  ).map(({ node }) => {
+    const requirementRef = node.content.trim().split(/\s+/, 1)[0]!;
+    const id = parseReference(requirementRef, referenceContext)?.objectId ?? requirementRef;
+    const enforcedByText = fieldText(node, "enforced-by");
+    const provenByText = fieldText(node, "proven-by");
+    const openByText = fieldText(node, "open-by");
+    return {
+      requirementId: id,
+      requirementRef,
+      line: node.line,
+      enforcedByText,
+      enforcedBy: enforcedByText.flatMap((value) =>
+        targetsFromArray(value, referenceContext, true),
+      ),
+      provenByText,
+      provenBy: provenByText.flatMap((value) => targetsFromArray(value, referenceContext)),
+      openByText,
+      openBy: openByText.flatMap((value) => targetsFromArray(value, referenceContext)),
+    };
+  });
 
   const attackEntries = matches(section("attacks")?.entries ?? [], /^A\d+\s+(.+)$/);
   const attacks: Attack[] = attackEntries.map(({ node, match }) => ({
@@ -462,22 +477,31 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       return (record?.children ?? []).flatMap((node) => {
         const field = parseField(node.content);
         return field?.key === "supersedes"
-          ? localStableReferences(targetsFromArray(field.value), node.line, "supersedes")
+          ? localStableReferences(
+              targetsFromArray(field.value, referenceContext),
+              node.line,
+              "supersedes",
+              referenceContext,
+            )
           : [];
       });
     }),
     ...invariants.flatMap((invariant) =>
-      localStableReferences(invariant.requirementRefs, invariant.line, "invariant citation"),
+      localStableReferences(
+        invariant.requirementRefs,
+        invariant.line,
+        "invariant citation",
+        referenceContext,
+      ),
     ),
     ...coverage.flatMap((row) => [
-      ...localStableReferences([row.requirementRef], row.line, "coverage"),
-      ...localStableReferences(row.enforcedBy, row.line, "enforced-by"),
-      ...localStableReferences(row.provenBy, row.line, "proven-by"),
-      ...localStableReferences(row.openBy, row.line, "open-by"),
+      ...localStableReferences([row.requirementRef], row.line, "coverage", referenceContext),
+      ...localStableReferences(row.enforcedBy, row.line, "enforced-by", referenceContext),
+      ...localStableReferences(row.provenBy, row.line, "proven-by", referenceContext),
+      ...localStableReferences(row.openBy, row.line, "open-by", referenceContext),
     ]),
   ];
 
-  const name = specHeaders[0]?.match[1] ?? "";
   return {
     name,
     header,

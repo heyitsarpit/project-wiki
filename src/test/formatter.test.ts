@@ -27,6 +27,7 @@ test("every recoverable fixture has the same relative path under input and expec
 
 function semanticProjection(source: string) {
   const model = buildSpecModel(parseLayout(source));
+  const local = (value: string) => value.replaceAll(`@spec.${model.name}.`, "@");
   return {
     name: model.name,
     header: model.header,
@@ -34,7 +35,7 @@ function semanticProjection(source: string) {
       id,
       source: sources,
       must,
-      supersedes,
+      supersedes: supersedes.map(local),
     })),
     openItems: model.openItems.map(
       ({ kind, id, description, descriptionContinuations, assumes, outcomes }) => ({
@@ -54,7 +55,7 @@ function semanticProjection(source: string) {
     invariants: model.invariants.map(({ id, statement, requirementRefs }) => ({
       id,
       statement,
-      requirementRefs,
+      requirementRefs: requirementRefs.map(local),
     })),
     operations: model.operations.map((operation) => ({
       name: operation.name,
@@ -77,9 +78,9 @@ function semanticProjection(source: string) {
       : undefined,
     coverage: model.coverage.map((row) => ({
       requirementId: row.requirementId,
-      enforcedByText: row.enforcedByText,
-      provenBy: row.provenBy,
-      openBy: row.openBy,
+      enforcedByText: row.enforcedByText.map(local),
+      provenBy: row.provenBy.map(local),
+      openBy: row.openBy.map(local),
     })),
     attacks: model.attacks.map((attack) => ({
       id: attack.id,
@@ -116,6 +117,28 @@ test("mangled inputs reach their canonical goldens without changing the typed pr
       assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
     });
   }
+});
+
+test("formatter shortens qualified references that resolve inside the current Spec", async () => {
+  const source = await readFile(fixture("qualified-references", "input"), "utf8");
+  const formatted = formatSpec(source);
+
+  assert.match(formatted, /supersedes\s+\[@R1\]/);
+  assert.match(formatted, /@R1\s*\n/);
+  assert.match(formatted, /\[@R1, @R2\]/);
+  assert.match(formatted, /enforced-by\s+\[@I1\]/);
+  assert.match(formatted, /@plan\.RebuildWorkflow\.O1/);
+  assert.match(formatted, /@task\.RebuildWorkflow\.T1A23/);
+  assert.doesNotMatch(formatted, /@spec\.QualifiedReferences\./);
+});
+
+test("formatter preserves qualified reference text outside typed reference fields", async () => {
+  const source = (await readFile(fixture("qualified-references", "input"), "utf8")).replace(
+    "source the requirements introduce stable local declaration IDs",
+    "source @spec.QualifiedReferences.R1 appears here as prose",
+  );
+
+  assert.match(formatSpec(source), /source\s+@spec\.QualifiedReferences\.R1 appears here as prose/);
 });
 
 test("safely restores missing and inconsistent union bars", async () => {
@@ -241,13 +264,7 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       error.diagnostics.some((item) => item.code === "SECTION_ORDER"),
   );
   assert.throws(
-    () =>
-      formatSpec(
-        source.replace(
-          "proven-by    [@spec.TransactionExecution.T1]",
-          "proven-by    [@spec.TransactionExecution.T99]",
-        ),
-      ),
+    () => formatSpec(source.replace("proven-by    [@T1]", "proven-by    [@T99]")),
     (error: unknown) =>
       error instanceof SpecValidationError &&
       error.diagnostics.some((item) => item.code === "UNRESOLVED_REFERENCE"),
@@ -256,8 +273,8 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
     () =>
       formatSpec(
         source.replace(
-          "        proven-by    [@spec.TransactionExecution.T1]",
-          "        proven-by    [@spec.TransactionExecution.T1]\n        open-by      [@spec.TransactionExecution.RK1]",
+          "        proven-by    [@T1]",
+          "        proven-by    [@T1]\n        open-by      [@RK1]",
         ),
       ),
     (error: unknown) =>

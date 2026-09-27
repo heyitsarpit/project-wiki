@@ -39,6 +39,37 @@ function matching(nodes: readonly SpecLineNode[], pattern: RegExp): SpecLineNode
   return nodes.filter((node) => pattern.test(node.content.trim()));
 }
 
+function canonicalLocalReferences(value: string, model: SpecModel, line: number): string {
+  if (!model.name) return value;
+  const declarations = new Set(model.declarations.map(({ id }) => id));
+  const references = model.references.filter(
+    (reference) =>
+      reference.target.startsWith(`@spec.${model.name}.`) && declarations.has(reference.id),
+  );
+  const shorten = (text: string) =>
+    references.reduce((current, { target, id }) => {
+      const escapedTarget = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      return current.replace(new RegExp(`${escapedTarget}(?![A-Za-z0-9_-])`, "g"), `@${id}`);
+    }, text);
+
+  const arrayField = /^(\s*(?:supersedes|enforced-by|proven-by|open-by)\s+)(\[[^\]]*\])(.*)$/.exec(
+    value,
+  );
+  if (arrayField) return `${arrayField[1]}${shorten(arrayField[2]!)}${arrayField[3]}`;
+
+  const qualifiedCoverage = new RegExp(`^(\\s*)@spec\\.${model.name}\\.(R\\d+)(?=\\s|$)`).exec(
+    value,
+  );
+  if (qualifiedCoverage)
+    return value.replace(qualifiedCoverage[0], `${qualifiedCoverage[1]}@${qualifiedCoverage[2]}`);
+
+  if (model.invariants.some((invariant) => invariant.line === line)) {
+    const citation = /(\[[^\]]*\]\s*)$/.exec(value);
+    if (citation) return `${value.slice(0, citation.index)}${shorten(citation[1]!)}`;
+  }
+  return value;
+}
+
 function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   const indentation = new Map<number, number>();
   const content = new Map<number, string>();
@@ -290,7 +321,10 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         break;
       }
       case "coverage": {
-        const rows = matching(entries, /^@spec\.[^\s]+(?:\s|$)/);
+        const rows = matching(
+          entries,
+          /^@(?:spec\.[A-Za-z][A-Za-z0-9_-]*\.(?:FB|RK|ST|R|Q|I|A|T)\d+|(?:FB|RK|ST|R|Q|I|A|T)\d+)(?:\s|$)/,
+        );
         separate(rows);
         for (const row of rows) {
           setLine(row, 4);
@@ -321,7 +355,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   const lineOffset = (layout.lines[0]?.number ?? 1) - 1;
   for (let index = 0; index < sourceLines.length; index += 1) {
     const lineNumber = index + 1 + lineOffset;
-    const original = sourceLines[index]!.trimEnd();
+    const original = canonicalLocalReferences(sourceLines[index]!.trimEnd(), model, lineNumber);
     if (!original.trim()) {
       if (rendered.length && rendered.at(-1) !== "") rendered.push("");
       continue;
@@ -331,7 +365,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     }
     if (separators.has(lineNumber) && rendered.length && rendered.at(-1) !== "") rendered.push("");
     const indent = indentation.get(lineNumber);
-    const text = content.get(lineNumber) ?? original.trimStart();
+    const text = canonicalLocalReferences(
+      content.get(lineNumber) ?? original.trimStart(),
+      model,
+      lineNumber,
+    );
     rendered.push(`${" ".repeat(indent ?? 0)}${text}`);
   }
   while (rendered.length && rendered[0] === "") rendered.shift();

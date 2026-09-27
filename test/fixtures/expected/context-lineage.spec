@@ -86,12 +86,12 @@ owner ContextCoordinator
     state     RegisteredContextNode.lineage and RegisteredContextNode.debt
 
     invariants
-        I1 each lineage key equals its cut identity key and each revision is a non-negative safe integer [@spec.ContextLineage.R2]
-        I2 one lineage has at most one cut per actor key; provider paths join only at an exact identity and revision [@spec.ContextLineage.R1]
-        I3 no consumer appears in its own lineage [@spec.ContextLineage.R2]
-        I4 a debt cut is removed only when coverage has the same identity and a sufficient revision [@spec.ContextLineage.R3]
-        I5 newly inherited requirements come only from the provider's current ancestry [@spec.ContextLineage.R4]
-        I6 a failed reconciliation leaves its input lineage and debt unchanged [@spec.ContextLineage.R5]
+        I1 each lineage key equals its cut identity key and each revision is a non-negative safe integer [@R2]
+        I2 one lineage has at most one cut per actor key; provider paths join only at an exact identity and revision [@R1]
+        I3 no consumer appears in its own lineage [@R2]
+        I4 a debt cut is removed only when coverage has the same identity and a sufficient revision [@R3]
+        I5 newly inherited requirements come only from the provider's current ancestry [@R4]
+        I6 a failed reconciliation leaves its input lineage and debt unchanged [@R5]
 
 operations
     reconcileContextLineage(consumer, previous, providers) -> ContextLineage
@@ -225,29 +225,29 @@ realization effect-v4
     failures       Result carries expected reconciliation diagnostics without introducing effects into pure trie operations
 
 coverage
-    @spec.ContextLineage.R1
-        enforced-by  [@spec.ContextLineage.I2], reconcileContextLineage steps 2-3
-        proven-by    [@spec.ContextLineage.T1]
+    @R1
+        enforced-by  [@I2], reconcileContextLineage steps 2-3
+        proven-by    [@T1]
 
-    @spec.ContextLineage.R2
-        enforced-by  [@spec.ContextLineage.I1, @spec.ContextLineage.I3], reconcileContextLineage steps 1 and 4
-        proven-by    [@spec.ContextLineage.T2]
+    @R2
+        enforced-by  [@I1, @I3], reconcileContextLineage steps 1 and 4
+        proven-by    [@T2]
 
-    @spec.ContextLineage.R3
-        enforced-by  [@spec.ContextLineage.I4], reconcileContextEdgeDebt steps 1-3
-        proven-by    [@spec.ContextLineage.T3, @spec.ContextLineage.T4]
+    @R3
+        enforced-by  [@I4], reconcileContextEdgeDebt steps 1-3
+        proven-by    [@T3, @T4]
 
-    @spec.ContextLineage.R4
-        enforced-by  [@spec.ContextLineage.I5], reconcileOwnedContextDebtBatch step 2
-        open-by      [@spec.ContextLineage.RK2]
+    @R4
+        enforced-by  [@I5], reconcileOwnedContextDebtBatch step 2
+        open-by      [@RK2]
 
-    @spec.ContextLineage.R5
-        enforced-by  [@spec.ContextLineage.I6], private root ownership, and copy-on-write reconciliation
-        proven-by    [@spec.ContextLineage.T1, @spec.ContextLineage.T2, @spec.ContextLineage.T8]
+    @R5
+        enforced-by  [@I6], private root ownership, and copy-on-write reconciliation
+        proven-by    [@T1, @T2, @T8]
 
-    @spec.ContextLineage.R6
+    @R6
         enforced-by  persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
-        proven-by    [@spec.ContextLineage.T5, @spec.ContextLineage.T6]
+        proven-by    [@T5, @T6]
 
 attacks
     A1 two provider branches attest different revisions for the same actor

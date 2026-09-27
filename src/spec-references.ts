@@ -9,10 +9,94 @@ export interface QualifiedReference {
   readonly specObjectKind?: SpecObjectKind;
 }
 
+export interface ReferenceContext {
+  readonly artifactKind: ArtifactKind;
+  readonly artifactId: string;
+}
+
+export interface LocalReferenceSyntax {
+  readonly target: string;
+  readonly scope: "local";
+  readonly objectId: string;
+  readonly candidateArtifacts: readonly ArtifactKind[];
+}
+
+export type ReferenceSyntax = QualifiedReference | LocalReferenceSyntax;
+
 const identifier = "[A-Za-z][A-Za-z0-9_-]*";
 const specObjectId = "(?:FB|RK|ST|R|Q|I|A|T)\\d+";
 const planObjectId = "(?:O|D|C|Q)\\d+";
 const orderedKey = "\\d+(?:[A-Za-z]\\d*)*";
+const taskObjectId = new RegExp(`^T${orderedKey}$`);
+
+function localReferenceSyntax(target: string): LocalReferenceSyntax | undefined {
+  const match = /^@((?:FB|RK|ST|R|Q|I|A)\d+|T\d+(?:[A-Za-z]\d*)*|[ODC]\d+)$/.exec(target);
+  if (!match) return undefined;
+  const objectId = match[1]!;
+  const candidateArtifacts: ArtifactKind[] = [];
+  if (new RegExp(`^(?:${specObjectId})$`).test(objectId)) candidateArtifacts.push("spec");
+  if (new RegExp(`^(?:${planObjectId})$`).test(objectId)) candidateArtifacts.push("plan");
+  if (taskObjectId.test(objectId)) candidateArtifacts.push("task");
+  return { target, scope: "local", objectId, candidateArtifacts };
+}
+
+function bindLocalReference(
+  reference: LocalReferenceSyntax,
+  context: ReferenceContext,
+): QualifiedReference | undefined {
+  if (!reference.candidateArtifacts.includes(context.artifactKind)) return undefined;
+  if (context.artifactKind === "spec") {
+    const specKind = /^(FB|RK|ST|R|Q|I|A|T)\d+$/.exec(reference.objectId)?.[1] as
+      | SpecObjectKind
+      | undefined;
+    return specKind
+      ? {
+          target: reference.target,
+          artifactKind: "spec",
+          artifactId: context.artifactId,
+          objectId: reference.objectId,
+          specObjectKind: specKind,
+        }
+      : undefined;
+  }
+  if (
+    context.artifactKind === "plan" &&
+    new RegExp(`^(?:${planObjectId})$`).test(reference.objectId)
+  ) {
+    return {
+      target: reference.target,
+      artifactKind: "plan",
+      artifactId: context.artifactId,
+      objectId: reference.objectId,
+    };
+  }
+  if (context.artifactKind === "task" && taskObjectId.test(reference.objectId)) {
+    return {
+      target: reference.target,
+      artifactKind: "task",
+      artifactId: context.artifactId,
+      objectId: reference.objectId,
+    };
+  }
+  return undefined;
+}
+
+export function parseReference(value: string): ReferenceSyntax | undefined;
+export function parseReference(
+  value: string,
+  context: ReferenceContext,
+): QualifiedReference | undefined;
+export function parseReference(
+  value: string,
+  context?: ReferenceContext,
+): ReferenceSyntax | undefined {
+  const target = value.trim();
+  const qualified = parseQualifiedReference(target);
+  if (qualified) return qualified;
+  const local = localReferenceSyntax(target);
+  if (!local) return undefined;
+  return context ? bindLocalReference(local, context) : local;
+}
 
 export function parseQualifiedReference(value: string): QualifiedReference | undefined {
   const target = value.trim();
@@ -42,7 +126,15 @@ export function parseQualifiedReference(value: string): QualifiedReference | und
   return undefined;
 }
 
-export function parseReferenceArray(value: string): QualifiedReference[] | undefined {
+export function parseReferenceArray(value: string): QualifiedReference[] | undefined;
+export function parseReferenceArray(
+  value: string,
+  context: ReferenceContext,
+): QualifiedReference[] | undefined;
+export function parseReferenceArray(
+  value: string,
+  context?: ReferenceContext,
+): QualifiedReference[] | undefined {
   const match = /^\[\s*(.*?)\s*\]$/.exec(value.trim());
   if (!match) return undefined;
   const body = match[1]!.trim();
@@ -50,7 +142,9 @@ export function parseReferenceArray(value: string): QualifiedReference[] | undef
 
   const targets = body.split(",").map((target) => target.trim());
   if (targets.some((target) => !target)) return undefined;
-  const references = targets.map(parseQualifiedReference);
+  const references = targets.map((target) =>
+    context ? parseReference(target, context) : parseQualifiedReference(target),
+  );
   return references.every((reference) => reference !== undefined)
     ? (references as QualifiedReference[])
     : undefined;
@@ -61,10 +155,30 @@ export function parseReferenceArrayPrefix(value: string):
       readonly references: QualifiedReference[];
       readonly suffix: string;
     }
+  | undefined;
+export function parseReferenceArrayPrefix(
+  value: string,
+  context: ReferenceContext,
+):
+  | {
+      readonly references: QualifiedReference[];
+      readonly suffix: string;
+    }
+  | undefined;
+export function parseReferenceArrayPrefix(
+  value: string,
+  context?: ReferenceContext,
+):
+  | {
+      readonly references: QualifiedReference[];
+      readonly suffix: string;
+    }
   | undefined {
   const match = /^\s*(\[[^\]]*\])(?:\s*,\s*(.*))?\s*$/.exec(value);
   if (!match) return undefined;
-  const references = parseReferenceArray(match[1]!);
+  const references = context
+    ? parseReferenceArray(match[1]!, context)
+    : parseReferenceArray(match[1]!);
   return references ? { references, suffix: match[2] ?? "" } : undefined;
 }
 

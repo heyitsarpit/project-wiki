@@ -93,7 +93,7 @@ async function writeRepositoryFile(root: string, path: string, source: string): 
   await writeFile(absolutePath, source, "utf8");
 }
 
-test("one-time migration qualifies local references and preserves existing mixed arrays", async () => {
+test("one-time migration uses bare local references and preserves existing mixed arrays", async () => {
   const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-success-"));
   try {
     const input = await readFile(inputFixture, "utf8");
@@ -105,6 +105,7 @@ test("one-time migration qualifies local references and preserves existing mixed
     assert.deepEqual(result.diagnostics, []);
     assert.equal(result.written, true);
     assert.equal(result.preview.length, 1);
+    assert.doesNotMatch(result.preview[0]!.after ?? "", /@spec\.MigrationSlice\./);
     assert.equal(await readFile(join(root, "src/MigrationSlice.spec"), "utf8"), expected);
 
     const secondRun = await migrateSpecReferences(root);
@@ -453,7 +454,7 @@ test("preflight rejects an existing local reference with the wrong source scope"
       .replace(/^spec MigrationSlice\n/, "spec OtherSpec\n")
       .replaceAll("@spec.MigrationSlice.", "@spec.OtherSpec.");
     const input = (await readFile(expectedFixture, "utf8")).replace(
-      "supersedes [@spec.MigrationSlice.R1]",
+      "supersedes [@R1]",
       "supersedes [@spec.OtherSpec.R1]",
     );
     await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
