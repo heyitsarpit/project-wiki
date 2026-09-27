@@ -1,0 +1,273 @@
+{
+  "scenarios": [
+    {
+      "name": "create-spec-human-and-index",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "NewSpec",
+        "--path",
+        "specs/team/NewSpec.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=observed behavior",
+        "--set",
+        "location=src/new.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {}
+    },
+    {
+      "name": "create-spec-json-mixed-derives-multiline-same-basename",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "MixedSpec",
+        "--path",
+        "specs/team/Feature.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=migration",
+        "--set",
+        "location=src/feature.ts",
+        "--set",
+        "DERIVES_FROM=[@plan.SourcePlan.O1, @task.SourceEpic.T1]",
+        "--file",
+        "body=-",
+        "--root",
+        "$ROOT",
+        "--json"
+      ],
+      "stdin": "tests\n    T1 a test links both repository artifact kinds\n",
+      "files": {
+        "docs/Feature.spec": "spec ExistingSpec\nstatus proposed\nbasis test\nlocation docs\n",
+        "spec.index": "docs/Feature.spec\n",
+        "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Resolve a mixed spec reference.\n    outcomes\n        O1 Keep a stable source outcome.\n",
+        "workflow/tasks/SourceEpic/epic.task": "epic SourceEpic\n    title Source epic\n    status active\n",
+        "workflow/tasks/SourceEpic/P1.task": "phase P1\n    title Source phase\n\n    tasks\n        T1\n            title Source task\n            status open\n            priority P2\n"
+      }
+    },
+    {
+      "name": "create-spec-refuses-missing-index",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "MissingIndex",
+        "--path",
+        "specs/MissingIndex.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "missingIndex": true
+    },
+    {
+      "name": "create-spec-refuses-stale-index",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "StaleIndex",
+        "--path",
+        "specs/StaleIndex.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "files": { "spec.index": "ghost.spec\n" }
+    },
+    {
+      "name": "create-spec-refuses-duplicate-id",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "Collision",
+        "--path",
+        "specs/new/Candidate.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "specs/old/Existing.spec": "spec Collision\nstatus proposed\nbasis test\nlocation old\n",
+        "spec.index": "specs/old/Existing.spec\n"
+      }
+    },
+    {
+      "name": "create-spec-refuses-path-collision",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "OtherId",
+        "--path",
+        "specs/occupied.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "files": {
+        "specs/occupied.spec": "spec Existing\nstatus proposed\nbasis test\nlocation old\n",
+        "spec.index": "specs/occupied.spec\n"
+      }
+    },
+    {
+      "name": "create-spec-validates-mixed-derives-from-targets",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "BadReferences",
+        "--path",
+        "specs/BadReferences.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--set",
+        "DERIVES_FROM=[@plan.Missing.O1, @task.Missing.T1]",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "create-spec-rejects-invalid-id",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "bad id",
+        "--path",
+        "specs/Invalid.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "create-spec-rejects-path-escape",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "Escape",
+        "--path",
+        "../escape.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ]
+    },
+    {
+      "name": "create-spec-rejects-symlink-parent",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "Symlinked",
+        "--path",
+        "linked/escape.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "symlinkParent": true
+    },
+    {
+      "name": "create-spec-lock-failure-preserves-index",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "Locked",
+        "--path",
+        "specs/Locked.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "lockStateHome": "file"
+    },
+    {
+      "name": "create-spec-transaction-rollback-preserves-index",
+      "args": [
+        "write",
+        "create",
+        "spec",
+        "--id",
+        "Atomic",
+        "--path",
+        "specs/Atomic.spec",
+        "--set",
+        "status=proposed",
+        "--set",
+        "basis=test",
+        "--set",
+        "location=src/test.ts",
+        "--root",
+        "$ROOT"
+      ],
+      "transactionFailure": true
+    }
+  ]
+}

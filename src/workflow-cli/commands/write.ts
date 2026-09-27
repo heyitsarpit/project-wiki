@@ -3,6 +3,7 @@ import { Command } from "effect/unstable/cli";
 
 import { makeCreatePlanEpicCommand } from "./write-create-plan-epic.js";
 import { makeCreatePhaseCommand, makeCreateTaskCommand } from "./write-create-phase-task.js";
+import { makeCreateSpecCommand } from "./write-create-spec.js";
 import { unimplementedHandler, workflow } from "../context.js";
 import type { CliExecutionState } from "../context.js";
 
@@ -18,6 +19,7 @@ export function makeWriteCommand(state: CliExecutionState) {
       makeCreatePlanEpicCommand(state, [
         makeCreatePhaseCommand(state),
         makeCreateTaskCommand(state),
+        makeCreateSpecCommand(state),
       ]),
     ]),
   );

@@ -1,0 +1,98 @@
+{
+  "scenarios": [
+    {
+      "name": "create-spec-human-and-index",
+      "status": 0,
+      "stdout": "Created spec @spec.NewSpec at specs/team/NewSpec.spec.\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "spec.index": "specs/team/NewSpec.spec\n",
+        "specs/team/NewSpec.spec": "spec NewSpec\nstatus    proposed\nbasis     observed behavior\nlocation  src/new.ts\n"
+      },
+      "createdDirectories": ["specs/team"]
+    },
+    {
+      "name": "create-spec-json-mixed-derives-multiline-same-basename",
+      "status": 0,
+      "stdout": "{\"ok\":true,\"command\":\"write create spec\",\"id\":\"@spec.MixedSpec\",\"path\":\"specs/team/Feature.spec\"}\n",
+      "stderr": "",
+      "repositoryState": "changed-files",
+      "changedFiles": {
+        "spec.index": "docs/Feature.spec\nspecs/team/Feature.spec\n",
+        "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nDERIVES_FROM  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1 a test links both repository artifact kinds\n"
+      },
+      "createdDirectories": ["specs/team"]
+    },
+    {
+      "name": "create-spec-refuses-missing-index",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 1 diagnostic:\nspec.index:1: SPEC_INDEX_MISSING: spec.index is missing; run workflow repair index.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-refuses-stale-index",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 1 diagnostic:\nspec.index:1: SPEC_INDEX_STALE: spec.index does not match discovered .spec paths; run workflow repair index.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-refuses-duplicate-id",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: spec ID Collision already exists at specs/old/Existing.spec.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-refuses-path-collision",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Conflict: spec path already exists at specs/occupied.spec.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-validates-mixed-derives-from-targets",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Repository check found 2 diagnostics:\nspecs/BadReferences.spec:5: UNRESOLVED_PLAN_REFERENCE: Plan reference @plan.Missing.O1 does not resolve.\nspecs/BadReferences.spec:5: UNRESOLVED_TASK_REFERENCE: Task reference @task.Missing.T1 does not resolve.\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-rejects-invalid-id",
+      "status": 2,
+      "stdout": "",
+      "stderr": "Invalid spec ID \"bad id\".\nUsage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--file body=<path|->]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-rejects-path-escape",
+      "status": 2,
+      "stdout": "",
+      "stderr": "Invalid spec path \"../escape.spec\".\nUsage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set DERIVES_FROM=<array>] [--file body=<path|->]\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-rejects-symlink-parent",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Mutation parent must be a real directory: linked\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-lock-failure-preserves-index",
+      "status": 1,
+      "stdout": "",
+      "stderr": "ENOTDIR: not a directory, mkdir '$TMP/state home/workflow/locks'\n",
+      "repositoryState": "unchanged"
+    },
+    {
+      "name": "create-spec-transaction-rollback-preserves-index",
+      "status": 1,
+      "stdout": "",
+      "stderr": "Injected target-install failure.\n",
+      "repositoryState": "unchanged"
+    }
+  ]
+}

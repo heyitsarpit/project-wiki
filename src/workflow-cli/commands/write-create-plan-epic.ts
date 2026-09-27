@@ -575,16 +575,19 @@ export function makeCreatePlanEpicCommand(
             {
               ok: true,
               command: "write create help",
-              usage: "workflow write create <plan|epic|phase|task> ...",
+              usage: "workflow write create <plan|epic|phase|task|spec> ...",
             },
             options,
-            "Usage: workflow write create <plan|epic|phase|task> ...\n",
+            "Usage: workflow write create <plan|epic|phase|task|spec> ...\n",
           );
         })
       ) {
         return;
       }
-      state.exitCode = usageError("Usage: workflow write create <plan|epic> ...", "");
+      state.exitCode = usageError(
+        "Usage: workflow write create <plan|epic|phase|task|spec> ...",
+        "",
+      );
     }),
   ).pipe(
     Command.withSubcommands([

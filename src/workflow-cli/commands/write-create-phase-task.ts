@@ -17,7 +17,6 @@ import {
 import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
 import { withRepositoryLock } from "../../repository-lock.js";
 import { formatPhaseTasks, parsePhaseTasks } from "../../workflow-artifacts.js";
-import type { PhaseTasksModel } from "../../workflow-schema.js";
 import {
   usageError,
   versionOrHelp,
