@@ -4,7 +4,7 @@
     {
       "id": "code-spec",
       "grammar": "src/language/code-spec.langium",
-      "fileExtensions": [".spec"]
+      "fileExtensions": [".spec", ".plan", ".task"]
     }
   ],
   "out": "src/language/generated"

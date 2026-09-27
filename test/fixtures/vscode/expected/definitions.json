@@ -1,0 +1,37 @@
+[
+  {
+    "reference": "@spec.AlphaSpec.R1",
+    "path": "specs/a/Shared.spec",
+    "line": 18,
+    "startCharacter": 4,
+    "endCharacter": 6
+  },
+  {
+    "reference": "@spec.BetaSpec.R1",
+    "path": "specs/z/Shared.spec",
+    "line": 19,
+    "startCharacter": 4,
+    "endCharacter": 6
+  },
+  {
+    "reference": "@plan.RebuildWorkflow",
+    "path": "workflow/plans/RebuildWorkflow.plan",
+    "line": 1,
+    "startCharacter": 5,
+    "endCharacter": 20
+  },
+  {
+    "reference": "@plan.RebuildWorkflow.O1",
+    "path": "workflow/plans/RebuildWorkflow.plan",
+    "line": 7,
+    "startCharacter": 8,
+    "endCharacter": 10
+  },
+  {
+    "reference": "@task.RebuildWorkflow.T1A",
+    "path": "workflow/tasks/RebuildWorkflow/P1.task",
+    "line": 4,
+    "startCharacter": 8,
+    "endCharacter": 11
+  }
+]

@@ -1,0 +1,62 @@
+{
+  "name": "workflow-language-support",
+  "displayName": "Workflow and Spec",
+  "version": "0.1.0",
+  "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
+  "categories": [
+    "Programming Languages"
+  ],
+  "publisher": "workflow-spec",
+  "files": [
+    "dist/**",
+    "syntaxes/**",
+    "language-configuration.json",
+    "package.json",
+    "README.md"
+  ],
+  "type": "module",
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "code-spec",
+        "aliases": [
+          "Workflow",
+          "Workflow Spec"
+        ],
+        "extensions": [
+          ".spec",
+          ".plan",
+          ".task"
+        ],
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "workflow-index",
+        "aliases": [
+          "Workflow Index"
+        ],
+        "filenames": [
+          "spec.index"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "code-spec",
+        "scopeName": "source.workflow-artifact",
+        "path": "./syntaxes/workflow.tmLanguage.json"
+      }
+    ]
+  },
+  "activationEvents": [
+    "onLanguage:code-spec",
+    "onLanguage:workflow-index"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "engines": {
+    "vscode": "^1.91.0"
+  }
+}

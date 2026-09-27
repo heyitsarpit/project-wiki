@@ -1,0 +1,8 @@
+plan RebuildWorkflow
+    title Rebuild the workflow
+    status active
+    goal
+        Keep artifact files readable.
+    outcomes
+        O1 Stable IDs resolve to declarations.
+            References use logical IDs.

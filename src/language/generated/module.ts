@@ -9,7 +9,7 @@ import { CodeSpecGrammar } from './grammar.js';
 
 export const CodeSpecLanguageMetaData = {
     languageId: 'code-spec',
-    fileExtensions: ['.spec'],
+    fileExtensions: ['.spec', '.plan', '.task'],
     caseInsensitive: false,
     mode: 'development'
 } as const satisfies LanguageMetaData;
