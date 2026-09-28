@@ -46,6 +46,8 @@ export interface WorkflowArtifactDiagnostic {
   readonly filePath: string;
   readonly line: number;
   readonly message: string;
+  readonly start?: number;
+  readonly end?: number;
 }
 
 export interface WorkflowArtifactResult<T> {
@@ -494,14 +496,15 @@ export function analyzePlanArtifact(
   observer?: WorkflowArtifactCodecObserver,
 ): WorkflowArtifactAnalysis<PlanModel> {
   const parsed = parsePlanInternal(source, filePath, observer);
+  const diagnostics = locateWorkflowDiagnostics(
+    parsed.layout,
+    parsed.result.diagnostics,
+  );
   return {
     layout: parsed.layout,
     model: parsed.result.model,
-    diagnostics: parsed.result.diagnostics,
-    formatted:
-      parsed.result.diagnostics.length === 0
-        ? formatParsedPlan(parsed)
-        : undefined,
+    diagnostics,
+    formatted: diagnostics.length === 0 ? formatParsedPlan(parsed) : undefined,
   };
 }
 
@@ -1655,17 +1658,31 @@ function formatArtifact(parsed: InternalArtifactResult<unknown>): string {
   return `${output}\n`;
 }
 
+function locateWorkflowDiagnostics(
+  layout: ParsedLayout,
+  diagnostics: readonly WorkflowArtifactDiagnostic[],
+): WorkflowArtifactDiagnostic[] {
+  const lineByNumber = new Map(layout.lines.map((line) => [line.number, line]));
+  return diagnostics.map((diagnostic) => {
+    const line = lineByNumber.get(diagnostic.line);
+    return line
+      ? { ...diagnostic, start: line.span.start, end: line.span.end }
+      : diagnostic;
+  });
+}
+
 function analyzeWorkflowArtifact<T>(
   parsed: InternalArtifactResult<T>,
 ): WorkflowArtifactAnalysis<T> {
+  const diagnostics = locateWorkflowDiagnostics(
+    parsed.layout,
+    parsed.result.diagnostics,
+  );
   return {
     layout: parsed.layout,
     model: parsed.result.model,
-    diagnostics: parsed.result.diagnostics,
-    formatted:
-      parsed.result.diagnostics.length === 0
-        ? formatArtifact(parsed)
-        : undefined,
+    diagnostics,
+    formatted: diagnostics.length === 0 ? formatArtifact(parsed) : undefined,
   };
 }
 

@@ -105,6 +105,27 @@ test("the Plan codec analyzes a paired artifact once and preserves multiline tex
   assert.equal(formatPlan(analysis.formatted!, planRepoPath), expected);
 });
 
+test("workflow codec diagnostics point to the source line in their artifact", () => {
+  const source = "plan Broken\n  title\n";
+  const analysis = analyzePlanArtifact(source, "workflow/plans/Broken.plan");
+
+  assert.ok(analysis.diagnostics.length > 0);
+  for (const diagnostic of analysis.diagnostics) {
+    const line = analysis.layout.lines.find(
+      (candidate) => candidate.number === diagnostic.line,
+    )!;
+    assert.equal(diagnostic.filePath, "workflow/plans/Broken.plan");
+    assert.deepEqual(
+      { start: diagnostic.start, end: diagnostic.end },
+      line.span,
+    );
+    assert.equal(
+      source.slice(diagnostic.start, diagnostic.end),
+      `${line.indentation}${line.content}`,
+    );
+  }
+});
+
 test("the Task codec analyzes paired Epic and phase artifacts once", async (t) => {
   await t.test("Epic", async () => {
     const source = await readFile(

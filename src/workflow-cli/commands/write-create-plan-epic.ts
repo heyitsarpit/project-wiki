@@ -19,10 +19,8 @@ import {
 import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
 import { withRepositoryLock } from "../../repository-lock.js";
 import {
-  formatEpicTask,
-  formatPlan,
-  parseEpicTask,
-  parsePlan,
+  analyzeEpicArtifact,
+  analyzePlanArtifact,
 } from "../../workflow-artifacts.js";
 import {
   usageError,
@@ -426,9 +424,8 @@ async function createArtifact(
     let proposed: RepositoryDiscovery;
     let content: string;
     if (kind === "plan") {
-      const parsed = parsePlan(source, path);
-      content =
-        parsed.diagnostics.length === 0 ? formatPlan(source, path) : source;
+      const parsed = analyzePlanArtifact(source, path);
+      content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
       proposed = {
         ...discovery,
         plans: [
@@ -446,9 +443,8 @@ async function createArtifact(
         ],
       };
     } else {
-      const parsed = parseEpicTask(source, path);
-      content =
-        parsed.diagnostics.length === 0 ? formatEpicTask(source, path) : source;
+      const parsed = analyzeEpicArtifact(source, path);
+      content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
       proposed = {
         ...discovery,
         epics: [
