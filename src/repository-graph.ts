@@ -731,6 +731,8 @@ interface QueryIndex {
   readonly unresolvedEpicBlockerStateById: Map<string, boolean>;
 }
 
+const checkedQueryIndexes = new WeakMap<object, QueryIndex>();
+
 function countBy<T>(
   values: readonly T[],
   keyOf: (value: T) => string,
@@ -776,19 +778,13 @@ function queryIndex(discovery: RepositoryDiscovery): QueryIndex {
   };
 }
 
-const checkedQueryIndexes = new WeakMap<
-  CheckedRepositorySnapshot,
-  QueryIndex
->();
-
-function queryIndexForCheckedSnapshot(
-  checked: CheckedRepositorySnapshot,
-  snapshot: NonNullable<ReturnType<typeof readCheckedRepositorySnapshot>>,
+function queryIndexForChecked(
+  snapshot: ReturnType<typeof checkedRepositoryData>,
 ): QueryIndex {
-  const cached = checkedQueryIndexes.get(checked);
+  const cached = checkedQueryIndexes.get(snapshot);
   if (cached) return cached;
   const index = queryIndex(snapshot.discovery);
-  checkedQueryIndexes.set(checked, index);
+  checkedQueryIndexes.set(snapshot, index);
   return index;
 }
 
@@ -990,7 +986,7 @@ export function getTaskReadinessSummaries(
 ): TaskReadinessSummary[] {
   const snapshot = checkedRepositoryData(checked);
   const date = asOfDate(asOf);
-  const index = queryIndexForCheckedSnapshot(checked, snapshot);
+  const index = queryIndexForChecked(snapshot);
   const entries = [...index.tasks.values()].sort(
     (left, right) =>
       compareRepositoryText(left.epicId, right.epicId) ||
@@ -1023,7 +1019,7 @@ export function getTaskReadinessDetail(
 ): TaskReadiness | undefined {
   const snapshot = checkedRepositoryData(checked);
   const date = asOfDate(asOf);
-  const index = queryIndexForCheckedSnapshot(checked, snapshot);
+  const index = queryIndexForChecked(snapshot);
   const entry = index.tasks.get(key(epicId, taskId));
   if (!entry) return undefined;
   return readinessFor(entry, index, date);
@@ -1168,7 +1164,7 @@ export function getEpicProgressDetail(
   epicId: string,
 ): TaskProgress | undefined {
   const snapshot = checkedRepositoryData(checked);
-  const index = queryIndexForCheckedSnapshot(checked, snapshot);
+  const index = queryIndexForChecked(snapshot);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
   const entries = [...index.tasks.values()].filter(
     (entry) => entry.epicId === epicId,
@@ -1207,7 +1203,7 @@ export function getPhaseProgressDetail(
     ({ model }) => model.epicId === epicId && model.id === phaseId,
   );
   if (!matchingPhase) return undefined;
-  const index = queryIndexForCheckedSnapshot(checked, snapshot);
+  const index = queryIndexForChecked(snapshot);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
   const entries = [...index.tasks.values()].filter(
     (entry) => entry.epicId === epicId && entry.phaseId === phaseId,

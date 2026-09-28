@@ -19,6 +19,7 @@ import {
   getPhaseProgressDetail,
   getTaskReadinessDetail,
   getTaskReadinessSummaries,
+  InvalidRepositoryError,
 } from "../repository-graph.js";
 import type { CheckedRepositorySnapshot } from "../checked-repository.js";
 
@@ -248,36 +249,28 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
       },
     ],
   );
-  assert.throws(
-    () => getTaskReadinessSummaries(checked),
-    (error: unknown) => {
-      assert.equal((error as Error).name, "InvalidRepositoryError");
-      assert.deepEqual(
-        (error as { diagnostics: readonly { code: string }[] }).diagnostics,
-        checked.result.diagnostics,
-      );
-      return true;
-    },
-  );
-  const invalidReads = [
-    () => getTaskReadinessDetail(checked, "Demo", "T1"),
-    () => getEpicProgressDetail(checked, "Demo"),
-    () => getPhaseProgressDetail(checked, "Demo", "P1"),
-  ];
   const instrumentation = instrumentGraphOperations();
+  const errors: unknown[] = [];
   try {
-    for (const read of invalidReads) {
-      assert.throws(read, (error: unknown) => {
-        assert.equal((error as Error).name, "InvalidRepositoryError");
-        assert.deepEqual(
-          (error as { diagnostics: readonly unknown[] }).diagnostics,
-          checked.result.diagnostics,
-        );
-        return true;
-      });
+    for (const read of [
+      () => getTaskReadinessSummaries(checked),
+      () => getTaskReadinessDetail(checked, "Demo", "T1"),
+      () => getEpicProgressDetail(checked, "Demo"),
+      () => getPhaseProgressDetail(checked, "Demo", "P1"),
+    ]) {
+      try {
+        read();
+      } catch (error) {
+        errors.push(error);
+      }
     }
   } finally {
     instrumentation.restore();
+  }
+  assert.equal(errors.length, 4, "invalid reads return no partial results");
+  for (const error of errors) {
+    assert.ok(error instanceof InvalidRepositoryError);
+    assert.deepEqual(error.diagnostics, checked.result.diagnostics);
   }
   assert.equal(
     instrumentation.counts.flatMapCalls,
