@@ -25,7 +25,6 @@ export interface FileChange {
 }
 
 export type FileTransactionPreflightCode =
-  | "CREATE_DIRECTORY_COUNT_UNSUPPORTED"
   | "CREATE_DIRECTORY_NESTED"
   | "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT"
   | "CREATE_DIRECTORY_MODE_SCOPE_UNSUPPORTED"
@@ -90,6 +89,15 @@ interface TemporaryWritableDirectory {
 interface CreatedDirectory {
   readonly absolutePath: string;
   readonly allowedModes: Set<number>;
+  identity?: { readonly dev: number; readonly ino: number };
+}
+
+function isAtOrBelow(ancestor: string, candidate: string): boolean {
+  const path = relative(ancestor, candidate);
+  return (
+    path === "" ||
+    (path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path))
+  );
 }
 
 function relativePath(path: string): string {
@@ -136,13 +144,33 @@ async function checkParents(
         error.code === "ENOENT" &&
         allowedMissingParents?.has(current)
       ) {
-        if (current !== parentPath) {
-          throw new FileTransactionPreflightError(
-            "CREATE_DIRECTORY_NESTED",
-            `Only the immediate target parent may be created: ${current}`,
-          );
+        let missing = current;
+        const remaining = relative(current, parentPath)
+          .split(sep)
+          .filter(Boolean);
+        for (const segment of remaining) {
+          missing = join(missing, segment);
+          if (!allowedMissingParents.has(missing)) {
+            throw new FileTransactionPreflightError(
+              "CREATE_DIRECTORY_NESTED",
+              `Every missing target ancestor must be requested for creation: ${missing}`,
+            );
+          }
         }
         return;
+      }
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ENOENT" &&
+        [...(allowedMissingParents ?? [])].some((directory) =>
+          isAtOrBelow(directory, current),
+        )
+      ) {
+        throw new FileTransactionPreflightError(
+          "CREATE_DIRECTORY_NESTED",
+          `Every missing target ancestor must be requested for creation: ${current}`,
+        );
       }
       throw error;
     }
@@ -167,12 +195,6 @@ async function preflight(
   readonly createDirectoryMode?: number;
   readonly temporarilyWritableDirectory?: TemporaryWritableDirectory;
 }> {
-  if (createDirectories.length > 1) {
-    throw new FileTransactionPreflightError(
-      "CREATE_DIRECTORY_COUNT_UNSUPPORTED",
-      "A file transaction may create at most one directory.",
-    );
-  }
   if (createDirectoryMode !== undefined) {
     if (createDirectories.length !== 1) {
       throw new FileTransactionPreflightError(
@@ -198,8 +220,13 @@ async function preflight(
     if (directoryPaths.has(path))
       throw new Error(`Duplicate transaction directory: ${path}`);
     directoryPaths.add(path);
+  }
+  const allowedMissingParents = new Set(
+    [...directoryPaths].map((path) => resolve(root, ...path.split("/"))),
+  );
+  for (const path of directoryPaths) {
     const absolutePath = resolve(root, ...path.split("/"));
-    await checkParents(root, absolutePath);
+    await checkParents(root, absolutePath, allowedMissingParents);
     try {
       const details = await lstat(absolutePath);
       if (details.isSymbolicLink() || !details.isDirectory()) {
@@ -218,33 +245,34 @@ async function preflight(
     }
     directories.push(absolutePath);
   }
-  const requestedDirectory = directories[0];
-  const requestedRelativeDirectory = createDirectories[0];
-  if (
-    requestedDirectory !== undefined &&
-    requestedRelativeDirectory !== undefined
-  ) {
-    const targetParents = changes.map(({ path }) =>
-      dirname(resolve(root, ...relativePath(path).split("/"))),
-    );
-    if (!targetParents.includes(requestedDirectory)) {
-      const hasNestedTargetParent = targetParents.some((targetParent) => {
-        const relativeTargetParent = relative(requestedDirectory, targetParent);
-        return (
-          relativeTargetParent !== ".." &&
-          !relativeTargetParent.startsWith(`..${sep}`) &&
-          !isAbsolute(relativeTargetParent)
-        );
-      });
-      const code = hasNestedTargetParent
-        ? "CREATE_DIRECTORY_NESTED"
-        : "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT";
-      const message = hasNestedTargetParent
-        ? `Only the immediate target parent may be created: ${requestedRelativeDirectory}`
-        : `A transaction-created directory must be the immediate parent of a changed file: ${requestedRelativeDirectory}`;
-      throw new FileTransactionPreflightError(code, message);
+  const targetParents = changes.map(({ path }) =>
+    dirname(resolve(root, ...relativePath(path).split("/"))),
+  );
+  for (const directory of directories) {
+    if (
+      !targetParents.some((targetParent) =>
+        isAtOrBelow(directory, targetParent),
+      )
+    ) {
+      const requestedRelativeDirectory = relative(root, directory)
+        .split(sep)
+        .join("/");
+      throw new FileTransactionPreflightError(
+        "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT",
+        `A transaction-created directory must be an ancestor of a changed file parent: ${requestedRelativeDirectory}`,
+      );
     }
   }
+  directories.sort((left, right) => {
+    const depthDifference = left.split(sep).length - right.split(sep).length;
+    return (
+      depthDifference ||
+      compareRepositoryText(
+        relative(root, left).split(sep).join("/"),
+        relative(root, right).split(sep).join("/"),
+      )
+    );
+  });
   let writableDirectory: TemporaryWritableDirectory | undefined;
   if (temporarilyWritableDirectory !== undefined) {
     const path = relativePath(temporarilyWritableDirectory.path);
@@ -303,7 +331,6 @@ async function preflight(
       writableMode: expectedMode | 0o700,
     };
   }
-  const allowedMissingParents = new Set(directories);
   const seen = new Set<string>();
   const prepared: PreflightChange[] = [];
   for (const change of changes) {
@@ -445,8 +472,9 @@ async function assertDirectoriesAbsent(
   root: string,
   directories: readonly string[],
 ): Promise<void> {
+  const allowedMissingParents = new Set(directories);
   for (const directory of directories) {
-    await checkParents(root, directory);
+    await checkParents(root, directory, allowedMissingParents);
     try {
       await lstat(directory);
       const path = relative(root, directory).split(sep).join("/");
@@ -457,6 +485,28 @@ async function assertDirectoriesAbsent(
       if (error instanceof Error && "code" in error && error.code === "ENOENT")
         continue;
       throw error;
+    }
+  }
+}
+
+async function assertCreatedDirectories(
+  root: string,
+  directories: readonly CreatedDirectory[],
+): Promise<void> {
+  for (const directory of directories) {
+    await checkParents(root, directory.absolutePath);
+    const details = await lstat(directory.absolutePath);
+    if (
+      details.isSymbolicLink() ||
+      !details.isDirectory() ||
+      directory.identity === undefined ||
+      details.dev !== directory.identity.dev ||
+      details.ino !== directory.identity.ino ||
+      !directory.allowedModes.has(details.mode & 0o777)
+    ) {
+      throw new Error(
+        `Transaction-created directory changed after preflight: ${directory.absolutePath}`,
+      );
     }
   }
 }
@@ -540,9 +590,10 @@ function isUnsupportedHardLinkError(error: unknown): boolean {
  * in the gap after an absence check, avoiding overwrite. Caught commit failures trigger best-effort
  * rollback. A process crash or power loss between path changes is not crash-atomic; this helper has
  * no journal.
- * Opt-in new parent directories are created only after preflight and are removed on rollback only
- * when empty; concurrent content makes rollback incomplete and is preserved. Requested directory
- * modes are applied after file installs; a chmod failure triggers best-effort rollback.
+ * Opt-in absent parent directories must be explicitly listed, including missing ancestors. They
+ * are created parent-first after preflight and removed child-first on rollback only when empty;
+ * concurrent content makes rollback incomplete and is preserved. Requested directory modes apply
+ * to a single created directory after file installs; a chmod failure triggers best-effort rollback.
  */
 export async function applyFileTransaction(
   rootDirectory: string,
@@ -550,12 +601,12 @@ export async function applyFileTransaction(
   options: {
     readonly dryRun?: boolean;
     /**
-     * Optionally create one absent repository-relative directory transactionally. It must be
-     * the immediate parent of at least one changed file; nested/multiple directory creation is
-     * unsupported and rejected during preflight.
+     * Optionally create absent repository-relative directories transactionally. List every missing
+     * ancestor, each as an ancestor of a changed file's parent. Directories are created parent-first
+     * and removed child-first on rollback.
      */
     readonly createDirectories?: readonly string[];
-    /** Final mode for the single requested new directory, applied after file installs. */
+    /** Final mode for one requested new directory, applied after file installs. */
     readonly createDirectoryMode?: number;
     /** Existing directory to make owner-writable during commit, then restore to its expected mode. */
     readonly temporarilyWritableDirectory?: {
@@ -637,6 +688,7 @@ export async function applyFileTransaction(
             `Transaction-created directory changed type: ${directory}`,
           );
         }
+        created.identity = { dev: details.dev, ino: details.ino };
         created.allowedModes.add(details.mode & 0o777);
         created.allowedModes.add(0o700);
         created.allowedModes.add(createDirectoryMode);
@@ -654,9 +706,11 @@ export async function applyFileTransaction(
             `Transaction-created directory changed type: ${directory}`,
           );
         }
+        created.identity = { dev: details.dev, ino: details.ino };
         created.allowedModes.add(details.mode & 0o777);
       }
     }
+    await assertCreatedDirectories(root, createdDirectories);
     if (temporarilyWritableDirectory !== undefined) {
       await checkParents(root, temporarilyWritableDirectory.absolutePath);
       const details = await lstat(temporarilyWritableDirectory.absolutePath);
@@ -674,6 +728,7 @@ export async function applyFileTransaction(
     }
     for (const entry of writes) {
       if (entry.change.content === null) continue;
+      await assertCreatedDirectories(root, createdDirectories);
       await checkParents(root, entry.absolutePath);
       entry.stagePath = `${entry.absolutePath}.codex-${randomUUID()}.tmp`;
       const stageMode = entry.originalMode ?? entry.change.mode;
@@ -704,10 +759,12 @@ export async function applyFileTransaction(
     }
 
     await options.assertReadSnapshot?.();
+    await assertCreatedDirectories(root, createdDirectories);
     for (const entry of prepared) await assertTargetExpected(root, entry);
 
     for (const entry of writes) {
       await options.assertReadSnapshot?.();
+      await assertCreatedDirectories(root, createdDirectories);
       await assertNoOpTargets();
       await assertTargetExpected(root, entry);
       if (entry.change.expected !== null) {
@@ -729,6 +786,7 @@ export async function applyFileTransaction(
         entry.installed = true;
       }
       await options.assertReadSnapshot?.();
+      await assertCreatedDirectories(root, createdDirectories);
       await assertNoOpTargets();
     }
 
@@ -758,6 +816,7 @@ export async function applyFileTransaction(
       }
     }
     await options.assertReadSnapshot?.();
+    await assertCreatedDirectories(root, createdDirectories);
     await assertNoOpTargets();
   } catch (cause) {
     const rollbackErrors: unknown[] = [];
@@ -768,6 +827,15 @@ export async function applyFileTransaction(
         if (details.isSymbolicLink() || !details.isDirectory()) {
           throw new Error(
             `Transaction-created directory changed type: ${directory.absolutePath}`,
+          );
+        }
+        if (
+          directory.identity === undefined ||
+          details.dev !== directory.identity.dev ||
+          details.ino !== directory.identity.ino
+        ) {
+          throw new Error(
+            `Transaction-created directory identity changed: ${directory.absolutePath}`,
           );
         }
         if (!directory.allowedModes.has(details.mode & 0o777)) {
@@ -880,6 +948,15 @@ export async function applyFileTransaction(
         if (details.isSymbolicLink() || !details.isDirectory()) {
           throw new Error(
             `Transaction-created directory changed type: ${directory.absolutePath}`,
+          );
+        }
+        if (
+          directory.identity === undefined ||
+          details.dev !== directory.identity.dev ||
+          details.ino !== directory.identity.ino
+        ) {
+          throw new Error(
+            `Transaction-created directory identity changed: ${directory.absolutePath}`,
           );
         }
         await rmdir(directory.absolutePath);

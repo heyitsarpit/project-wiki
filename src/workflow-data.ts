@@ -1,0 +1,382 @@
+import { lstat } from "node:fs/promises";
+import { dirname, extname, relative, resolve, sep } from "node:path";
+
+import type {
+  FileChange,
+  FileChangePreview,
+  FileTransactionOptions,
+} from "./file-transaction.js";
+import {
+  assertRepositorySourceSnapshot,
+  type RepositoryDiagnostic,
+} from "./repository.js";
+import {
+  captureRepositorySourceSnapshot,
+  overlayRepositorySourceSnapshot,
+  type RepositorySourceSnapshot,
+} from "./repository-discovery.js";
+import { compareRepositoryText } from "./repository-order.js";
+import {
+  checkRepositoryWithSourceSnapshot,
+  readCheckedRepositorySnapshot,
+  type RepositoryArtifactCodecObserver,
+} from "./checked-repository.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "./repository-mutation.js";
+import { withRepositoryLock } from "./repository-lock.js";
+
+const workflowDataFormat = "code-spec-workflow-data";
+const prunedDirectories = new Set([".git", "node_modules", "dist"]);
+
+export interface WorkflowDataFile {
+  readonly path: string;
+  readonly content: string;
+}
+
+export interface WorkflowDataEnvelope {
+  readonly format: "code-spec-workflow-data";
+  readonly version: 1;
+  readonly files: readonly WorkflowDataFile[];
+}
+
+export interface WorkflowDataExportOptions {
+  readonly artifactObserver?: RepositoryArtifactCodecObserver;
+}
+
+export interface WorkflowDataImportOptions {
+  readonly dryRun?: boolean;
+  readonly mutationObserver?: RepositoryMutationObserver;
+  readonly artifactObserver?: RepositoryArtifactCodecObserver;
+  readonly transactionOptions?: Pick<
+    FileTransactionOptions,
+    "linkFile" | "renameFile" | "removeBackup"
+  >;
+}
+
+export interface WorkflowDataImportResult {
+  readonly preview: readonly FileChangePreview[];
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+  readonly written: boolean;
+  readonly cleanupWarnings: readonly string[];
+}
+
+class WorkflowDataRefusal extends Error {
+  constructor(readonly diagnostics: WorkflowDataImportResult["diagnostics"]) {
+    super("The workflow data proposal was refused.");
+    this.name = "WorkflowDataRefusal";
+  }
+}
+
+function isRepositoryPrunedPath(path: string): boolean {
+  return (
+    path.split("/").some((segment) => prunedDirectories.has(segment)) ||
+    path === "src/language/generated" ||
+    path.startsWith("src/language/generated/") ||
+    path === "test/fixtures" ||
+    path.startsWith("test/fixtures/")
+  );
+}
+
+function isWorkflowArtifactPath(path: string): boolean {
+  const extension = extname(path);
+  return (
+    !isRepositoryPrunedPath(path) &&
+    (extension === ".spec" ||
+      (path.startsWith("workflow/plans/") && extension === ".plan") ||
+      (path.startsWith("workflow/tasks/") && extension === ".task"))
+  );
+}
+
+function validateWorkflowDataPath(path: string): void {
+  if (
+    !path ||
+    path === "spec.index" ||
+    path.includes("\\") ||
+    path.includes("\0") ||
+    /^[A-Za-z]:/.test(path) ||
+    path.startsWith("/") ||
+    path
+      .split("/")
+      .some((segment) => !segment || segment === "." || segment === "..") ||
+    !isWorkflowArtifactPath(path)
+  ) {
+    throw new Error(`Unsupported workflow data path: ${path}`);
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function decodeWorkflowDataFiles(value: unknown): readonly WorkflowDataFile[] {
+  if (
+    !isRecord(value) ||
+    value.format !== workflowDataFormat ||
+    value.version !== 1 ||
+    !Array.isArray(value.files)
+  ) {
+    throw new Error("Expected a version 1 code-spec workflow data envelope.");
+  }
+
+  const files: WorkflowDataFile[] = [];
+  for (const [index, entry] of value.files.entries()) {
+    if (
+      !isRecord(entry) ||
+      typeof entry.path !== "string" ||
+      typeof entry.content !== "string"
+    ) {
+      throw new Error(`Malformed workflow data file at index ${index}.`);
+    }
+    validateWorkflowDataPath(entry.path);
+    files.push({ path: entry.path, content: entry.content });
+  }
+  return files;
+}
+
+function diagnostic(
+  code: string,
+  filePath: string,
+  message: string,
+): WorkflowDataImportResult["diagnostics"][number] {
+  return { code, filePath, line: 1, message };
+}
+
+function importRefusal(
+  diagnostics: WorkflowDataImportResult["diagnostics"],
+): WorkflowDataRefusal {
+  return new WorkflowDataRefusal(diagnostics);
+}
+
+function refusalResult(
+  error: WorkflowDataRefusal,
+  changes: readonly FileChange[],
+): WorkflowDataImportResult {
+  const preview = changes
+    .map((change): FileChangePreview => ({
+      path: change.path,
+      action: change.expected === null ? "create" : "update",
+      before: change.expected,
+      after: change.content,
+    }))
+    .sort((left, right) => compareRepositoryText(left.path, right.path));
+  return {
+    preview,
+    diagnostics: error.diagnostics,
+    written: false,
+    cleanupWarnings: [],
+  };
+}
+
+function isNodeError(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+async function transactionDirectories(
+  root: string,
+  changes: readonly FileChange[],
+): Promise<readonly string[]> {
+  const missingDirectories = new Set<string>();
+  for (const change of changes) {
+    if (change.expected !== null || change.content === null) continue;
+    const parent = dirname(resolve(root, ...change.path.split("/")));
+    let current = parent;
+    while (current !== root) {
+      try {
+        const details = await lstat(current);
+        if (details.isSymbolicLink() || !details.isDirectory()) {
+          throw new Error(`Import parent must be a real directory: ${current}`);
+        }
+        break;
+      } catch (error) {
+        if (!isNodeError(error, "ENOENT")) throw error;
+        missingDirectories.add(relative(root, current).split(sep).join("/"));
+        current = dirname(current);
+      }
+    }
+  }
+  return [...missingDirectories].sort((left, right) => {
+    const depthDifference = left.split("/").length - right.split("/").length;
+    return depthDifference || compareRepositoryText(left, right);
+  });
+}
+
+function isIndexDiagnostic(code: string): boolean {
+  return code.startsWith("SPEC_INDEX_");
+}
+
+/** Export admitted workflow artifact text from one locked and rechecked source snapshot. */
+export function exportWorkflowData(
+  rootDirectory: string,
+  options: WorkflowDataExportOptions = {},
+): Promise<WorkflowDataEnvelope> {
+  return withRepositoryLock(rootDirectory, async () => {
+    const snapshot = await captureRepositorySourceSnapshot(rootDirectory);
+    const checked = await checkRepositoryWithSourceSnapshot(
+      rootDirectory,
+      snapshot,
+      options.artifactObserver,
+    );
+    const diagnostics = checked.result.diagnostics.filter(
+      ({ code }) => !isIndexDiagnostic(code),
+    );
+    if (diagnostics.length > 0) {
+      throw new Error("Cannot export invalid workflow data.");
+    }
+    await assertRepositorySourceSnapshot(rootDirectory, snapshot);
+    const files = snapshot.files
+      .filter(({ path }) => isWorkflowArtifactPath(path))
+      .sort((left, right) => compareRepositoryText(left.path, right.path))
+      .map(({ path }) => ({ path, content: snapshot.contents.get(path)! }));
+    return {
+      format: "code-spec-workflow-data",
+      version: 1,
+      files,
+    };
+  });
+}
+
+/** Add validated artifacts without replacing existing paths, then regenerate spec.index. */
+export async function importWorkflowData(
+  rootDirectory: string,
+  envelope: WorkflowDataEnvelope,
+  options: WorkflowDataImportOptions = {},
+): Promise<WorkflowDataImportResult> {
+  const files = decodeWorkflowDataFiles(envelope);
+  const fileByPath = new Map<string, string>();
+  for (const file of files) {
+    const prior = fileByPath.get(file.path);
+    if (prior !== undefined && prior !== file.content) {
+      return refusalResult(
+        importRefusal([
+          diagnostic(
+            "DATA_PATH_CONFLICT",
+            file.path,
+            "The envelope contains different content for the same path.",
+          ),
+        ]),
+        [],
+      );
+    }
+    fileByPath.set(file.path, file.content);
+  }
+
+  const importedFiles = [...fileByPath]
+    .map(([path, content]) => ({ path, content }))
+    .sort((left, right) => compareRepositoryText(left.path, right.path));
+  let proposedChanges: readonly FileChange[] = [];
+
+  try {
+    return await executeRepositoryMutation(
+      rootDirectory,
+      async (context) => {
+        const checked = readCheckedRepositorySnapshot(context.checkedSnapshot);
+        if (!checked) {
+          throw new Error("Data import received an unchecked repository view.");
+        }
+        if (
+          checked.specIndex.entryType !== "regular" &&
+          checked.specIndex.entryType !== "missing"
+        ) {
+          throw importRefusal([
+            diagnostic(
+              "DATA_INDEX_NOT_REGULAR",
+              "spec.index",
+              "Cannot regenerate a non-regular spec.index file.",
+            ),
+          ]);
+        }
+
+        const changesByPath = new Map<string, FileChange>();
+        let proposalSnapshot: RepositorySourceSnapshot = context.sourceSnapshot;
+        for (const file of importedFiles) {
+          const existing = context.sourceSnapshot.contents.get(file.path);
+          if (existing !== undefined) {
+            if (existing !== file.content) {
+              throw importRefusal([
+                diagnostic(
+                  "DATA_PATH_CONFLICT",
+                  file.path,
+                  "An existing path has different content.",
+                ),
+              ]);
+            }
+            continue;
+          }
+          proposalSnapshot = await overlayRepositorySourceSnapshot(
+            context.root,
+            proposalSnapshot,
+            file.path,
+            file.content,
+          );
+          changesByPath.set(file.path, {
+            path: file.path,
+            expected: null,
+            content: file.content,
+          });
+        }
+
+        const specPaths = [
+          ...checked.discovery.specs.map(({ path }) => path),
+          ...[...changesByPath.keys()].filter((path) => path.endsWith(".spec")),
+        ].sort(compareRepositoryText);
+        const expectedIndex = specPaths.length
+          ? `${specPaths.join("\n")}\n`
+          : "";
+        const currentIndex = checked.specIndex.actualContents ?? null;
+        if (currentIndex !== expectedIndex) {
+          changesByPath.set("spec.index", {
+            path: "spec.index",
+            expected: currentIndex,
+            content: expectedIndex,
+          });
+        }
+
+        proposedChanges = [...changesByPath.values()].sort((left, right) =>
+          compareRepositoryText(left.path, right.path),
+        );
+        const directories = await transactionDirectories(
+          context.root,
+          proposedChanges,
+        );
+        const transactionOptions = {
+          ...options.transactionOptions,
+          ...(directories.length ? { createDirectories: directories } : {}),
+        };
+
+        return {
+          changes: proposedChanges,
+          dryRun: options.dryRun,
+          transactionOptions,
+          validate: async () => {
+            const proposed = await checkRepositoryWithSourceSnapshot(
+              context.root,
+              proposalSnapshot,
+              options.artifactObserver,
+              { specIndexContents: expectedIndex },
+            );
+            if (!proposed.result.ok) {
+              throw importRefusal(proposed.result.diagnostics);
+            }
+          },
+          postcondition: async (_context, transaction) => ({
+            preview: transaction.preview,
+            diagnostics: [],
+            written: transaction.written,
+            cleanupWarnings: transaction.cleanupWarnings,
+          }),
+        };
+      },
+      {
+        observer: options.mutationObserver,
+        artifactObserver: options.artifactObserver,
+      },
+    );
+  } catch (error) {
+    if (error instanceof WorkflowDataRefusal) {
+      return refusalResult(error, proposedChanges);
+    }
+    throw error;
+  }
+}

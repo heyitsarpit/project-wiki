@@ -1228,6 +1228,47 @@ test("previews and creates explicitly requested repository-relative parent direc
   );
 });
 
+test("creates explicitly listed missing ancestors parent-first", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-file-multiple-parent-directories-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const result = await applyFileTransaction(
+    root,
+    [
+      {
+        path: "workflow/plans/Roadmap.plan",
+        expected: null,
+        content: "plan Roadmap\n",
+      },
+      {
+        path: "workflow/tasks/Build/epic.task",
+        expected: null,
+        content: "epic Build\n",
+      },
+    ],
+    {
+      createDirectories: [
+        "workflow/tasks/Build",
+        "workflow/plans",
+        "workflow",
+        "workflow/tasks",
+      ],
+    },
+  );
+
+  assert.equal(result.written, true);
+  assert.equal(
+    await readFile(join(root, "workflow/plans/Roadmap.plan"), "utf8"),
+    "plan Roadmap\n",
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Build/epic.task"), "utf8"),
+    "epic Build\n",
+  );
+});
+
 test("rejects symlinked ancestors when preflighting an opt-in directory", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-parent-symlink-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
@@ -1414,7 +1455,7 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
       assert.equal(error.code, "CREATE_DIRECTORY_NESTED");
       assert.match(
         error.message,
-        /Only the immediate target parent may be created/,
+        /Every missing target ancestor must be requested for creation/,
       );
       return true;
     },
@@ -1455,7 +1496,7 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
   );
 });
 
-test("rejects multiple or unused transaction-created directories with coded preflight errors", async (t) => {
+test("rejects unused transaction-created directories with a coded preflight error", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-directory-scope-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "workflow/tasks"), { recursive: true });
@@ -1479,7 +1520,7 @@ test("rejects multiple or unused transaction-created directories with coded pref
     ),
     (error: unknown) => {
       assert.ok(error instanceof FileTransactionPreflightError);
-      assert.equal(error.code, "CREATE_DIRECTORY_COUNT_UNSUPPORTED");
+      assert.equal(error.code, "CREATE_DIRECTORY_NOT_IMMEDIATE_PARENT");
       return true;
     },
   );
