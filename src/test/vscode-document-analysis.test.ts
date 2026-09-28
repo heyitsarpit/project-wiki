@@ -117,6 +117,38 @@ test("document features reuse one versioned codec analysis and source ranges", (
   assert.equal(schemaDecodes, 3);
 });
 
+test("version-only changes reuse the exact-source codec projection with a new wrapper", () => {
+  let layoutParses = 0;
+  let schemaDecodes = 0;
+  let wrappers = 0;
+  const analyses = new WorkflowDocumentAnalysisService({
+    onLayoutParse: () => layoutParses++,
+    onSchemaDecode: () => schemaDecodes++,
+    onAnalysis: () => wrappers++,
+  });
+  const input = {
+    uri: "file:///repo/specs/Versioned.spec",
+    path: "specs/Versioned.spec",
+    source: [
+      "spec Versioned",
+      "status proposed",
+      "basis inferred",
+      "location tests",
+      "",
+    ].join("\n"),
+  };
+  const versionOne = analyses.analyze({ ...input, version: 1 });
+  const versionTwo = analyses.analyze({ ...input, version: 2 });
+
+  assert.notStrictEqual(versionTwo, versionOne);
+  assert.equal(versionOne.version, 1);
+  assert.equal(versionTwo.version, 2);
+  assert.equal(versionTwo.source, versionOne.source);
+  assert.equal(wrappers, 2, "each document version receives its own wrapper");
+  assert.equal(layoutParses, 1, "identical source reuses its codec layout");
+  assert.equal(schemaDecodes, 1, "identical source reuses its codec model");
+});
+
 test("declaration ranges stay on the identifier when artifact text repeats its ID", () => {
   const analysis = new WorkflowDocumentAnalysisService().analyze({
     uri: "file:///repo/workflow/plans/R1.plan",

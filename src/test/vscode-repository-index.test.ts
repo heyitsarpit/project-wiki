@@ -126,7 +126,7 @@ function referenceDocument(reference: string): {
 } {
   if (reference.startsWith("@plan.")) {
     return {
-      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      path: "workflow/tasks/DefinitionSource/epic.task",
       source: [
         "epic RebuildWorkflow",
         "    title Definition source",
@@ -138,7 +138,7 @@ function referenceDocument(reference: string): {
   }
   if (reference.startsWith("@task.")) {
     return {
-      path: "workflow/tasks/RebuildWorkflow/P9.task",
+      path: "workflow/tasks/DefinitionSource/P9.task",
       source: [
         "phase P9",
         "    title Definition source",
@@ -279,6 +279,122 @@ test("checked cross-file discovery reuses the open document codec model", async 
   assert.equal(editorDecodes, 1);
   assert.equal(repositoryParses, 0);
   assert.equal(repositoryDecodes, 0);
+});
+
+test("definition rejects an origin analysis made stale while the checked snapshot loads", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-vscode-origin-race-"));
+  const originPath = join(root, "specs", "Origin.spec");
+  const targetPath = join(root, "specs", "Beta.spec");
+  await mkdir(join(root, "specs"), { recursive: true });
+  const targetSource = [
+    "spec Beta",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "requirements",
+    "    R1 Target requirement",
+    "",
+  ].join("\n");
+  const originVersionOne = [
+    "spec Origin",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "derives_from [@spec.Beta.R1]",
+    "",
+  ].join("\n");
+  const originVersionTwo = `\n${originVersionOne}`;
+  await writeFile(originPath, originVersionOne, "utf8");
+  await writeFile(targetPath, targetSource, "utf8");
+  await writeFile(
+    join(root, "spec.index"),
+    "specs/Beta.spec\nspecs/Origin.spec\n",
+    "utf8",
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const originUri = pathToFileURL(originPath).toString();
+  const { services, openDocuments, documentChanged } = testServices();
+  openDocuments.set(originUri, {
+    version: 1,
+    getText: () => originVersionOne,
+  });
+  const service = workflowDocumentAnalysisService(services.shared);
+  const oldAnalysis = service.analyze({
+    uri: originUri,
+    path: "specs/Origin.spec",
+    version: 1,
+    source: originVersionOne,
+  });
+  const admitted = oldAnalysis.references.find(
+    ({ value }) => value === "@spec.Beta.R1",
+  );
+  assert.ok(admitted);
+
+  const captureStarted = deferred();
+  const releaseCapture = deferred();
+  let captures = 0;
+  const index = new WorkflowRepositoryIndex(services, {
+    captureSnapshot: async (directory) => {
+      captures++;
+      if (captures === 1) {
+        captureStarted.resolve();
+        await releaseCapture.promise;
+      }
+      return captureRepositorySourceSnapshot(directory);
+    },
+  });
+  const pending = index.get(root);
+  await captureStarted.promise;
+
+  openDocuments.set(originUri, {
+    version: 2,
+    getText: () => originVersionTwo,
+  });
+  for (const update of documentChanged) update(originUri);
+  releaseCapture.resolve();
+
+  const checked = await pending;
+  const checkedData = readCheckedRepositorySnapshot(checked);
+  assert.equal(
+    checkedData?.sourceSnapshot.contents.get("specs/Origin.spec"),
+    originVersionTwo,
+  );
+  assert.equal(
+    await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      oldAnalysis,
+      admitted.range.start,
+      checked,
+      service,
+      (path) => index.documentVersion(checked, path),
+    ),
+    undefined,
+    "a definition request must not resolve an old source range against a newer checked view",
+  );
+
+  const oldVersionAnalysis = service.analyze({
+    uri: originUri,
+    path: "specs/Origin.spec",
+    version: 1,
+    source: originVersionTwo,
+  });
+  const currentSourceReference = oldVersionAnalysis.references.find(
+    ({ value }) => value === "@spec.Beta.R1",
+  );
+  assert.ok(currentSourceReference);
+  assert.equal(
+    await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      oldVersionAnalysis,
+      currentSourceReference.range.start,
+      checked,
+      service,
+      (path) => index.documentVersion(checked, path),
+    ),
+    undefined,
+    "matching source bytes still reject a stale open-document version",
+  );
 });
 
 test("unsaved spec.index additions can target saved unopened spec files", async (t) => {

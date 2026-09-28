@@ -94,9 +94,9 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
     );
     if (!context) return undefined;
 
+    const checked = await this.repositoryIndex.get(context.root);
     const analysis = await analysisForDocument(this.services, document);
     if (!analysis) return undefined;
-    const checked = await this.repositoryIndex.get(context.root);
     const target = await resolveWorkflowDefinitionFromAnalysis(
       context.root,
       analysis,

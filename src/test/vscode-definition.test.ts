@@ -38,7 +38,7 @@ function referenceDocument(reference: string): {
 } {
   if (reference.startsWith("@plan.")) {
     return {
-      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      path: "workflow/tasks/DefinitionSource/epic.task",
       source: [
         "epic RebuildWorkflow",
         "    title Definition source",
@@ -50,7 +50,7 @@ function referenceDocument(reference: string): {
   }
   if (reference.startsWith("@task.")) {
     return {
-      path: "workflow/tasks/RebuildWorkflow/P9.task",
+      path: "workflow/tasks/DefinitionSource/P9.task",
       source: [
         "phase P9",
         "    title Definition source",

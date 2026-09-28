@@ -42,6 +42,7 @@ export interface WorkflowArtifactCodecAnalysis {
 }
 
 interface CachedArtifactAnalysis {
+  readonly path: string;
   readonly source: string;
   readonly analysis: WorkflowArtifactCodecAnalysis;
 }
@@ -54,10 +55,12 @@ const maximumRecentAnalyses = 128;
 
 function cachedAnalysis(
   cacheKey: string,
+  path: string,
   source: string,
 ): WorkflowArtifactCodecAnalysis | undefined {
   const cached = recentAnalyses.get(cacheKey);
-  if (!cached || cached.source !== source) return undefined;
+  if (!cached || cached.path !== path || cached.source !== source)
+    return undefined;
   recentAnalyses.delete(cacheKey);
   recentAnalyses.set(cacheKey, cached);
   return cached.analysis;
@@ -112,18 +115,22 @@ function decodeArtifact(
   throw new Error(`Unsupported workflow document path: ${path}`);
 }
 
-/** Codec-owned projection for one editor document version/source. */
+/**
+ * Codec-owned projection for one URI, repository path, and exact source.
+ * The projection is version-independent because the codecs depend on source bytes;
+ * DocumentAnalysisService still creates a new versioned editor wrapper on a version bump.
+ */
 export function analyzeWorkflowDocumentArtifact(
   path: string,
   source: string,
   observer?: WorkflowArtifactCodecObserver,
   cacheKey = path,
 ): WorkflowArtifactCodecAnalysis {
-  const cached = cachedAnalysis(cacheKey, source);
+  const cached = cachedAnalysis(cacheKey, path, source);
   if (cached) return cached;
   const analysis = decodeArtifact(path, source, observer);
   recentAnalyses.delete(cacheKey);
-  recentAnalyses.set(cacheKey, { source, analysis });
+  recentAnalyses.set(cacheKey, { path, source, analysis });
   while (recentAnalyses.size > maximumRecentAnalyses) {
     const oldest = recentAnalyses.keys().next().value;
     if (oldest === undefined) break;
@@ -140,6 +147,7 @@ export function analyzeWorkflowArtifactForDiscovery(
   cacheKey = path,
 ): WorkflowArtifactCodecAnalysis {
   return (
-    cachedAnalysis(cacheKey, source) ?? decodeArtifact(path, source, observer)
+    cachedAnalysis(cacheKey, path, source) ??
+    decodeArtifact(path, source, observer)
   );
 }

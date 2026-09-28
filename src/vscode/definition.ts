@@ -119,7 +119,7 @@ export async function resolveWorkflowDefinitionFromAnalysis(
   position: DocumentPosition,
   checked: CheckedRepositorySnapshot,
   analysisService: WorkflowDocumentAnalysisService,
-  targetVersionForPath: (path: string) => number | undefined = () => undefined,
+  versionForPath: (path: string) => number | undefined = () => undefined,
 ): Promise<WorkflowDefinitionTarget | undefined> {
   if (
     !Number.isInteger(position.line) ||
@@ -136,6 +136,23 @@ export async function resolveWorkflowDefinitionFromAnalysis(
   try {
     const checkedData = readCheckedRepositorySnapshot(checked);
     if (!checkedData) return undefined;
+    const checkedOriginSource = checkedData.sourceSnapshot.contents.get(
+      analysis.path,
+    );
+    if (
+      checkedOriginSource !== undefined &&
+      checkedOriginSource !== analysis.source
+    ) {
+      return undefined;
+    }
+    const checkedOriginVersion = versionForPath(analysis.path);
+    if (
+      analysis.version !== undefined &&
+      checkedOriginVersion !== undefined &&
+      checkedOriginVersion !== analysis.version
+    ) {
+      return undefined;
+    }
     const candidate = targetCandidate(
       sourceReference.target,
       checkedData.discovery,
@@ -149,7 +166,7 @@ export async function resolveWorkflowDefinitionFromAnalysis(
     const targetAnalysis = analysisService.analyze({
       uri: targetUri,
       path: candidate.path,
-      version: targetVersionForPath(candidate.path),
+      version: versionForPath(candidate.path),
       source,
     });
     const declaration = targetAnalysis.declarations.find(
