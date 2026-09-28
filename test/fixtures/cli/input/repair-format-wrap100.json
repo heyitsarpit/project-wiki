@@ -1,0 +1,25 @@
+{
+  "runs": [
+    ["repair", "format", "--write", "--root", "$ROOT", "--json"],
+    ["repair", "format", "--check", "--root", "$ROOT", "--json"]
+  ],
+  "files": {
+    "workflow/tasks/WrapWidth/epic.task": {
+      "fixture": "../../workflow/input/tasks/WrapWidth/epic.task"
+    },
+    "workflow/tasks/WrapWidth/P1.task": {
+      "fixture": "../../workflow/input/tasks/WrapWidth/P1.task"
+    },
+    "workflow/tasks/Other/P1.task": {
+      "fixture": "../../workflow/input/tasks/Other/P1.task"
+    }
+  },
+  "finalFiles": {
+    "workflow/tasks/WrapWidth/epic.task": {
+      "fixture": "../../workflow/expected/tasks/WrapWidth/epic.task"
+    },
+    "workflow/tasks/WrapWidth/P1.task": {
+      "fixture": "../../workflow/expected/tasks/WrapWidth/P1.task"
+    }
+  }
+}

@@ -2,6 +2,7 @@ epic         StressEpic
 title        Deliver the resilient event catalog
 status       active
 description
-    Coordinate the first repository-native event catalog implementation across identity, admission, schemas, delivery, and recovery.
+    Coordinate the first repository-native event catalog implementation across identity, \
+    admission, schemas, delivery, and recovery.
     Keep the stable public contracts independent of the chosen storage adapter.
 derives_from @plan.StressPlan.{O1,O3,O7,O14}

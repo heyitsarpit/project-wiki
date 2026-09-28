@@ -1,0 +1,24 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stdoutJson": { "ok": true, "command": "repair format" }
+    },
+    {
+      "status": 0,
+      "stdoutJson": { "ok": true, "command": "repair format" }
+    }
+  ],
+  "maxLineLength": 100,
+  "finalFiles": {
+    "workflow/tasks/WrapWidth/epic.task": {
+      "fixture": "../../workflow/expected/tasks/WrapWidth/epic.task"
+    },
+    "workflow/tasks/WrapWidth/P1.task": {
+      "fixture": "../../workflow/expected/tasks/WrapWidth/P1.task"
+    },
+    "workflow/tasks/Other/P1.task": {
+      "fixture": "../../workflow/expected/tasks/Other/P1.task"
+    }
+  }
+}

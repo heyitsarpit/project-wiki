@@ -1,0 +1,41 @@
+phase P1
+title Formatter width regression
+tasks
+    T1C
+        title       Format long artifact fields
+        status      open
+        priority    high
+        blocked_by  [
+                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,
+                    @T1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,
+                    @T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+                    ]
+        description This task verifies that the formatter wraps long prose without changing its
+                    words while moving relationship fields into canonical schema order before the
+                    multiline acceptance body. Every physical line must stay within one hundred
+                    columns, with each continuation aligned under the field value.
+        acceptance
+            The formatter keeps canonical output stable after a second format pass while \
+            preserving this longer acceptance prose inside the indented field block.
+    T2C
+        title       Check schema field ordering
+        status      open
+        priority    medium
+        blocked_by  [@T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]
+        labels      [schema-order]
+        description Relationship fields move before these prose fields.
+        acceptance
+            The formatter emits the same relationship-before-prose order from a different source \
+            order.
+    T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        title    First blocker
+        status   done
+        priority low
+    T1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+        title    Second blocker
+        status   done
+        priority low
+    T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+        title    Third blocker
+        status   done
+        priority low

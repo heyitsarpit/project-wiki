@@ -1,0 +1,11 @@
+{
+  "runs": [
+    ["repair", "format", "--write", "--root", "$ROOT", "--json"],
+    ["repair", "format", "--check", "--root", "$ROOT", "--json"]
+  ],
+  "files": {
+    "workflow/plans/WrapWidth.plan": {
+      "fixture": "../../workflow/input/plans/WrapWidth.plan"
+    }
+  }
+}

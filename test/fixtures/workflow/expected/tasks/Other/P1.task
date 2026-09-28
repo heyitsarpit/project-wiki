@@ -1,0 +1,15 @@
+phase P1
+title External blockers
+tasks
+    T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        title    First external blocker
+        status   done
+        priority low
+    T1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+        title    Second external blocker
+        status   done
+        priority low
+    T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+        title    Third external blocker
+        status   done
+        priority low

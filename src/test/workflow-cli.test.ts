@@ -68,6 +68,8 @@ const scenarioNames = [
   "check-unresolved-ref-json",
   "check-mixed-derives-json",
   "repair-format-write-all",
+  "repair-format-wrap100",
+  "repair-format-plan-wrap100",
   "repair-format-check-needed",
   "repair-format-target-scope",
   "repair-format-refuse-no-partial",
@@ -120,6 +122,7 @@ for (const name of scenarioNames) {
       repositoryState?: "unchanged";
       finalFiles?: Record<string, string | { fixture: string }>;
       finalFileModes?: Record<string, number>;
+      maxLineLength?: number;
     };
     const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-dispatch-"));
     const cwd = join(sandbox, "cwd");
@@ -148,6 +151,7 @@ for (const name of scenarioNames) {
     const canonicalSelectedRoot = await realpath(selectedRoot);
     const invocations = scenario.runs ?? [scenario.args ?? []];
     const expectedRuns = golden.results ?? [golden];
+    const formatterFiles = new Set<string>();
     assert.equal(
       invocations.length,
       expectedRuns.length,
@@ -225,6 +229,12 @@ for (const name of scenarioNames) {
             string,
             unknown
           >;
+          if (golden.maxLineLength !== undefined) {
+            const files = actualJson.files;
+            if (Array.isArray(files))
+              for (const file of files)
+                if (typeof file === "string") formatterFiles.add(file);
+          }
           for (const [key, value] of Object.entries(expectedRun.stdoutJson)) {
             assert.deepEqual(
               actualJson[key],
@@ -253,6 +263,20 @@ for (const name of scenarioNames) {
     }
     if (golden.finalFiles) {
       await assertFinalRepositoryState(cwd, beforeCwd, golden, expected);
+    }
+    if (golden.maxLineLength !== undefined) {
+      const checkedFiles = new Set([
+        ...Object.keys(golden.finalFiles ?? {}),
+        ...formatterFiles,
+      ]);
+      for (const relativePath of checkedFiles) {
+        const actual = await readFile(join(cwd, relativePath), "utf8");
+        const physicalLines = actual.split(/\r?\n/);
+        assert.ok(
+          physicalLines.every((line) => line.length <= golden.maxLineLength!),
+          `${relativePath} has a physical line over ${golden.maxLineLength} columns: ${Math.max(...physicalLines.map((line) => line.length))}`,
+        );
+      }
     }
     assert.ok(
       actualRoot.includes("keep.txt"),

@@ -6,9 +6,9 @@ tasks
         title        Define the artifact and reference model
         status       in_progress
         priority     high
-        labels       [artifact-model, references]
         derives_from @plan.RebuildWorkflow.{D1,C1}
         satisfies    [@plan.RebuildWorkflow.O1]
+        labels       [artifact-model, references]
         description
             Define stable artifact IDs and the allowed reference directions.
             Keep the source files readable and directly editable by humans.

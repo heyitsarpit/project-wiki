@@ -81,6 +81,102 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
   assert.equal(formatPlan(expected, planRepoPath), expected);
 });
 
+test("a plan formatter soft-wraps long block lines without changing authored breaks", () => {
+  const longTitle =
+    "This plan proves that long inline values wrap under their field value while retaining every authored word and its source range.";
+  const longLine =
+    "Keep long authored prose intact while the formatter places physical lines under its one hundred column limit. " +
+    "A marked continuation folds back into this same semantic line after parsing.";
+  const source =
+    "plan WrapWidth\n" +
+    `  title ${longTitle}\n` +
+    "      status proposed\n" +
+    "      goal\n" +
+    `            ${longLine}\n` +
+    String.raw`            A literal terminal backslash is encoded as \\` +
+    "\n" +
+    "            A second authored line stays separate.\n" +
+    "\n" +
+    "            A second paragraph stays separate too.\n";
+  const path = "workflow/plans/WrapWidth.plan";
+  const before = parsePlan(source, path);
+  const analysis = analyzePlanArtifact(source, path);
+  const formatted = formatPlan(source, path);
+  const after = parsePlan(formatted, path);
+
+  assert.deepEqual(before.diagnostics, []);
+  assert.deepEqual(after.diagnostics, []);
+  assert.equal(after.model.title, before.model.title);
+  assert.equal(after.model.goal, before.model.goal);
+  const sourceTitle = analysis.sourceFields?.find(
+    ({ name }) => name === "title",
+  );
+  assert.equal(
+    source.slice(sourceTitle?.valueSpan?.start, sourceTitle?.valueSpan?.end),
+    longTitle,
+  );
+  assert.match(formatted, /\\\n/);
+  assert.ok(
+    formatted.includes(
+      String.raw`A literal terminal backslash is encoded as \\` + "\n",
+    ),
+  );
+  const outputLines = formatted.split("\n");
+  const titleEnd = outputLines.indexOf("status  proposed");
+  assert.ok(titleEnd > 1);
+  assert.ok(
+    outputLines.slice(2, titleEnd).every((line) => !line.endsWith("\\")),
+  );
+  assert.ok(outputLines.every((line) => line.length <= 100));
+  assert.equal(formatPlan(formatted, path), formatted);
+});
+
+test("wrapped outcome titles stay distinct from their descriptions at each ID width", async () => {
+  const input = await readFile(
+    new URL(
+      "../../test/fixtures/workflow/input/plans/WrapWidth.plan",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const expected = await readFile(
+    new URL(
+      "../../test/fixtures/workflow/expected/plans/WrapWidth.plan",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const path = "workflow/plans/WrapWidth.plan";
+  const before = parsePlan(input, path);
+  const after = parsePlan(expected, path);
+
+  assert.deepEqual(before.diagnostics, []);
+  assert.deepEqual(after.diagnostics, []);
+  assert.deepEqual(
+    workflowSemantics(after.model.outcomes),
+    workflowSemantics(before.model.outcomes),
+  );
+  assert.deepEqual(
+    after.model.outcomes.map(({ title, description }) => [title, description]),
+    [
+      [
+        "An outcome heading title that is deliberately long enough to require continuation lines and prove that the value column is derived from the actual identifier width for O1.",
+        "O1 description remains separate from its wrapped heading title.",
+      ],
+      [
+        "An outcome heading title that is deliberately long enough to require continuation lines and prove that the value column is derived from the actual identifier width for O12.",
+        "O12 description remains separate from its wrapped heading title.",
+      ],
+      [
+        "An outcome heading title that is deliberately long enough to require continuation lines and prove that the value column is derived from the actual identifier width for O100.",
+        "O100 description remains separate from its wrapped heading title.",
+      ],
+    ],
+  );
+  assert.equal(formatPlan(expected, path), expected);
+  assert.ok(expected.split("\n").every((line) => line.length <= 100));
+});
+
 test("the Plan codec analyzes a paired artifact once and preserves multiline text", async () => {
   const source = await readFile(inputPlanPath, "utf8");
   const expected = await readFile(expectedPlanPath, "utf8");
@@ -323,6 +419,56 @@ test("paired CLI Plan fixtures are canonical and retain their authored goal text
         workflowSemantics(parsed.model),
       );
     });
+  }
+});
+
+test("wrapped Epic and task CLI fixtures preserve decoded artifact content", async () => {
+  const cases = [
+    {
+      input: "../../test/fixtures/workflow/input/tasks/WrapWidth/epic.task",
+      expected:
+        "../../test/fixtures/workflow/expected/tasks/WrapWidth/epic.task",
+      path: "workflow/tasks/WrapWidth/epic.task",
+      parse: parseEpicTask,
+      format: formatEpicTask,
+    },
+    {
+      input: "../../test/fixtures/workflow/input/tasks/WrapWidth/P1.task",
+      expected: "../../test/fixtures/workflow/expected/tasks/WrapWidth/P1.task",
+      path: "workflow/tasks/WrapWidth/P1.task",
+      parse: parsePhaseTasks,
+      format: formatPhaseTasks,
+    },
+  ];
+
+  for (const fixture of cases) {
+    const source = await readFile(
+      fileURLToPath(new URL(fixture.input, import.meta.url)),
+      "utf8",
+    );
+    const expected = await readFile(
+      fileURLToPath(new URL(fixture.expected, import.meta.url)),
+      "utf8",
+    );
+    const before = fixture.parse(source, fixture.path);
+    const after = fixture.parse(expected, fixture.path);
+
+    assert.deepEqual(before.diagnostics, [], fixture.path);
+    assert.deepEqual(after.diagnostics, [], fixture.path);
+    assert.deepEqual(
+      workflowSemantics(after.model),
+      workflowSemantics(before.model),
+      fixture.path,
+    );
+    assert.equal(
+      fixture.format(expected, fixture.path),
+      expected,
+      fixture.path,
+    );
+    assert.ok(
+      expected.split("\n").every((line) => line.length <= 100),
+      fixture.path,
+    );
   }
 });
 
