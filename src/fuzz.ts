@@ -40,6 +40,7 @@ import {
 } from "./repository-graph.js";
 import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { parseLayout } from "./parser.js";
+import { buildSpecModel, decodeSpecModelProjection } from "./spec-model.js";
 import { runWorkflowCli } from "./workflow-cli.js";
 
 export type FuzzBoundaryId =
@@ -368,6 +369,24 @@ interface WorkflowSchemaScenario {
   };
 }
 
+interface ExpectedSpecSchemaDiagnostic {
+  readonly code: "SPEC_MODEL_SCHEMA";
+  readonly line: number;
+  readonly path: string;
+}
+
+interface SpecSchemaScenario {
+  readonly kind: "spec-schema";
+  readonly source: string;
+  readonly projection: unknown;
+  readonly expected: {
+    readonly admitted: boolean;
+    readonly diagnostics: readonly ExpectedSpecSchemaDiagnostic[];
+  };
+}
+
+type SchemaDiagnosticsScenario = WorkflowSchemaScenario | SpecSchemaScenario;
+
 function schemaDiagnosticPath(message: string): string {
   const match = / at (model(?:\.[A-Za-z0-9_-]+|\[\d+\])*)\.$/.exec(message);
   return match?.[1] ?? "<missing-schema-path>";
@@ -531,6 +550,98 @@ function schemaScenarioForCase(
   };
 }
 
+function makeSpecSchemaScenario(
+  source: string,
+  invalid: boolean,
+): SpecSchemaScenario {
+  const model = buildSpecModel(parseLayout(source));
+  const requirementIndex = model.roots.findIndex(
+    (root) => root.content === "requirements",
+  );
+  const requirements = model.roots[requirementIndex];
+  assert.ok(requirements, "generated Spec schema case includes requirements");
+  const record = requirements.children[0];
+  assert.ok(record, "generated Spec schema case includes a requirement");
+  const sourceField = record.children[0];
+  assert.ok(sourceField, "generated requirement includes a source field");
+  const path = "model.roots[0].children[0].children[0].content";
+  const compactModel = {
+    ...model,
+    sections: [],
+    lines: [],
+    roots: [requirements],
+    declarations: [],
+    references: [],
+    requirements: [],
+    openItems: [],
+    modelDefinitions: [],
+    invariants: [],
+    operations: [],
+    coverage: [],
+    attacks: [],
+    tests: [],
+    owners: [],
+  };
+  const projection: unknown = invalid
+    ? {
+        ...compactModel,
+        roots: [
+          {
+            ...requirements,
+            children: [
+              {
+                ...record,
+                children: [{ ...sourceField, content: 42 }],
+              },
+            ],
+          },
+        ],
+      }
+    : compactModel;
+
+  return {
+    kind: "spec-schema",
+    source,
+    projection,
+    expected: {
+      admitted: !invalid,
+      diagnostics: invalid
+        ? [{ code: "SPEC_MODEL_SCHEMA", line: sourceField.line, path }]
+        : [],
+    },
+  };
+}
+
+function specSchemaScenarioForCase(
+  random: CaseRandom,
+  invalid: boolean,
+): SpecSchemaScenario {
+  const word = randomWord(random);
+  const source = [
+    "spec FuzzSchema",
+    "status proposed",
+    "basis inferred",
+    "location design/spec.md",
+    "requirements",
+    "    R1",
+    `        source generated ${word}`,
+    `        must preserve the projected model ${word}`,
+    "tests",
+    `    T1 verifies generated ${word}`,
+  ].join("\n");
+  return makeSpecSchemaScenario(source, invalid);
+}
+
+export function schemaDiagnosticsScenarioForCase(
+  random: CaseRandom,
+  caseIndex: number,
+): SchemaDiagnosticsScenario {
+  const schemaSlot = caseIndex % 8;
+  if (schemaSlot >= 6)
+    return specSchemaScenarioForCase(random, schemaSlot === 7);
+  return schemaScenarioForCase(random, caseIndex);
+}
+
 function minimalSchemaScenario(
   scenario: WorkflowSchemaScenario,
 ): WorkflowSchemaScenario {
@@ -621,6 +732,30 @@ function minimalSchemaScenario(
   };
 }
 
+function minimalSpecSchemaScenario(
+  scenario: SpecSchemaScenario,
+): SpecSchemaScenario {
+  const source = [
+    "spec X",
+    "status proposed",
+    "basis inferred",
+    "location x",
+    "requirements",
+    "    R1",
+    "        source x",
+    "        must x",
+  ].join("\n");
+  return makeSpecSchemaScenario(source, !scenario.expected.admitted);
+}
+
+function minimalSchemaDiagnosticsScenario(
+  scenario: SchemaDiagnosticsScenario,
+): SchemaDiagnosticsScenario {
+  return scenario.kind === "spec-schema"
+    ? minimalSpecSchemaScenario(scenario)
+    : minimalSchemaScenario(scenario);
+}
+
 function assertWorkflowSchemaScenario(scenario: WorkflowSchemaScenario): void {
   const decode = () => {
     switch (scenario.kind) {
@@ -667,6 +802,50 @@ function assertWorkflowSchemaScenario(scenario: WorkflowSchemaScenario): void {
   );
 }
 
+function specSchemaDiagnosticPath(message: string): string {
+  const match = / at (model\.roots(?:\.[A-Za-z0-9_-]+|\[\d+\])*)\.$/.exec(
+    message,
+  );
+  return match?.[1] ?? "<missing-schema-path>";
+}
+
+function assertSpecSchemaScenario(scenario: SpecSchemaScenario): void {
+  let decodeCount = 0;
+  const decode = () =>
+    decodeSpecModelProjection(scenario.projection, (kind) => {
+      assert.equal(kind, "spec");
+      decodeCount += 1;
+    });
+  const result = decode();
+  const repeated = decode();
+  assert.equal(
+    decodeCount,
+    2,
+    "Spec schema admission should be observed once per decode",
+  );
+  assert.deepEqual(
+    repeated,
+    result,
+    "Spec schema diagnostics must be repeatable",
+  );
+  assert.equal(result.admitted, scenario.expected.admitted);
+  if (scenario.expected.admitted) {
+    assert.deepEqual(
+      result.model,
+      scenario.projection,
+      "valid Spec schema decoding must preserve model data",
+    );
+  }
+  assert.deepEqual(
+    result.diagnostics.map(({ code, line, message }) => ({
+      code,
+      line,
+      path: specSchemaDiagnosticPath(message),
+    })),
+    scenario.expected.diagnostics,
+  );
+}
+
 function workflowSchemaScenarioStillFails(candidate: string): boolean {
   let value: Record<string, unknown>;
   try {
@@ -688,6 +867,23 @@ function workflowSchemaScenarioStillFails(candidate: string): boolean {
   }
   try {
     assertWorkflowSchemaScenario(value as unknown as WorkflowSchemaScenario);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function schemaDiagnosticsScenarioStillFails(candidate: string): boolean {
+  let value: Record<string, unknown>;
+  try {
+    value = JSON.parse(candidate) as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  if (value.kind !== "spec-schema")
+    return workflowSchemaScenarioStillFails(candidate);
+  try {
+    assertSpecSchemaScenario(value as unknown as SpecSchemaScenario);
     return false;
   } catch {
     return true;
@@ -975,7 +1171,11 @@ export function shrinkFuzzInput(
   } else if (record) {
     if (boundary === "schema-diagnostics") {
       try {
-        add(minimalSchemaScenario(record as unknown as WorkflowSchemaScenario));
+        add(
+          minimalSchemaDiagnosticsScenario(
+            record as unknown as SchemaDiagnosticsScenario,
+          ),
+        );
       } catch {
         // Malformed saved inputs are not shrinkable.
       }
@@ -1494,7 +1694,7 @@ function artifactArrayMembers(kind: ArtifactCodecKind): readonly string[] {
   }
 }
 
-function artifactCodecScenarioForCase(
+export function artifactCodecScenarioForCase(
   random: CaseRandom,
   caseIndex: number,
 ): ArtifactCodecFuzzScenario {
@@ -1519,10 +1719,12 @@ function artifactCodecScenarioForCase(
 }
 
 function artifactCodecLineEnding(caseIndex: number): "lf" | "crlf" {
-  const variantIndex =
-    Math.floor(caseIndex / ARTIFACT_CODEC_KINDS.length) %
-    ARTIFACT_CODEC_VARIANTS.length;
-  return variantIndex % 2 === 0 ? "lf" : "crlf";
+  const artifactMatrixIndex =
+    Math.floor(
+      caseIndex /
+        (ARTIFACT_CODEC_KINDS.length * ARTIFACT_CODEC_VARIANTS.length),
+    ) % 2;
+  return artifactMatrixIndex === 0 ? "lf" : "crlf";
 }
 
 function artifactCodecExpectedDiagnostic(scenario: ArtifactCodecFuzzScenario):
@@ -1927,12 +2129,16 @@ function syntaxMultilineCase(context: FuzzCaseContext): void {
 }
 
 function schemaDiagnosticsCase(context: FuzzCaseContext): void {
-  const scenario = schemaScenarioForCase(context.random, context.caseIndex);
-  context.captureInput(scenario, workflowSchemaScenarioStillFails);
+  const scenario = schemaDiagnosticsScenarioForCase(
+    context.random,
+    context.caseIndex,
+  );
+  context.captureInput(scenario, schemaDiagnosticsScenarioStillFails);
   assert.ok(
     Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES,
   );
-  assertWorkflowSchemaScenario(scenario);
+  if (scenario.kind === "spec-schema") assertSpecSchemaScenario(scenario);
+  else assertWorkflowSchemaScenario(scenario);
 }
 
 export interface GeneratedTask {
