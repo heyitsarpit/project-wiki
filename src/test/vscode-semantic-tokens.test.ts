@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { workflowSemanticTokenSpans } from "../vscode/semantic-tokens.js";
+import type { DocumentSemanticToken } from "../vscode/document-analysis.js";
+import { WorkflowDocumentAnalysisService } from "../vscode/document-analysis.js";
 
 interface ExpectedSemanticTokenCase {
   readonly source: string;
   readonly artifactPath: string;
-  readonly tokens: ReturnType<typeof workflowSemanticTokenSpans>;
+  readonly tokens: readonly DocumentSemanticToken[];
 }
 
 const fixtureRoot = fileURLToPath(
@@ -23,11 +24,18 @@ test("semantic token fixtures match exact declaration and reference spans", asyn
   const expected = JSON.parse(
     await readFile(expectedPath, "utf8"),
   ) as ExpectedSemanticTokenCase[];
+  const analyses = new WorkflowDocumentAnalysisService();
 
   for (const item of expected) {
     const source = await readFile(`${fixtureRoot}/${item.source}`, "utf8");
+    const tokens = analyses.analyze({
+      uri: `semantic-fixture:${encodeURIComponent(item.artifactPath)}`,
+      path: item.artifactPath,
+      version: 1,
+      source,
+    }).semanticTokens;
     assert.deepEqual(
-      workflowSemanticTokenSpans(source, item.artifactPath),
+      tokens,
       item.tokens,
       item.source,
     );
