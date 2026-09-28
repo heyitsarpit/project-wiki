@@ -29,6 +29,7 @@ interface TextMateGrammar {
         >;
         readonly contentName?: string;
         readonly patterns?: readonly { readonly include?: string }[];
+        readonly while?: string;
       }
     >
   >;
@@ -103,7 +104,7 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
     await readFile(grammarPath, "utf8"),
   ) as TextMateGrammar;
   assert.equal(
-    grammar.repository?.["title-value"]?.captures?.["4"]?.name,
+    grammar.repository?.["title-value"]?.beginCaptures?.["4"]?.name,
     "entity.name.function.title.workflow",
   );
   assert.equal(
@@ -134,11 +135,22 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
       `${rule} keys use the theme's default string foreground`,
     );
   }
-  for (const rule of ["field", "multiline-block", "comment-block"]) {
+  for (const rule of [
+    "status-field",
+    "priority-field",
+    "field",
+    "multiline-block",
+    "comment-block",
+  ]) {
     assert.equal(
       grammar.repository?.[rule]?.contentName,
       undefined,
-      `${rule} prose inherits the editor foreground instead of a string theme color`,
+      `${rule} values inherit the editor foreground instead of a string theme color`,
+    );
+    assert.equal(
+      typeof grammar.repository?.[rule]?.while,
+      "string",
+      `${rule} keeps aligned continuation lines in the field scope`,
     );
   }
   assert.deepEqual(

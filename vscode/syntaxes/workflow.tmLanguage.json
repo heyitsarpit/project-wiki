@@ -148,8 +148,7 @@
     },
     "multiline-block": {
       "name": "meta.multiline.block.workflow",
-      "contentName": "string.unquoted.attribute.workflow",
-      "begin": "^([ \\t]*)(goal|description|acceptance|deletion-reason)(?=$|[ \\t]+)",
+      "begin": "^([ \\t]*)(goal|description|acceptance|deletion-reason|deletion_reason)(?=$|[ \\t]+)",
       "beginCaptures": {
         "2": {
           "name": "string.unquoted.attribute.workflow"
@@ -200,7 +199,6 @@
     },
     "status-field": {
       "name": "meta.attribute.workflow",
-      "contentName": "string.unquoted.attribute.workflow",
       "begin": "^([ \\t]*)(status)([ \\t]+)([A-Za-z][A-Za-z0-9_-]*)",
       "beginCaptures": {
         "2": {
@@ -220,7 +218,6 @@
     },
     "priority-field": {
       "name": "meta.attribute.workflow",
-      "contentName": "string.unquoted.attribute.workflow",
       "begin": "^([ \\t]*)(priority)([ \\t]+)(low|medium|high|max)(?=$|[ \\t])",
       "beginCaptures": {
         "2": {
@@ -268,8 +265,7 @@
     },
     "field": {
       "name": "meta.attribute.workflow",
-      "contentName": "string.unquoted.attribute.workflow",
-      "begin": "^([ \\t]*)(BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t])",
+      "begin": "^([ \\t]*)(BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t])",
       "beginCaptures": {
         "2": {
           "name": "string.unquoted.attribute.workflow"
@@ -320,7 +316,7 @@
     },
     "reference": {
       "name": "variable.other.reference.workflow",
-      "match": "@(?:spec|plan|task)\\.[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z][A-Za-z0-9_-]*)?"
+      "match": "@(?:spec|plan|task)\\.[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z][A-Za-z0-9_-]*)?|@[A-Z]{1,3}[0-9]+[A-Z0-9]*"
     },
     "array-punctuation": {
       "patterns": [

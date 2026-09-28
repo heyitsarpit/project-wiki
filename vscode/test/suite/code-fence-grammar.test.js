@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import * as vscode from "vscode";
 
 const require = createRequire(import.meta.url);
@@ -237,7 +238,11 @@ suite("Workflow fenced code grammar integration", () => {
         "    R1  First declaration",
         "        must  Keep **requirement prose**",
         "              and @spec.Markerless.R1",
-        "    R2  Next declaration",
+        "    R2  Next declaration cites @R1",
+        "open",
+        "    Q1  An open question",
+        "        assume  Check the local target",
+        "                before accepting @R2",
         "plan Wrapped",
         "    status  active",
         "    goal    First line of prose",
@@ -249,6 +254,12 @@ suite("Workflow fenced code grammar integration", () => {
         "        T1",
         "            title     First task title",
         "                      title continuation with **bold**",
+        "            acceptance  First acceptance condition",
+        "                          and @R2",
+        "            deletion_reason  First deletion explanation",
+        "                              continuation explanation",
+        "            comment  2026-09-29T12:00:00Z",
+        "                A comment continues with @R1 and **bold** text",
         "            status    open",
         "            priority  high",
         "            labels    [implementation,",
@@ -272,10 +283,16 @@ suite("Workflow fenced code grammar integration", () => {
       );
       assert.ok(basisContinuation.includes("meta.attribute.workflow"));
       assert.ok(
-        basisContinuation.includes("string.unquoted.attribute.workflow"),
+        !basisContinuation.includes("string.unquoted.attribute.workflow"),
       );
       assert.ok(
         basisContinuation.includes("variable.other.reference.workflow"),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "basis").includes(
+          "string.unquoted.attribute.workflow",
+        ),
+        "attribute keys use the theme string scope while prose keeps editor foreground",
       );
       assert.ok(
         scopesFor(markerlessTokens, markerlessLines, "wrapped prose").includes(
@@ -304,6 +321,50 @@ suite("Workflow fenced code grammar integration", () => {
           "entity.name.identifier.workflow",
         ),
         "the next declaration keeps its identifier scope after a wrapped field",
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "@R1").includes(
+          "variable.other.reference.workflow",
+        ),
+        "formatter-shortened local references keep the reference scope",
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "assume").includes(
+          "string.unquoted.attribute.workflow",
+        ),
+        "assume keys use the theme's string foreground",
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "before accepting",
+        ).includes("meta.attribute.workflow"),
+        "assume continuations retain their field scope",
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "acceptance condition",
+        ).includes("meta.multiline.block.workflow"),
+        "acceptance continuations retain their block scope",
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "deletion explanation",
+        ).includes("meta.multiline.block.workflow"),
+        "deletion_reason continuations retain their block scope",
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "comment continues",
+        ).includes("meta.comment.entry.workflow"),
+        "comment continuations retain their comment block scope",
       );
       assert.ok(
         scopesFor(
@@ -339,6 +400,145 @@ suite("Workflow fenced code grammar integration", () => {
           "meta.attribute.workflow",
         ),
       );
+
+      const repositoryRoot = path.resolve(extension.extensionPath, "..");
+      const [{ formatSpec }, { formatPhaseTasks, formatPlan }] =
+        await Promise.all([
+          import(
+            pathToFileURL(path.join(repositoryRoot, "dist/formatter.js")).href
+          ),
+          import(
+            pathToFileURL(
+              path.join(repositoryRoot, "dist/workflow-artifacts.js"),
+            ).href
+          ),
+        ]);
+      const tokenizeWorkflow = (text) => {
+        const generatedLines = text.split(/\r?\n/);
+        const generatedTokens = [];
+        let generatedState = null;
+        for (const line of generatedLines) {
+          const result = grammar.tokenizeLine(line, generatedState);
+          generatedState = result.ruleStack;
+          generatedTokens.push(result.tokens);
+        }
+        return { lines: generatedLines, tokens: generatedTokens };
+      };
+
+      const specInput = await readFile(
+        path.join(
+          repositoryRoot,
+          "test/fixtures/expected/qualified-references.spec",
+        ),
+        "utf8",
+      );
+      const longSpecInput = specInput.replace(
+        "the requirements introduce stable local declaration IDs",
+        `the requirements introduce stable local declaration IDs and preserve every authored observation across formatter-created continuation lines ${"additional prose remains live @R1 with **bold** and `inline-code` ".repeat(3)}`,
+      );
+      const parsedSpecOutput = formatSpec(longSpecInput);
+      const parsedSpecTokens = tokenizeWorkflow(parsedSpecOutput);
+      const specContinuation = scopesFor(
+        parsedSpecTokens.tokens,
+        parsedSpecTokens.lines,
+        "additional prose remains live",
+      );
+      assert.ok(
+        specContinuation.includes("meta.attribute.workflow"),
+        "Spec parser-produced field wraps retain their field scope",
+      );
+      assert.ok(
+        !specContinuation.includes("string.unquoted.attribute.workflow"),
+        "Spec parser-produced prose keeps the editor foreground",
+      );
+      assert.ok(
+        scopesFor(
+          parsedSpecTokens.tokens,
+          parsedSpecTokens.lines,
+          "@R1",
+        ).includes("variable.other.reference.workflow"),
+        "Spec parser-produced local references keep the reference scope",
+      );
+      assert.ok(
+        scopesFor(
+          parsedSpecTokens.tokens,
+          parsedSpecTokens.lines,
+          "bold",
+        ).includes("markup.bold.markdown"),
+        "Spec parser-produced continuations preserve Markdown emphasis",
+      );
+      assert.ok(
+        scopesFor(
+          parsedSpecTokens.tokens,
+          parsedSpecTokens.lines,
+          "inline-code",
+        ).includes("markup.inline.raw.string.markdown"),
+        "Spec parser-produced continuations preserve inline-code styling",
+      );
+
+      const planInput = await readFile(
+        path.join(
+          repositoryRoot,
+          "test/fixtures/cli/input/repair-cleanup-repository/workflow/plans/Workflow.plan",
+        ),
+        "utf8",
+      );
+      const longPlanInput = planInput.replace(
+        "Keep referenced tombstones valid.",
+        `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3)}`,
+      );
+      const parsedPlanOutput = formatPlan(
+        longPlanInput,
+        "workflow/plans/Workflow.plan",
+      );
+      const parsedPlanTokens = tokenizeWorkflow(parsedPlanOutput);
+      assert.ok(
+        scopesFor(
+          parsedPlanTokens.tokens,
+          parsedPlanTokens.lines,
+          "Additional plan text",
+        ).includes("meta.multiline.block.workflow"),
+        "Plan parser-produced block wraps retain their block scope",
+      );
+
+      const taskInput = await readFile(
+        path.join(
+          repositoryRoot,
+          "test/fixtures/cli/input/repair-cleanup-repository/workflow/tasks/Demo/P1.task",
+        ),
+        "utf8",
+      );
+      const longTaskInput = taskInput
+        .replace(
+          "Remove unreferenced cleanup tombstone",
+          `Remove unreferenced cleanup tombstone while preserving the parser-produced title continuation ${"with all title words intact ".repeat(3)}`,
+        )
+        .replace(
+          "It has no incoming references.",
+          `It has no incoming references, and its full deletion explanation remains readable after wrapping. ${"Additional deletion context follows the aligned value column. ".repeat(2)}`,
+        );
+      const parsedTaskOutput = formatPhaseTasks(
+        longTaskInput,
+        "workflow/tasks/Demo/P1.task",
+      );
+      const parsedTaskTokens = tokenizeWorkflow(parsedTaskOutput);
+      assert.ok(
+        scopesFor(
+          parsedTaskTokens.tokens,
+          parsedTaskTokens.lines,
+          "with all title words",
+        ).includes("entity.name.function.title.workflow"),
+        "Task parser-produced title wraps retain their title scope",
+      );
+      assert.ok(
+        scopesFor(
+          parsedTaskTokens.tokens,
+          parsedTaskTokens.lines,
+          "Additional deletion context",
+        ).includes("meta.multiline.block.workflow"),
+        "Task parser-produced block wraps retain their block scope",
+      );
+
       assert.ok(
         paths.has("source.ts"),
         "the host provides the TypeScript grammar",
