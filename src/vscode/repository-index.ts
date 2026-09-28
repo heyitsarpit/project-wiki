@@ -8,6 +8,7 @@ import type { LangiumServices } from "langium/lsp";
 import {
   captureRepositorySourceSnapshot,
   discoverRepository,
+  overlayRepositorySourceSnapshot,
   type RepositoryDiscovery,
   type RepositorySourceSnapshot,
 } from "../repository-discovery.js";
@@ -148,16 +149,21 @@ export class WorkflowRepositoryIndex {
   }
 
   private async load(root: string): Promise<WorkflowRepositorySnapshot> {
-    const captured = await this.captureSnapshot(root);
-    const contents = new Map(captured.contents);
+    let captured = await this.captureSnapshot(root);
     for (const file of captured.files) {
       const openDocument = this.services.shared.workspace.TextDocuments.get(
         pathToFileURL(file.absolutePath).toString(),
       );
-      if (openDocument) contents.set(file.path, openDocument.getText());
+      if (openDocument) {
+        captured = await overlayRepositorySourceSnapshot(
+          root,
+          captured,
+          file.path,
+          openDocument.getText(),
+        );
+      }
     }
-    const source = { ...captured, contents };
-    const discovery = await this.discover(root, source);
+    const discovery = await this.discover(root, captured);
 
     let specIndexContent: string | undefined;
     const indexPath = join(root, "spec.index");
@@ -175,6 +181,6 @@ export class WorkflowRepositoryIndex {
       }
     }
 
-    return { discovery, source, specIndexContent };
+    return { discovery, source: captured, specIndexContent };
   }
 }

@@ -1,7 +1,8 @@
-import { lstat, readFile, readdir, stat } from "node:fs/promises";
+import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 
 import { analyzeSpecArtifact } from "./formatter.js";
+import type { FileChange } from "./file-transaction.js";
 import { compareRepositoryText } from "./repository-order.js";
 import {
   analyzeEpicArtifact,
@@ -51,10 +52,26 @@ export interface RepositoryFile {
 }
 
 /** Exact bytes and candidate paths used to parse one repository snapshot. */
+const repositorySourceSnapshotBrand: unique symbol = Symbol(
+  "RepositorySourceSnapshot",
+);
+
 export interface RepositorySourceSnapshot {
+  readonly [repositorySourceSnapshotBrand]: true;
   readonly files: readonly RepositoryFile[];
   readonly contents: ReadonlyMap<string, string>;
 }
+
+interface RegisteredRepositorySourceSnapshot {
+  readonly root: string;
+  readonly pathRoot: string;
+  readonly snapshot: RepositorySourceSnapshot;
+}
+
+const registeredSourceSnapshots = new WeakMap<
+  object,
+  RegisteredRepositorySourceSnapshot
+>();
 
 function isPrunedDirectory(path: string): boolean {
   const segments = path.split("/");
@@ -138,17 +155,162 @@ function isSourceCandidate(path: string): boolean {
   );
 }
 
+function canonicalCandidatePath(root: string, path: string): string {
+  if (
+    !path ||
+    path.includes("\\") ||
+    path.startsWith("/") ||
+    path
+      .split("/")
+      .some((segment) => !segment || segment === "." || segment === "..") ||
+    !isSourceCandidate(path)
+  ) {
+    throw new Error(
+      `Expected a canonical repository source candidate: ${path}`,
+    );
+  }
+  return resolve(root, ...path.split("/"));
+}
+
+function immutableContents(
+  contents: Map<string, string>,
+): ReadonlyMap<string, string> {
+  let proxy: Map<string, string>;
+  proxy = new Proxy(contents, {
+    get(target, property) {
+      if (property === "set" || property === "delete" || property === "clear") {
+        return () => {
+          throw new TypeError("Repository source snapshots are immutable.");
+        };
+      }
+      if (property === "forEach") {
+        return (
+          callback: (
+            value: string,
+            key: string,
+            map: ReadonlyMap<string, string>,
+          ) => void,
+          thisArg?: unknown,
+        ) =>
+          target.forEach((value, key) =>
+            callback.call(thisArg, value, key, proxy),
+          );
+      }
+      const member = Reflect.get(target, property, target) as unknown;
+      return typeof member === "function" ? member.bind(target) : member;
+    },
+    set: () => false,
+    defineProperty: () => false,
+    deleteProperty: () => false,
+  });
+  return Object.freeze(proxy);
+}
+
+function registerSourceSnapshot(
+  root: string,
+  pathRoot: string,
+  files: readonly RepositoryFile[],
+  contents: ReadonlyMap<string, string>,
+): RepositorySourceSnapshot {
+  const snapshot = Object.freeze({
+    [repositorySourceSnapshotBrand]: true as const,
+    files: Object.freeze(files.map((file) => Object.freeze({ ...file }))),
+    contents,
+  }) as RepositorySourceSnapshot;
+  registeredSourceSnapshots.set(snapshot, { root, pathRoot, snapshot });
+  return snapshot;
+}
+
+async function registeredSnapshot(
+  rootDirectory: string,
+  candidate: RepositorySourceSnapshot,
+): Promise<RegisteredRepositorySourceSnapshot> {
+  const registered =
+    typeof candidate === "object" && candidate !== null
+      ? registeredSourceSnapshots.get(candidate)
+      : undefined;
+  if (!registered) {
+    throw new TypeError(
+      "Repository source snapshot was not captured by this process.",
+    );
+  }
+  const root = await realpath(resolve(rootDirectory));
+  if (registered.root !== root) {
+    throw new Error("Repository source snapshot belongs to another root.");
+  }
+  for (const file of registered.snapshot.files) {
+    if (
+      canonicalCandidatePath(registered.pathRoot, file.path) !==
+      file.absolutePath
+    ) {
+      throw new Error(`Non-canonical repository source path: ${file.path}`);
+    }
+    if (!registered.snapshot.contents.has(file.path)) {
+      throw new Error(
+        `Repository source snapshot is missing bytes: ${file.path}`,
+      );
+    }
+  }
+  return registered;
+}
+
+async function registeredSourceSnapshot(
+  rootDirectory: string,
+  candidate: RepositorySourceSnapshot,
+): Promise<RepositorySourceSnapshot> {
+  return (await registeredSnapshot(rootDirectory, candidate)).snapshot;
+}
+
 /** Capture all bytes that can declare or reference a repository artifact. */
 export async function captureRepositorySourceSnapshot(
   rootDirectory: string,
 ): Promise<RepositorySourceSnapshot> {
-  const files = (await listRepositoryFiles(rootDirectory)).filter(({ path }) =>
+  const root = resolve(rootDirectory);
+  const files = (await listRepositoryFiles(root)).filter(({ path }) =>
     isSourceCandidate(path),
   );
+  const canonicalRoot = await realpath(root);
   const contents = new Map<string, string>();
   for (const file of files)
     contents.set(file.path, await readFile(file.absolutePath, "utf8"));
-  return { files, contents };
+  return registerSourceSnapshot(
+    canonicalRoot,
+    root,
+    files,
+    immutableContents(contents),
+  );
+}
+
+/** Overlay one repository-owned source candidate while retaining captured bytes for every other path. */
+export async function overlayRepositorySourceSnapshot(
+  rootDirectory: string,
+  snapshot: RepositorySourceSnapshot,
+  path: string,
+  content: string,
+): Promise<RepositorySourceSnapshot> {
+  const root = resolve(rootDirectory);
+  const registered = await registeredSnapshot(root, snapshot);
+  const captured = registered.snapshot;
+  const absolutePath = canonicalCandidatePath(registered.pathRoot, path);
+  const existing = captured.files.find((file) => file.path === path);
+  if (existing && existing.absolutePath !== absolutePath) {
+    throw new Error(`Non-canonical repository source path: ${path}`);
+  }
+  const files = existing
+    ? captured.files.map((file) =>
+        file.path === path ? { ...file, absolutePath } : file,
+      )
+    : [...captured.files, { path, absolutePath }].sort((left, right) =>
+        compareRepositoryText(left.path, right.path),
+      );
+  const contents = new Map(captured.contents);
+  contents.set(path, content);
+  return registerSourceSnapshot(
+    registered.root,
+    registered.pathRoot,
+    files,
+    immutableContents(contents),
+  );
 }
 
 /** Fail if artifact bytes or the artifact-candidate inventory changed after capture. */
@@ -158,6 +320,7 @@ export async function assertRepositorySourceSnapshot(
   mutablePaths: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const root = resolve(rootDirectory);
+  snapshot = await registeredSourceSnapshot(root, snapshot);
   const currentFiles = (await listRepositoryFiles(root)).filter(({ path }) =>
     isSourceCandidate(path),
   );
@@ -177,6 +340,89 @@ export async function assertRepositorySourceSnapshot(
       throw new Error(
         `Repository source changed after preflight: ${file.path}`,
       );
+    }
+  }
+}
+
+/**
+ * Fail if a source candidate changed outside a transaction's declared proposal.
+ * A target may be at either its captured bytes or proposed bytes while the guarded
+ * transaction is installing it; created and deleted candidates may be absent during
+ * their corresponding transaction window. All unrelated candidate paths and bytes
+ * remain fixed to the captured snapshot.
+ */
+export async function assertRepositorySourceChanges(
+  rootDirectory: string,
+  snapshot: RepositorySourceSnapshot,
+  changes: readonly FileChange[],
+): Promise<void> {
+  const root = resolve(rootDirectory);
+  snapshot = await registeredSourceSnapshot(root, snapshot);
+  const sourceChanges = new Map<string, FileChange>();
+  for (const change of changes) {
+    if (!isSourceCandidate(change.path)) continue;
+    if (sourceChanges.has(change.path))
+      throw new Error(`Duplicate repository source mutation: ${change.path}`);
+    sourceChanges.set(change.path, change);
+    const expected = snapshot.contents.get(change.path) ?? null;
+    if (change.expected !== expected) {
+      throw new Error(
+        `Mutation precondition does not match source snapshot: ${change.path}`,
+      );
+    }
+  }
+
+  const currentFiles = (await listRepositoryFiles(root)).filter(({ path }) =>
+    isSourceCandidate(path),
+  );
+  const currentByPath = new Map(currentFiles.map((file) => [file.path, file]));
+  const capturedPaths = new Set(snapshot.files.map(({ path }) => path));
+  for (const path of currentByPath.keys()) {
+    if (capturedPaths.has(path)) continue;
+    const change = sourceChanges.get(path);
+    if (!change || change.expected !== null || change.content === null) {
+      throw new Error("Repository source inventory changed after preflight.");
+    }
+  }
+
+  for (const file of snapshot.files) {
+    const change = sourceChanges.get(file.path);
+    const current = currentByPath.get(file.path);
+    if (!change) {
+      if (!current) {
+        throw new Error("Repository source inventory changed after preflight.");
+      }
+      const actual = await readFile(current.absolutePath, "utf8");
+      if (actual !== snapshot.contents.get(file.path)) {
+        throw new Error(
+          `Repository source changed after preflight: ${file.path}`,
+        );
+      }
+      continue;
+    }
+
+    if (!current) {
+      if (change.content !== null) {
+        throw new Error("Repository source inventory changed after preflight.");
+      }
+      continue;
+    }
+    const actual = await readFile(current.absolutePath, "utf8");
+    const original = snapshot.contents.get(file.path)!;
+    if (actual !== original && actual !== change.content) {
+      throw new Error(
+        `Repository source changed after preflight: ${file.path}`,
+      );
+    }
+  }
+
+  for (const [path, change] of sourceChanges) {
+    if (capturedPaths.has(path)) continue;
+    const current = currentByPath.get(path);
+    if (!current) continue;
+    const actual = await readFile(current.absolutePath, "utf8");
+    if (actual !== change.content) {
+      throw new Error(`Repository source changed after preflight: ${path}`);
     }
   }
 }
@@ -240,6 +486,9 @@ export async function discoverRepository(
     throw new Error(
       `Repository root must be a real directory: ${rootDirectory}`,
     );
+  }
+  if (sourceSnapshot) {
+    sourceSnapshot = await registeredSourceSnapshot(root, sourceSnapshot);
   }
 
   const plans: DiscoveredArtifact<PlanModel>[] = [];

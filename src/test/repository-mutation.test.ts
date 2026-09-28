@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { checkRepositoryWithSourceSnapshot } from "../checked-repository.js";
+import {
+  assertRepositorySourceChanges,
+  captureRepositorySourceSnapshot,
+  overlayRepositorySourceSnapshot,
+  type RepositorySourceSnapshot,
+} from "../repository-discovery.js";
 import { withRepositoryLock } from "../repository-lock.js";
 import { executeRepositoryMutation } from "../repository-mutation.js";
 
@@ -30,7 +37,8 @@ test("repository mutation coordinates lock, snapshot, proposal, validation, tran
         assert.equal(context.checkedSnapshot.result.ok, true);
         stages.push("validate-callback");
       },
-      postcondition: async (transaction) => {
+      postcondition: async (mutationContext, transaction) => {
+        assert.equal(mutationContext.root, root);
         assert.equal(transaction.written, true);
         const controller = new AbortController();
         await assert.rejects(
@@ -63,4 +71,80 @@ test("repository mutation coordinates lock, snapshot, proposal, validation, tran
     "postcondition-callback",
     "postcondition-verified",
   ]);
+});
+
+test("source mutation guards allow only declared target transitions", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-mutation-source-guard-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "existing.spec"), "captured\n", "utf8");
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  const changes = [
+    { path: "existing.spec", expected: "captured\n", content: "proposed\n" },
+    {
+      path: "workflow/tasks/Demo/P1.task",
+      expected: null,
+      content: "phase P1\n",
+    },
+  ] as const;
+
+  await assertRepositorySourceChanges(root, snapshot, changes);
+  await writeFile(join(root, "existing.spec"), "proposed\n", "utf8");
+  await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
+  await writeFile(
+    join(root, "workflow/tasks/Demo/P1.task"),
+    "phase P1\n",
+    "utf8",
+  );
+  await assertRepositorySourceChanges(root, snapshot, changes);
+  await writeFile(join(root, "unrelated.spec"), "unexpected\n", "utf8");
+  await assert.rejects(
+    assertRepositorySourceChanges(root, snapshot, changes),
+    /inventory changed/,
+  );
+});
+
+test("checked source admission accepts only captured snapshots and canonical single-candidate overlays", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-mutation-overlay-"));
+  const otherRoot = await mkdtemp(
+    join(tmpdir(), "workflow-mutation-overlay-other-"),
+  );
+  t.after(async () => {
+    await rm(root, { recursive: true, force: true });
+    await rm(otherRoot, { recursive: true, force: true });
+  });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(Object.isFrozen(snapshot.files), true);
+  assert.throws(
+    () => (snapshot.contents as Map<string, string>).set("fake.spec", "x"),
+    /immutable/,
+  );
+  const overlay = await overlayRepositorySourceSnapshot(
+    root,
+    snapshot,
+    "workflow/plans/Demo.plan",
+    "plan Demo\n    title Example\n",
+  );
+  const checked = await checkRepositoryWithSourceSnapshot(root, overlay);
+  assert.deepEqual(
+    checked.discovery.plans.map(({ path }) => path),
+    ["workflow/plans/Demo.plan"],
+  );
+  await assert.rejects(
+    checkRepositoryWithSourceSnapshot(root, {
+      files: [],
+      contents: new Map(),
+    } as unknown as RepositorySourceSnapshot),
+    /not captured/,
+  );
+  await assert.rejects(
+    checkRepositoryWithSourceSnapshot(otherRoot, snapshot),
+    /another root/,
+  );
+  await assert.rejects(
+    overlayRepositorySourceSnapshot(root, snapshot, "../outside.plan", "x"),
+    /canonical repository source candidate/,
+  );
+  assert.deepEqual([...snapshot.contents.keys()], []);
 });

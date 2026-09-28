@@ -3,10 +3,12 @@ import { join, resolve } from "node:path";
 
 import { validateRepository } from "./repository-graph.js";
 import {
+  captureRepositorySourceSnapshot,
   discoverRepository,
   type RepositoryArtifactCodecObserver,
   type RepositoryDiagnostic,
   type RepositoryDiscovery,
+  type RepositorySourceSnapshot,
 } from "./repository.js";
 import { compareRepositoryText } from "./repository-order.js";
 
@@ -30,6 +32,7 @@ export interface CheckedRepositorySnapshot {
 interface CheckedRepositorySnapshotData {
   readonly discovery: RepositoryDiscovery;
   readonly result: RepositoryCheckResult;
+  readonly sourceSnapshot: RepositorySourceSnapshot;
   readonly specIndex: CheckedSpecIndexState;
 }
 
@@ -296,10 +299,14 @@ async function checkSpecIndex(
 function registerCheckedRepositorySnapshot(
   discovery: RepositoryDiscovery,
   result: RepositoryCheckResult,
+  sourceSnapshot: RepositorySourceSnapshot,
   specIndex: CheckedSpecIndexState,
 ): CheckedRepositorySnapshot {
   const stableDiscovery = freezeCheckedRepositoryValue(discovery);
   const stableResult = freezeCheckedRepositoryValue(result);
+  // Captured source snapshots are already opaque and deeply immutable; preserving identity is
+  // required for the repository-discovery registry to verify the snapshot's origin.
+  const stableSourceSnapshot = sourceSnapshot;
   const stableSpecIndex = freezeCheckedRepositoryValue(specIndex);
   const snapshot = Object.freeze({
     discovery: stableDiscovery,
@@ -310,10 +317,36 @@ function registerCheckedRepositorySnapshot(
     Object.freeze({
       discovery: stableDiscovery,
       result: stableResult,
+      sourceSnapshot: stableSourceSnapshot,
       specIndex: stableSpecIndex,
     }),
   );
   return snapshot;
+}
+
+/** Check a caller-captured source snapshot and its filesystem-backed spec.index. */
+export async function checkRepositoryWithSourceSnapshot(
+  rootDirectory: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  observer?: RepositoryArtifactCodecObserver,
+): Promise<CheckedRepositorySnapshot> {
+  const root = resolve(rootDirectory);
+  await assertRootDirectory(root);
+  const discovery = await discoverRepository(root, sourceSnapshot, observer);
+  const specIndex = await checkSpecIndex(
+    root,
+    discovery.specs.map(({ path }) => path),
+  );
+  const result = buildRepositoryCheckResult(
+    discovery,
+    specIndex.diagnostic ? [specIndex.diagnostic] : [],
+  );
+  return registerCheckedRepositorySnapshot(
+    discovery,
+    result,
+    sourceSnapshot,
+    specIndex.state,
+  );
 }
 
 /** Discover and check one repository snapshot, including its filesystem-backed spec.index. */
@@ -323,16 +356,8 @@ export async function checkRepositoryWithDiscovery(
 ): Promise<CheckedRepositorySnapshot> {
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
-  const discovery = await discoverRepository(root, undefined, observer);
-  const specIndex = await checkSpecIndex(
-    root,
-    discovery.specs.map(({ path }) => path),
-  );
-  const result = buildRepositoryCheckResult(
-    discovery,
-    specIndex.diagnostic ? [specIndex.diagnostic] : [],
-  );
-  return registerCheckedRepositorySnapshot(discovery, result, specIndex.state);
+  const sourceSnapshot = await captureRepositorySourceSnapshot(root);
+  return checkRepositoryWithSourceSnapshot(root, sourceSnapshot, observer);
 }
 
 /** Discover and check a repository, including its filesystem-backed spec.index. */
