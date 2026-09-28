@@ -13,7 +13,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { checkRepository } from "../repository-check.js";
+import {
+  checkRepository,
+  checkRepositoryWithDiscovery,
+} from "../repository-check.js";
 
 const validSpecFixture = new URL(
   "../../test/fixtures/expected/actor-lifecycle.spec",
@@ -127,6 +130,54 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
     await snapshotFiles(root),
     before,
     "checking leaves every repository byte unchanged",
+  );
+});
+
+test("repository check admits each artifact through one retained codec analysis", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeRepositoryFile(
+    root,
+    "specs/Actor.spec",
+    await readFile(validSpecFixture, "utf8"),
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/plans/Roadmap.plan",
+    "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/epic.task",
+    "epic Build\n    title Build\n    status active\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/P1.task",
+    "phase P1\n    title Foundation\n    tasks\n",
+  );
+  await writeRepositoryFile(root, "spec.index", "specs/Actor.spec\n");
+
+  const layoutParses = new Map<string, number>();
+  const schemaDecodes = new Map<string, number>();
+  const checked = await checkRepositoryWithDiscovery(root, {
+    onLayoutParse: (kind) =>
+      layoutParses.set(kind, (layoutParses.get(kind) ?? 0) + 1),
+    onSchemaDecode: (kind) =>
+      schemaDecodes.set(kind, (schemaDecodes.get(kind) ?? 0) + 1),
+  });
+
+  const expected = new Map([
+    ["spec", 1],
+    ["plan", 1],
+    ["epic", 1],
+    ["phase-tasks", 1],
+  ]);
+  assert.deepEqual(layoutParses, expected);
+  assert.deepEqual(schemaDecodes, expected);
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
   );
 });
 

@@ -4,10 +4,13 @@ import { join, resolve } from "node:path";
 import { validateRepository } from "./repository-graph.js";
 import {
   discoverRepository,
+  type RepositoryArtifactCodecObserver,
   type RepositoryDiagnostic,
   type RepositoryDiscovery,
 } from "./repository.js";
 import { compareRepositoryText } from "./repository-order.js";
+
+export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
 /** Stable, structured result of checking one discovered repository snapshot. */
 export interface RepositoryCheckResult {
@@ -252,10 +255,11 @@ function registerCheckedRepositorySnapshot(
 /** Discover and check one repository snapshot, including its filesystem-backed spec.index. */
 export async function checkRepositoryWithDiscovery(
   rootDirectory: string,
+  observer?: RepositoryArtifactCodecObserver,
 ): Promise<CheckedRepositorySnapshot> {
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
-  const discovery = await discoverRepository(root);
+  const discovery = await discoverRepository(root, undefined, observer);
   const indexDiagnostic = await specIndexDiagnostic(
     root,
     discovery.specs.map(({ path }) => path),
@@ -270,8 +274,9 @@ export async function checkRepositoryWithDiscovery(
 /** Discover and check a repository, including its filesystem-backed spec.index. */
 export async function checkRepository(
   rootDirectory: string,
+  observer?: RepositoryArtifactCodecObserver,
 ): Promise<RepositoryCheckResult> {
-  return (await checkRepositoryWithDiscovery(rootDirectory)).result;
+  return (await checkRepositoryWithDiscovery(rootDirectory, observer)).result;
 }
 
 /** Read a snapshot only if the check boundary minted its handle. */

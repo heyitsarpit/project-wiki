@@ -24,6 +24,7 @@ export {
 export type {
   DiscoveredArtifact,
   RepositoryDiagnostic,
+  RepositoryArtifactCodecObserver,
   RepositoryDiscovery,
   RepositoryFile,
   RepositorySourceSnapshot,

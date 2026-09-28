@@ -6,4 +6,5 @@ export {
 export type {
   CheckedRepositorySnapshot,
   RepositoryCheckResult,
+  RepositoryArtifactCodecObserver,
 } from "./checked-repository.js";

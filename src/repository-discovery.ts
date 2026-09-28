@@ -1,18 +1,27 @@
 import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 
-import { parseDocument, validateDocument } from "./document.js";
+import { analyzeSpecArtifact } from "./formatter.js";
 import { compareRepositoryText } from "./repository-order.js";
 import {
-  parseEpicTask,
-  parsePhaseTasks,
-  parsePlan,
+  analyzeEpicArtifact,
+  analyzePhaseTasksArtifact,
+  analyzePlanArtifact,
   type EpicModel,
   type PhaseTasksModel,
   type PlanModel,
   type WorkflowArtifactDiagnostic,
 } from "./workflow-artifacts.js";
 import type { SpecModel } from "./spec-model.js";
+
+export interface RepositoryArtifactCodecObserver {
+  readonly onLayoutParse?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+  readonly onSchemaDecode?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+}
 
 export interface RepositoryDiagnostic {
   readonly code: string;
@@ -185,35 +194,39 @@ function toRepositoryDiagnostics(
 function discoverSpec(
   file: RepositoryFile,
   source: string,
+  observer?: RepositoryArtifactCodecObserver,
 ): DiscoveredArtifact<SpecModel> {
-  const document = parseDocument(source, "spec");
-  const validation = validateDocument(document);
+  const specObserver = {
+    filePath: file.path,
+    ...(observer?.onLayoutParse
+      ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
+      : {}),
+    ...(observer?.onSchemaDecode
+      ? { onSchemaDecode: () => observer.onSchemaDecode!("spec") }
+      : {}),
+  };
+  const analysis = analyzeSpecArtifact(source, specObserver);
   const diagnostics: RepositoryDiagnostic[] = [
-    ...document.documentIssues.map(({ code, line, message }) => ({
-      code,
-      filePath: file.path,
-      line,
-      message,
-    })),
-    ...document.layout.syntaxIssues.map((issue) => ({
+    ...analysis.layout.syntaxIssues.map((issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
       filePath: file.path,
       line: issue.line,
       message: issue.message,
     })),
-    ...validation.diagnostics.map(({ code, line, message }) => ({
+    ...analysis.diagnostics.map(({ code, line, message }) => ({
       code,
       filePath: file.path,
       line,
       message,
     })),
   ];
-  return { path: file.path, model: validation.model, diagnostics };
+  return { path: file.path, model: analysis.model, diagnostics };
 }
 
 export async function discoverRepository(
   rootDirectory: string,
   sourceSnapshot?: RepositorySourceSnapshot,
+  observer?: RepositoryArtifactCodecObserver,
 ): Promise<RepositoryDiscovery> {
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
@@ -234,7 +247,7 @@ export async function discoverRepository(
         ? sourceSnapshot.contents.get(file.path)!
         : await readFile(file.absolutePath, "utf8");
     if (extname(file.path) === ".spec") {
-      specs.push(discoverSpec(file, await readSource()));
+      specs.push(discoverSpec(file, await readSource(), observer));
       continue;
     }
 
@@ -243,7 +256,7 @@ export async function discoverRepository(
       extname(file.path) === ".plan"
     ) {
       const source = await readSource();
-      const parsed = parsePlan(source, file.path);
+      const parsed = analyzePlanArtifact(source, file.path, observer);
       plans.push({
         path: file.path,
         model: parsed.model,
@@ -258,14 +271,14 @@ export async function discoverRepository(
     ) {
       const source = await readSource();
       if (basename(file.path) === "epic.task") {
-        const parsed = parseEpicTask(source, file.path);
+        const parsed = analyzeEpicArtifact(source, file.path, observer);
         epics.push({
           path: file.path,
           model: parsed.model,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
       } else {
-        const parsed = parsePhaseTasks(source, file.path);
+        const parsed = analyzePhaseTasksArtifact(source, file.path, observer);
         phases.push({
           path: file.path,
           model: parsed.model,
