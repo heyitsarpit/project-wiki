@@ -57,6 +57,21 @@ test("Markdown preserves surrounding CRLF bytes and formats only its Spec fence"
   assert.equal(formatDocument(parseDocument(formatted, "markdown")), formatted);
 });
 
+test("Markdown Spec source ranges point into the original document", () => {
+  const source =
+    "# Intro\r\n```spec\r\nspec Offset\r\nstatus proposed\r\n```\r\n";
+  const document = parseDocument(source, "markdown");
+  const header = document.layout.lines[0]!;
+  const expectedStart = source.indexOf("spec Offset");
+
+  assert.equal(document.layout.sourceOffset, expectedStart);
+  assert.deepEqual(header.span, {
+    start: expectedStart,
+    end: expectedStart + "spec Offset".length,
+  });
+  assert.equal(source.slice(header.span.start, header.span.end), "spec Offset");
+});
+
 test("Markdown parser reports missing, multiple, and unclosed Spec fences", () => {
   assert.equal(
     parseDocument("# No DSL here\n", "markdown").documentIssues[0]?.code,

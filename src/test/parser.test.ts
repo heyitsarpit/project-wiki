@@ -74,3 +74,25 @@ test("tabs at line start are reported as a syntax error", () => {
 
   assert.ok(parsed.syntaxIssues.some((issue) => issue.kind === "lexer"));
 });
+
+test("Langium source layout retains exact CRLF offsets for every line", () => {
+  const source = "spec Ranges\r\n  title Greeting\r\n    café λ\r\n";
+  const parsed = parseLayout(source);
+  const expected = ["spec Ranges", "  title Greeting", "    café λ"];
+
+  assert.deepEqual(
+    parsed.lines.slice(0, expected.length).map((line, index) => {
+      const range = line.span;
+      assert.deepEqual(range, {
+        start: source.indexOf(expected[index]!),
+        end: source.indexOf(expected[index]!) + expected[index]!.length,
+      });
+      assert.deepEqual(line.contentSpan, {
+        start: range.start + line.indentation.length,
+        end: range.end,
+      });
+      return source.slice(range.start, range.end);
+    }),
+    expected,
+  );
+});

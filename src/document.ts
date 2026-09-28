@@ -65,7 +65,7 @@ function makeDocument(
     body,
     prefix,
     suffix,
-    layout: parseLayout(body, lineOffset),
+    layout: parseLayout(body, lineOffset, prefix.length),
     documentIssues,
   };
 }
