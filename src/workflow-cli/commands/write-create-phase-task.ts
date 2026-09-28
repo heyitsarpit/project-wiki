@@ -16,7 +16,10 @@ import {
 } from "../../repository.js";
 import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
 import { withRepositoryLock } from "../../repository-lock.js";
-import { formatPhaseTasks, parsePhaseTasks } from "../../workflow-artifacts.js";
+import {
+  analyzePhaseTasksArtifact,
+  type WorkflowArtifactCodecObserver,
+} from "../../workflow-artifacts.js";
 import {
   usageError,
   versionOrHelp,
@@ -240,8 +243,12 @@ function reportDiagnostics(
   );
 }
 
-function parsedPhaseEntry(path: string, source: string) {
-  const parsed = parsePhaseTasks(source, path);
+function parsedPhaseEntry(
+  path: string,
+  source: string,
+  observer?: WorkflowArtifactCodecObserver,
+) {
+  const parsed = analyzePhaseTasksArtifact(source, path, observer);
   return {
     parsed,
     entry: {
@@ -429,6 +436,7 @@ async function createPhase(
   requestedId: string | undefined,
   title: string,
   root: string,
+  observer?: WorkflowArtifactCodecObserver,
 ): Promise<CreateResult> {
   return withRepositoryLock(root, async () => {
     const snapshot = await captureRepositorySourceSnapshot(root);
@@ -469,11 +477,11 @@ async function createPhase(
     }
 
     const source = buildPhaseSource(id, title);
-    const { parsed, entry } = parsedPhaseEntry(path, source);
+    const { parsed, entry } = parsedPhaseEntry(path, source, observer);
     if (parsed.diagnostics.length) {
       refuseWithDiagnostics(entry.diagnostics);
     }
-    const content = formatPhaseTasks(source, path);
+    const content = parsed.formatted!;
     const proposed = { ...discovery, phases: [...discovery.phases, entry] };
     const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
     if (diagnostics.length) refuseWithDiagnostics(diagnostics);
@@ -503,6 +511,7 @@ async function createTask(
   fields: ReadonlyMap<string, string>,
   files: ReadonlyMap<string, string>,
   root: string,
+  observer?: WorkflowArtifactCodecObserver,
 ): Promise<CreateResult> {
   return withRepositoryLock(root, async () => {
     const snapshot = await captureRepositorySourceSnapshot(root);
@@ -570,9 +579,9 @@ async function createTask(
       const separator = phase.model.tasks.length === 0 ? "\n" : "\n\n";
       rawContent = `${originalContent.trimEnd()}${separator}${taskSource}\n`;
     }
-    const { parsed, entry } = parsedPhaseEntry(path, rawContent);
+    const { parsed, entry } = parsedPhaseEntry(path, rawContent, observer);
     if (parsed.diagnostics.length) refuseWithDiagnostics(entry.diagnostics);
-    const content = formatPhaseTasks(rawContent, path);
+    const content = parsed.formatted!;
     const proposed = {
       ...discovery,
       phases: discovery.phases.map((candidate) =>
@@ -624,6 +633,7 @@ function handleCreate(
   input: CreateOptions,
   options: WorkflowOptions,
   state: CliExecutionState,
+  observer?: WorkflowArtifactCodecObserver,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => createHelp(kind, options, state)))
     return Effect.void;
@@ -744,8 +754,16 @@ function handleCreate(
       for (const [field, value] of files)
         fileContents.set(field, await readFieldFile(value));
       return kind === "phase"
-        ? createPhase(epicId, requestedId, fields.get("title")!, root)
-        : createTask(epicId, phaseId!, requestedId, fields, fileContents, root);
+        ? createPhase(epicId, requestedId, fields.get("title")!, root, observer)
+        : createTask(
+            epicId,
+            phaseId!,
+            requestedId,
+            fields,
+            fileContents,
+            root,
+            observer,
+          );
     },
     catch: (error) => error,
   }).pipe(
@@ -792,19 +810,29 @@ function handleCreate(
   );
 }
 
-function makeCreateCommand(kind: Kind, state: CliExecutionState) {
+function makeCreateCommand(
+  kind: Kind,
+  state: CliExecutionState,
+  observer?: WorkflowArtifactCodecObserver,
+) {
   return Command.make(kind, createFlags(), (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* handleCreate(kind, input, options, state);
+      yield* handleCreate(kind, input, options, state, observer);
     }),
   );
 }
 
-export function makeCreatePhaseCommand(state: CliExecutionState) {
-  return makeCreateCommand("phase", state);
+export function makeCreatePhaseCommand(
+  state: CliExecutionState,
+  observer?: WorkflowArtifactCodecObserver,
+) {
+  return makeCreateCommand("phase", state, observer);
 }
 
-export function makeCreateTaskCommand(state: CliExecutionState) {
-  return makeCreateCommand("task", state);
+export function makeCreateTaskCommand(
+  state: CliExecutionState,
+  observer?: WorkflowArtifactCodecObserver,
+) {
+  return makeCreateCommand("task", state, observer);
 }

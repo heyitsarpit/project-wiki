@@ -16,6 +16,7 @@ import {
 import { makeRepairCommand } from "./workflow-cli/commands/repair.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
 import { makeWriteCommand } from "./workflow-cli/commands/write.js";
+import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import {
   checkUsage,
   cleanupRepairUsage,
@@ -65,13 +66,14 @@ function rootHandler(
 function workflowCommand(
   state: CliExecutionState,
   repairServices: RepairCommandServices = {},
+  workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver,
 ) {
   return workflow.pipe(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
       makeCheckCommand(state),
-      makeWriteCommand(state),
+      makeWriteCommand(state, workflowArtifactCodecObserver),
       makeQueryCommand(state),
       makeRepairCommand(state, repairServices),
       makeDataCommand(state),
@@ -169,14 +171,19 @@ export async function runWorkflowCli(
   options: {
     readonly repairTransactionOptions?: RepairCommandServices["transactionOptions"];
     readonly repairIndexSnapshot?: RepairCommandServices["assertIndexReadSnapshot"];
+    readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
   } = {},
 ): Promise<number> {
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   const state: CliExecutionState = { exitCode: 0 };
-  const command = workflowCommand(state, {
-    transactionOptions: options.repairTransactionOptions,
-    assertIndexReadSnapshot: options.repairIndexSnapshot,
-  });
+  const command = workflowCommand(
+    state,
+    {
+      transactionOptions: options.repairTransactionOptions,
+      assertIndexReadSnapshot: options.repairIndexSnapshot,
+    },
+    options.workflowArtifactCodecObserver,
+  );
   const program = Command.runWith(command, {
     version: workflowVersion,
     renderErrors: false,

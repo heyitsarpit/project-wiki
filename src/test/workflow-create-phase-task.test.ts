@@ -18,6 +18,7 @@ import test from "node:test";
 
 import { createCaseRandom } from "../fuzz.js";
 import { compareRepositoryText } from "../repository-order.js";
+import { runWorkflowCli } from "../workflow-cli.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
@@ -179,6 +180,112 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
       }
     });
   }
+});
+
+test("phase and task create routes each analyze their written artifact once", async (t) => {
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-create-codec-counts-"),
+  );
+  const root = join(sandbox, "repository");
+  const stateHome = join(sandbox, "state");
+  await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  for (const name of ["epic.task", "P1.task"]) {
+    const source = await readFile(
+      new URL(
+        `../../test/fixtures/cli/input/create-phase-task/${name}`,
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    await writeFile(
+      join(root, "workflow", "tasks", "Build", name),
+      source,
+      "utf8",
+    );
+  }
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(sandbox, { recursive: true, force: true });
+  });
+
+  const invoke = async (args: readonly string[]) => {
+    let stdout = "";
+    let stderr = "";
+    const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+    const originalStderrWrite = process.stderr.write.bind(process.stderr);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      stdout +=
+        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stdout.write;
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      stderr +=
+        typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+      return true;
+    }) as typeof process.stderr.write;
+    let layoutParses = 0;
+    let schemaDecodes = 0;
+    try {
+      const status = await runWorkflowCli(args, {
+        workflowArtifactCodecObserver: {
+          onLayoutParse: (kind) => {
+            assert.equal(kind, "phase-tasks");
+            layoutParses += 1;
+          },
+          onSchemaDecode: (kind) => {
+            assert.equal(kind, "phase-tasks");
+            schemaDecodes += 1;
+          },
+        },
+      });
+      return { status, stdout, stderr, layoutParses, schemaDecodes };
+    } finally {
+      process.stdout.write = originalStdoutWrite;
+      process.stderr.write = originalStderrWrite;
+    }
+  };
+
+  const phase = await invoke([
+    "write",
+    "create",
+    "phase",
+    "--epic",
+    "Build",
+    "--set",
+    "title=Delivery",
+    "--root",
+    root,
+    "--json",
+  ]);
+  assert.equal(phase.status, 0, phase.stderr);
+  assert.equal(phase.layoutParses, 1);
+  assert.equal(phase.schemaDecodes, 1);
+
+  const task = await invoke([
+    "write",
+    "create",
+    "task",
+    "--epic",
+    "Build",
+    "--phase",
+    "P1",
+    "--set",
+    "title=Codec reuse",
+    "--set",
+    "status=open",
+    "--set",
+    "priority=high",
+    "--root",
+    root,
+    "--json",
+  ]);
+  assert.equal(task.status, 0, task.stderr);
+  assert.equal(task.layoutParses, 1);
+  assert.equal(task.schemaDecodes, 1);
 });
 
 test("seeded phase/task ID path adversaries refuse before repository writes", async (t) => {
