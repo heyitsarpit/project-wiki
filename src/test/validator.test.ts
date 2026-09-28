@@ -51,8 +51,8 @@ test("all four canonical Specs pass semantic validation", async (t) => {
 
 test("duplicate stable IDs are rejected", async () => {
   const source = (await canonicalSource()).replace(
-    "A4 close the UI while confirmation is pending",
-    "A3 close the UI while confirmation is pending",
+    "A4  close the UI while confirmation is pending",
+    "A3  close the UI while confirmation is pending",
   );
   const result = validateSpec(parseLayout(source));
 
