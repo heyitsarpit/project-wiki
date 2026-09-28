@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { WorkflowDocumentAnalysisService } from "../vscode/document-analysis.js";
@@ -63,7 +65,9 @@ test("document features reuse one versioned codec analysis and source ranges", (
     end: { line: 5, character: 37 },
   });
   assert.deepEqual(
-    first.semanticTokens.find(({ line, character }) => line === 3 && character === 4),
+    first.semanticTokens.find(
+      ({ line, character }) => line === 3 && character === 4,
+    ),
     {
       line: 3,
       character: 4,
@@ -72,9 +76,14 @@ test("document features reuse one versioned codec analysis and source ranges", (
       modifier: "declaration",
     },
   );
-  assert.deepEqual(first.hoverAt({ line: 3, character: 4 })?.range, declaration?.range);
+  assert.deepEqual(
+    first.hoverAt({ line: 3, character: 4 })?.range,
+    declaration?.range,
+  );
   assert.ok(
-    first.diagnostics.every(({ range }) => range.start.line < alphaSource.split("\n").length),
+    first.diagnostics.every(
+      ({ range }) => range.start.line < alphaSource.split("\n").length,
+    ),
   );
 
   const edited = analyses.analyze({
@@ -86,13 +95,10 @@ test("document features reuse one versioned codec analysis and source ranges", (
   assert.notStrictEqual(edited, first);
   assert.equal(layoutParses, 2);
   assert.equal(schemaDecodes, 2);
-  assert.deepEqual(
-    edited.declarations.find(({ id }) => id === "R1")?.range,
-    {
-      start: { line: 4, character: 4 },
-      end: { line: 4, character: 6 },
-    },
-  );
+  assert.deepEqual(edited.declarations.find(({ id }) => id === "R1")?.range, {
+    start: { line: 4, character: 4 },
+    end: { line: 4, character: 6 },
+  });
 
   const crlf = analyses.analyze({
     uri: "file:///repo/specs/z/Shared.spec",
@@ -103,13 +109,10 @@ test("document features reuse one versioned codec analysis and source ranges", (
   assert.equal(crlf.path, "specs/z/Shared.spec");
   assert.ok(crlf.artifactKind === "spec");
   assert.equal(crlf.model.name, "BetaSpec");
-  assert.deepEqual(
-    crlf.declarations.find(({ id }) => id === "R1")?.range,
-    {
-      start: { line: 3, character: 4 },
-      end: { line: 3, character: 6 },
-    },
-  );
+  assert.deepEqual(crlf.declarations.find(({ id }) => id === "R1")?.range, {
+    start: { line: 3, character: 4 },
+    end: { line: 3, character: 6 },
+  });
   assert.equal(layoutParses, 3);
   assert.equal(schemaDecodes, 3);
 });
@@ -178,7 +181,7 @@ test("reference styling includes codec-admitted references but excludes prose me
     "requirements",
     "    R1 Requirement repeats R1 in its title",
     "        source The prior item @spec.Other.R2 is prose.",
-    "        must Keep stable requirement wording.",
+    "        must Keep `@spec.Other.R2` out of styled prose.",
     "        supersedes [@spec.Other.R2]",
     "",
   ].join("\n");
@@ -198,11 +201,183 @@ test("reference styling includes codec-admitted references but excludes prose me
     [{ value: "@spec.Other.R2", line: 8, character: 20 }],
   );
   assert.deepEqual(
-    analysis.semanticTokens.map(({ line, character, type }) => ({
-      line,
-      character,
-      type,
-    })).filter(({ type }) => type === "variable"),
+    analysis.semanticTokens
+      .map(({ line, character, type }) => ({
+        line,
+        character,
+        type,
+      }))
+      .filter(({ type }) => type === "variable"),
     [{ line: 8, character: 20, type: "variable" }],
   );
+});
+
+test("Spec derives_from brace groups expand without styling continuation prose or code", () => {
+  const source = [
+    "spec Child",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "derives_from [@spec.Parent.{R1,R2}]",
+    "    Related text repeats @spec.Parent.R1 and `@spec.Parent.R2`.",
+    "",
+  ].join("\n");
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/specs/Child.spec",
+    path: "specs/Child.spec",
+    version: 1,
+    source,
+  });
+  const group = "@spec.Parent.{R1,R2}";
+  const groupStart = source.split("\n")[4]!.indexOf(group);
+
+  assert.deepEqual(
+    analysis.references.map(({ target, range }) => ({
+      target: target.target,
+      start: range.start,
+      end: range.end,
+    })),
+    [
+      {
+        target: "@spec.Parent.R1",
+        start: { line: 4, character: groupStart + group.indexOf("R1") },
+        end: { line: 4, character: groupStart + group.indexOf("R1") + 2 },
+      },
+      {
+        target: "@spec.Parent.R2",
+        start: { line: 4, character: groupStart + group.indexOf("R2") },
+        end: { line: 4, character: groupStart + group.indexOf("R2") + 2 },
+      },
+    ],
+  );
+  assert.deepEqual(
+    analysis.semanticTokens.filter(({ type }) => type === "variable"),
+    [
+      {
+        line: 4,
+        character: groupStart,
+        length: group.length,
+        type: "variable",
+        modifier: "readonly",
+      },
+    ],
+  );
+});
+
+test("workflow brace groups keep member targets and source ranges distinct", () => {
+  const group = "@task.RebuildWorkflow.{T1A,T1B}";
+  const source = [
+    "phase P1",
+    "    title Core",
+    "    tasks",
+    "        T1A",
+    "            title First",
+    "            status open",
+    "        T1B",
+    "            title Second",
+    "            status open",
+    "        T1C",
+    "            title Third",
+    "            status open",
+    `            blocked_by [${group}]`,
+    "",
+  ].join("\n");
+  const line = source.split("\n")[12]!;
+  const groupStart = line.indexOf(group);
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
+    path: "workflow/tasks/RebuildWorkflow/P1.task",
+    version: 1,
+    source,
+  });
+
+  assert.deepEqual(
+    analysis.references.map(({ target, range }) => ({
+      target: target.target,
+      start: range.start,
+      end: range.end,
+    })),
+    [
+      {
+        target: "@task.RebuildWorkflow.T1A",
+        start: { line: 12, character: groupStart + group.indexOf("T1A") },
+        end: { line: 12, character: groupStart + group.indexOf("T1A") + 3 },
+      },
+      {
+        target: "@task.RebuildWorkflow.T1B",
+        start: { line: 12, character: groupStart + group.indexOf("T1B") },
+        end: { line: 12, character: groupStart + group.indexOf("T1B") + 3 },
+      },
+    ],
+  );
+  assert.deepEqual(
+    analysis.semanticTokens.filter(({ type }) => type === "variable"),
+    [
+      {
+        line: 12,
+        character: groupStart,
+        length: group.length,
+        type: "variable",
+        modifier: "readonly",
+      },
+    ],
+  );
+});
+
+test("all artifact codecs parse and decode once per document version", async () => {
+  const fixtureRoot = fileURLToPath(
+    new URL("../../test/fixtures/vscode/input/semantic/", import.meta.url),
+  );
+  const cases = [
+    {
+      path: "specs/Alpha.spec",
+      sourcePath: "Alpha.spec",
+      kind: "spec",
+    },
+    {
+      path: "workflow/plans/RebuildWorkflow.plan",
+      sourcePath: "RebuildWorkflow.plan",
+      kind: "plan",
+    },
+    {
+      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      sourcePath: "RebuildWorkflow/epic.task",
+      kind: "epic",
+    },
+    {
+      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      sourcePath: "RebuildWorkflow/P1.task",
+      kind: "phase-tasks",
+    },
+  ] as const;
+  const layouts = new Map<string, number>();
+  const decodes = new Map<string, number>();
+  const service = new WorkflowDocumentAnalysisService({
+    onLayoutParse: (kind) => layouts.set(kind, (layouts.get(kind) ?? 0) + 1),
+    onSchemaDecode: (kind) => decodes.set(kind, (decodes.get(kind) ?? 0) + 1),
+  });
+
+  for (const item of cases) {
+    const source = await readFile(`${fixtureRoot}/${item.sourcePath}`, "utf8");
+    const uri = `file:///repo/${item.path}`;
+    const first = service.analyze({
+      uri,
+      path: item.path,
+      version: 1,
+      source,
+    });
+    assert.strictEqual(
+      service.analyze({ uri, path: item.path, version: 1, source }),
+      first,
+    );
+    service.analyze({
+      uri,
+      path: item.path,
+      version: 2,
+      source: `\n${source}`,
+    });
+  }
+
+  assert.deepEqual(layouts, new Map(cases.map(({ kind }) => [kind, 2])));
+  assert.deepEqual(decodes, new Map(cases.map(({ kind }) => [kind, 2])));
 });
