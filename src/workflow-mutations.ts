@@ -456,14 +456,25 @@ async function markdownSpecModels(
 ): Promise<CapturedMarkdownSpec[]> {
   const root = resolve(rootDirectory);
   const files = sourceSnapshot?.files ?? (await listRepositoryFiles(root));
-  const results: { path: string; source: string; model: SpecModel }[] = [];
+  const contents = new Map<string, string>();
   for (const file of files) {
     if (extname(file.path) !== ".md") continue;
     const source = sourceSnapshot
       ? sourceSnapshot.contents.get(file.path)!
       : await readFile(file.absolutePath, "utf8");
-    if (!/^```spec[ \t]*$/m.test(source)) continue;
-    const parsed = analyzeMarkdownSpec(source, file.path, observer);
+    contents.set(file.path, source);
+  }
+  return markdownSpecModelsFromContents(contents, observer);
+}
+
+function markdownSpecModelsFromContents(
+  contents: ReadonlyMap<string, string>,
+  observer?: MutationArtifactCodecObserver,
+): CapturedMarkdownSpec[] {
+  const results: CapturedMarkdownSpec[] = [];
+  for (const [path, source] of contents) {
+    if (extname(path) !== ".md" || !/^```spec[ \t]*$/m.test(source)) continue;
+    const parsed = analyzeMarkdownSpec(source, path, observer);
     const diagnostics = parsed.diagnostics.filter(
       ({ severity }) => severity === "error",
     );
@@ -471,7 +482,7 @@ async function markdownSpecModels(
       throw new MarkdownSpecDiagnosticsError(
         diagnostics.map(({ code, filePath, line, message, start, end }) => ({
           code,
-          filePath: filePath ?? file.path,
+          filePath: filePath ?? path,
           line,
           message,
           ...(start === undefined ? {} : { start }),
@@ -479,7 +490,7 @@ async function markdownSpecModels(
         })),
       );
     }
-    results.push({ path: file.path, source, model: parsed.model });
+    results.push({ path, source, model: parsed.model });
   }
   return results;
 }
@@ -493,8 +504,8 @@ export interface CapturedMarkdownSpec {
 export interface TombstoneCleanupSources {
   /** Original captured bytes for every repository source candidate. */
   readonly contents: ReadonlyMap<string, string>;
-  /** Markdown Specs parsed from those captured bytes during repository preflight. */
-  readonly markdownSpecs: readonly CapturedMarkdownSpec[];
+  /** Markdown Specs already parsed from the captured bytes, when available. */
+  readonly markdownSpecs?: readonly CapturedMarkdownSpec[];
 }
 
 export interface TombstoneCleanupProposal {
@@ -957,7 +968,7 @@ export function buildTombstoneCleanupProposal(
   const proposedDiscovery = replaceProposedArtifacts(
     discovery,
     priorByPath,
-    sources.markdownSpecs,
+    sources.markdownSpecs ?? markdownSpecModelsFromContents(sources.contents),
   );
   const incoming = incomingTaskReferenceSources(proposedDiscovery);
   const cleanupCandidates = new Map<

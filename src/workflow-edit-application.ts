@@ -2,7 +2,8 @@ import { resolve } from "node:path";
 
 import { Schema } from "effect";
 
-import type { FileTransactionOptions } from "./file-transaction.js";
+import type { FileChange, FileTransactionOptions } from "./file-transaction.js";
+import { checkRepositoryWithSourceSnapshot } from "./checked-repository.js";
 import { buildRepositoryCheckResult } from "./repository-check.js";
 import type {
   RepositoryArtifactCodecObserver,
@@ -11,8 +12,10 @@ import type {
 } from "./repository.js";
 import {
   executeRepositoryMutation,
+  type RepositoryMutationContext,
   type RepositoryMutationObserver,
 } from "./repository-mutation.js";
+import { overlayRepositorySourceSnapshot } from "./repository-discovery.js";
 import { analyzeWorkflowDocumentArtifact } from "./workflow-codec-analysis.js";
 import { proposeSpecMetadataEdit } from "./spec-edit.js";
 import {
@@ -28,6 +31,7 @@ import type {
   PlanModel,
 } from "./workflow-artifacts.js";
 import { proposeEpicEdit, proposePlanEdit } from "./workflow-plan-epic-edit.js";
+import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 
 const WorkflowLogicalIdSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]*$/),
@@ -438,6 +442,48 @@ function taskEditPatch(
   };
 }
 
+async function cleanupAwareProposal(
+  context: RepositoryMutationContext,
+  priorChanges: readonly FileChange[],
+  artifactObserver?: RepositoryArtifactCodecObserver,
+): Promise<{
+  readonly changes: readonly FileChange[];
+  readonly validate: () => Promise<void>;
+}> {
+  const cleanup = buildTombstoneCleanupProposal(
+    context.checkedSnapshot.discovery,
+    { contents: context.sourceSnapshot.contents },
+    priorChanges,
+  );
+  let proposedSnapshot = context.sourceSnapshot;
+  for (const change of cleanup.changes) {
+    if (change.content === null) {
+      throw new Error(
+        "Workflow edit cleanup proposals must update existing files.",
+      );
+    }
+    proposedSnapshot = await overlayRepositorySourceSnapshot(
+      context.root,
+      proposedSnapshot,
+      change.path,
+      change.content,
+    );
+  }
+  return {
+    changes: cleanup.changes,
+    validate: async () => {
+      const checked = await checkRepositoryWithSourceSnapshot(
+        context.root,
+        proposedSnapshot,
+        artifactObserver,
+      );
+      if (!checked.result.ok) {
+        throw new WorkflowEditRefusal(checked.result.diagnostics);
+      }
+    },
+  };
+}
+
 function specMetadataEdit(
   fields: Extract<
     WorkflowEditRequest,
@@ -590,10 +636,25 @@ async function editEpic(
         target.path,
         proposal.model,
       );
+      const priorChanges = proposal.changes;
+      const cleanup =
+        priorChanges.length > 0 &&
+        (request.input.fields.blocked_by !== undefined ||
+          request.input.fields.derives_from !== undefined)
+          ? await cleanupAwareProposal(
+              context,
+              priorChanges,
+              options.artifactObserver,
+            )
+          : undefined;
       return {
-        changes: proposal.changes,
+        changes: cleanup?.changes ?? priorChanges,
         transactionOptions: options.transactionOptions,
         validate: async () => {
+          if (cleanup) {
+            await cleanup.validate();
+            return;
+          }
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
         },
@@ -765,19 +826,44 @@ async function editTask(
         target.path,
         proposal.model,
       );
+      const priorChanges =
+        proposal.content === proposal.expected
+          ? []
+          : [
+              {
+                path: proposal.path,
+                expected: proposal.expected,
+                content: proposal.content,
+              },
+            ];
+      const originalTask = target.model.tasks.find(
+        ({ id }) => id === request.input.taskId,
+      );
+      const editedTask = proposal.model.tasks.find(
+        ({ id }) => id === request.input.taskId,
+      );
+      const isNewlyCleanupMarkedTombstone =
+        originalTask !== undefined &&
+        editedTask?.status === "tombstone" &&
+        editedTask.cleanupWhenUnreferenced === true &&
+        (originalTask.status !== "tombstone" ||
+          originalTask.cleanupWhenUnreferenced !== true);
+      const cleanup =
+        priorChanges.length > 0 && isNewlyCleanupMarkedTombstone
+          ? await cleanupAwareProposal(
+              context,
+              priorChanges,
+              options.artifactObserver,
+            )
+          : undefined;
       return {
-        changes:
-          proposal.content === proposal.expected
-            ? []
-            : [
-                {
-                  path: proposal.path,
-                  expected: proposal.expected,
-                  content: proposal.content,
-                },
-              ],
+        changes: cleanup?.changes ?? priorChanges,
         transactionOptions: options.transactionOptions,
         validate: async () => {
+          if (cleanup) {
+            await cleanup.validate();
+            return;
+          }
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
         },
@@ -894,19 +980,33 @@ async function editSpec(
         target.path,
         candidateAnalysis.model,
       );
+      const priorChanges =
+        proposal.content === source
+          ? []
+          : [
+              {
+                path: target.path,
+                expected: source,
+                content: proposal.content,
+              },
+            ];
+      const cleanup =
+        priorChanges.length > 0 &&
+        request.input.fields.derives_from !== undefined
+          ? await cleanupAwareProposal(
+              context,
+              priorChanges,
+              options.artifactObserver,
+            )
+          : undefined;
       return {
-        changes:
-          proposal.content === source
-            ? []
-            : [
-                {
-                  path: target.path,
-                  expected: source,
-                  content: proposal.content,
-                },
-              ],
+        changes: cleanup?.changes ?? priorChanges,
         transactionOptions: options.transactionOptions,
         validate: async () => {
+          if (cleanup) {
+            await cleanup.validate();
+            return;
+          }
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
         },

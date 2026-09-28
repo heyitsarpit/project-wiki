@@ -191,6 +191,30 @@ test("pure cleanup overlays a prior Markdown Spec reference removal", () => {
   ]);
 });
 
+test("pure cleanup parses captured Markdown Specs when models are omitted", () => {
+  const phasePath = "workflow/tasks/Demo/P1.task";
+  const markdownPath = "notes.md";
+  const phaseSource =
+    "phase P1\n    title Target\n    tasks\n" + eligibleTombstone;
+  const markdownSource =
+    "# Notes\n\n```spec\nspec MarkdownSpec\nstatus proposed\nbasis inferred\nlocation docs\n" +
+    "derives_from [@task.Demo.T1]\n```\n";
+  const { discovery, sources: phaseSources } = pureCleanupInput([
+    [phasePath, phaseSource],
+  ]);
+  const sources = {
+    contents: new Map([
+      ...phaseSources.contents,
+      [markdownPath, markdownSource],
+    ]),
+  };
+
+  const proposal = buildTombstoneCleanupProposal(discovery, sources);
+
+  assert.equal(proposal.removedTaskCount, 0);
+  assert.deepEqual(proposal.changes, []);
+});
+
 test("pure cleanup preserves a tombstone while another incoming reference remains", () => {
   const targetPath = "workflow/tasks/Demo/P1.task";
   const removedReferencePath = "workflow/tasks/Demo/P2.task";

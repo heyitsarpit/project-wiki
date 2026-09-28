@@ -308,3 +308,173 @@ test("Spec edit changes top-level metadata while preserving declaration bytes", 
     ),
   );
 });
+
+function eligibleTombstonePhase(children = ""): string {
+  return (
+    "phase P1\n    title Initial phase\n\n    tasks\n" +
+    "        T1\n            title Retired target\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n" +
+    children
+  );
+}
+
+test("Epic edit purges a tombstone after removing its last blocked_by and derives_from references", async (t) => {
+  const root = await createRepository(t);
+  const phasePath = join(
+    root,
+    "workflow",
+    "tasks",
+    "RetiredWorkflow",
+    "P1.task",
+  );
+  const epicPath = join(
+    root,
+    "workflow",
+    "tasks",
+    "RebuildWorkflow",
+    "epic.task",
+  );
+  const epicWithTaskReferences =
+    "epic RebuildWorkflow\n    title Original Epic\n    status active\n" +
+    "    blocked_by [@task.RetiredWorkflow.T1]\n" +
+    "    derives_from [@plan.RebuildWorkflow.O1]\n";
+  await mkdir(join(root, "workflow", "tasks", "RetiredWorkflow"), {
+    recursive: true,
+  });
+  await writeFile(
+    join(root, "workflow", "tasks", "RetiredWorkflow", "epic.task"),
+    "epic RetiredWorkflow\n    title Retired Epic\n    status active\n",
+    "utf8",
+  );
+  await writeFile(phasePath, eligibleTombstonePhase(), "utf8");
+  await writeFile(epicPath, epicWithTaskReferences, "utf8");
+  const stages: string[] = [];
+
+  const result = await executeWorkflowEditRequest(
+    {
+      version: 1,
+      op: "write.edit.epic",
+      root,
+      input: {
+        epicId: "RebuildWorkflow",
+        fields: { blocked_by: [], derives_from: [] },
+      },
+    },
+    { mutationObserver: { onStage: (stage) => stages.push(stage) } },
+  );
+
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  assert.equal(result.data.written, true);
+  assert.deepEqual(
+    stages.filter((stage) => stage === "transaction-applied"),
+    ["transaction-applied"],
+  );
+  assert.equal(
+    await readFile(epicPath, "utf8"),
+    "epic RebuildWorkflow\n    title Original Epic\n    status active\n" +
+      "    blocked_by []\n    derives_from []\n",
+  );
+  assert.equal(
+    await readFile(phasePath, "utf8"),
+    "phase P1\n    title Initial phase\n\n    tasks\n",
+  );
+});
+
+test("Spec edit purges a tombstone after removing its last derives_from reference", async (t) => {
+  const root = await createRepository(t);
+  const phasePath = join(
+    root,
+    "workflow",
+    "tasks",
+    "RebuildWorkflow",
+    "P1.task",
+  );
+  const specPath = join(root, "specs", "CleanupSpec.spec");
+  await writeFile(phasePath, eligibleTombstonePhase(), "utf8");
+  await mkdir(join(root, "specs"), { recursive: true });
+  await writeFile(
+    specPath,
+    "spec CleanupSpec\nstatus proposed\nbasis fixture\nlocation tests\nderives_from [@task.RebuildWorkflow.T1]\n",
+    "utf8",
+  );
+  await writeFile(join(root, "spec.index"), "specs/CleanupSpec.spec\n", "utf8");
+  const stages: string[] = [];
+
+  const result = await executeWorkflowEditRequest(
+    {
+      version: 1,
+      op: "write.edit.spec",
+      root,
+      input: {
+        specId: "CleanupSpec",
+        fields: { derives_from: [] },
+      },
+    },
+    { mutationObserver: { onStage: (stage) => stages.push(stage) } },
+  );
+
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  assert.equal(result.data.written, true);
+  assert.deepEqual(
+    stages.filter((stage) => stage === "transaction-applied"),
+    ["transaction-applied"],
+  );
+  assert.equal(
+    await readFile(specPath, "utf8"),
+    "spec CleanupSpec\nstatus proposed\nbasis fixture\nlocation tests\nderives_from []\n",
+  );
+  assert.equal(
+    await readFile(phasePath, "utf8"),
+    "phase P1\n    title Initial phase\n\n    tasks\n",
+  );
+});
+
+test("Task edit removes a newly cleanup-marked tombstone in the same phase proposal", async (t) => {
+  const root = await createRepository(t);
+  const phasePath = join(
+    root,
+    "workflow",
+    "tasks",
+    "RebuildWorkflow",
+    "P1.task",
+  );
+  const source =
+    "phase P1\n    title Initial phase\n\n    tasks\n" +
+    "        T1\n            title Retired task\n            status open\n            priority low\n" +
+    "        T2\n            title Keep sibling\n            status open\n            priority medium\n";
+  await writeFile(phasePath, source, "utf8");
+  const stages: string[] = [];
+
+  const result = await executeWorkflowEditRequest(
+    {
+      version: 1,
+      op: "write.edit.task",
+      root,
+      input: {
+        epicId: "RebuildWorkflow",
+        taskId: "T1",
+        fields: {
+          status: "tombstone",
+          deleted_at: "2026-09-28T00:00:00Z",
+          deletion_reason: "Retired after replacement.",
+          cleanup_when_unreferenced: true,
+        },
+      },
+    },
+    { mutationObserver: { onStage: (stage) => stages.push(stage) } },
+  );
+
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  assert.equal(result.data.written, true);
+  assert.deepEqual(
+    stages.filter((stage) => stage === "transaction-applied"),
+    ["transaction-applied"],
+  );
+  assert.equal(
+    await readFile(phasePath, "utf8"),
+    "phase P1\n    title Initial phase\n\n    tasks\n" +
+      "        T2\n            title Keep sibling\n            status open\n            priority medium\n",
+  );
+});

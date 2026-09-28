@@ -248,3 +248,83 @@ test("write.link refuses invalid direction, duplicate parents, and blocker cycle
     );
   }
 });
+
+test("write.link removal purges an unreferenced tombstone in the same task file", async (t) => {
+  const repository = await makeRepository();
+  t.after(repository.cleanup);
+  const path = "workflow/tasks/Demo/P1.task";
+  const source =
+    "phase P1\n    title First phase\n    tasks\n" +
+    "        T1\n            title Retired target\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n" +
+    "        T2\n            title Former child\n            status open\n            priority medium\n            parent [@T1]\n" +
+    "        T3\n            title Unrelated task\n            status open\n            priority low\n";
+  await writeFile(join(repository.root, path), source, "utf8");
+  const stages: string[] = [];
+
+  const result = await executeWorkflowLinkRequest(
+    {
+      version: 1,
+      op: "write.link",
+      root: repository.root,
+      input: {
+        operation: "remove",
+        kind: "parent",
+        source: { kind: "task", epicId: "Demo", taskId: "T2" },
+        target: { kind: "task", epicId: "Demo", taskId: "T1" },
+      },
+    },
+    repository.root,
+    { observer: { onStage: (stage) => stages.push(stage) } },
+  );
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.data.path, path);
+  assert.equal(result.data.written, true);
+  assert.deepEqual(
+    stages.filter((stage) => stage === "transaction-applied"),
+    ["transaction-applied"],
+  );
+  assert.equal(
+    await readFile(join(repository.root, path), "utf8"),
+    "phase P1\n    title First phase\n    tasks\n" +
+      "        T2\n            title Former child\n            status open\n            priority medium\n" +
+      "        T3\n            title Unrelated task\n            status open\n            priority low\n",
+  );
+});
+
+test("write.link removal retains a tombstone while another incoming task reference remains", async (t) => {
+  const repository = await makeRepository();
+  t.after(repository.cleanup);
+  const path = "workflow/tasks/Demo/P1.task";
+  const source =
+    "phase P1\n    title First phase\n    tasks\n" +
+    "        T1\n            title Retired target\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n" +
+    "        T2\n            title First child\n            status open\n            priority medium\n            parent [@T1]\n" +
+    "        T3\n            title Remaining child\n            status open\n            priority low\n            parent [@T1]\n";
+  await writeFile(join(repository.root, path), source, "utf8");
+
+  const result = await executeWorkflowLinkRequest({
+    version: 1,
+    op: "write.link",
+    root: repository.root,
+    input: {
+      operation: "remove",
+      kind: "parent",
+      source: { kind: "task", epicId: "Demo", taskId: "T2" },
+      target: { kind: "task", epicId: "Demo", taskId: "T1" },
+    },
+  });
+
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.data.written, true);
+  const after = await readFile(join(repository.root, path), "utf8");
+  assert.match(after, /T1\n            title Retired target/);
+  const t3Start = after.indexOf("        T3\n");
+  assert.notEqual(t3Start, -1);
+  const t2Record = after.slice(after.indexOf("        T2\n"), t3Start);
+  const t3Record = after.slice(t3Start);
+  assert.doesNotMatch(t2Record, /parent \[@T1\]/);
+  assert.match(t3Record, /parent \[@T1\]/);
+});

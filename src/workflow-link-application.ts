@@ -14,6 +14,7 @@ import {
   type WorkflowLinkProposalDiagnostic,
   type WorkflowLinkEndpoint as ProposalWorkflowLinkEndpoint,
 } from "./workflow-link-proposals.js";
+import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 
 const WorkflowLogicalIdSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]*$/),
@@ -250,20 +251,33 @@ export async function executeWorkflowLinkRequest(
           throw new WorkflowLinkRefusal(proposal.diagnostics);
         }
 
-        const change = proposal.changes[0]!;
-        if (change.content === null || change.expected === null) {
+        const linkChange = proposal.changes[0]!;
+        if (linkChange.content === null || linkChange.expected === null) {
           throw new Error(
             "Workflow link proposals must update an existing file.",
           );
         }
-        const proposedSnapshot = await overlayRepositorySourceSnapshot(
-          root,
-          context.sourceSnapshot,
-          change.path,
-          change.content,
+        const cleanupProposal = buildTombstoneCleanupProposal(
+          context.checkedSnapshot.discovery,
+          { contents: context.sourceSnapshot.contents },
+          proposal.changes,
         );
+        let proposedSnapshot = context.sourceSnapshot;
+        for (const change of cleanupProposal.changes) {
+          if (change.content === null) {
+            throw new Error(
+              "Workflow link proposals must update existing files.",
+            );
+          }
+          proposedSnapshot = await overlayRepositorySourceSnapshot(
+            root,
+            proposedSnapshot,
+            change.path,
+            change.content,
+          );
+        }
         return {
-          changes: proposal.changes,
+          changes: cleanupProposal.changes,
           validate: async () => {
             const checked = await checkRepositoryWithSourceSnapshot(
               root,
@@ -287,7 +301,7 @@ export async function executeWorkflowLinkRequest(
             kind: request.input.kind,
             source: request.input.source,
             target: request.input.target,
-            path: change.path,
+            path: linkChange.path,
             written: transaction.written,
             cleanupWarnings: transaction.cleanupWarnings,
           }),
