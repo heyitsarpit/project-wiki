@@ -3,7 +3,21 @@ import path from "node:path";
 
 import * as vscode from "vscode";
 
+function definitionUriString(definition) {
+  return (
+    "targetUri" in definition ? definition.targetUri : definition.uri
+  ).toString();
+}
+
 suite("Workflow language support", () => {
+  test("normalizes Location and LocationLink URI values", () => {
+    const uri = vscode.Uri.file(path.join(process.cwd(), "definition.spec"));
+    const expected = uri.toString();
+
+    assert.equal(definitionUriString({ targetUri: uri }), expected);
+    assert.equal(definitionUriString({ uri }), expected);
+  });
+
   test("activates and navigates an indexed @spec reference to its declaration", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
@@ -37,15 +51,16 @@ suite("Workflow language support", () => {
 
     assert.ok(Array.isArray(definitions) && definitions.length === 1);
     const definition = definitions[0];
-    const targetUri =
-      "targetUri" in definition ? definition.targetUri : definition.uri;
+    const targetUri = definitionUriString(definition);
     const targetRange =
       "targetSelectionRange" in definition
         ? definition.targetSelectionRange
         : definition.range;
     assert.equal(
-      vscode.Uri.parse(targetUri).fsPath,
-      path.join(workspace.uri.fsPath, "specs/a/Shared.spec"),
+      targetUri,
+      vscode.Uri.file(
+        path.join(workspace.uri.fsPath, "specs/a/Shared.spec"),
+      ).toString(),
     );
     assert.equal(targetRange.start.line, 17);
     assert.equal(targetRange.start.character, 4);
@@ -273,8 +288,7 @@ suite("Workflow language support", () => {
         }
         assert.ok(Array.isArray(definitions) && definitions.length === 1);
         const definition = definitions[0];
-        const actualUri =
-          "targetUri" in definition ? definition.targetUri : definition.uri;
+        const actualUri = definitionUriString(definition);
         const actualRange =
           "targetSelectionRange" in definition
             ? definition.targetSelectionRange
