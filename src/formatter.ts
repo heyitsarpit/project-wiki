@@ -230,7 +230,21 @@ function wrapWords(
       throw new Error("Cannot wrap a Spec line within the 100-column limit.");
     if (word.length > availableWithMarker) {
       let remaining = word;
-      while (remaining.length > maximumSpecLineLength - current.length) {
+      const escapedRemainderLength = (chunk: string) => {
+        const trailingSlashes = /(\\+)$/.exec(chunk)?.[1];
+        const escapedWidth =
+          index === words.length - 1 &&
+          !preserveFinalWrapMarker &&
+          trailingSlashes !== undefined &&
+          trailingSlashes.length % 2 === 1
+            ? trailingSlashes.length
+            : 0;
+        return chunk.length + escapedWidth;
+      };
+      while (
+        escapedRemainderLength(remaining) >
+        maximumSpecLineLength - current.length
+      ) {
         let capacity = maximumSpecLineLength - current.length - 1;
         if (capacity <= 0)
           throw new Error(

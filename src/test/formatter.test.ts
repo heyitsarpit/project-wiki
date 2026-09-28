@@ -389,6 +389,23 @@ test("wrapped prose preserves a single literal terminal backslash", async () => 
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
 });
 
+test("long wrapped tokens reserve space for a literal terminal backslash", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const prose = `brief lead ${"x".repeat(166)}\\`;
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    prose,
+  );
+  const formatted = formatSpec(source);
+
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+});
+
 test("long prose wrapping preserves repeated internal whitespace", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
