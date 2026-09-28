@@ -30,6 +30,25 @@ export interface CheckedRepositorySnapshot {
 interface CheckedRepositorySnapshotData {
   readonly discovery: RepositoryDiscovery;
   readonly result: RepositoryCheckResult;
+  readonly specIndex: CheckedSpecIndexState;
+}
+
+interface CheckedSpecIndexState {
+  readonly status: "valid" | "stale" | "missing" | "not-regular";
+  readonly entryType:
+    | "regular"
+    | "missing"
+    | "symbolic-link"
+    | "directory"
+    | "other";
+  readonly expectedPaths: readonly string[];
+  readonly expectedContents: string;
+  readonly actualContents?: string;
+}
+
+interface CheckedSpecIndexResult {
+  readonly state: CheckedSpecIndexState;
+  readonly diagnostic?: RepositoryDiagnostic;
 }
 
 const checkedSnapshots = new WeakMap<object, CheckedRepositorySnapshotData>();
@@ -191,63 +210,108 @@ async function assertRootDirectory(root: string): Promise<void> {
   }
 }
 
-async function specIndexDiagnostic(
+async function checkSpecIndex(
   root: string,
   discoveredPaths: readonly string[],
-): Promise<RepositoryDiagnostic | undefined> {
+): Promise<CheckedSpecIndexResult> {
   const indexPath = join(root, "spec.index");
+  const expectedPaths = [...discoveredPaths].sort(compareRepositoryText);
+  const expectedContents = expectedPaths.length
+    ? `${expectedPaths.join("\n")}\n`
+    : "";
   let details;
   try {
     details = await lstat(indexPath);
   } catch (error) {
     if (isNodeError(error, "ENOENT")) {
       return {
-        filePath: "spec.index",
-        line: 1,
-        code: "SPEC_INDEX_MISSING",
-        message: "spec.index is missing; run workflow repair index.",
+        state: {
+          status: "missing",
+          entryType: "missing",
+          expectedPaths,
+          expectedContents,
+        },
+        diagnostic: {
+          filePath: "spec.index",
+          line: 1,
+          code: "SPEC_INDEX_MISSING",
+          message: "spec.index is missing; run workflow repair index.",
+        },
       };
     }
     throw error;
   }
   if (details.isSymbolicLink() || !details.isFile()) {
+    const entryType = details.isSymbolicLink()
+      ? "symbolic-link"
+      : details.isDirectory()
+        ? "directory"
+        : "other";
     return {
-      filePath: "spec.index",
-      line: 1,
-      code: "SPEC_INDEX_NOT_REGULAR",
-      message: "spec.index must be a regular file.",
+      state: {
+        status: "not-regular",
+        entryType,
+        expectedPaths,
+        expectedContents,
+      },
+      diagnostic: {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_NOT_REGULAR",
+        message: "spec.index must be a regular file.",
+      },
     };
   }
 
   const currentContents = await readFile(indexPath, "utf8");
-  const expectedContents = discoveredPaths.length
-    ? `${discoveredPaths.join("\n")}\n`
-    : "";
   if (currentContents !== expectedContents) {
     return {
-      filePath: "spec.index",
-      line: 1,
-      code: "SPEC_INDEX_STALE",
-      message:
-        "spec.index does not match discovered .spec paths; run workflow repair index.",
+      state: {
+        status: "stale",
+        entryType: "regular",
+        expectedPaths,
+        expectedContents,
+        actualContents: currentContents,
+      },
+      diagnostic: {
+        filePath: "spec.index",
+        line: 1,
+        code: "SPEC_INDEX_STALE",
+        message:
+          "spec.index does not match discovered .spec paths; run workflow repair index.",
+      },
     };
   }
-  return undefined;
+  return {
+    state: {
+      status: "valid",
+      entryType: "regular",
+      expectedPaths,
+      expectedContents,
+      actualContents: currentContents,
+    },
+  };
 }
 
 function registerCheckedRepositorySnapshot(
   discovery: RepositoryDiscovery,
   result: RepositoryCheckResult,
+  specIndex: CheckedSpecIndexState,
 ): CheckedRepositorySnapshot {
   const stableDiscovery = freezeCheckedRepositoryValue(discovery);
   const stableResult = freezeCheckedRepositoryValue(result);
+  const stableSpecIndex = freezeCheckedRepositoryValue(specIndex);
   const snapshot = Object.freeze({
     discovery: stableDiscovery,
     result: stableResult,
   }) as unknown as CheckedRepositorySnapshot;
   checkedSnapshots.set(
     snapshot,
-    Object.freeze({ discovery: stableDiscovery, result: stableResult }),
+    Object.freeze({
+      discovery: stableDiscovery,
+      result: stableResult,
+      specIndex: stableSpecIndex,
+    }),
   );
   return snapshot;
 }
@@ -260,15 +324,15 @@ export async function checkRepositoryWithDiscovery(
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
   const discovery = await discoverRepository(root, undefined, observer);
-  const indexDiagnostic = await specIndexDiagnostic(
+  const specIndex = await checkSpecIndex(
     root,
     discovery.specs.map(({ path }) => path),
   );
   const result = buildRepositoryCheckResult(
     discovery,
-    indexDiagnostic ? [indexDiagnostic] : [],
+    specIndex.diagnostic ? [specIndex.diagnostic] : [],
   );
-  return registerCheckedRepositorySnapshot(discovery, result);
+  return registerCheckedRepositorySnapshot(discovery, result, specIndex.state);
 }
 
 /** Discover and check a repository, including its filesystem-backed spec.index. */

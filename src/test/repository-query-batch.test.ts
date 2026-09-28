@@ -136,6 +136,75 @@ test("checked discovery preserves the full check result and supports batch readi
   );
 });
 
+test("checked snapshots retain the exact spec.index validation state", async (t) => {
+  const root = await withRepository(t);
+  const specPath = "specs/IndexState.spec";
+  const source = [
+    "spec IndexState",
+    "status proposed",
+    "basis verifies the checked index snapshot",
+    "location test/index-state",
+    "provides retained source and validation state",
+    "operations",
+    "    inspect() -> Unit",
+    "        ensures the index capture stays immutable",
+    "",
+  ].join("\n");
+  await writeFileAt(root, specPath, source);
+  const expectedContents = `${specPath}\n`;
+  await writeFileAt(root, "spec.index", expectedContents);
+
+  const valid = await checkRepositoryWithDiscovery(root);
+  const validData = readCheckedRepositorySnapshot(valid);
+  assert.ok(validData);
+  const validIndex = Reflect.get(validData, "specIndex") as {
+    readonly expectedPaths: readonly string[];
+  };
+  assert.deepEqual(validIndex, {
+    status: "valid",
+    entryType: "regular",
+    expectedPaths: [specPath],
+    expectedContents,
+    actualContents: expectedContents,
+  });
+  assert.ok(Object.isFrozen(validIndex));
+  assert.ok(Object.isFrozen(validIndex.expectedPaths));
+
+  await writeFileAt(root, "spec.index", "specs/Other.spec\n");
+  const stale = await checkRepositoryWithDiscovery(root);
+  const staleData = readCheckedRepositorySnapshot(stale);
+  assert.ok(staleData);
+  assert.deepEqual(Reflect.get(staleData, "specIndex"), {
+    status: "stale",
+    entryType: "regular",
+    expectedPaths: [specPath],
+    expectedContents,
+    actualContents: "specs/Other.spec\n",
+  });
+
+  await rm(join(root, "spec.index"));
+  const missing = await checkRepositoryWithDiscovery(root);
+  const missingData = readCheckedRepositorySnapshot(missing);
+  assert.ok(missingData);
+  assert.deepEqual(Reflect.get(missingData, "specIndex"), {
+    status: "missing",
+    entryType: "missing",
+    expectedPaths: [specPath],
+    expectedContents,
+  });
+
+  await mkdir(join(root, "spec.index"));
+  const nonRegular = await checkRepositoryWithDiscovery(root);
+  const nonRegularData = readCheckedRepositorySnapshot(nonRegular);
+  assert.ok(nonRegularData);
+  assert.deepEqual(Reflect.get(nonRegularData, "specIndex"), {
+    status: "not-regular",
+    entryType: "directory",
+    expectedPaths: [specPath],
+    expectedContents,
+  });
+});
+
 test("invalid checked discovery retains sorted index and graph diagnostics and fails closed", async (t) => {
   const root = await withRepository(t);
   await writeFileAt(
