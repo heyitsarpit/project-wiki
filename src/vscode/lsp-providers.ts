@@ -23,7 +23,7 @@ import {
   workflowDocumentAnalysisService,
   type DocumentAnalysis,
 } from "./document-analysis.js";
-import { resolveWorkflowDefinition } from "./definition.js";
+import { resolveWorkflowDefinitionFromAnalysis } from "./definition.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
 import {
   workflowSpecIndexDocumentNotification,
@@ -39,10 +39,7 @@ async function analysisForDocument(
   services: LangiumServices,
   document: LangiumDocument,
 ): Promise<DocumentAnalysis | undefined> {
-  const context = await repositoryDocumentContext(
-    services,
-    document.uri,
-  );
+  const context = await repositoryDocumentContext(services, document.uri);
   if (!context) return undefined;
   return workflowDocumentAnalysisService(services.shared).analyze({
     uri: document.uri.toString(),
@@ -97,12 +94,16 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
     );
     if (!context) return undefined;
 
-    const source = document.textDocument.getText();
-    const target = await resolveWorkflowDefinition(
+    const analysis = await analysisForDocument(this.services, document);
+    if (!analysis) return undefined;
+    const checked = await this.repositoryIndex.get(context.root);
+    const target = await resolveWorkflowDefinitionFromAnalysis(
       context.root,
-      source,
+      analysis,
       params.position,
-      this.repositoryIndex,
+      checked,
+      workflowDocumentAnalysisService(this.services.shared),
+      (path) => this.repositoryIndex.documentVersion(checked, path),
     );
     if (!target) return undefined;
 

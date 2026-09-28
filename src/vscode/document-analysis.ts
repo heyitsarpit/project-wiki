@@ -1,9 +1,5 @@
-import { basename, extname } from "node:path";
-
-import { analyzeSpecArtifact } from "../formatter.js";
 import type { ParsedLayout, SourceLine } from "../parser.js";
 import type { SpecModel } from "../spec-model.js";
-import type { Diagnostic as SpecDiagnostic } from "../validator.js";
 import {
   expandReferenceArraySyntax,
   parseReference,
@@ -15,11 +11,9 @@ import type {
   ReferenceContext,
 } from "../spec-references.js";
 import {
-  analyzeEpicArtifact,
-  analyzePhaseTasksArtifact,
-  analyzePlanArtifact,
-  type WorkflowArtifactDiagnostic,
-} from "../workflow-artifacts.js";
+  analyzeWorkflowDocumentArtifact,
+  type WorkflowArtifactCodecAnalysis,
+} from "../workflow-codec-analysis.js";
 import type {
   EpicModel,
   PhaseTasksModel,
@@ -113,66 +107,7 @@ export interface DocumentAnalysisObserver {
   readonly onAnalysis?: (analysis: DocumentAnalysis) => void;
 }
 
-type ArtifactModel = SpecModel | PlanModel | EpicModel | PhaseTasksModel;
-
-interface ArtifactCodecResult {
-  readonly artifactKind: DocumentAnalysis["artifactKind"];
-  readonly model: ArtifactModel;
-  readonly layout: ParsedLayout;
-  readonly diagnostics: readonly (
-    | SpecDiagnostic
-    | WorkflowArtifactDiagnostic
-  )[];
-}
-
-function analyzeArtifact(
-  path: string,
-  source: string,
-  observer?: DocumentAnalysisObserver,
-): ArtifactCodecResult {
-  const extension = extname(path);
-  if (extension === ".spec") {
-    const result = analyzeSpecArtifact(source, {
-      filePath: path,
-      onLayoutParse: () => observer?.onLayoutParse?.("spec"),
-      onSchemaDecode: () => observer?.onSchemaDecode?.("spec"),
-    });
-    return {
-      artifactKind: "spec",
-      model: result.model,
-      layout: result.layout,
-      diagnostics: result.diagnostics,
-    };
-  }
-  if (extension === ".plan") {
-    const result = analyzePlanArtifact(source, path, observer);
-    return {
-      artifactKind: "plan",
-      model: result.model,
-      layout: result.layout,
-      diagnostics: result.diagnostics,
-    };
-  }
-  if (extension === ".task" && basename(path) === "epic.task") {
-    const result = analyzeEpicArtifact(source, path, observer);
-    return {
-      artifactKind: "epic",
-      model: result.model,
-      layout: result.layout,
-      diagnostics: result.diagnostics,
-    };
-  }
-  if (extension === ".task") {
-    const result = analyzePhaseTasksArtifact(source, path, observer);
-    return {
-      artifactKind: "phase-tasks",
-      model: result.model,
-      layout: result.layout,
-      diagnostics: result.diagnostics,
-    };
-  }
-  throw new Error(`Unsupported workflow document path: ${path}`);
-}
+type ArtifactCodecResult = WorkflowArtifactCodecAnalysis;
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -410,7 +345,6 @@ function specReferenceSyntax(
 
 function workflowReferenceSyntax(
   line: SourceLine,
-  context: ReferenceContext,
 ): ReferenceSyntaxSpan | undefined {
   const field = /^[A-Za-z][A-Za-z0-9_-]*\s+/.exec(line.content);
   if (!field) return undefined;
@@ -514,7 +448,7 @@ function referencesFor(artifact: ArtifactCodecResult): DocumentReference[] {
             const syntax = specReferenceSyntax(line, field, context);
             return syntax ? [syntax] : [];
           })
-        : [workflowReferenceSyntax(line, context)].filter(
+        : [workflowReferenceSyntax(line)].filter(
             (syntax): syntax is ReferenceSyntaxSpan => syntax !== undefined,
           );
     for (const syntax of syntaxes) {
@@ -633,7 +567,12 @@ function createDocumentAnalysis(
   input: DocumentAnalysisInput,
   observer?: DocumentAnalysisObserver,
 ): DocumentAnalysis {
-  const artifact = analyzeArtifact(input.path, input.source, observer);
+  const artifact = analyzeWorkflowDocumentArtifact(
+    input.path,
+    input.source,
+    observer,
+    input.uri,
+  );
   const declarations = declarationsFor(artifact);
   const references = referencesFor(artifact);
   const referenceSyntaxRanges = new Map<string, DocumentRange>();
@@ -666,8 +605,10 @@ function createDocumentAnalysis(
   const analysis = {
     ...input,
     artifactKind: artifact.artifactKind,
-    model: artifact.model,
-    layout: artifact.layout,
+    // Keep the shared codec cache private: editor consumers receive detached model/layout
+    // values so mutating a DocumentAnalysis cannot alter a later checked discovery.
+    model: structuredClone(artifact.model),
+    layout: structuredClone(artifact.layout),
     declarations,
     references,
     semanticTokens,

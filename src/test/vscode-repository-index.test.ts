@@ -8,12 +8,17 @@ import test from "node:test";
 import { URI } from "langium";
 import type { LangiumServices } from "langium/lsp";
 
+import { captureRepositorySourceSnapshot } from "../repository-discovery.js";
 import {
-  captureRepositorySourceSnapshot,
-  discoverRepository,
-} from "../repository-discovery.js";
+  checkRepositoryWithSourceSnapshot,
+  readCheckedRepositorySnapshot,
+} from "../checked-repository.js";
+import { resolveWorkflowDefinitionFromAnalysis } from "../vscode/definition.js";
+import {
+  WorkflowDocumentAnalysisService,
+  workflowDocumentAnalysisService,
+} from "../vscode/document-analysis.js";
 import { WorkflowRepositoryIndex } from "../vscode/repository-index.js";
-import { resolveWorkflowDefinition } from "../vscode/definition.js";
 
 const fixtureRoot = new URL(
   "../../test/fixtures/vscode/input/repository/",
@@ -21,6 +26,7 @@ const fixtureRoot = new URL(
 );
 
 interface OpenTextDocument {
+  readonly version?: number;
   getText(): string;
 }
 
@@ -114,16 +120,72 @@ async function fixtureRepository(t: test.TestContext): Promise<string> {
   return root;
 }
 
-function referencePosition(reference: string): {
-  readonly line: number;
-  readonly character: number;
+function referenceDocument(reference: string): {
+  readonly path: string;
+  readonly source: string;
 } {
-  const source = `DERIVES_FROM [${reference}]\n`;
-  return { line: 0, character: source.indexOf(reference) };
+  if (reference.startsWith("@plan.")) {
+    return {
+      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      source: [
+        "epic RebuildWorkflow",
+        "    title Definition source",
+        "    status active",
+        `    derives_from [${reference}]`,
+        "",
+      ].join("\n"),
+    };
+  }
+  if (reference.startsWith("@task.")) {
+    return {
+      path: "workflow/tasks/RebuildWorkflow/P9.task",
+      source: [
+        "phase P9",
+        "    title Definition source",
+        "    tasks",
+        "        T9",
+        "            title Reference source",
+        "            status open",
+        "            priority low",
+        `            blocked_by [${reference}]`,
+        "",
+      ].join("\n"),
+    };
+  }
+  return {
+    path: "specs/Origin.spec",
+    source: [
+      "spec Origin",
+      "status proposed",
+      "basis inferred",
+      "location tests",
+      `derives_from [${reference}]`,
+      "",
+    ].join("\n"),
+  };
 }
 
-function referenceSource(reference: string): string {
-  return `DERIVES_FROM [${reference}]\n`;
+async function resolveDefinition(
+  root: string,
+  reference: string,
+  index: WorkflowRepositoryIndex,
+  services: LangiumServices,
+) {
+  const { path, source } = referenceDocument(reference);
+  const uri = pathToFileURL(join(root, path)).toString();
+  const service = workflowDocumentAnalysisService(services.shared);
+  const analysis = service.analyze({ uri, path, version: 1, source });
+  const admitted = analysis.references.find(({ value }) => value === reference);
+  assert.ok(admitted, `codec must admit ${reference}`);
+  const checked = await index.get(root);
+  return resolveWorkflowDefinitionFromAnalysis(
+    root,
+    analysis,
+    admitted.range.start,
+    checked,
+    service,
+    (targetPath) => index.documentVersion(checked, targetPath),
+  );
 }
 
 function deferred(): {
@@ -146,18 +208,77 @@ test("definition targets use unsaved open document lines", async (t) => {
     getText: () => `\n${sourceOnDisk}`,
   });
   const index = new WorkflowRepositoryIndex(services);
-  const source = referenceSource("@spec.BetaSpec.R1");
 
-  const target = await resolveWorkflowDefinition(
+  const target = await resolveDefinition(
     root,
-    source,
-    referencePosition("@spec.BetaSpec.R1"),
+    "@spec.BetaSpec.R1",
     index,
+    services,
   );
 
   assert.ok(target);
   assert.equal(target.path, "specs/z/Shared.spec");
   assert.equal(target.line, 20);
+});
+
+test("checked cross-file discovery reuses the open document codec model", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-vscode-shared-codec-analysis-"),
+  );
+  const targetPath = join(root, "specs", "Shared.spec");
+  await mkdir(join(root, "specs"), { recursive: true });
+  const source = [
+    "spec Shared",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "requirements",
+    "    R1 Shared declaration",
+    "",
+  ].join("\n");
+  await writeFile(targetPath, source, "utf8");
+  await writeFile(join(root, "spec.index"), "specs/Shared.spec\n", "utf8");
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const targetUri = pathToFileURL(targetPath).toString();
+  const { services, openDocuments } = testServices();
+  openDocuments.set(targetUri, { version: 7, getText: () => source });
+  let editorParses = 0;
+  let editorDecodes = 0;
+  let repositoryParses = 0;
+  let repositoryDecodes = 0;
+  const analysis = new WorkflowDocumentAnalysisService({
+    onLayoutParse: () => editorParses++,
+    onSchemaDecode: () => editorDecodes++,
+  }).analyze({
+    uri: targetUri,
+    path: "specs/Shared.spec",
+    version: 7,
+    source,
+  });
+  assert.ok(analysis.artifactKind === "spec");
+  const codecModel = structuredClone(analysis.model);
+  Reflect.set(analysis.model, "name", "MutatedByEditorConsumer");
+
+  const checked = await new WorkflowRepositoryIndex(services, {
+    artifactObserver: {
+      onLayoutParse: () => repositoryParses++,
+      onSchemaDecode: () => repositoryDecodes++,
+    },
+  }).get(root);
+  const data = readCheckedRepositorySnapshot(checked);
+  const discovered = data?.discovery.specs.find(
+    ({ path }) => path === "specs/Shared.spec",
+  );
+  assert.ok(discovered);
+  assert.deepEqual(
+    discovered.model,
+    codecModel,
+    "checked discovery reuses the private codec projection, not mutable editor output",
+  );
+  assert.equal(editorParses, 1);
+  assert.equal(editorDecodes, 1);
+  assert.equal(repositoryParses, 0);
+  assert.equal(repositoryDecodes, 0);
 });
 
 test("unsaved spec.index additions can target saved unopened spec files", async (t) => {
@@ -177,12 +298,7 @@ test("unsaved spec.index additions can target saved unopened spec files", async 
     "specs/a/Shared.spec\nspecs/b/Added.spec\nspecs/z/Shared.spec\n",
   );
   const reference = "@spec.Added.R1";
-  const target = await resolveWorkflowDefinition(
-    root,
-    referenceSource(reference),
-    referencePosition(reference),
-    index,
-  );
+  const target = await resolveDefinition(root, reference, index, services);
 
   assert.ok(target);
   assert.equal(target.path, "specs/b/Added.spec");
@@ -190,12 +306,7 @@ test("unsaved spec.index additions can target saved unopened spec files", async 
 
   index.updateOpenSpecIndexDocument(pathToFileURL(indexPath).toString(), null);
   assert.equal(
-    await resolveWorkflowDefinition(
-      root,
-      referenceSource(reference),
-      referencePosition(reference),
-      index,
-    ),
+    await resolveDefinition(root, reference, index, services),
     undefined,
     "closing the index discards the unsaved path and restores the saved file contents",
   );
@@ -217,72 +328,70 @@ test("definition index caches once and each document or filesystem event invalid
     watchedFilesChanged,
   } = testServices();
   let scans = 0;
-  let parses = 0;
+  let checks = 0;
   const index = new WorkflowRepositoryIndex(services, {
     captureSnapshot: async (directory) => {
       scans += 1;
       return captureRepositorySourceSnapshot(directory);
     },
-    discover: async (directory, snapshot) => {
-      parses += 1;
-      return discoverRepository(directory, snapshot);
+    check: async (directory, snapshot, specIndexContents) => {
+      checks += 1;
+      return checkRepositoryWithSourceSnapshot(
+        directory,
+        snapshot,
+        undefined,
+        specIndexContents === undefined ? {} : { specIndexContents },
+      );
     },
   });
   const reference = "@task.RebuildWorkflow.T1A";
-  const source = referenceSource(reference);
-  const position = referencePosition(reference);
 
-  const first = await resolveWorkflowDefinition(root, source, position, index);
-  const repeated = await resolveWorkflowDefinition(
-    root,
-    source,
-    position,
-    index,
-  );
+  const first = await resolveDefinition(root, reference, index, services);
+  const repeated = await resolveDefinition(root, reference, index, services);
   assert.equal(first?.line, 4);
   assert.equal(repeated?.line, 4);
   assert.equal(
     scans,
     1,
-    "a repeated definition request reuses the parsed repository snapshot",
+    "a repeated definition request reuses the checked repository snapshot",
   );
   assert.equal(
-    parses,
+    checks,
     1,
-    "a repeated definition request does not reparse repository artifacts",
+    "a repeated definition request does not recheck repository artifacts",
   );
 
   openDocuments.set(targetUri, { getText: () => `\n${original}` });
   for (const update of documentOpened) update(targetUri);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     5,
   );
   assert.equal(scans, 2, "opening a document invalidates the cached snapshot");
-  assert.equal(parses, 2, "opening a document reparses the repository once");
+  assert.equal(checks, 2, "opening a document checks the repository once");
 
   openDocuments.set(targetUri, { getText: () => `\n\n${original}` });
   for (const update of documentChanged) update(targetUri);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     6,
   );
   assert.equal(scans, 3, "changing a document invalidates the cached snapshot");
-  assert.equal(parses, 3, "changing a document reparses the repository once");
+  assert.equal(checks, 3, "changing a document checks the repository once");
 
   await writeFile(targetPath, `\n\n${original}`, "utf8");
   for (const update of documentSaved) update(targetUri);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     6,
   );
   assert.equal(scans, 4, "saving a document invalidates the cached snapshot");
-  assert.equal(parses, 4, "saving a document reparses the repository once");
+  assert.equal(checks, 4, "saving a document checks the repository once");
 
   openDocuments.set(targetUri, { getText: () => `\n\n\n${original}` });
   for (const update of documentChanged) update(targetUri);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     7,
   );
   assert.equal(
@@ -290,17 +399,17 @@ test("definition index caches once and each document or filesystem event invalid
     5,
     "a later unsaved change is reflected in the target line",
   );
-  assert.equal(parses, 5, "each later change reparses only once");
+  assert.equal(checks, 5, "each later change checks the repository once");
 
   openDocuments.delete(targetUri);
   for (const update of documentClosed) update(targetUri);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     6,
   );
   assert.equal(scans, 6, "closing a document removes its unsaved overlay");
   assert.equal(
-    parses,
+    checks,
     6,
     "closing a document reparses the saved repository once",
   );
@@ -308,7 +417,7 @@ test("definition index caches once and each document or filesystem event invalid
   await writeFile(targetPath, `\n\n\n${original}`, "utf8");
   for (const update of watchedFilesChanged) update(targetUri);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     7,
   );
   assert.equal(
@@ -316,12 +425,12 @@ test("definition index caches once and each document or filesystem event invalid
     7,
     "a watched-file event alone invalidates the cached snapshot",
   );
-  assert.equal(parses, 7, "a watched-file event reparses the repository once");
+  assert.equal(checks, 7, "a watched-file event checks the repository once");
 
   await writeFile(targetPath, `\n\n\n\n${original}`, "utf8");
   for (const update of updates) await update([URI.file(targetPath)], []);
   assert.equal(
-    (await resolveWorkflowDefinition(root, source, position, index))?.line,
+    (await resolveDefinition(root, reference, index, services))?.line,
     8,
   );
   assert.equal(
@@ -330,7 +439,7 @@ test("definition index caches once and each document or filesystem event invalid
     "a document-builder event alone invalidates the cached snapshot",
   );
   assert.equal(
-    parses,
+    checks,
     8,
     "a document-builder event reparses the repository once",
   );
@@ -345,29 +454,29 @@ test("in-flight definition retries when a document update invalidates its snapsh
   const discoveryStarted = deferred();
   const releaseDiscovery = deferred();
   let scans = 0;
-  let parses = 0;
+  let checks = 0;
   const index = new WorkflowRepositoryIndex(services, {
     captureSnapshot: async (directory) => {
       scans += 1;
       return captureRepositorySourceSnapshot(directory);
     },
-    discover: async (directory, snapshot) => {
-      const discovery = await discoverRepository(directory, snapshot);
-      parses += 1;
-      if (parses === 1) {
+    check: async (directory, snapshot, specIndexContents) => {
+      const checked = await checkRepositoryWithSourceSnapshot(
+        directory,
+        snapshot,
+        undefined,
+        specIndexContents === undefined ? {} : { specIndexContents },
+      );
+      checks += 1;
+      if (checks === 1) {
         discoveryStarted.resolve();
         await releaseDiscovery.promise;
       }
-      return discovery;
+      return checked;
     },
   });
   const reference = "@task.RebuildWorkflow.T1A";
-  const pending = resolveWorkflowDefinition(
-    root,
-    referenceSource(reference),
-    referencePosition(reference),
-    index,
-  );
+  const pending = resolveDefinition(root, reference, index, services);
 
   await discoveryStarted.promise;
   openDocuments.set(targetUri, { getText: () => `\n${original}` });
@@ -382,9 +491,9 @@ test("in-flight definition retries when a document update invalidates its snapsh
     "the request rescans after its first snapshot was invalidated",
   );
   assert.equal(
-    parses,
+    checks,
     2,
-    "the request reparses instead of returning an in-flight stale model",
+    "the request rechecks instead of returning an in-flight stale model",
   );
 });
 
@@ -397,7 +506,7 @@ test("in-flight definition retries if an invalidated snapshot load rejects", asy
   const captureStarted = deferred();
   const releaseCapture = deferred();
   let scans = 0;
-  let parses = 0;
+  let checks = 0;
   const index = new WorkflowRepositoryIndex(services, {
     captureSnapshot: async (directory) => {
       scans += 1;
@@ -408,23 +517,21 @@ test("in-flight definition retries if an invalidated snapshot load rejects", asy
       }
       return captureRepositorySourceSnapshot(directory);
     },
-    discover: async (directory, snapshot) => {
-      parses += 1;
-      return discoverRepository(directory, snapshot);
+    check: async (directory, snapshot, specIndexContents) => {
+      checks += 1;
+      return checkRepositoryWithSourceSnapshot(
+        directory,
+        snapshot,
+        undefined,
+        specIndexContents === undefined ? {} : { specIndexContents },
+      );
     },
   });
   const reference = "@task.RebuildWorkflow.T1A";
-  const source = referenceSource(reference);
-  const position = referencePosition(reference);
-  const firstRequest = resolveWorkflowDefinition(root, source, position, index);
+  const firstRequest = resolveDefinition(root, reference, index, services);
 
   await captureStarted.promise;
-  const concurrentRequest = resolveWorkflowDefinition(
-    root,
-    source,
-    position,
-    index,
-  );
+  const concurrentRequest = resolveDefinition(root, reference, index, services);
   openDocuments.set(targetUri, { getText: () => `\n${original}` });
   for (const update of documentChanged) update(targetUri);
   releaseCapture.resolve();
@@ -437,8 +544,8 @@ test("in-flight definition retries if an invalidated snapshot load rejects", asy
   assert.equal(concurrentTarget?.line, 5);
   assert.equal(scans, 2, "all requests retry against one fresh snapshot");
   assert.equal(
-    parses,
+    checks,
     1,
-    "the failed stale load is not parsed and the retry parses once",
+    "the failed stale load does not check; the retry checks once",
   );
 });

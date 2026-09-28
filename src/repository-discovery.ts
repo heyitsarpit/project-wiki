@@ -1,28 +1,21 @@
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { analyzeSpecArtifact } from "./formatter.js";
 import type { FileChange } from "./file-transaction.js";
 import { compareRepositoryText } from "./repository-order.js";
 import {
-  analyzeEpicArtifact,
-  analyzePhaseTasksArtifact,
-  analyzePlanArtifact,
+  analyzeWorkflowArtifactForDiscovery,
+  type WorkflowArtifactCodecObserver,
+} from "./workflow-codec-analysis.js";
+import {
   type EpicModel,
   type PhaseTasksModel,
   type PlanModel,
-  type WorkflowArtifactDiagnostic,
 } from "./workflow-artifacts.js";
 import type { SpecModel } from "./spec-model.js";
 
-export interface RepositoryArtifactCodecObserver {
-  readonly onLayoutParse?: (
-    kind: "spec" | "plan" | "epic" | "phase-tasks",
-  ) => void;
-  readonly onSchemaDecode?: (
-    kind: "spec" | "plan" | "epic" | "phase-tasks",
-  ) => void;
-}
+export type RepositoryArtifactCodecObserver = WorkflowArtifactCodecObserver;
 
 export interface RepositoryDiagnostic {
   readonly code: string;
@@ -430,7 +423,13 @@ export async function assertRepositorySourceChanges(
 
 function toRepositoryDiagnostics(
   filePath: string,
-  diagnostics: readonly WorkflowArtifactDiagnostic[],
+  diagnostics: readonly {
+    readonly code: string;
+    readonly line: number;
+    readonly message: string;
+    readonly start?: number;
+    readonly end?: number;
+  }[],
 ): RepositoryDiagnostic[] {
   return diagnostics.map(({ code, line, message, start, end }) => ({
     code,
@@ -442,21 +441,53 @@ function toRepositoryDiagnostics(
   }));
 }
 
+function copyCodecModel<T>(value: T, seen = new WeakMap<object, object>()): T {
+  if (typeof value !== "object" || value === null) return value;
+  const prior = seen.get(value);
+  if (prior) return prior as T;
+  if (Array.isArray(value)) {
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    for (const item of value) copy.push(copyCodecModel(item, seen));
+    return copy as T;
+  }
+  if (value instanceof Map) {
+    const copy = new Map<unknown, unknown>();
+    seen.set(value, copy);
+    for (const [key, item] of value)
+      copy.set(copyCodecModel(key, seen), copyCodecModel(item, seen));
+    return copy as T;
+  }
+  if (value instanceof Set) {
+    const copy = new Set<unknown>();
+    seen.set(value, copy);
+    for (const item of value) copy.add(copyCodecModel(item, seen));
+    return copy as T;
+  }
+  const copy = Object.create(Object.getPrototypeOf(value)) as Record<
+    PropertyKey,
+    unknown
+  >;
+  seen.set(value, copy);
+  for (const key of Reflect.ownKeys(value)) {
+    copy[key] = copyCodecModel(Reflect.get(value, key), seen);
+  }
+  return copy as T;
+}
+
 function discoverSpec(
   file: RepositoryFile,
   source: string,
   observer?: RepositoryArtifactCodecObserver,
 ): DiscoveredArtifact<SpecModel> {
-  const specObserver = {
-    filePath: file.path,
-    ...(observer?.onLayoutParse
-      ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
-      : {}),
-    ...(observer?.onSchemaDecode
-      ? { onSchemaDecode: () => observer.onSchemaDecode!("spec") }
-      : {}),
-  };
-  const analysis = analyzeSpecArtifact(source, specObserver);
+  const analysis = analyzeWorkflowArtifactForDiscovery(
+    file.path,
+    source,
+    observer,
+    pathToFileURL(resolve(file.absolutePath)).toString(),
+  );
+  if (analysis.artifactKind !== "spec")
+    throw new Error(`Expected a Spec codec projection for ${file.path}.`);
   const diagnostics: RepositoryDiagnostic[] = [
     ...analysis.layout.syntaxIssues.map((issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
@@ -473,7 +504,11 @@ function discoverSpec(
       ...(end === undefined ? {} : { end }),
     })),
   ];
-  return { path: file.path, model: analysis.model, diagnostics };
+  return {
+    path: file.path,
+    model: copyCodecModel(analysis.model) as SpecModel,
+    diagnostics,
+  };
 }
 
 export async function discoverRepository(
@@ -512,10 +547,17 @@ export async function discoverRepository(
       extname(file.path) === ".plan"
     ) {
       const source = await readSource();
-      const parsed = analyzePlanArtifact(source, file.path, observer);
+      const parsed = analyzeWorkflowArtifactForDiscovery(
+        file.path,
+        source,
+        observer,
+        pathToFileURL(resolve(file.absolutePath)).toString(),
+      );
+      if (parsed.artifactKind !== "plan")
+        throw new Error(`Expected a Plan codec projection for ${file.path}.`);
       plans.push({
         path: file.path,
-        model: parsed.model,
+        model: copyCodecModel(parsed.model) as PlanModel,
         diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
       });
       continue;
@@ -527,17 +569,35 @@ export async function discoverRepository(
     ) {
       const source = await readSource();
       if (basename(file.path) === "epic.task") {
-        const parsed = analyzeEpicArtifact(source, file.path, observer);
+        const parsed = analyzeWorkflowArtifactForDiscovery(
+          file.path,
+          source,
+          observer,
+          pathToFileURL(resolve(file.absolutePath)).toString(),
+        );
+        if (parsed.artifactKind !== "epic")
+          throw new Error(
+            `Expected an Epic codec projection for ${file.path}.`,
+          );
         epics.push({
           path: file.path,
-          model: parsed.model,
+          model: copyCodecModel(parsed.model) as EpicModel,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
       } else {
-        const parsed = analyzePhaseTasksArtifact(source, file.path, observer);
+        const parsed = analyzeWorkflowArtifactForDiscovery(
+          file.path,
+          source,
+          observer,
+          pathToFileURL(resolve(file.absolutePath)).toString(),
+        );
+        if (parsed.artifactKind !== "phase-tasks")
+          throw new Error(
+            `Expected a Phase Tasks codec projection for ${file.path}.`,
+          );
         phases.push({
           path: file.path,
-          model: parsed.model,
+          model: copyCodecModel(parsed.model) as PhaseTasksModel,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
       }

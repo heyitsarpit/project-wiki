@@ -216,6 +216,7 @@ async function assertRootDirectory(root: string): Promise<void> {
 async function checkSpecIndex(
   root: string,
   discoveredPaths: readonly string[],
+  overlayContents?: string,
 ): Promise<CheckedSpecIndexResult> {
   const indexPath = join(root, "spec.index");
   const expectedPaths = [...discoveredPaths].sort(compareRepositoryText);
@@ -227,6 +228,29 @@ async function checkSpecIndex(
     details = await lstat(indexPath);
   } catch (error) {
     if (isNodeError(error, "ENOENT")) {
+      if (overlayContents !== undefined) {
+        const status = overlayContents === expectedContents ? "valid" : "stale";
+        return {
+          state: {
+            status,
+            entryType: "missing",
+            expectedPaths,
+            expectedContents,
+            actualContents: overlayContents,
+          },
+          ...(status === "valid"
+            ? {}
+            : {
+                diagnostic: {
+                  filePath: "spec.index",
+                  line: 1,
+                  code: "SPEC_INDEX_STALE",
+                  message:
+                    "spec.index does not match discovered .spec paths; run workflow repair index.",
+                },
+              }),
+        };
+      }
       return {
         state: {
           status: "missing",
@@ -266,7 +290,8 @@ async function checkSpecIndex(
     };
   }
 
-  const currentContents = await readFile(indexPath, "utf8");
+  const currentContents =
+    overlayContents ?? (await readFile(indexPath, "utf8"));
   if (currentContents !== expectedContents) {
     return {
       state: {
@@ -329,6 +354,7 @@ export async function checkRepositoryWithSourceSnapshot(
   rootDirectory: string,
   sourceSnapshot: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
+  options: { readonly specIndexContents?: string } = {},
 ): Promise<CheckedRepositorySnapshot> {
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
@@ -336,6 +362,7 @@ export async function checkRepositoryWithSourceSnapshot(
   const specIndex = await checkSpecIndex(
     root,
     discovery.specs.map(({ path }) => path),
+    options.specIndexContents,
   );
   const result = buildRepositoryCheckResult(
     discovery,

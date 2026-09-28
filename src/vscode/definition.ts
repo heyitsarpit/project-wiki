@@ -1,13 +1,17 @@
-import { lstat, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-import { parseLayout, type SourceLine } from "../parser.js";
 import {
-  discoverRepository,
-  type RepositoryDiscovery,
-} from "../repository-discovery.js";
-import { qualifiedReferenceTokens } from "./reference-tokens.js";
-import type { WorkflowRepositoryIndex } from "./repository-index.js";
+  readCheckedRepositorySnapshot,
+  type CheckedRepositorySnapshot,
+} from "../checked-repository.js";
+import type { RepositoryDiscovery } from "../repository-discovery.js";
+import type { QualifiedReference } from "../spec-references.js";
+import type { WorkflowDocumentAnalysisService } from "./document-analysis.js";
+import type {
+  DocumentAnalysis,
+  DocumentPosition,
+} from "./document-analysis.js";
 
 export interface WorkflowDefinitionTarget {
   /** Repository-relative POSIX path. */
@@ -23,72 +27,99 @@ export interface WorkflowDefinitionTarget {
   readonly originEndCharacter: number;
 }
 
-export interface TextPosition {
+interface DeclarationCandidate {
+  readonly path: string;
+  readonly id: string;
   readonly line: number;
-  readonly character: number;
-}
-
-async function hasCurrentSpecIndex(
-  root: string,
-  discovery: RepositoryDiscovery,
-): Promise<boolean> {
-  const indexPath = join(root, "spec.index");
-  try {
-    const details = await lstat(indexPath);
-    if (details.isSymbolicLink() || !details.isFile()) return false;
-    const actual = await readFile(indexPath, "utf8");
-    const paths = discovery.specs.map(({ path }) => path);
-    const expected = paths.length ? `${paths.join("\n")}\n` : "";
-    return actual === expected;
-  } catch {
-    return false;
-  }
-}
-
-function hasCurrentSpecIndexContent(
-  discovery: RepositoryDiscovery,
-  specIndexContent: string | undefined,
-): boolean {
-  if (specIndexContent === undefined) return false;
-  const paths = discovery.specs.map(({ path }) => path);
-  const expected = paths.length ? `${paths.join("\n")}\n` : "";
-  return specIndexContent === expected;
 }
 
 function unique<T>(values: readonly T[]): T | undefined {
   return values.length === 1 ? values[0] : undefined;
 }
 
-function declaration(
-  path: string,
-  lineNumber: number,
-  identifier: string,
-  linesByPath: ReadonlyMap<string, readonly SourceLine[]>,
-): WorkflowDefinitionTarget | undefined {
-  const line = linesByPath.get(path)?.[lineNumber - 1];
-  if (!line) return undefined;
-  const identifierStart = line.content.indexOf(identifier);
-  if (identifierStart < 0) return undefined;
-  return {
-    path,
-    line: lineNumber,
-    startCharacter: line.indentation.length + identifierStart,
-    endCharacter: line.indentation.length + identifierStart + identifier.length,
-    originLine: 0,
-    originStartCharacter: 0,
-    originEndCharacter: 0,
-  };
+function referenceAt(analysis: DocumentAnalysis, position: DocumentPosition) {
+  return analysis.references.find(
+    ({ range }) =>
+      position.line === range.start.line &&
+      position.character >= range.start.character &&
+      position.character < range.end.character,
+  );
+}
+
+function targetCandidate(
+  reference: QualifiedReference,
+  discovery: RepositoryDiscovery,
+  specIndexIsCurrent: boolean,
+): DeclarationCandidate | undefined {
+  if (reference.artifactKind === "spec") {
+    if (!specIndexIsCurrent || !reference.objectId || !reference.specObjectKind)
+      return undefined;
+    const spec = unique(
+      discovery.specs.filter(
+        ({ model }) => model.name === reference.artifactId,
+      ),
+    );
+    if (!spec) return undefined;
+    const declaration = unique(
+      spec.model.declarations.filter(
+        (item) =>
+          item.id === reference.objectId &&
+          item.kind === reference.specObjectKind,
+      ),
+    );
+    return declaration
+      ? { path: spec.path, id: declaration.id, line: declaration.line }
+      : undefined;
+  }
+
+  if (reference.artifactKind === "plan") {
+    const plan = unique(
+      discovery.plans.filter(({ model }) => model.id === reference.artifactId),
+    );
+    if (!plan) return undefined;
+    if (!reference.objectId) {
+      return { path: plan.path, id: plan.model.id, line: plan.model.line };
+    }
+    const objects = [
+      ...plan.model.outcomes,
+      ...plan.model.decisions,
+      ...plan.model.constraints,
+      ...plan.model.questions,
+    ];
+    const object = unique(
+      objects.filter((item) => item.id === reference.objectId),
+    );
+    return object
+      ? { path: plan.path, id: object.id, line: object.line }
+      : undefined;
+  }
+
+  const epic = unique(
+    discovery.epics.filter(({ model }) => model.id === reference.artifactId),
+  );
+  if (!epic || !reference.objectId) return undefined;
+  const task = unique(
+    discovery.phases
+      .filter(({ model }) => model.epicId === reference.artifactId)
+      .flatMap(({ path, model }) => model.tasks.map((item) => ({ path, item })))
+      .filter(({ item }) => item.id === reference.objectId),
+  );
+  return task
+    ? { path: task.path, id: task.item.id, line: task.item.line }
+    : undefined;
 }
 
 /**
- * Resolves a qualified workflow reference using the existing repository parsers and
- * their one-based declaration lines. Returns no target for malformed or ambiguous data.
+ * Resolve a reference selected from a codec-owned analysis against T2E's checked view.
+ * The target range is projected from the same codec analysis used by discovery.
  */
-export async function resolveWorkflowDefinition(
+export async function resolveWorkflowDefinitionFromAnalysis(
   workspaceRoot: string,
-  source: string,
-  position: TextPosition,
-  repositoryIndex?: WorkflowRepositoryIndex,
+  analysis: DocumentAnalysis,
+  position: DocumentPosition,
+  checked: CheckedRepositorySnapshot,
+  analysisService: WorkflowDocumentAnalysisService,
+  targetVersionForPath: (path: string) => number | undefined = () => undefined,
 ): Promise<WorkflowDefinitionTarget | undefined> {
   if (
     !Number.isInteger(position.line) ||
@@ -98,113 +129,44 @@ export async function resolveWorkflowDefinition(
   ) {
     return undefined;
   }
+  const sourceReference = referenceAt(analysis, position);
+  if (!sourceReference) return undefined;
 
-  const layout = parseLayout(source);
-  const sourceToken = qualifiedReferenceTokens(layout).find(
-    (token) =>
-      token.line === position.line + 1 &&
-      position.character >= token.startCharacter &&
-      position.character < token.endCharacter,
-  );
-  if (!sourceToken) return undefined;
-
-  const reference = sourceToken.reference;
   const root = resolve(workspaceRoot);
   try {
-    const repositorySnapshot = repositoryIndex
-      ? await repositoryIndex.get(root)
-      : undefined;
-    const discovery =
-      repositorySnapshot?.discovery ?? (await discoverRepository(root));
-    const linesByPath = new Map<string, readonly SourceLine[]>();
-    const readTarget = async (
-      path: string,
-      line: number,
-      identifier: string,
-    ) => {
-      let lines = linesByPath.get(path);
-      if (!lines) {
-        const text =
-          repositorySnapshot?.source.contents.get(path) ??
-          (await readFile(join(root, path), "utf8"));
-        lines = parseLayout(text).lines;
-        linesByPath.set(path, lines);
-      }
-      return declaration(path, line, identifier, linesByPath);
+    const checkedData = readCheckedRepositorySnapshot(checked);
+    if (!checkedData) return undefined;
+    const candidate = targetCandidate(
+      sourceReference.target,
+      checkedData.discovery,
+      checkedData.specIndex.status === "valid",
+    );
+    if (!candidate) return undefined;
+
+    const source = checkedData.sourceSnapshot.contents.get(candidate.path);
+    if (source === undefined) return undefined;
+    const targetUri = pathToFileURL(resolve(root, candidate.path)).toString();
+    const targetAnalysis = analysisService.analyze({
+      uri: targetUri,
+      path: candidate.path,
+      version: targetVersionForPath(candidate.path),
+      source,
+    });
+    const declaration = targetAnalysis.declarations.find(
+      (symbol) =>
+        symbol.id === candidate.id && symbol.sourceLine === candidate.line,
+    );
+    if (!declaration) return undefined;
+
+    return {
+      path: candidate.path,
+      line: declaration.sourceLine,
+      startCharacter: declaration.range.start.character,
+      endCharacter: declaration.range.end.character,
+      originLine: sourceReference.range.start.line + 1,
+      originStartCharacter: sourceReference.range.start.character,
+      originEndCharacter: sourceReference.range.end.character,
     };
-
-    let target: WorkflowDefinitionTarget | undefined;
-    if (reference.artifactKind === "spec") {
-      const hasIndex = repositorySnapshot
-        ? hasCurrentSpecIndexContent(
-            discovery,
-            repositorySnapshot.specIndexContent,
-          )
-        : await hasCurrentSpecIndex(root, discovery);
-      if (!hasIndex) return undefined;
-      const spec = unique(
-        discovery.specs.filter(
-          ({ model }) => model.name === reference.artifactId,
-        ),
-      );
-      if (!spec) return undefined;
-      const declaration = unique(
-        spec.model.declarations.filter(
-          (item) =>
-            item.id === reference.objectId &&
-            item.kind === reference.specObjectKind,
-        ),
-      );
-      if (declaration)
-        target = await readTarget(spec.path, declaration.line, declaration.id);
-    } else if (reference.artifactKind === "plan") {
-      const plan = unique(
-        discovery.plans.filter(
-          ({ model }) => model.id === reference.artifactId,
-        ),
-      );
-      if (!plan) return undefined;
-      if (!reference.objectId) {
-        target = await readTarget(plan.path, plan.model.line, plan.model.id);
-      } else {
-        const objects = [
-          ...plan.model.outcomes,
-          ...plan.model.decisions,
-          ...plan.model.constraints,
-          ...plan.model.questions,
-        ];
-        const object = unique(
-          objects.filter((item) => item.id === reference.objectId),
-        );
-        if (object)
-          target = await readTarget(plan.path, object.line, object.id);
-      }
-    } else {
-      const epic = unique(
-        discovery.epics.filter(
-          ({ model }) => model.id === reference.artifactId,
-        ),
-      );
-      if (!epic) return undefined;
-      const tasks = discovery.phases
-        .filter(({ model }) => model.epicId === reference.artifactId)
-        .flatMap(({ path, model }) =>
-          model.tasks.map((task) => ({ path, task })),
-        )
-        .filter(({ task }) => task.id === reference.objectId);
-      const task = unique(tasks);
-      if (task)
-        target = await readTarget(task.path, task.task.line, task.task.id);
-    }
-
-    return target
-      ? {
-          ...target,
-          originLine: sourceToken.line,
-          originStartCharacter: sourceToken.startCharacter,
-          originEndCharacter: sourceToken.endCharacter,
-        }
-      : undefined;
   } catch {
     return undefined;
   }

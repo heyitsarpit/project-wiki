@@ -1,0 +1,145 @@
+import { basename, extname } from "node:path";
+
+import { analyzeSpecArtifact } from "./formatter.js";
+import type { ParsedLayout } from "./parser.js";
+import type { SpecModel } from "./spec-model.js";
+import type { Diagnostic as SpecDiagnostic } from "./validator.js";
+import {
+  analyzeEpicArtifact,
+  analyzePhaseTasksArtifact,
+  analyzePlanArtifact,
+  type WorkflowArtifactDiagnostic,
+} from "./workflow-artifacts.js";
+import type {
+  EpicModel,
+  PhaseTasksModel,
+  PlanModel,
+} from "./workflow-schema.js";
+
+export interface WorkflowArtifactCodecObserver {
+  readonly onLayoutParse?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+  readonly onSchemaDecode?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+}
+
+export type WorkflowArtifactModel =
+  | SpecModel
+  | PlanModel
+  | EpicModel
+  | PhaseTasksModel;
+
+export interface WorkflowArtifactCodecAnalysis {
+  readonly artifactKind: "spec" | "plan" | "epic" | "phase-tasks";
+  readonly model: WorkflowArtifactModel;
+  readonly layout: ParsedLayout;
+  readonly diagnostics: readonly (
+    | SpecDiagnostic
+    | WorkflowArtifactDiagnostic
+  )[];
+}
+
+interface CachedArtifactAnalysis {
+  readonly source: string;
+  readonly analysis: WorkflowArtifactCodecAnalysis;
+}
+
+// Discovery may consume a projection made by editor analysis, but discovery's own projections
+// are never inserted here. That keeps generic repository scans observable and prevents this
+// editor optimization from changing discovery's codec contract.
+const recentAnalyses = new Map<string, CachedArtifactAnalysis>();
+const maximumRecentAnalyses = 128;
+
+function cachedAnalysis(
+  cacheKey: string,
+  source: string,
+): WorkflowArtifactCodecAnalysis | undefined {
+  const cached = recentAnalyses.get(cacheKey);
+  if (!cached || cached.source !== source) return undefined;
+  recentAnalyses.delete(cacheKey);
+  recentAnalyses.set(cacheKey, cached);
+  return cached.analysis;
+}
+
+function decodeArtifact(
+  path: string,
+  source: string,
+  observer?: WorkflowArtifactCodecObserver,
+): WorkflowArtifactCodecAnalysis {
+  const extension = extname(path);
+  if (extension === ".spec") {
+    const result = analyzeSpecArtifact(source, {
+      filePath: path,
+      onLayoutParse: () => observer?.onLayoutParse?.("spec"),
+      onSchemaDecode: () => observer?.onSchemaDecode?.("spec"),
+    });
+    return {
+      artifactKind: "spec",
+      model: result.model,
+      layout: result.layout,
+      diagnostics: result.diagnostics,
+    };
+  }
+  if (extension === ".plan") {
+    const result = analyzePlanArtifact(source, path, observer);
+    return {
+      artifactKind: "plan",
+      model: result.model,
+      layout: result.layout,
+      diagnostics: result.diagnostics,
+    };
+  }
+  if (extension === ".task" && basename(path) === "epic.task") {
+    const result = analyzeEpicArtifact(source, path, observer);
+    return {
+      artifactKind: "epic",
+      model: result.model,
+      layout: result.layout,
+      diagnostics: result.diagnostics,
+    };
+  }
+  if (extension === ".task") {
+    const result = analyzePhaseTasksArtifact(source, path, observer);
+    return {
+      artifactKind: "phase-tasks",
+      model: result.model,
+      layout: result.layout,
+      diagnostics: result.diagnostics,
+    };
+  }
+  throw new Error(`Unsupported workflow document path: ${path}`);
+}
+
+/** Codec-owned projection for one editor document version/source. */
+export function analyzeWorkflowDocumentArtifact(
+  path: string,
+  source: string,
+  observer?: WorkflowArtifactCodecObserver,
+  cacheKey = path,
+): WorkflowArtifactCodecAnalysis {
+  const cached = cachedAnalysis(cacheKey, source);
+  if (cached) return cached;
+  const analysis = decodeArtifact(path, source, observer);
+  recentAnalyses.delete(cacheKey);
+  recentAnalyses.set(cacheKey, { source, analysis });
+  while (recentAnalyses.size > maximumRecentAnalyses) {
+    const oldest = recentAnalyses.keys().next().value;
+    if (oldest === undefined) break;
+    recentAnalyses.delete(oldest);
+  }
+  return analysis;
+}
+
+/** Reuse an exact editor projection during discovery, or decode normally. */
+export function analyzeWorkflowArtifactForDiscovery(
+  path: string,
+  source: string,
+  observer?: WorkflowArtifactCodecObserver,
+  cacheKey = path,
+): WorkflowArtifactCodecAnalysis {
+  return (
+    cachedAnalysis(cacheKey, source) ?? decodeArtifact(path, source, observer)
+  );
+}

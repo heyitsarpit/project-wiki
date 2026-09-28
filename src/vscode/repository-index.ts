@@ -1,4 +1,3 @@
-import { lstat, readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -6,27 +5,33 @@ import { SimpleCache, URI } from "langium";
 import type { LangiumServices } from "langium/lsp";
 
 import {
+  checkRepositoryWithSourceSnapshot,
+  readCheckedRepositorySnapshot,
+  type CheckedRepositorySnapshot,
+} from "../checked-repository.js";
+import {
   captureRepositorySourceSnapshot,
-  discoverRepository,
   overlayRepositorySourceSnapshot,
-  type RepositoryDiscovery,
   type RepositorySourceSnapshot,
 } from "../repository-discovery.js";
+import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
+import { workflowDocumentAnalysisService } from "./document-analysis.js";
 
-export interface WorkflowRepositorySnapshot {
-  readonly discovery: RepositoryDiscovery;
-  readonly source: RepositorySourceSnapshot;
-  readonly specIndexContent?: string;
+interface OpenTextDocument {
+  readonly version?: number;
+  getText(): string;
 }
 
 export interface WorkflowRepositoryIndexOptions {
   readonly captureSnapshot?: (
     root: string,
   ) => Promise<RepositorySourceSnapshot>;
-  readonly discover?: (
+  readonly check?: (
     root: string,
     source: RepositorySourceSnapshot,
-  ) => Promise<RepositoryDiscovery>;
+    specIndexContents?: string,
+  ) => Promise<CheckedRepositorySnapshot>;
+  readonly artifactObserver?: RepositoryArtifactCodecObserver;
 }
 
 function isWithin(parent: string, child: string): boolean {
@@ -45,18 +50,23 @@ function pathFromUri(uri: string | URI): string {
 export class WorkflowRepositoryIndex {
   private readonly cache: SimpleCache<
     string,
-    Promise<WorkflowRepositorySnapshot>
+    Promise<CheckedRepositorySnapshot>
   >;
   private readonly captureSnapshot: (
     root: string,
   ) => Promise<RepositorySourceSnapshot>;
-  private readonly discover: (
+  private readonly check: (
     root: string,
     source: RepositorySourceSnapshot,
-  ) => Promise<RepositoryDiscovery>;
+    specIndexContents?: string,
+  ) => Promise<CheckedRepositorySnapshot>;
   private readonly generations = new Map<string, number>();
   private readonly roots = new Set<string>();
   private readonly openSpecIndexContents = new Map<string, string>();
+  private readonly documentVersions = new WeakMap<
+    object,
+    ReadonlyMap<string, number | undefined>
+  >();
 
   constructor(
     private readonly services: LangiumServices,
@@ -95,10 +105,20 @@ export class WorkflowRepositoryIndex {
     );
     this.captureSnapshot =
       options.captureSnapshot ?? captureRepositorySourceSnapshot;
-    this.discover = options.discover ?? discoverRepository;
+    this.check =
+      options.check ??
+      ((root, source, specIndexContents) =>
+        checkRepositoryWithSourceSnapshot(
+          root,
+          source,
+          options.artifactObserver,
+          {
+            ...(specIndexContents === undefined ? {} : { specIndexContents }),
+          },
+        ));
   }
 
-  async get(rootDirectory: string): Promise<WorkflowRepositorySnapshot> {
+  async get(rootDirectory: string): Promise<CheckedRepositorySnapshot> {
     const root = resolve(rootDirectory);
     this.roots.add(root);
     const generation = this.generations.get(root) ?? 0;
@@ -136,6 +156,13 @@ export class WorkflowRepositoryIndex {
     this.invalidateUris([uri]);
   }
 
+  documentVersion(
+    snapshot: CheckedRepositorySnapshot,
+    path: string,
+  ): number | undefined {
+    return this.documentVersions.get(snapshot)?.get(path);
+  }
+
   private invalidateUris(uris: readonly (string | URI)[]): void {
     for (const uri of uris) {
       const changedPath = pathFromUri(uri);
@@ -148,39 +175,49 @@ export class WorkflowRepositoryIndex {
     }
   }
 
-  private async load(root: string): Promise<WorkflowRepositorySnapshot> {
+  private async load(root: string): Promise<CheckedRepositorySnapshot> {
     let captured = await this.captureSnapshot(root);
+    const versions = new Map<string, number | undefined>();
     for (const file of captured.files) {
+      const uri = pathToFileURL(file.absolutePath).toString();
       const openDocument = this.services.shared.workspace.TextDocuments.get(
-        pathToFileURL(file.absolutePath).toString(),
-      );
+        uri,
+      ) as OpenTextDocument | undefined;
       if (openDocument) {
+        const source = openDocument.getText();
+        versions.set(file.path, openDocument.version);
         captured = await overlayRepositorySourceSnapshot(
           root,
           captured,
           file.path,
-          openDocument.getText(),
+          source,
         );
+        if (
+          file.path.endsWith(".spec") ||
+          (file.path.startsWith("workflow/plans/") &&
+            file.path.endsWith(".plan")) ||
+          (file.path.startsWith("workflow/tasks/") &&
+            file.path.endsWith(".task"))
+        ) {
+          workflowDocumentAnalysisService(this.services.shared).analyze({
+            uri,
+            path: file.path,
+            version: openDocument.version,
+            source,
+          });
+        }
       }
     }
-    const discovery = await this.discover(root, captured);
 
-    let specIndexContent: string | undefined;
     const indexPath = join(root, "spec.index");
     const openIndex = this.openSpecIndexContents.get(resolve(indexPath));
-    if (openIndex !== undefined) {
-      specIndexContent = openIndex;
-    } else {
-      try {
-        const details = await lstat(indexPath);
-        if (details.isFile() && !details.isSymbolicLink()) {
-          specIndexContent = await readFile(indexPath, "utf8");
-        }
-      } catch {
-        // A missing or unreadable index prevents @spec resolution, while other artifact kinds remain usable.
-      }
+    const checked = await this.check(root, captured, openIndex);
+    if (!readCheckedRepositorySnapshot(checked)) {
+      throw new Error(
+        "Repository index received an unchecked repository view.",
+      );
     }
-
-    return { discovery, source: captured, specIndexContent };
+    this.documentVersions.set(checked, versions);
+    return checked;
   }
 }

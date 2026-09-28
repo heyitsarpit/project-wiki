@@ -34,10 +34,6 @@ test("semantic token fixtures match exact declaration and reference spans", asyn
       version: 1,
       source,
     }).semanticTokens;
-    assert.deepEqual(
-      tokens,
-      item.tokens,
-      item.source,
-    );
+    assert.deepEqual(tokens, item.tokens, item.source);
   }
 });
