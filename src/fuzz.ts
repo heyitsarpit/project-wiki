@@ -3573,12 +3573,17 @@ async function cliArgvPathCase(context: FuzzCaseContext): Promise<void> {
   const root = join(context.sandboxRoot!, "repo space Ω");
   const rootAlias = cliRootAlias(root, context.random.int(6));
   const style = context.random.int(4);
-  const invalidRoot = join(context.sandboxRoot!, "not a repository Ω");
+  const invalidRootDirectory = join(
+    context.sandboxRoot!,
+    `invalid-root-case-${context.caseIndex}`,
+  );
+  const invalidRoot = join(invalidRootDirectory, "not a repository Ω");
   if (mode === 1) {
     const invalidRootTarget = join(
-      context.sandboxRoot!,
+      invalidRootDirectory,
       "not a repository target Ω",
     );
+    await mkdir(invalidRootDirectory);
     await writeFile(invalidRootTarget, "not a directory\n", "utf8");
     await symlink(invalidRootTarget, invalidRoot);
   }
@@ -4581,6 +4586,18 @@ export async function runFuzzCase(
   await withBoundarySandbox(boundary, (sandboxRoot) =>
     runCaseInSandbox(seed, boundary, caseIndex, sandboxRoot),
   );
+}
+
+export async function runFuzzCaseSequence(
+  seed: number,
+  boundary: FuzzBoundaryId,
+  caseIndexes: readonly number[],
+): Promise<void> {
+  await withBoundarySandbox(boundary, async (sandboxRoot) => {
+    for (const caseIndex of caseIndexes) {
+      await runCaseInSandbox(seed, boundary, caseIndex, sandboxRoot);
+    }
+  });
 }
 
 const usage =

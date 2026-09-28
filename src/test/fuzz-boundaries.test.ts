@@ -6,6 +6,7 @@ import {
   createCaseRandom,
   graphOracle,
   runFuzzCase,
+  runFuzzCaseSequence,
   schemaDiagnosticsScenarioForCase,
   shrinkFuzzInput,
   type GeneratedTask,
@@ -125,6 +126,10 @@ test("coordinator transaction-fault fuzz covers routine checked writes", async (
   for (let caseIndex = 0; caseIndex < 4; caseIndex += 1) {
     await runFuzzCase(24_301, "coordinator-transaction-fault", caseIndex);
   }
+});
+
+test("same-seed CLI invalid-root cases can reuse one profile sandbox", async () => {
+  await runFuzzCaseSequence(1, "cli-argv-path", [0, 8]);
 });
 
 test("checked reference-graph fuzz replays generated source and shrinks valid graph prefixes", async () => {
