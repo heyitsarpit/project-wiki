@@ -135,6 +135,50 @@ async function writeRepositoryFile(
   await writeFile(absolutePath, source, "utf8");
 }
 
+function sourceSpanAtLine(source: string, line: number) {
+  let start = 0;
+  for (let current = 1; current < line; current += 1) {
+    const newline = source.indexOf("\n", start);
+    assert.notEqual(newline, -1);
+    start = newline + 1;
+  }
+  const newline = source.indexOf("\n", start);
+  const end =
+    newline < 0
+      ? source.length
+      : newline - (source[newline - 1] === "\r" ? 1 : 0);
+  return { start, end };
+}
+
+test("reference migration keeps source-map spans for Spec and fenced Markdown diagnostics", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "spec-reference-migration-spans-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const specSource = "spec Broken\nstatus proposed\n";
+  const markdownSource =
+    "# Notes\r\n\r\n```spec\r\nspec MarkdownBroken\r\nstatus proposed\r\n```\r\n";
+  await writeRepositoryFile(root, "specs/Broken.spec", specSource);
+  await writeRepositoryFile(root, "docs/Trace.md", markdownSource);
+
+  const result = await migrateSpecReferences(root, { dryRun: true });
+
+  for (const [filePath, source] of [
+    ["specs/Broken.spec", specSource],
+    ["docs/Trace.md", markdownSource],
+  ] as const) {
+    const diagnostic = result.diagnostics.find(
+      (candidate) =>
+        candidate.code === "METADATA_CARDINALITY" &&
+        candidate.filePath === filePath,
+    );
+    assert.ok(diagnostic, `expected a Spec diagnostic in ${filePath}`);
+    assert.deepEqual(
+      { start: diagnostic.start, end: diagnostic.end },
+      sourceSpanAtLine(source, diagnostic.line),
+    );
+    assert.ok(source.slice(diagnostic.start!, diagnostic.end!).length > 0);
+  }
+});
+
 test("one-time migration uses bare local references and preserves existing mixed arrays", async () => {
   const root = await mkdtemp(
     join(tmpdir(), "spec-reference-migration-success-"),

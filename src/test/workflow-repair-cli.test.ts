@@ -163,7 +163,17 @@ function jsonOutput(
   result: RepairResult,
 ): CliOutput {
   const ok = result.diagnostics.length === 0;
-  const resultFields = { ...result };
+  const resultFields = {
+    ...result,
+    diagnostics: result.diagnostics.map(
+      ({ code, filePath, line, message }) => ({
+        code,
+        filePath,
+        line,
+        message,
+      }),
+    ),
+  };
   Reflect.deleteProperty(resultFields, "removedTaskCount");
   return {
     status: ok ? 0 : 1,
@@ -219,6 +229,54 @@ async function assertInvocationCwdUnchanged(
     "keep.txt": "file:leave the invocation directory alone\n",
   });
 }
+
+test("repair JSON keeps the established diagnostic fields while service results retain spans", async (t) => {
+  const context = await createContext(t, "repair-cleanup-repository");
+  const markdownPath = join(context.root, "docs", "Broken.md");
+  const markdownSource =
+    "# Notes\r\n\r\n```spec\r\nspec Broken\r\nstatus proposed\r\n```\r\n";
+  await mkdir(dirname(markdownPath), { recursive: true });
+  await writeFile(markdownPath, markdownSource, "utf8");
+
+  const result = await withStateHome(context.stateHome, () =>
+    cleanupTombstones(context.root, { dryRun: true }),
+  );
+  const diagnostic = result.diagnostics.find(
+    ({ code, filePath }) =>
+      code === "METADATA_CARDINALITY" && filePath === "docs/Broken.md",
+  );
+  assert.ok(diagnostic);
+  assert.ok(diagnostic.start !== undefined && diagnostic.end !== undefined);
+  assert.equal(
+    markdownSource.slice(diagnostic.start, diagnostic.end),
+    markdownSource.split(/\r?\n/)[diagnostic.line - 1],
+  );
+
+  const actual = runCli(context, [
+    "repair",
+    "cleanup",
+    "--dry-run",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
+  assert.equal(actual.status, 1);
+  assert.equal(actual.stderr, "");
+  const response = JSON.parse(actual.stdout) as {
+    diagnostics: readonly Record<string, unknown>[];
+  };
+  const responseDiagnostics = response.diagnostics.filter(
+    ({ filePath }) => filePath === "docs/Broken.md",
+  );
+  assert.ok(responseDiagnostics.length > 0);
+  for (const responseDiagnostic of responseDiagnostics)
+    assert.deepEqual(Object.keys(responseDiagnostic).sort(), [
+      "code",
+      "filePath",
+      "line",
+      "message",
+    ]);
+});
 
 test("workflow repair cleanup --dry-run previews removals and leaves the repository unchanged", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");

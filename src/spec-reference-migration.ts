@@ -63,8 +63,17 @@ function diagnostic(
   filePath: string,
   line: number,
   message: string,
+  start?: number,
+  end?: number,
 ): void {
-  diagnostics.push({ code, filePath, line, message });
+  diagnostics.push({
+    code,
+    filePath,
+    line,
+    message,
+    ...(start === undefined ? {} : { start }),
+    ...(end === undefined ? {} : { end }),
+  });
 }
 
 function analyzeMigrationDocument(
@@ -754,6 +763,8 @@ async function migrateSpecReferencesUnlocked(
         candidate.path,
         issue.line,
         issue.message,
+        issue.start,
+        issue.end,
       );
     }
     if (content !== candidate.source) {
@@ -768,7 +779,14 @@ async function migrateSpecReferencesUnlocked(
   const uniqueDiagnostics = [
     ...new Map(
       diagnostics.map((issue) => [
-        JSON.stringify([issue.code, issue.filePath, issue.line, issue.message]),
+        JSON.stringify([
+          issue.code,
+          issue.filePath,
+          issue.line,
+          issue.message,
+          issue.start,
+          issue.end,
+        ]),
         issue,
       ]),
     ).values(),

@@ -40,6 +40,22 @@ function cleanupWarningFields(
   return {};
 }
 
+function stableDiagnosticFields(
+  diagnostics: readonly {
+    readonly code: string;
+    readonly filePath: string;
+    readonly line: number;
+    readonly message: string;
+  }[],
+) {
+  return diagnostics.map(({ code, filePath, line, message }) => ({
+    code,
+    filePath,
+    line,
+    message,
+  }));
+}
+
 function repairHelp(
   options: { readonly json: boolean },
   state: CliExecutionState,
@@ -172,6 +188,7 @@ function cleanupRepairHandler(
             command: "repair cleanup",
             root: rootDirectory,
             ...resultOutput,
+            diagnostics: stableDiagnosticFields(result.diagnostics),
             ...warningFields,
           },
           { json: options.json, human },
@@ -226,6 +243,7 @@ function migrateSpecRefsHandler(
             command: "repair migrate spec-refs",
             root: rootDirectory,
             ...result,
+            diagnostics: stableDiagnosticFields(result.diagnostics),
             ...warningFields,
           },
           { json: options.json, human },
