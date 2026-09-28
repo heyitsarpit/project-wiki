@@ -645,6 +645,29 @@ function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
   return [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
 }
 
+function isRepositorySnapshotDrift(error: unknown): error is Error {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.message === "Repository source inventory changed after preflight." ||
+    error.message.startsWith("Repository source changed after preflight: ")
+  );
+}
+
+function repositorySnapshotDiagnostics(error: unknown): MutationDiagnostic[] {
+  const message = error instanceof Error ? error.message : String(error);
+  const changedPath = /^Repository source changed after preflight: (.*)$/.exec(
+    message,
+  )?.[1];
+  return [
+    {
+      code: "REPOSITORY_SOURCE_CHANGED",
+      filePath: changedPath ?? "",
+      line: 1,
+      message,
+    },
+  ];
+}
+
 function addFileChange(
   changes: Map<string, FileChange>,
   path: string,
@@ -1992,20 +2015,41 @@ export function cleanupTombstones(
   rootDirectory: string,
   options: CleanupTombstoneOptions = {},
 ): Promise<CleanupMutationResult> {
+  let transactionApplied = false;
+  const observer: MutationArtifactCodecObserver = {
+    ...options.observer,
+    onStage: (stage) => {
+      if (stage === "transaction-applied") transactionApplied = true;
+      options.observer?.onStage?.(stage);
+    },
+  };
+  const observedOptions = { ...options, observer };
   return executeRepositoryMutation(
     rootDirectory,
     async (context) => {
       const outcome = context.checkedSnapshot.result.ok
-        ? await cleanupTombstonesUnlocked(rootDirectory, options, context)
+        ? await cleanupTombstonesUnlocked(
+            rootDirectory,
+            observedOptions,
+            context,
+          )
         : checkedRepositoryFailure(context);
       return coordinatedMutationProposal(context, outcome);
     },
-    options.observer ? { observer: options.observer } : {},
+    { observer },
   ).catch((error: unknown) => {
+    if (transactionApplied) throw error;
     if (error instanceof ProposedMutationValidationError) {
       return {
         preview: [],
         diagnostics: mutationDiagnostics(error.diagnostics),
+        written: false,
+      };
+    }
+    if (isRepositorySnapshotDrift(error)) {
+      return {
+        preview: [],
+        diagnostics: repositorySnapshotDiagnostics(error),
         written: false,
       };
     }
