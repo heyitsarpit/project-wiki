@@ -71,12 +71,16 @@ function positiveInteger(value, name) {
   return parsed;
 }
 
+function compareCodePoint(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 async function queryRequests(root, count) {
   const tasksRoot = join(root, "workflow/tasks");
   const epics = (await readdir(tasksRoot, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .sort();
+    .sort(compareCodePoint);
   const requests = [];
   for (const epicId of epics) {
     const directory = join(tasksRoot, epicId);
@@ -84,7 +88,7 @@ async function queryRequests(root, count) {
       .filter((entry) => entry.isFile() && entry.name.endsWith(".task"))
       .map((entry) => entry.name)
       .filter((name) => basename(name) !== "epic.task")
-      .sort();
+      .sort(compareCodePoint);
     for (const file of files) {
       const source = await readFile(join(directory, file), "utf8");
       for (const line of source.split("\n")) {
@@ -124,20 +128,34 @@ function runProtocol(cli, root, request) {
   };
 }
 
-async function fixtureSha256(root) {
-  const paths = ["spec.index"];
+function sourceRevision() {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: repositoryRoot,
+    encoding: "utf8",
+  });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    throw new Error(`Could not read source revision: ${result.stderr}`);
+  }
+  return result.stdout.trim();
+}
+
+async function allFixturePaths(root) {
+  const paths = [];
   async function visit(directory) {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const absolute = join(directory, entry.name);
       if (entry.isDirectory()) await visit(absolute);
-      else if (/\.(?:plan|task|spec)$/.test(entry.name)) {
+      else if (entry.isFile()) {
         paths.push(absolute.slice(root.length + 1));
       }
     }
   }
-  await visit(join(root, "workflow"));
-  await visit(join(root, "specs"));
-  paths.sort();
+  await visit(root);
+  return paths.sort(compareCodePoint);
+}
+
+async function hashPaths(root, paths) {
   const hash = createHash("sha256");
   for (const path of paths) {
     hash.update(path);
@@ -148,9 +166,49 @@ async function fixtureSha256(root) {
   return hash.digest("hex");
 }
 
+async function fixtureHashes(root) {
+  const allPaths = await allFixturePaths(root);
+  if (!allPaths.includes("spec.index")) {
+    throw new Error("Fixture is missing spec.index.");
+  }
+  const queryArtifactPaths = [
+    "spec.index",
+    ...allPaths.filter(
+      (path) =>
+        /^(?:workflow|specs)\//.test(path) &&
+        /\.(?:plan|task|spec)$/.test(path),
+    ),
+  ].sort(compareCodePoint);
+  const fullFixturePaths = allPaths;
+  return {
+    queryArtifacts: {
+      sha256: await hashPaths(root, queryArtifactPaths),
+      files: queryArtifactPaths.length,
+      scope:
+        "spec.index plus .plan, .task, and .spec files under workflow/ and specs/; excludes .workflow-benchmark/manifest.json and .workflow-benchmark/generated-by.txt",
+    },
+    fullFixture: {
+      sha256: await hashPaths(root, fullFixturePaths),
+      files: fullFixturePaths.length,
+      scope: "all regular files under the generated fixture root",
+    },
+  };
+}
+
+async function fileSha256(path) {
+  return createHash("sha256")
+    .update(await readFile(path))
+    .digest("hex");
+}
+
 function median(values) {
+  if (values.length === 0)
+    throw new Error("Cannot compute median of no samples.");
   const sorted = [...values].sort((left, right) => left - right);
-  return sorted[Math.floor(sorted.length / 2)];
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? (sorted[middle - 1] + sorted[middle]) / 2
+    : sorted[middle];
 }
 
 async function main() {
@@ -172,8 +230,19 @@ async function main() {
     },
   };
 
-  runProtocol(options.cli, options.root, requests[0]);
-  runProtocol(options.cli, options.root, batchRequest);
+  const warmupStandaloneResponses = requests.map((request) =>
+    runProtocol(options.cli, options.root, request),
+  );
+  const warmupBatchResponse = runProtocol(
+    options.cli,
+    options.root,
+    batchRequest,
+  );
+  assert.equal(warmupBatchResponse.response.ok, true);
+  assert.deepEqual(
+    warmupBatchResponse.response.data.results,
+    warmupStandaloneResponses.map(({ response }) => response),
+  );
 
   const standaloneMs = [];
   const batchMs = [];
@@ -222,18 +291,31 @@ async function main() {
 
   const standaloneMedianMs = median(standaloneMs);
   const batchMedianMs = median(batchMs);
+  const fixture = await fixtureHashes(options.root);
   const result = {
     schemaVersion: 1,
     label: "query-batch",
     fixture: {
       root: options.root,
-      sha256: await fixtureSha256(options.root),
+      ...fixture,
       queries: requests.length,
     },
-    cli: options.cli,
+    sourceRevision: sourceRevision(),
+    runtime: {
+      node: process.version,
+      platform: process.platform,
+      architecture: process.arch,
+    },
+    cli: {
+      path: options.cli,
+      sha256: await fileSha256(options.cli),
+    },
     parameters: {
       repetitions: options.repetitions,
-      warmups: 1,
+      warmups: {
+        standaloneInvocationsPerQuery: 1,
+        batchInvocations: 1,
+      },
       queryType: "query.show",
       timing: "wall clock around all child processes for each workload sample",
     },

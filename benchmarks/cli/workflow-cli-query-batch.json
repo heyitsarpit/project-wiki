@@ -3,31 +3,52 @@
   "label": "query-batch",
   "fixture": {
     "root": "/tmp/workflow-cli-bench.R2NpxP",
-    "sha256": "ea45d8163026b0a07ffe553a7d9815934dcf9c1ea2c89971a19ad092507d6607",
+    "queryArtifacts": {
+      "sha256": "ea45d8163026b0a07ffe553a7d9815934dcf9c1ea2c89971a19ad092507d6607",
+      "files": 67,
+      "scope": "spec.index plus .plan, .task, and .spec files under workflow/ and specs/; excludes .workflow-benchmark/manifest.json and .workflow-benchmark/generated-by.txt"
+    },
+    "fullFixture": {
+      "sha256": "3f97108e748d54d2a7dca0dc75787372379e9d15ca45711c429802e1dd0b73d9",
+      "files": 69,
+      "scope": "all regular files under the generated fixture root"
+    },
     "queries": 20
   },
-  "cli": "/Users/arpit/.codex/worktrees/workflow-cli-benchmarks/spec/dist/workflow-cli.js",
+  "sourceRevision": "459de88c71d8d4fdf4d85d5bff22f01038ad5a93",
+  "runtime": {
+    "node": "v24.21.0",
+    "platform": "darwin",
+    "architecture": "arm64"
+  },
+  "cli": {
+    "path": "/Users/arpit/.codex/worktrees/workflow-cli-benchmarks/spec/dist/workflow-cli.js",
+    "sha256": "5d9ff6651989748249db2f48b3ff3c42b28e135241824890365e2de135404618"
+  },
   "parameters": {
     "repetitions": 3,
-    "warmups": 1,
+    "warmups": {
+      "standaloneInvocationsPerQuery": 1,
+      "batchInvocations": 1
+    },
     "queryType": "query.show",
     "timing": "wall clock around all child processes for each workload sample"
   },
   "standalone": {
     "invocationsPerSample": 20,
-    "samplesMs": [5017.545, 5114.424, 5147.943],
-    "medianTotalMs": 5114.424,
-    "medianPerQueryMs": 255.721,
+    "samplesMs": [5111.469, 5038.074, 5134.367],
+    "medianTotalMs": 5111.469,
+    "medianPerQueryMs": 255.573,
     "stdoutBytes": [18930, 18930, 18930]
   },
   "batch": {
     "invocationsPerSample": 1,
-    "samplesMs": [260.567, 257.596, 260.687],
-    "medianTotalMs": 260.567,
-    "medianPerQueryMs": 13.028,
+    "samplesMs": [262.755, 266.984, 260.335],
+    "medianTotalMs": 262.755,
+    "medianPerQueryMs": 13.138,
     "stdoutBytes": [19070, 19070, 19070]
   },
-  "speedup": 19.63,
+  "speedup": 19.45,
   "parity": "every batched result deep-equals its corresponding standalone response",
   "queries": [
     {
