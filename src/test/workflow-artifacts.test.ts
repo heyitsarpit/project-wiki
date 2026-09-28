@@ -149,9 +149,19 @@ test("wrapped outcome titles stay distinct from their descriptions at each ID wi
   const path = "workflow/plans/WrapWidth.plan";
   const before = parsePlan(input, path);
   const after = parsePlan(expected, path);
+  const formattedInput = formatPlan(input, path);
 
   assert.deepEqual(before.diagnostics, []);
   assert.deepEqual(after.diagnostics, []);
+  assert.ok(
+    formattedInput.split("\n").every((line) => line.length <= 100),
+    "formatted Plan lines must not exceed 100 columns",
+  );
+  assert.deepEqual(
+    workflowSemantics(parsePlan(formattedInput, path).model),
+    workflowSemantics(before.model),
+  );
+  assert.equal(formatPlan(formattedInput, path), formattedInput);
   assert.deepEqual(
     workflowSemantics(after.model.outcomes),
     workflowSemantics(before.model.outcomes),
@@ -452,9 +462,24 @@ test("wrapped Epic and task CLI fixtures preserve decoded artifact content", asy
     );
     const before = fixture.parse(source, fixture.path);
     const after = fixture.parse(expected, fixture.path);
+    const formattedSource = fixture.format(source, fixture.path);
 
     assert.deepEqual(before.diagnostics, [], fixture.path);
     assert.deepEqual(after.diagnostics, [], fixture.path);
+    assert.ok(
+      formattedSource.split("\n").every((line) => line.length <= 100),
+      `${fixture.path} formatted lines must not exceed 100 columns`,
+    );
+    assert.deepEqual(
+      workflowSemantics(fixture.parse(formattedSource, fixture.path).model),
+      workflowSemantics(before.model),
+      fixture.path,
+    );
+    assert.equal(
+      fixture.format(formattedSource, fixture.path),
+      formattedSource,
+      fixture.path,
+    );
     assert.deepEqual(
       workflowSemantics(after.model),
       workflowSemantics(before.model),

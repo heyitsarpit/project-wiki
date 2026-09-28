@@ -218,11 +218,55 @@ function decodeBlockTextLine(
   };
 }
 
+function decodeInlineSoftWrap(
+  content: string,
+  canContinue: boolean,
+): { readonly text: string; readonly softWrap: boolean } {
+  const decoded = decodeBlockTextLine(content, canContinue);
+  return decoded.softWrap ? decoded : { text: content, softWrap: false };
+}
+
+function foldInlineContinuations(
+  lines: readonly SourceLine[],
+  start: number,
+  indentation: number,
+  value: string,
+  stopAtArrayClose = false,
+): { readonly value: string; readonly next: number } {
+  const hasContinuation = (index: number) => {
+    const line = lines[index];
+    return (
+      line !== undefined &&
+      !isBlank(line) &&
+      line.indentation.length === indentation
+    );
+  };
+  const first = decodeInlineSoftWrap(value, hasContinuation(start));
+  let folded = first.text;
+  let softWrap = first.softWrap;
+  let next = start;
+
+  while (hasContinuation(next)) {
+    const line = lines[next]!;
+    const decoded = decodeInlineSoftWrap(
+      line.content,
+      hasContinuation(next + 1),
+    );
+    folded += softWrap ? decoded.text : ` ${decoded.text.trim()}`;
+    softWrap = decoded.softWrap;
+    next += 1;
+    if (stopAtArrayClose && line.content.includes("]")) break;
+  }
+
+  return { value: folded, next };
+}
+
 interface FormatRole {
   readonly indentation: number;
   readonly content: string;
   readonly wrapAsValue?: boolean;
   readonly softWrapInline?: boolean;
+  readonly softWrapToken?: boolean;
 }
 
 interface OrderedFieldRange {
@@ -376,17 +420,15 @@ function parsePlanInternal(
       let consumedNext = index + 1;
       if (value && (name === "title" || name === "status")) {
         const canonicalPrefix = name === "title" ? "title   " : "status  ";
-        while (consumedNext < lines.length) {
-          const continuation = lines[consumedNext]!;
-          if (
-            isBlank(continuation) ||
-            continuation.indentation.length !== canonicalPrefix.length
-          )
-            break;
-          value += ` ${continuation.content.trim()}`;
-          suppressedLines.add(continuation.number);
-          consumedNext += 1;
-        }
+        const folded = foldInlineContinuations(
+          lines,
+          consumedNext,
+          canonicalPrefix.length,
+          value,
+        );
+        value = folded.value;
+        while (consumedNext < folded.next)
+          suppressedLines.add(lines[consumedNext++]!.number);
       }
       if (name === "title") {
         title = value;
@@ -1025,9 +1067,12 @@ function wrapArtifactLine(
       if (items.every(Boolean))
         return [
           `${prefix}[`,
-          ...items.map(
-            (item, index) =>
-              `${" ".repeat(prefix.length)}${item}${index < items.length - 1 ? "," : ""}`,
+          ...items.flatMap((item, index) =>
+            wrapArrayItem(
+              item,
+              prefix.length,
+              index < items.length - 1 ? "," : "",
+            ),
           ),
           `${" ".repeat(prefix.length)}]`,
         ];
@@ -1042,10 +1087,25 @@ function wrapArtifactLine(
   const continuation = continuationIndentation ?? prefix.length;
   const firstLineWidth = artifactPrintWidth - prefix.length;
   const continuationWidth = artifactPrintWidth - continuation;
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (
+    words.some(
+      (word) =>
+        escapeTerminalBackslashes(word).length >
+        Math.min(firstLineWidth, continuationWidth),
+    )
+  )
+    return wrapValueWithSoftTokens(
+      prefix,
+      words,
+      continuation,
+      firstLineWidth,
+      continuationWidth,
+    );
   const output: string[] = [];
   let first = true;
   let current = "";
-  for (const word of value.trim().split(/\s+/).filter(Boolean)) {
+  for (const word of words) {
     const candidate = current ? `${current} ${word}` : word;
     const available = first ? firstLineWidth : continuationWidth;
     if (current && candidate.length > available) {
@@ -1058,6 +1118,97 @@ function wrapArtifactLine(
   }
   if (current)
     output.push(`${first ? prefix : " ".repeat(continuation)}${current}`);
+  return output;
+}
+
+function wrapValueWithSoftTokens(
+  prefix: string,
+  words: readonly string[],
+  continuation: number,
+  firstWidth: number,
+  continuationWidth: number,
+): string[] {
+  const continuationPrefix = " ".repeat(continuation);
+  const output: string[] = [];
+  let first = true;
+  let current = "";
+
+  const flush = () => {
+    if (!current) return;
+    output.push(`${first ? prefix : continuationPrefix}${current}`);
+    first = false;
+    current = "";
+  };
+
+  for (const word of words) {
+    const available = first ? firstWidth : continuationWidth;
+    const candidate = current ? `${current} ${word}` : word;
+    if (escapeTerminalBackslashes(candidate).length <= available) {
+      current = candidate;
+      continue;
+    }
+
+    flush();
+    let remaining = Array.from(word);
+    let tokenWidth = first ? firstWidth : continuationWidth;
+    while (escapeTerminalBackslashes(remaining.join("")).length > tokenWidth) {
+      let bestCut = 0;
+      const maxCut = Math.min(remaining.length - 1, tokenWidth);
+      for (let cut = 1; cut <= maxCut; cut += 1) {
+        const chunk = remaining.slice(0, cut).join("");
+        if (escapeTerminalBackslashes(chunk).length + 1 <= tokenWidth)
+          bestCut = cut;
+      }
+      if (bestCut === 0) {
+        current = remaining.join("");
+        break;
+      }
+
+      const chunk = remaining.slice(0, bestCut).join("");
+      output.push(
+        `${first ? prefix : continuationPrefix}${escapeTerminalBackslashes(chunk)}\\`,
+      );
+      first = false;
+      remaining = remaining.slice(bestCut);
+      tokenWidth = continuationWidth;
+    }
+    if (!current) current = remaining.join("");
+  }
+
+  flush();
+  return output;
+}
+
+function wrapArrayItem(
+  item: string,
+  indentation: number,
+  suffix: string,
+): string[] {
+  const prefix = " ".repeat(indentation);
+  const available = artifactPrintWidth - indentation;
+  const output: string[] = [];
+  let remaining = Array.from(item);
+
+  while (
+    escapeTerminalBackslashes(remaining.join("")).length + suffix.length >
+    available
+  ) {
+    let bestCut = 0;
+    const maxCut = Math.min(remaining.length - 1, available);
+    for (let cut = 1; cut <= maxCut; cut += 1) {
+      const chunk = remaining.slice(0, cut).join("");
+      if (escapeTerminalBackslashes(chunk).length + 1 <= available)
+        bestCut = cut;
+    }
+    if (bestCut === 0) return [`${prefix}${item}${suffix}`];
+    const chunk = remaining.slice(0, bestCut).join("");
+    output.push(`${prefix}${escapeTerminalBackslashes(chunk)}\\`);
+    remaining = remaining.slice(bestCut);
+  }
+
+  output.push(
+    `${prefix}${escapeTerminalBackslashes(remaining.join(""))}${suffix}`,
+  );
   return output;
 }
 
@@ -1098,6 +1249,31 @@ function wrapSoftMarkedInlineLine(line: string): string[] {
   output.push(
     `${first ? prefix : " ".repeat(prefix.length)}${escapeTerminalBackslashes(remaining.join(""))}`,
   );
+  return output;
+}
+
+function wrapSoftMarkedTokenLine(line: string): string[] {
+  const prefix = /^\s*/.exec(line)![0];
+  const available = artifactPrintWidth - prefix.length;
+  let remaining = Array.from(line.slice(prefix.length));
+  const output: string[] = [];
+
+  while (escapeTerminalBackslashes(remaining.join("")).length > available) {
+    let bestCut = 0;
+    const maxCut = Math.min(remaining.length - 1, available);
+    for (let cut = 1; cut <= maxCut; cut += 1) {
+      const chunk = remaining.slice(0, cut).join("");
+      if (escapeTerminalBackslashes(chunk).length + 1 <= available)
+        bestCut = cut;
+    }
+    if (bestCut === 0) return [line];
+
+    const chunk = remaining.slice(0, bestCut).join("");
+    output.push(`${prefix}${escapeTerminalBackslashes(chunk)}\\`);
+    remaining = remaining.slice(bestCut);
+  }
+
+  output.push(`${prefix}${escapeTerminalBackslashes(remaining.join(""))}`);
   return output;
 }
 
@@ -1277,24 +1453,26 @@ function internalEpicTask(
       fieldValue.trimStart().startsWith("[") &&
       !fieldValue.includes("]")
     ) {
-      while (consumedNext < lines.length) {
-        const continuation = lines[consumedNext]!;
-        if (isBlank(continuation) || continuation.indentation.length !== 13)
-          break;
-        fieldValue += ` ${continuation.content.trim()}`;
-        suppressedLines.add(continuation.number);
-        consumedNext += 1;
-        if (continuation.content.includes("]")) break;
-      }
+      const folded = foldInlineContinuations(
+        lines,
+        consumedNext,
+        13,
+        fieldValue,
+        true,
+      );
+      fieldValue = folded.value;
+      while (consumedNext < folded.next)
+        suppressedLines.add(lines[consumedNext++]!.number);
     } else if (fieldValue && !arrayField) {
-      while (consumedNext < lines.length) {
-        const continuation = lines[consumedNext]!;
-        if (isBlank(continuation) || continuation.indentation.length !== 13)
-          break;
-        fieldValue += ` ${continuation.content.trim()}`;
-        suppressedLines.add(continuation.number);
-        consumedNext += 1;
-      }
+      const folded = foldInlineContinuations(
+        lines,
+        consumedNext,
+        13,
+        fieldValue,
+      );
+      fieldValue = folded.value;
+      while (consumedNext < folded.next)
+        suppressedLines.add(lines[consumedNext++]!.number);
     }
     const block =
       field.name === "description"
@@ -1522,8 +1700,38 @@ function parseTaskRecord(
   readonly orderedFieldGroup: OrderedFieldGroup;
 } {
   const heading = lines[start]!;
-  const id = heading.content.trim();
-  formatRoles.set(heading.number, { indentation: 4, content: id });
+  const headingContinuationIndentation = heading.indentation.length;
+  const isHeadingContinuation = (candidateIndex: number) => {
+    const candidate = lines[candidateIndex];
+    return (
+      candidate !== undefined &&
+      !isBlank(candidate) &&
+      candidate.indentation.length === headingContinuationIndentation
+    );
+  };
+  const decodedHeading = decodeInlineSoftWrap(
+    heading.content.trim(),
+    isHeadingContinuation(start + 1),
+  );
+  let id = decodedHeading.text;
+  let headingSoftWrap = decodedHeading.softWrap;
+  let fieldStart = start + 1;
+  while (headingSoftWrap && isHeadingContinuation(fieldStart)) {
+    const continuation = lines[fieldStart]!;
+    const decoded = decodeInlineSoftWrap(
+      continuation.content,
+      isHeadingContinuation(fieldStart + 1),
+    );
+    id += decoded.text;
+    headingSoftWrap = decoded.softWrap;
+    suppressedLines.add(continuation.number);
+    fieldStart += 1;
+  }
+  formatRoles.set(heading.number, {
+    indentation: 4,
+    content: id,
+    softWrapToken: true,
+  });
   const values = new Map<string, string>();
   const taskFieldNames = new Map<number, string>();
   const taskFieldStarts: Array<{
@@ -1539,7 +1747,7 @@ function parseTaskRecord(
   let description: string | undefined;
   let acceptance: string | undefined;
   let deletionReason: string | undefined;
-  let index = start + 1;
+  let index = fieldStart;
   const scalarNames = new Set([
     "title",
     "status",
@@ -1563,7 +1771,7 @@ function parseTaskRecord(
     readonly name: string;
   }> = [];
   for (
-    let candidateIndex = start + 1;
+    let candidateIndex = fieldStart;
     candidateIndex < lines.length;
     candidateIndex += 1
   ) {
@@ -1653,35 +1861,31 @@ function parseTaskRecord(
       fieldValue.trimStart().startsWith("[") &&
       !fieldValue.includes("]")
     ) {
-      while (consumedNext < lines.length) {
-        const continuation = lines[consumedNext]!;
-        if (
-          isBlank(continuation) ||
-          continuation.indentation.length !== taskValueIndentation
-        )
-          break;
-        fieldValue += ` ${continuation.content.trim()}`;
-        suppressedLines.add(continuation.number);
-        consumedNext += 1;
-        if (continuation.content.includes("]")) break;
-      }
+      const folded = foldInlineContinuations(
+        lines,
+        consumedNext,
+        taskValueIndentation,
+        fieldValue,
+        true,
+      );
+      fieldValue = folded.value;
+      while (consumedNext < folded.next)
+        suppressedLines.add(lines[consumedNext++]!.number);
     } else if (
       fieldValue &&
       field.name !== "comment" &&
       field.name !== "acceptance" &&
       field.name !== "deletion_reason"
     ) {
-      while (consumedNext < lines.length) {
-        const continuation = lines[consumedNext]!;
-        if (
-          isBlank(continuation) ||
-          continuation.indentation.length !== taskValueIndentation
-        )
-          break;
-        fieldValue += ` ${continuation.content.trim()}`;
-        suppressedLines.add(continuation.number);
-        consumedNext += 1;
-      }
+      const folded = foldInlineContinuations(
+        lines,
+        consumedNext,
+        taskValueIndentation,
+        fieldValue,
+      );
+      fieldValue = folded.value;
+      while (consumedNext < folded.next)
+        suppressedLines.add(lines[consumedNext++]!.number);
     }
     if (!repeatable && values.has(fieldKey))
       diagnostic(
@@ -2218,7 +2422,14 @@ function internalPhaseTasks(
         continue;
       }
       const taskId = line.content.trim();
-      if (!taskIdPattern.test(taskId)) {
+      const markedTaskIdContinuation =
+        taskId.endsWith("\\") &&
+        lines[index + 1]?.indentation.length === line.indentation.length;
+      if (
+        !taskIdPattern.test(
+          markedTaskIdContinuation ? taskId.slice(0, -1) : taskId,
+        )
+      ) {
         diagnostic(
           diagnostics,
           filePath,
@@ -2318,6 +2529,7 @@ function formatArtifactLine(
   const role = parsed.formatRoles.get(line.number);
   if (!role) return wrapArtifactLine(lineContent(line), true);
   const rendered = `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
+  if (role.softWrapToken) return wrapSoftMarkedTokenLine(rendered);
   return wrapArtifactLine(
     rendered,
     role.wrapAsValue ?? true,

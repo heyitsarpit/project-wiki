@@ -8,7 +8,9 @@ tasks
         blocked_by  [
                     @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,
                     @T1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,
-                    @T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+                    @T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD,
+                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
+                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
                     ]
         description This task verifies that the formatter wraps long prose without changing its
                     words while moving relationship fields into canonical schema order before the
@@ -16,12 +18,20 @@ tasks
                     columns, with each continuation aligned under the field value.
         acceptance
             The formatter keeps canonical output stable after a second format pass while \
-            preserving this longer acceptance prose inside the indented field block.
+            preserving this longer acceptance prose inside the indented field block \
+            YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY\
+            YYYYYYYYYYYYYYYYYYYYYYY.
     T2C
         title       Check schema field ordering
+                    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\
+                    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
         status      open
         priority    medium
-        blocked_by  [@T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA]
+        blocked_by  [
+                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,
+                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
+                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                    ]
         labels      [schema-order]
         description Relationship fields move before these prose fields.
         acceptance
@@ -37,5 +47,10 @@ tasks
         priority low
     T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
         title    Third blocker
+        status   done
+        priority low
+    T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
+    AAAAAAAAAAAAAAAAA
+        title    Long identifier blocker
         status   done
         priority low
