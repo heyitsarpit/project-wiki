@@ -10,5 +10,5 @@ tasks
         derives_from [@plan.RebuildWorkflow.D2]
         satisfies    [@plan.RebuildWorkflow.O2]
         acceptance
-            Read commands expose stable human-readable and JSON output.
-            Mutations update all affected references atomically.
+            - Read commands expose stable human-readable and JSON output.
+            - Mutations update all affected references atomically.
