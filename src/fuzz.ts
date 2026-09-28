@@ -19,6 +19,9 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 
 import {
+  analyzeEpicArtifact,
+  analyzePhaseTasksArtifact,
+  analyzePlanArtifact,
   decodeWorkflowModelProjection,
   formatPlan,
   formatPhaseTasks,
@@ -26,6 +29,7 @@ import {
   parsePhaseTasks,
   parsePlan,
 } from "./workflow-artifacts.js";
+import { analyzeSpecArtifact } from "./formatter.js";
 import type { RepositoryDiscovery } from "./repository.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import {
@@ -911,56 +915,61 @@ export function shrinkFuzzInput(
   }
   const record = recordValue(parsed);
   if (boundary === "syntax-multiline") {
-    const source =
-      record && typeof record.source === "string" ? record.source : input;
-    const lines = source.split(/\r?\n/);
-    if (
-      record &&
-      typeof record.goal === "string" &&
-      Number.isInteger(record.mode)
-    ) {
-      const goalStart = lines.findIndex((line) => line === "    goal");
-      const goalEnd =
-        goalStart < 0
-          ? -1
-          : lines.findIndex(
-              (line, index) =>
-                index > goalStart &&
-                line.trim() !== "" &&
-                line.startsWith("    ") &&
-                !line.startsWith("        "),
-            );
-      if (goalStart >= 0 && goalEnd > goalStart + 2) {
-        const originalGoalLines = lines.slice(goalStart + 1, goalEnd);
-        const paragraphEnd = originalGoalLines.findIndex(
-          (line) => line.trim() === "",
-        );
-        const keepCount =
-          paragraphEnd > 0
-            ? paragraphEnd
-            : Math.max(2, Math.ceil(originalGoalLines.length / 2));
-        const reducedLines = originalGoalLines.slice(0, keepCount);
-        const reducedGoal = reducedLines
-          .map((line) =>
-            line.trim() === "" ? "" : line.slice("        ".length),
-          )
-          .join("\n");
-        const reducedSource = [
-          ...lines.slice(0, goalStart + 1),
-          ...reducedLines,
-          ...lines.slice(goalEnd),
-        ].join("\n");
-        add({ ...record, goal: reducedGoal, source: reducedSource });
-      }
-    } else if (lines.length > 2) {
-      for (const reducedSource of [
-        lines.slice(0, Math.max(2, Math.ceil(lines.length / 2))).join("\n"),
-        lines
-          .filter((line, index) => index < 4 || line.trim() === "")
-          .join("\n"),
-      ]) {
-        if (record) add({ ...record, source: reducedSource });
-        else add(reducedSource);
+    if (record?.kind === "artifact-codec") {
+      for (const candidate of shrinkArtifactCodecScenario(record))
+        add(candidate);
+    } else {
+      const source =
+        record && typeof record.source === "string" ? record.source : input;
+      const lines = source.split(/\r?\n/);
+      if (
+        record &&
+        typeof record.goal === "string" &&
+        Number.isInteger(record.mode)
+      ) {
+        const goalStart = lines.findIndex((line) => line === "    goal");
+        const goalEnd =
+          goalStart < 0
+            ? -1
+            : lines.findIndex(
+                (line, index) =>
+                  index > goalStart &&
+                  line.trim() !== "" &&
+                  line.startsWith("    ") &&
+                  !line.startsWith("        "),
+              );
+        if (goalStart >= 0 && goalEnd > goalStart + 2) {
+          const originalGoalLines = lines.slice(goalStart + 1, goalEnd);
+          const paragraphEnd = originalGoalLines.findIndex(
+            (line) => line.trim() === "",
+          );
+          const keepCount =
+            paragraphEnd > 0
+              ? paragraphEnd
+              : Math.max(2, Math.ceil(originalGoalLines.length / 2));
+          const reducedLines = originalGoalLines.slice(0, keepCount);
+          const reducedGoal = reducedLines
+            .map((line) =>
+              line.trim() === "" ? "" : line.slice("        ".length),
+            )
+            .join("\n");
+          const reducedSource = [
+            ...lines.slice(0, goalStart + 1),
+            ...reducedLines,
+            ...lines.slice(goalEnd),
+          ].join("\n");
+          add({ ...record, goal: reducedGoal, source: reducedSource });
+        }
+      } else if (lines.length > 2) {
+        for (const reducedSource of [
+          lines.slice(0, Math.max(2, Math.ceil(lines.length / 2))).join("\n"),
+          lines
+            .filter((line, index) => index < 4 || line.trim() === "")
+            .join("\n"),
+        ]) {
+          if (record) add({ ...record, source: reducedSource });
+          else add(reducedSource);
+        }
       }
     }
   } else if (record) {
@@ -1297,108 +1306,624 @@ function boundedParagraphs(random: CaseRandom): readonly string[] {
   return paragraphs;
 }
 
-interface SyntaxMultilineScenario {
-  readonly mode: number;
-  readonly goal: string;
+type ArtifactCodecKind = "spec" | "plan" | "epic" | "phase-tasks";
+type ArtifactCodecVariant = "round-trip" | "nesting" | "arrays" | "domain";
+
+interface ArtifactCodecFuzzScenario {
+  readonly kind: "artifact-codec";
+  readonly artifactKind: ArtifactCodecKind;
+  readonly variant: ArtifactCodecVariant;
+  readonly lineEnding: "lf" | "crlf";
+  readonly prose: string;
+  readonly arrayMembers: readonly string[];
+  readonly filePath: string;
   readonly source: string;
 }
 
-function assertSyntaxScenario(scenario: SyntaxMultilineScenario): void {
-  const { mode, goal, source } = scenario;
-  assert.ok(Buffer.byteLength(source, "utf8") <= MAX_GENERATED_TEXT_BYTES);
-  const path = "workflow/plans/FuzzPlan.plan";
-  const parsed = parsePlan(source, path);
-  const expectedCodes =
-    mode === 2
-      ? ["UNKNOWN_PLAN_FIELD"]
-      : mode === 3
-        ? ["DUPLICATE_PLAN_FIELD"]
-        : [];
-  assert.deepEqual(
-    parsed.diagnostics.map(({ code }) => code),
-    expectedCodes,
-  );
-  if (expectedCodes.length) {
-    assert.throws(() => formatPlan(source, path), {
-      name: "WorkflowArtifactFormatError",
-    });
-  } else {
-    assert.equal(parsed.model.goal, goal);
-    assert.equal(
-      parsed.model.outcomes[0]?.description,
-      "An outcome description spans multiple lines.\nThe second line preserves readable indentation and punctuation.",
-    );
-    assert.equal(
-      parsed.model.decisions[0]?.description,
-      "Decision detail has a second line.\nUnicode remains literal: café λ 🧭.",
-    );
-    const formatted = formatPlan(source, path);
-    assert.equal(formatPlan(formatted, path), formatted);
-    assert.equal(parsePlan(formatted, path).model.goal, goal);
-  }
+const ARTIFACT_CODEC_KINDS: readonly ArtifactCodecKind[] = [
+  "spec",
+  "plan",
+  "epic",
+  "phase-tasks",
+];
+const ARTIFACT_CODEC_VARIANTS: readonly ArtifactCodecVariant[] = [
+  "round-trip",
+  "nesting",
+  "arrays",
+  "domain",
+];
 
-  const layout = parseLayout(source);
-  assert.deepEqual(layout.syntaxIssues, []);
+function artifactCodecPath(kind: ArtifactCodecKind): string {
+  switch (kind) {
+    case "spec":
+      return "specs/FuzzSpec.spec";
+    case "plan":
+      return "workflow/plans/FuzzPlan.plan";
+    case "epic":
+      return "workflow/tasks/FuzzEpic/epic.task";
+    case "phase-tasks":
+      return "workflow/tasks/FuzzEpic/P1.task";
+  }
 }
 
-function syntaxScenarioStillFails(candidate: string): boolean {
-  let scenario: SyntaxMultilineScenario;
+function appendIndentedText(
+  lines: string[],
+  text: string,
+  indentation: number,
+): void {
+  for (const line of text.split("\n"))
+    lines.push(line === "" ? "" : `${" ".repeat(indentation)}${line}`);
+}
+
+function artifactCodecSource(
+  kind: ArtifactCodecKind,
+  variant: ArtifactCodecVariant,
+  prose: string,
+  arrayMembers: readonly string[],
+  lineEnding: "lf" | "crlf",
+): string {
+  const textLines = prose.split("\n");
+  const lines: string[] = [];
+  if (kind === "spec") {
+    lines.push(
+      "spec FuzzSpec",
+      "basis generated fuzz case",
+      "location test/fixtures/fuzz/syntax-multiline/FuzzSpec.spec",
+      "status proposed",
+      ...(variant === "arrays"
+        ? [`derives_from [${arrayMembers.join(", ")}]`]
+        : ["derives_from [@plan.Other.O1, @task.Other.T1]"]),
+      "",
+      "requirements",
+      "    R1 Generated requirement",
+      "        source generated codec input",
+    );
+    if (variant === "nesting") {
+      lines.push(
+        `            must ${textLines[0] ?? "nested requirement text"}`,
+      );
+    } else {
+      lines.push(
+        `        must ${textLines[0] ?? "generated requirement text"}`,
+      );
+      appendIndentedText(lines, textLines.slice(1).join("\n"), 12);
+    }
+    lines.push(
+      "",
+      "coverage",
+      "    @R1",
+      "        enforced_by generated codec assertion",
+      "        proven_by [@T1]",
+      "",
+      "tests",
+      "    T1 source codec retains authored prose",
+      "",
+    );
+    if (variant === "domain") lines.splice(4, 0, "status draft");
+  } else if (kind === "plan") {
+    lines.push(
+      "plan FuzzPlan",
+      "    title Generated λ [x] \\\\ path",
+      "    goal",
+    );
+    appendIndentedText(lines, prose, 8);
+    lines.push("    outcomes", "        O1 Generated outcome");
+    if (variant === "nesting") {
+      lines.push("        malformed_nested");
+    } else {
+      lines.push("            Outcome description preserves nested prose.");
+      if (variant === "arrays") {
+        lines.push(...arrayMembers.map((member) => `        ${member}`));
+      }
+    }
+    if (variant === "domain") lines.push("    title duplicate");
+    lines.push("");
+  } else if (kind === "epic") {
+    lines.push(
+      "epic FuzzEpic",
+      "    title Generated λ [x] \\\\ path",
+      "    status active",
+      "    description",
+    );
+    if (variant === "nesting") {
+      lines.push("malformed_nested");
+    } else {
+      appendIndentedText(lines, prose, 8);
+    }
+    lines.push(
+      `    blocked_by [${variant === "arrays" ? arrayMembers.join(", ") : "@task.Other.T1, @task.Other.T2"}]`,
+      "    derives_from [@plan.Other.O1, @plan.Other.D1]",
+    );
+    if (variant === "domain") lines.push("    status draft");
+    lines.push("");
+  } else {
+    lines.push(
+      "phase P1",
+      "    title Generated λ [x] \\\\ path",
+      "    tasks",
+      "        T1",
+      "            title Generated task",
+      "            status open",
+      `            priority ${variant === "domain" ? "impossible" : "medium"}`,
+      `            labels [${variant === "arrays" ? arrayMembers.join(",") : "alpha,beta"}]`,
+      "            blocked_by [@task.Other.T1, @task.Other.T2]",
+      "            derives_from [@plan.Other.O1, @plan.Other.D1]",
+      "            description",
+    );
+    if (variant === "nesting") {
+      lines.push("            malformed_nested");
+    } else {
+      appendIndentedText(lines, prose, 16);
+    }
+    lines.push("");
+  }
+  return lines.join(lineEnding === "crlf" ? "\r\n" : "\n");
+}
+
+function makeArtifactCodecScenario(
+  fields: Pick<
+    ArtifactCodecFuzzScenario,
+    "artifactKind" | "variant" | "lineEnding" | "prose" | "arrayMembers"
+  >,
+): ArtifactCodecFuzzScenario {
+  const filePath = artifactCodecPath(fields.artifactKind);
+  return {
+    kind: "artifact-codec",
+    ...fields,
+    filePath,
+    source: artifactCodecSource(
+      fields.artifactKind,
+      fields.variant,
+      fields.prose,
+      fields.arrayMembers,
+      fields.lineEnding,
+    ),
+  };
+}
+
+function artifactArrayMembers(kind: ArtifactCodecKind): readonly string[] {
+  switch (kind) {
+    case "spec":
+      return ["@plan.Other.O1", "", "@task.Other.T1"];
+    case "epic":
+      return ["@task.Other.T1", "", "@task.Other.T2"];
+    case "phase-tasks":
+      return ["alpha", "", "beta"];
+    case "plan":
+      return ["O2 Secondary outcome", "not-an-object"];
+  }
+}
+
+function artifactCodecScenarioForCase(
+  random: CaseRandom,
+  caseIndex: number,
+): ArtifactCodecFuzzScenario {
+  const kind = ARTIFACT_CODEC_KINDS[caseIndex % ARTIFACT_CODEC_KINDS.length]!;
+  const variant =
+    ARTIFACT_CODEC_VARIANTS[
+      Math.floor(caseIndex / ARTIFACT_CODEC_KINDS.length) %
+        ARTIFACT_CODEC_VARIANTS.length
+    ]!;
+  const prose = [
+    ...boundedParagraphs(random),
+    `Literal Unicode café λ 🧭; escaped \\\\ path; [brackets], commas, and \"quotes\".`,
+  ].join("\n\n");
+  const arrayMembers = variant === "arrays" ? artifactArrayMembers(kind) : [];
+  return makeArtifactCodecScenario({
+    artifactKind: kind,
+    variant,
+    lineEnding: artifactCodecLineEnding(caseIndex),
+    prose,
+    arrayMembers,
+  });
+}
+
+function artifactCodecLineEnding(caseIndex: number): "lf" | "crlf" {
+  const variantIndex =
+    Math.floor(caseIndex / ARTIFACT_CODEC_KINDS.length) %
+    ARTIFACT_CODEC_VARIANTS.length;
+  return variantIndex % 2 === 0 ? "lf" : "crlf";
+}
+
+function artifactCodecExpectedDiagnostic(scenario: ArtifactCodecFuzzScenario):
+  | readonly {
+      readonly code: string;
+      readonly anchor: string;
+      readonly last?: boolean;
+    }[]
+  | undefined {
+  if (scenario.variant === "round-trip") return undefined;
+  if (scenario.artifactKind === "spec" && scenario.variant === "domain") {
+    return [
+      { code: "METADATA_CARDINALITY", anchor: "spec FuzzSpec" },
+      { code: "DUPLICATE_METADATA", anchor: "status draft", last: true },
+    ];
+  }
+  if (scenario.artifactKind === "epic" && scenario.variant === "domain") {
+    return [
+      { code: "DUPLICATE_EPIC_FIELD", anchor: "    status draft" },
+      { code: "EPIC_STATUS_CARDINALITY", anchor: "epic FuzzEpic" },
+    ];
+  }
+  const byKind: Readonly<
+    Record<
+      ArtifactCodecKind,
+      Readonly<
+        Record<
+          Exclude<ArtifactCodecVariant, "round-trip">,
+          { code: string; anchor: string; last?: boolean }
+        >
+      >
+    >
+  > = {
+    spec: {
+      nesting: {
+        code: "REQUIREMENT_FIELDS",
+        anchor: "R1 Generated requirement",
+      },
+      arrays: { code: "REFERENCE_SYNTAX", anchor: "derives_from" },
+      domain: {
+        code: "DUPLICATE_METADATA",
+        anchor: "status draft",
+        last: true,
+      },
+    },
+    plan: {
+      nesting: { code: "PLAN_OBJECT", anchor: "malformed_nested" },
+      arrays: { code: "PLAN_OBJECT", anchor: "        not-an-object" },
+      domain: { code: "DUPLICATE_PLAN_FIELD", anchor: "    title duplicate" },
+    },
+    epic: {
+      nesting: { code: "UNKNOWN_EPIC_FIELD", anchor: "malformed_nested" },
+      arrays: { code: "REFERENCE_ARRAY", anchor: "    blocked_by" },
+      domain: { code: "DUPLICATE_EPIC_FIELD", anchor: "    status draft" },
+    },
+    "phase-tasks": {
+      nesting: { code: "UNKNOWN_TASK_FIELD", anchor: "malformed_nested" },
+      arrays: { code: "TASK_LABELS", anchor: "            labels" },
+      domain: {
+        code: "TASK_PRIORITY",
+        anchor: "            priority impossible",
+      },
+    },
+  };
+  return [byKind[scenario.artifactKind][scenario.variant]];
+}
+
+function artifactCodecDiagnosticLine(
+  source: string,
+  expected: { readonly anchor: string; readonly last?: boolean },
+): number {
+  const lines = source.split(/\r?\n/);
+  const matching = lines.flatMap((line, index) =>
+    line.includes(expected.anchor) ? [index + 1] : [],
+  );
+  const line = expected.last ? matching.at(-1) : matching[0];
+  assert.ok(
+    line,
+    `Expected diagnostic anchor ${expected.anchor} in generated source.`,
+  );
+  return line;
+}
+
+function analyzeArtifactCodec(
+  scenario: ArtifactCodecFuzzScenario,
+  observer?: {
+    readonly onLayoutParse?: (kind: string) => void;
+    readonly onSchemaDecode?: (kind: string) => void;
+  },
+) {
+  switch (scenario.artifactKind) {
+    case "spec":
+      return analyzeSpecArtifact(scenario.source, {
+        filePath: scenario.filePath,
+        onLayoutParse: (kind) => observer?.onLayoutParse?.(kind),
+        onSchemaDecode: (kind) => observer?.onSchemaDecode?.(kind),
+      });
+    case "plan":
+      return analyzePlanArtifact(scenario.source, scenario.filePath, observer);
+    case "epic":
+      return analyzeEpicArtifact(scenario.source, scenario.filePath, observer);
+    case "phase-tasks":
+      return analyzePhaseTasksArtifact(
+        scenario.source,
+        scenario.filePath,
+        observer,
+      );
+  }
+}
+
+function semanticValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(semanticValue);
+  if (value instanceof Map) {
+    return [...value.entries()]
+      .sort(([left], [right]) =>
+        String(left) < String(right)
+          ? -1
+          : String(left) > String(right)
+            ? 1
+            : 0,
+      )
+      .map(([key, item]) => [key, semanticValue(item)]);
+  }
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).flatMap(([key, item]) =>
+        [
+          "filePath",
+          "line",
+          "start",
+          "end",
+          "span",
+          "contentSpan",
+          "indentation",
+          "number",
+        ].includes(key)
+          ? []
+          : [[key, semanticValue(item)]],
+      ),
+    );
+  }
+  return value;
+}
+
+function artifactCodecSemantics(
+  kind: ArtifactCodecKind,
+  model: unknown,
+): unknown {
+  if (kind !== "spec") return semanticValue(model);
+  const value = model as Record<string, unknown>;
+  return semanticValue({
+    name: value.name,
+    header: value.header,
+    declarations: value.declarations,
+    references: value.references,
+    requirements: value.requirements,
+    openItems: value.openItems,
+    modelDefinitions: value.modelDefinitions,
+    invariants: value.invariants,
+    operations: value.operations,
+    composition: value.composition,
+    coverage: value.coverage,
+    attacks: value.attacks,
+    tests: value.tests,
+    owners: value.owners,
+  });
+}
+
+function schemaPathFromDiagnostic(message: string): string | undefined {
+  const match = / at (model(?:\.[A-Za-z0-9_-]+|\[\d+\])*)\.$/.exec(message);
+  return match?.[1];
+}
+
+function assertArtifactCodecScenario(
+  scenario: ArtifactCodecFuzzScenario,
+): void {
+  assert.ok(
+    Buffer.byteLength(scenario.source, "utf8") <= MAX_GENERATED_TEXT_BYTES,
+  );
+  assert.equal(scenario.filePath, artifactCodecPath(scenario.artifactKind));
+  assert.match(
+    scenario.prose,
+    /\n\n/,
+    "generated prose contains paragraph boundaries",
+  );
+  assert.match(
+    scenario.prose,
+    /café λ 🧭/,
+    "generated prose exercises Unicode",
+  );
+  assert.match(scenario.prose, /escaped \\\\ path; \[brackets\], commas/);
+  assert.equal(
+    scenario.source.includes("\r\n"),
+    scenario.lineEnding === "crlf",
+    "generated source uses its declared line ending",
+  );
+  assert.equal(
+    scenario.source.replaceAll("\r\n", "").includes("\n"),
+    scenario.lineEnding === "lf",
+    "generated source never mixes LF and CRLF",
+  );
+  const counts = { layout: 0, decode: 0 };
+  const analysis = analyzeArtifactCodec(scenario, {
+    onLayoutParse(kind) {
+      assert.equal(
+        kind,
+        scenario.artifactKind === "phase-tasks"
+          ? "phase-tasks"
+          : scenario.artifactKind,
+      );
+      counts.layout += 1;
+    },
+    onSchemaDecode(kind) {
+      assert.equal(
+        kind,
+        scenario.artifactKind === "phase-tasks"
+          ? "phase-tasks"
+          : scenario.artifactKind,
+      );
+      counts.decode += 1;
+    },
+  });
+  assert.equal(
+    counts.layout,
+    1,
+    "each artifact codec parses one source layout",
+  );
+  assert.equal(counts.decode, 1, "each artifact codec admits one Schema model");
+  assert.deepEqual(analysis.layout.syntaxIssues, []);
+
+  const expected = artifactCodecExpectedDiagnostic(scenario);
+  if (!expected) {
+    assert.deepEqual(analysis.diagnostics, []);
+    assert.ok(analysis.formatted, "valid artifacts must have canonical text");
+    assert.equal(analysis.formatted.includes("\r"), false);
+    const formatted = analyzeArtifactCodec({
+      ...scenario,
+      source: analysis.formatted,
+    });
+    assert.deepEqual(formatted.diagnostics, []);
+    assert.equal(
+      formatted.formatted,
+      analysis.formatted,
+      "formatting is idempotent",
+    );
+    assert.deepEqual(
+      artifactCodecSemantics(scenario.artifactKind, formatted.model),
+      artifactCodecSemantics(scenario.artifactKind, analysis.model),
+      "canonical formatting preserves admitted artifact semantics",
+    );
+    return;
+  }
+
+  const expectedDiagnostics = expected.map((item) => ({
+    code: item.code,
+    line: artifactCodecDiagnosticLine(scenario.source, item),
+  }));
+  assert.equal(
+    analysis.formatted,
+    undefined,
+    "invalid artifacts are never formatted",
+  );
+  assert.deepEqual(
+    analysis.diagnostics.map(({ code, filePath, line, message }) => ({
+      code,
+      filePath,
+      line,
+      schemaPath: schemaPathFromDiagnostic(message),
+    })),
+    expectedDiagnostics.map(({ code, line }) => ({
+      code,
+      filePath: scenario.filePath,
+      line,
+      schemaPath: undefined,
+    })),
+    "source diagnostics retain the exact artifact path and authored line",
+  );
+  for (const diagnostic of analysis.diagnostics) {
+    const line = analysis.layout.lines.find(
+      (candidate) => candidate.number === diagnostic.line,
+    );
+    assert.ok(
+      line,
+      `diagnostic line ${diagnostic.line} maps into the parsed layout`,
+    );
+    assert.deepEqual(
+      { start: diagnostic.start, end: diagnostic.end },
+      line.span,
+      "diagnostic source ranges reuse Langium line spans",
+    );
+    assert.equal(
+      scenario.source.slice(diagnostic.start, diagnostic.end),
+      `${line.indentation}${line.content}`,
+    );
+  }
+}
+
+function artifactCodecScenarioStillFails(candidate: string): boolean {
+  let scenario: ArtifactCodecFuzzScenario;
   try {
-    scenario = JSON.parse(candidate) as SyntaxMultilineScenario;
+    scenario = JSON.parse(candidate) as ArtifactCodecFuzzScenario;
   } catch {
     return false;
   }
   if (
-    !Number.isInteger(scenario.mode) ||
-    typeof scenario.goal !== "string" ||
-    typeof scenario.source !== "string"
+    scenario.kind !== "artifact-codec" ||
+    !ARTIFACT_CODEC_KINDS.includes(scenario.artifactKind) ||
+    !ARTIFACT_CODEC_VARIANTS.includes(scenario.variant) ||
+    (scenario.lineEnding !== "lf" && scenario.lineEnding !== "crlf") ||
+    typeof scenario.prose !== "string" ||
+    !Array.isArray(scenario.arrayMembers)
   ) {
     return false;
   }
   try {
-    assertSyntaxScenario(scenario);
+    assertArtifactCodecScenario(scenario);
     return false;
   } catch {
     return true;
   }
 }
 
+function shrinkArtifactCodecScenario(
+  record: Record<string, unknown>,
+): readonly ArtifactCodecFuzzScenario[] {
+  if (
+    !ARTIFACT_CODEC_KINDS.includes(record.artifactKind as ArtifactCodecKind) ||
+    !ARTIFACT_CODEC_VARIANTS.includes(record.variant as ArtifactCodecVariant) ||
+    (record.lineEnding !== "lf" && record.lineEnding !== "crlf") ||
+    typeof record.prose !== "string"
+  ) {
+    return [];
+  }
+  const artifactKind = record.artifactKind as ArtifactCodecKind;
+  const variant = record.variant as ArtifactCodecVariant;
+  const lineEnding = record.lineEnding as "lf" | "crlf";
+  const prose = record.prose;
+  const members = Array.isArray(record.arrayMembers)
+    ? record.arrayMembers.filter(
+        (value): value is string => typeof value === "string",
+      )
+    : variant === "arrays"
+      ? artifactArrayMembers(artifactKind)
+      : [];
+  const candidates: ArtifactCodecFuzzScenario[] = [];
+  const candidate = (
+    nextProse: string,
+    nextMembers = members,
+    nextLineEnding = lineEnding,
+  ) =>
+    candidates.push(
+      makeArtifactCodecScenario({
+        artifactKind,
+        variant,
+        lineEnding: nextLineEnding,
+        prose: nextProse,
+        arrayMembers: nextMembers,
+      }),
+    );
+
+  const escapedUnicode = "café λ 🧭; escaped \\\\ path; [x], comma.";
+  if (prose !== escapedUnicode) candidate(escapedUnicode);
+  if (prose !== "x") candidate("x");
+  if (lineEnding === "crlf") candidate(prose, members, "lf");
+  if (variant === "arrays" && members.length > 1) {
+    const emptyMember = members.find((member) => member === "");
+    const malformedMember =
+      artifactKind === "plan"
+        ? members.find((member) => member === "not-an-object")
+        : undefined;
+    candidate(
+      "x",
+      malformedMember !== undefined
+        ? [malformedMember]
+        : emptyMember === undefined
+          ? members.slice(0, 1)
+          : [members[0]!, emptyMember],
+    );
+  }
+  return candidates;
+}
+
+function syntaxScenarioStillFails(candidate: string): boolean {
+  let scenario: Record<string, unknown>;
+  try {
+    scenario = JSON.parse(candidate) as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  if (scenario.kind === "artifact-codec")
+    return artifactCodecScenarioStillFails(candidate);
+  return false;
+}
+
 function syntaxMultilineCase(context: FuzzCaseContext): void {
-  const mode = context.caseIndex % 4;
-  const paragraphs = boundedParagraphs(context.random);
-  const goal = paragraphs.join("\n\n");
-  const lines = [
-    "plan FuzzPlan",
-    "    title Deterministic parser case",
-    "    goal",
-    ...goal.split("\n").map((line) => (line === "" ? "" : `        ${line}`)),
-    "    outcomes",
-    "        O1 A generated outcome",
-    "            An outcome description spans multiple lines.",
-    "            The second line preserves readable indentation and punctuation.",
-    "    decisions",
-    "        D1 A generated decision",
-    "            Decision detail has a second line.",
-    "            Unicode remains literal: café λ 🧭.",
-    "    constraints",
-    "        C1 A generated constraint",
-    "            Keep this constraint nested under its object.",
-    "    questions",
-    "        Q1 A generated question",
-    "            Record the answer in a later decision.",
-    ...(mode === 2
-      ? [
-          `    unknown_${randomWord(context.random).replaceAll(/[^A-Za-z0-9_-]/g, "_")} value`,
-        ]
-      : []),
-    ...(mode === 3 ? ["    title Duplicate title field"] : []),
-    "",
-  ];
-  const newline = context.random.bool() ? "\n" : "\r\n";
-  const source = lines.join(newline);
-  const scenario = { mode, goal, source };
-  context.captureInput(scenario, syntaxScenarioStillFails);
-  assertSyntaxScenario(scenario);
+  const scenario = artifactCodecScenarioForCase(
+    context.random,
+    context.caseIndex,
+  );
+  context.captureInput(scenario, artifactCodecScenarioStillFails);
+  assertArtifactCodecScenario(scenario);
 }
 
 function schemaDiagnosticsCase(context: FuzzCaseContext): void {
