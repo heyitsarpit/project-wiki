@@ -1,6 +1,14 @@
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
+  pack: {
+    clean: true,
+    deps: { neverBundle: ["effect", "fs-ext", "langium"] },
+    entry: ["src/workflow-cli.ts"],
+    format: "esm",
+    outDir: "dist/workflow-cli",
+    sourcemap: false,
+  },
   fmt: {
     printWidth: 80,
     // Preserve the proposal table layout and byte-exact Markdown round-trip fixtures.

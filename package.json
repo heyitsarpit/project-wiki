@@ -2,10 +2,17 @@
   "name": "flow-state-code-spec",
   "version": "0.1.0",
   "private": true,
+  "bin": {
+    "workflow": "./dist/workflow-cli/workflow-cli.mjs"
+  },
+  "files": [
+    "dist/workflow-cli"
+  ],
   "type": "module",
   "scripts": {
     "generate": "langium generate",
     "build": "nub run generate && tsc -p tsconfig.json",
+    "prepack": "nub run generate && vp pack",
     "test": "nub run build && node --test dist/test/*.test.js",
     "parse": "nub run build && node dist/cli.js parse",
     "check": "vp check",
