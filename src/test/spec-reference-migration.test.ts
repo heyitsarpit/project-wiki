@@ -296,7 +296,7 @@ test("migration preserves a concurrent edit to a target file at the staged snaps
 
   await assert.rejects(
     migration,
-    /File changed after preflight: src\/MigrationSlice\.spec/,
+    /(?:File changed|Repository source changed) after preflight: src\/MigrationSlice\.spec/,
   );
   assert.equal(snapshotChecks, 2);
   assert.equal(await readFile(targetPath, "utf8"), concurrentSource);
@@ -332,10 +332,42 @@ test("migration rolls back earlier targets when a later target is edited during 
     },
   });
 
-  await assert.rejects(migration, /File changed after preflight: src\/B\.spec/);
+  await assert.rejects(
+    migration,
+    /(?:File changed|Repository source changed) after preflight: src\/B\.spec/,
+  );
   assert.equal(externalEditApplied, true);
   assert.equal(await readFile(firstPath, "utf8"), firstInput);
   assert.equal(await readFile(secondPath, "utf8"), concurrentSecond);
+});
+
+test("migration refuses a spec.index change after checked admission", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "spec-reference-migration-index-race-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const input = await readFile(inputFixture, "utf8");
+  await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+
+  let injected = false;
+  const migration = migrateSpecReferences(root, {
+    assertReadSnapshot: async () => {
+      if (injected) return;
+      injected = true;
+      await writeFile(join(root, "spec.index"), "specs/External.spec\n");
+    },
+  });
+
+  await assert.rejects(migration, /File changed after preflight: spec\.index/);
+  assert.equal(injected, true);
+  assert.equal(
+    await readFile(join(root, "src/MigrationSlice.spec"), "utf8"),
+    input,
+  );
+  assert.equal(
+    await readFile(join(root, "spec.index"), "utf8"),
+    "specs/External.spec\n",
+  );
 });
 
 test("dry-run previews fenced Markdown migration without changing CRLF surroundings", async () => {
