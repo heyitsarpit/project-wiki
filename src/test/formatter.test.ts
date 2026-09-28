@@ -548,24 +548,32 @@ test("paired CLI Spec artifacts are canonical without losing authored content", 
   }
 });
 
-test("accepted design invariant citations remain prose rather than typed references", async () => {
-  for (const path of [
-    "../../design/examples/ExecutionRun.spec",
-    "../../design/examples/TaskClaims.spec",
-  ]) {
-    const source = await readFile(
-      fileURLToPath(new URL(path, import.meta.url)),
-      "utf8",
-    );
-    const model = buildSpecModel(parseLayout(source));
+test("design invariant citations preserve authored prose and typed references", async () => {
+  const executionRun = await readFile(
+    fileURLToPath(
+      new URL("../../design/examples/ExecutionRun.spec", import.meta.url),
+    ),
+    "utf8",
+  );
+  const executionRunModel = buildSpecModel(parseLayout(executionRun));
+  assert.ok(executionRunModel.invariants.length > 0);
+  assert.ok(
+    executionRunModel.invariants.every(
+      ({ requirementRefs }) => requirementRefs.length === 0,
+    ),
+  );
 
-    assert.ok(model.invariants.length > 0);
-    assert.ok(
-      model.invariants.every(
-        ({ requirementRefs }) => requirementRefs.length === 0,
-      ),
-    );
-  }
+  const taskClaims = await readFile(
+    fileURLToPath(
+      new URL("../../design/examples/TaskClaims.spec", import.meta.url),
+    ),
+    "utf8",
+  );
+  const taskClaimsModel = buildSpecModel(parseLayout(taskClaims));
+  assert.deepEqual(
+    taskClaimsModel.invariants.map(({ requirementRefs }) => requirementRefs),
+    [["@R1", "@R2"]],
+  );
 
   const proposal = await readFile(
     fileURLToPath(
