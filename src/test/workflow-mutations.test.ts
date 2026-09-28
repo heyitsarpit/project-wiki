@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import {
   chmod,
   lstat,
@@ -13,6 +14,8 @@ import { join } from "node:path";
 import test, { after, before } from "node:test";
 
 import { checkRepository } from "../repository-check.js";
+import { listRepositoryFiles } from "../repository-discovery.js";
+import { compareRepositoryText } from "../repository-order.js";
 import { cleanupTombstones, renameLogicalId } from "../workflow-mutations.js";
 
 const previousStateHome = process.env.XDG_STATE_HOME;
@@ -40,7 +43,228 @@ async function writeFixture(
   const absolutePath = join(root, path);
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
+  if (path !== "spec.index") {
+    const specPaths = (await listRepositoryFiles(root))
+      .map(({ path: candidate }) => candidate)
+      .filter((candidate) => candidate.endsWith(".spec"))
+      .sort(compareRepositoryText);
+    await writeFile(
+      join(root, "spec.index"),
+      specPaths.length ? `${specPaths.join("\n")}\n` : "",
+    );
+  }
 }
+
+test("logical-ID rename families and tombstone cleanup use the mutation lifecycle", async (t) => {
+  const expectedStages = [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ];
+  const assertStages = async (
+    root: string,
+    run: (onStage: (stage: string) => void) => Promise<unknown>,
+  ) => {
+    const stages: string[] = [];
+    await run((stage) => stages.push(stage));
+    assert.deepEqual(stages, expectedStages);
+  };
+  const routeObserver = (onStage: (stage: string) => void) => ({
+    onStage,
+    onLayoutParse: () => undefined,
+  });
+  const createRoot = async (name: string) => {
+    const root = await mkdtemp(join(tmpdir(), `workflow-t2f-${name}-`));
+    t.after(async () => rm(root, { recursive: true, force: true }));
+    return root;
+  };
+
+  const taskRoot = await createRoot("task-lifecycle");
+  await writeFixture(
+    taskRoot,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  await writeFixture(
+    taskRoot,
+    "workflow/tasks/Demo/P1.task",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n",
+  );
+  await assertStages(taskRoot, (onStage) =>
+    renameLogicalId(
+      taskRoot,
+      { kind: "task", epicId: "Demo", oldId: "T1", newId: "T2", dryRun: true },
+      routeObserver(onStage),
+    ),
+  );
+
+  const planRoot = await createRoot("plan-lifecycle");
+  await writeFixture(
+    planRoot,
+    "workflow/plans/OldPlan.plan",
+    "plan OldPlan\n    title Plan\n    goal\n        Keep this plan.\n",
+  );
+  await assertStages(planRoot, (onStage) =>
+    renameLogicalId(
+      planRoot,
+      { kind: "plan", oldId: "OldPlan", newId: "NewPlan", dryRun: true },
+      routeObserver(onStage),
+    ),
+  );
+
+  const planObjectRoot = await createRoot("plan-object-lifecycle");
+  await writeFixture(
+    planObjectRoot,
+    "workflow/plans/Plan.plan",
+    "plan Plan\n    title Plan\n    goal\n        Keep this plan.\n    outcomes\n        O1 Stable outcome.\n",
+  );
+  await assertStages(planObjectRoot, (onStage) =>
+    renameLogicalId(
+      planObjectRoot,
+      {
+        kind: "plan-object",
+        planId: "Plan",
+        oldId: "O1",
+        newId: "O2",
+        dryRun: true,
+      },
+      routeObserver(onStage),
+    ),
+  );
+
+  const epicRoot = await createRoot("epic-lifecycle");
+  await writeFixture(
+    epicRoot,
+    "workflow/tasks/OldEpic/epic.task",
+    "epic OldEpic\n    title Epic\n    status active\n",
+  );
+  await writeFixture(
+    epicRoot,
+    "workflow/tasks/OldEpic/P1.task",
+    "phase P1\n    title Build\n    tasks\n",
+  );
+  await assertStages(epicRoot, (onStage) =>
+    renameLogicalId(
+      epicRoot,
+      { kind: "epic", oldId: "OldEpic", newId: "NewEpic", dryRun: true },
+      routeObserver(onStage),
+    ),
+  );
+
+  const phaseRoot = await createRoot("phase-lifecycle");
+  await writeFixture(
+    phaseRoot,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  await writeFixture(
+    phaseRoot,
+    "workflow/tasks/Demo/P1.task",
+    "phase P1\n    title Build\n    tasks\n",
+  );
+  await assertStages(phaseRoot, (onStage) =>
+    renameLogicalId(
+      phaseRoot,
+      { kind: "phase", epicId: "Demo", oldId: "P1", newId: "P2", dryRun: true },
+      routeObserver(onStage),
+    ),
+  );
+
+  const cleanupRoot = await createRoot("cleanup-lifecycle");
+  await writeFixture(
+    cleanupRoot,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  await writeFixture(
+    cleanupRoot,
+    "workflow/tasks/Demo/P1.task",
+    "phase P1\n    title Cleanup\n    tasks\n" +
+      "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n" +
+      "            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n",
+  );
+  await assertStages(cleanupRoot, (onStage) => {
+    const options = {
+      dryRun: true,
+      observer: routeObserver(onStage),
+    };
+    return cleanupTombstones(cleanupRoot, options);
+  });
+});
+
+test("rename refuses stale non-target, source inventory, and spec.index changes before writes", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2f-drift-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const targetSource =
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
+  const nonTargetSource = "phase P2\n    title Verify\n    tasks\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", targetSource);
+  await writeFixture(root, "workflow/tasks/Demo/P2.task", nonTargetSource);
+
+  const cases = [
+    {
+      name: "non-target source bytes",
+      expectedError:
+        /Repository source changed after preflight: workflow\/tasks\/Demo\/P2\.task/,
+      interfere: () =>
+        writeFileSync(
+          join(root, "workflow/tasks/Demo/P2.task"),
+          nonTargetSource.replace("Verify", "Changed"),
+        ),
+    },
+    {
+      name: "source candidate inventory",
+      expectedError: /Repository source inventory changed after preflight/,
+      interfere: () =>
+        writeFileSync(
+          join(root, "workflow/tasks/Demo/P9.task"),
+          "phase P9\n    title Unexpected\n    tasks\n",
+        ),
+    },
+    {
+      name: "spec.index bytes",
+      expectedError: /Repository source changed after preflight: spec\.index/,
+      interfere: () =>
+        writeFileSync(join(root, "spec.index"), "specs/Unexpected.spec\n"),
+    },
+  ] as const;
+
+  for (const drift of cases) {
+    let interfered = false;
+    const observer = {
+      onLayoutParse: () => undefined,
+      onStage(stage: string) {
+        if (stage === "proposal-built" && !interfered) {
+          interfered = true;
+          drift.interfere();
+        }
+      },
+    };
+    await assert.rejects(
+      renameLogicalId(
+        root,
+        { kind: "task", epicId: "Demo", oldId: "T1", newId: "T2" },
+        observer,
+      ),
+      drift.expectedError,
+      drift.name,
+    );
+    assert.equal(interfered, true);
+    assert.equal(
+      await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+      targetSource,
+    );
+  }
+});
 
 function sourceSpanAtLine(source: string, line: number) {
   const lines = source.split(/\r?\n/);
