@@ -255,6 +255,31 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
       return true;
     },
   );
+  const invalidReads = [
+    () => getTaskReadinessDetail(checked, "Demo", "T1"),
+    () => getEpicProgressDetail(checked, "Demo"),
+    () => getPhaseProgressDetail(checked, "Demo", "P1"),
+  ];
+  const instrumentation = instrumentGraphOperations();
+  try {
+    for (const read of invalidReads) {
+      assert.throws(read, (error: unknown) => {
+        assert.equal((error as Error).name, "InvalidRepositoryError");
+        assert.deepEqual(
+          (error as { diagnostics: readonly unknown[] }).diagnostics,
+          checked.result.diagnostics,
+        );
+        return true;
+      });
+    }
+  } finally {
+    instrumentation.restore();
+  }
+  assert.equal(
+    instrumentation.counts.flatMapCalls,
+    0,
+    "invalid checked snapshots must not build a query index",
+  );
 });
 
 test("checked readiness and progress helpers share one query index per snapshot", async (t) => {
@@ -810,7 +835,15 @@ function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
 test("batch readiness returns deterministic 1,024-task results with one index and bounded graph work", async (t) => {
   const root = await withRepository(t);
   const fixture = await writeScaleFixture(root);
-  const checked = await checkRepositoryWithDiscovery(root);
+  const codecCounts = { layoutParses: 0, schemaDecodes: 0 };
+  const checked = await checkRepositoryWithDiscovery(root, {
+    onLayoutParse: () => {
+      codecCounts.layoutParses += 1;
+    },
+    onSchemaDecode: () => {
+      codecCounts.schemaDecodes += 1;
+    },
+  });
   assert.equal(
     checked.result.ok,
     true,
@@ -823,8 +856,34 @@ test("batch readiness returns deterministic 1,024-task results with one index an
 
   const instrumentation = instrumentGraphOperations();
   let summaries: ReturnType<typeof getTaskReadinessSummaries> = [];
+  let selectedReadiness: ReturnType<typeof getTaskReadinessDetail>;
+  let epicProgress: ReturnType<typeof getEpicProgressDetail>;
+  let phaseProgress: ReturnType<typeof getPhaseProgressDetail>;
+  let next: (typeof summaries)[number] | undefined;
   try {
     summaries = getTaskReadinessSummaries(checked, "2026-09-27");
+    selectedReadiness = getTaskReadinessDetail(
+      checked,
+      "AChain",
+      "T512",
+      "2026-09-27",
+    );
+    const priorityRank = { max: 0, high: 1, medium: 2, low: 3 } as const;
+    next = summaries
+      .filter(({ ready }) => ready)
+      .sort(
+        (left, right) =>
+          priorityRank[left.task.priority] -
+            priorityRank[right.task.priority] ||
+          naturalIdCompare(left.task.id, right.task.id) ||
+          (left.epicId < right.epicId
+            ? -1
+            : left.epicId > right.epicId
+              ? 1
+              : 0),
+      )[0];
+    epicProgress = getEpicProgressDetail(checked, "AChain");
+    phaseProgress = getPhaseProgressDetail(checked, "AChain", "P512");
   } finally {
     instrumentation.restore();
   }
@@ -848,6 +907,36 @@ test("batch readiness returns deterministic 1,024-task results with one index an
     summaries.every((summary) => !("unresolvedBlockers" in summary)),
     "batch summaries do not allocate inherited blocker lists",
   );
+  assert.deepEqual(
+    {
+      taskId: selectedReadiness?.task.id,
+      ready: selectedReadiness?.ready,
+      reasons: selectedReadiness?.reasons,
+      unresolvedBlockers: selectedReadiness?.unresolvedBlockers,
+    },
+    {
+      taskId: "T512",
+      ready: false,
+      reasons: ["unresolved-blocker"],
+      unresolvedBlockers: ["@task.E00.T1"],
+    },
+  );
+  assert.deepEqual(
+    {
+      epicId: next?.epicId,
+      phaseId: next?.phaseId,
+      taskId: next?.task.id,
+    },
+    { epicId: "E01", phaseId: "P1", taskId: "T1" },
+  );
+  assert.deepEqual(epicProgress, {
+    totalLeafTasks: 1,
+    unfinishedLeafTasks: 1,
+    finishedLeafTasks: 0,
+    tombstoneLeafTasks: 0,
+    statusCounts: { open: 1 },
+  });
+  assert.deepEqual(phaseProgress, epicProgress);
 
   const linkCount =
     fixture.tasks.filter(({ parent, blockedBy }) => parent || blockedBy)
@@ -858,6 +947,11 @@ test("batch readiness returns deterministic 1,024-task results with one index an
     fixture.phaseCount +
     fixture.epicIds.length;
   const counts = instrumentation.counts;
+  const artifactCount = fixture.epicIds.length + fixture.phaseCount;
+  assert.deepEqual(codecCounts, {
+    layoutParses: artifactCount,
+    schemaDecodes: artifactCount,
+  });
   assert.equal(
     counts.flatMapCalls,
     1,
@@ -865,8 +959,8 @@ test("batch readiness returns deterministic 1,024-task results with one index an
   );
   assert.equal(
     counts.dateConstructions,
-    1,
-    "the batch query validates its request date once",
+    2,
+    "list and show each validate their request date once",
   );
   assert.ok(
     counts.mapGets + counts.mapSets + counts.mapHas <= graphSize * 30,
