@@ -18,6 +18,34 @@ function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
 }
 
+test("format writes through the checked repository mutation lifecycle", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-format-lifecycle-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const source = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
+  const target = join(root, "specs/Actor.spec");
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, source, "utf8");
+
+  const stages: string[] = [];
+  const result = await formatWorkflowRepository(root, {
+    path: "specs/Actor.spec",
+    write: true,
+    mutationObserver: { onStage: (stage) => stages.push(stage) },
+  });
+
+  assert.deepEqual(result.files, ["specs/Actor.spec"]);
+  assert.equal(result.written, true);
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ]);
+});
+
 test("format repair surfaces injected backup cleanup warnings and retains the backup", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "workflow-format-cleanup-warning-"),
