@@ -31,6 +31,11 @@ import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
 } from "../../workflow-application.js";
+import {
+  CreateRefusal,
+  createIdentityMismatchDiagnostic,
+  writeCreateRefusalToStderr,
+} from "../../workflow-create-errors.js";
 
 const planUsage =
   "Usage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]";
@@ -272,25 +277,6 @@ async function inspectSpecIndex(
   };
 }
 
-function reportDiagnostics(
-  diagnostics: readonly {
-    readonly filePath: string;
-    readonly line: number;
-    readonly code: string;
-    readonly message: string;
-  }[],
-): void {
-  const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
-  process.stderr.write(
-    `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
-      .map(
-        ({ filePath, line, code, message }) =>
-          `${filePath}:${line}: ${code}: ${message}`,
-      )
-      .join("\n")}\n`,
-  );
-}
-
 async function transactionDirectory(
   root: string,
   targetPath: string,
@@ -347,8 +333,10 @@ export async function createArtifact(
     async (context) => {
       const discovery = context.checkedSnapshot.discovery;
       if (!context.checkedSnapshot.result.ok) {
-        reportDiagnostics(context.checkedSnapshot.result.diagnostics);
-        throw new CreateRefusal();
+        throw new CreateRefusal(
+          undefined,
+          context.checkedSnapshot.result.diagnostics,
+        );
       }
       const index = await inspectSpecIndex(root, discovery);
       const existingDiagnostics = artifactDiagnostics(
@@ -356,8 +344,7 @@ export async function createArtifact(
         index.diagnostics,
       );
       if (existingDiagnostics.length) {
-        reportDiagnostics(existingDiagnostics);
-        throw new CreateRefusal();
+        throw new CreateRefusal(undefined, existingDiagnostics);
       }
 
       const existing =
@@ -365,30 +352,41 @@ export async function createArtifact(
           ? discovery.plans.find(({ model }) => model.id === id)
           : discovery.epics.find(({ model }) => model.id === id);
       if (existing) {
-        process.stderr.write(
-          `Conflict: ${kind === "plan" ? "plan" : "Epic"} ID ${id} already exists at ${existing.path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: ${kind === "plan" ? "plan" : "Epic"} ID ${id} already exists at ${existing.path}.`,
         );
-        throw new CreateRefusal();
       }
 
       const target = resolve(root, ...path.split("/"));
       if (kind === "epic" && (await pathExists(dirname(target)))) {
-        process.stderr.write(
-          `Conflict: Epic path already exists at workflow/tasks/${id}.\n`,
+        throw new CreateRefusal(
+          `Conflict: Epic path already exists at workflow/tasks/${id}.`,
         );
-        throw new CreateRefusal();
       }
       if (await pathExists(target)) {
-        process.stderr.write(
-          `Conflict: ${kind} path already exists at ${path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: ${kind} path already exists at ${path}.`,
         );
-        throw new CreateRefusal();
       }
 
       let proposed: RepositoryDiscovery;
       let content: string;
       if (kind === "plan") {
         const parsed = analyzePlanArtifact(source, path);
+        if (parsed.model.id && parsed.model.id !== id) {
+          throw new CreateRefusal(undefined, [
+            createIdentityMismatchDiagnostic(
+              "plan",
+              path,
+              id,
+              parsed.model.id,
+              parsed.model.line,
+              parsed.layout.lines.find(
+                ({ number }) => number === parsed.model.line,
+              )?.span,
+            ),
+          ]);
+        }
         content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
         proposed = {
           ...discovery,
@@ -412,6 +410,17 @@ export async function createArtifact(
         };
       } else {
         const parsed = analyzeEpicArtifact(source, path);
+        if (parsed.model.id && parsed.model.id !== id) {
+          throw new CreateRefusal(undefined, [
+            createIdentityMismatchDiagnostic(
+              "Epic",
+              path,
+              id,
+              parsed.model.id,
+              parsed.model.line,
+            ),
+          ]);
+        }
         content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
         proposed = {
           ...discovery,
@@ -446,8 +455,7 @@ export async function createArtifact(
         assertReadSnapshot: index.assertUnchanged,
         validate: async () => {
           if (proposedDiagnostics.length) {
-            reportDiagnostics(proposedDiagnostics);
-            throw new CreateRefusal();
+            throw new CreateRefusal(undefined, proposedDiagnostics);
           }
         },
         postcondition: async (_mutationContext, transaction) => {
@@ -464,13 +472,6 @@ export async function createArtifact(
     },
     observer ? { observer } : undefined,
   );
-}
-
-class CreateRefusal extends Error {
-  constructor() {
-    super("Workflow artifact creation was refused.");
-    this.name = "CreateRefusal";
-  }
 }
 
 function writeOptions(
@@ -630,6 +631,7 @@ function handleCreate(
     Effect.match({
       onFailure: (error) => {
         if (error instanceof CreateRefusal) {
+          writeCreateRefusalToStderr(error);
           state.exitCode = 1;
           return;
         }
@@ -640,8 +642,11 @@ function handleCreate(
       },
       onSuccess: (result) => {
         if (!result.ok) {
-          if (result.error.code !== "WRITE_REFUSED")
+          if (result.error.code === "WRITE_REFUSED") {
+            writeCreateRefusalToStderr(result.error);
+          } else {
             process.stderr.write(`${result.error.message}\n`);
+          }
           state.exitCode = 1;
           return;
         }

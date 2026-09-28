@@ -31,6 +31,10 @@ import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
 } from "../../workflow-application.js";
+import {
+  CreateRefusal,
+  writeCreateRefusalToStderr,
+} from "../../workflow-create-errors.js";
 
 const phaseUsage =
   "Usage: workflow write create phase --epic <id> [--id <phase-id>] --set title=<title>";
@@ -227,25 +231,6 @@ async function inspectSpecIndex(
   };
 }
 
-function reportDiagnostics(
-  diagnostics: readonly {
-    readonly filePath: string;
-    readonly line: number;
-    readonly code: string;
-    readonly message: string;
-  }[],
-): void {
-  const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
-  process.stderr.write(
-    `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
-      .map(
-        ({ filePath, line, code, message }) =>
-          `${filePath}:${line}: ${code}: ${message}`,
-      )
-      .join("\n")}\n`,
-  );
-}
-
 function parsedPhaseEntry(
   path: string,
   source: string,
@@ -363,18 +348,10 @@ async function readFieldFile(value: string): Promise<string> {
     : readFile(resolve(value), "utf8");
 }
 
-class CreateRefusal extends Error {
-  constructor() {
-    super("Workflow artifact creation was refused.");
-    this.name = "CreateRefusal";
-  }
-}
-
 function refuseWithDiagnostics(
   diagnostics: readonly RepositoryDiagnostic[],
 ): never {
-  reportDiagnostics(diagnostics);
-  throw new CreateRefusal();
+  throw new CreateRefusal(undefined, diagnostics);
 }
 
 function existingDiagnostics(
@@ -404,8 +381,7 @@ export async function createPhase(
       existingDiagnostics(discovery, index.diagnostics);
 
       if (!discovery.epics.some(({ model }) => model.id === epicId)) {
-        process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
-        throw new CreateRefusal();
+        throw new CreateRefusal(`Conflict: Epic ${epicId} does not exist.`);
       }
       const phaseIds = discovery.phases
         .filter(({ model }) => model.epicId === epicId)
@@ -415,10 +391,9 @@ export async function createPhase(
         ({ model }) => model.epicId === epicId && model.id === id,
       );
       if (existing) {
-        process.stderr.write(
-          `Conflict: phase ID ${id} already exists at ${existing.path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: phase ID ${id} already exists at ${existing.path}.`,
         );
-        throw new CreateRefusal();
       }
 
       const path = `workflow/tasks/${epicId}/${id}.task`;
@@ -431,10 +406,9 @@ export async function createPhase(
         );
       }
       if (await pathExists(target)) {
-        process.stderr.write(
-          `Conflict: phase path already exists at ${path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: phase path already exists at ${path}.`,
         );
-        throw new CreateRefusal();
       }
 
       const source = buildPhaseSource(id, title);
@@ -489,17 +463,15 @@ export async function createTask(
       existingDiagnostics(discovery, index.diagnostics);
 
       if (!discovery.epics.some(({ model }) => model.id === epicId)) {
-        process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
-        throw new CreateRefusal();
+        throw new CreateRefusal(`Conflict: Epic ${epicId} does not exist.`);
       }
       const phase = discovery.phases.find(
         ({ model }) => model.epicId === epicId && model.id === phaseId,
       );
       if (!phase) {
-        process.stderr.write(
-          `Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.\n`,
+        throw new CreateRefusal(
+          `Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.`,
         );
-        throw new CreateRefusal();
       }
       const taskIds = discovery.phases
         .filter(({ model }) => model.epicId === epicId)
@@ -512,10 +484,9 @@ export async function createTask(
         )
         .find(({ task }) => task.id === id);
       if (existingTask) {
-        process.stderr.write(
-          `Conflict: Task ID ${id} already exists in Epic ${epicId} at ${existingTask.path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: Task ID ${id} already exists in Epic ${epicId} at ${existingTask.path}.`,
         );
-        throw new CreateRefusal();
       }
 
       const path = phase.path;
@@ -767,6 +738,7 @@ function handleCreate(
     Effect.match({
       onFailure: (error) => {
         if (error instanceof CreateRefusal) {
+          writeCreateRefusalToStderr(error);
           state.exitCode = 1;
           return;
         }
@@ -777,8 +749,11 @@ function handleCreate(
       },
       onSuccess: (result) => {
         if (!result.ok) {
-          if (result.error.code !== "WRITE_REFUSED")
+          if (result.error.code === "WRITE_REFUSED") {
+            writeCreateRefusalToStderr(result.error);
+          } else {
             process.stderr.write(`${result.error.message}\n`);
+          }
           state.exitCode = 1;
           return;
         }

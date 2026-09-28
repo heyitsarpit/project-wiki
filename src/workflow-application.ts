@@ -21,6 +21,7 @@ import {
 } from "./workflow-query-service.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import { validRepositorySpecPath } from "./workflow-create-validation.js";
+import { CreateRefusal } from "./workflow-create-errors.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -450,6 +451,12 @@ const WorkflowCreateDataSchema = Schema.Struct({
   cleanupWarnings: Schema.Array(Schema.String),
 });
 
+const WorkflowCreateErrorSchema = Schema.Struct({
+  code: Schema.Literals(["WRITE_REFUSED", "WRITE_FAILED"]),
+  message: Schema.String,
+  diagnostics: Schema.optionalKey(Schema.Array(WorkflowRepairDiagnosticSchema)),
+});
+
 const WorkflowErrorSchema = Schema.Struct({
   code: Schema.Literals([
     "INVALID_JSON",
@@ -707,7 +714,7 @@ const WorkflowCreatePlanErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowErrorSchema,
+  error: WorkflowCreateErrorSchema,
 });
 
 const WorkflowCreateEpicSuccessSchema = Schema.Struct({
@@ -725,7 +732,7 @@ const WorkflowCreateEpicErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowErrorSchema,
+  error: WorkflowCreateErrorSchema,
 });
 
 const WorkflowCreatePhaseSuccessSchema = Schema.Struct({
@@ -743,7 +750,7 @@ const WorkflowCreatePhaseErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowErrorSchema,
+  error: WorkflowCreateErrorSchema,
 });
 
 const WorkflowCreateTaskSuccessSchema = Schema.Struct({
@@ -761,7 +768,7 @@ const WorkflowCreateTaskErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowErrorSchema,
+  error: WorkflowCreateErrorSchema,
 });
 
 const WorkflowCreateSpecSuccessSchema = Schema.Struct({
@@ -779,7 +786,7 @@ const WorkflowCreateSpecErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowErrorSchema,
+  error: WorkflowCreateErrorSchema,
 });
 
 const WorkflowErrorResponseSchema = Schema.Struct({
@@ -940,8 +947,7 @@ export function createWorkflowApplicationService(
             data,
           });
         } catch (error) {
-          const refused =
-            error instanceof Error && error.name === "CreateRefusal";
+          const refused = error instanceof CreateRefusal;
           return checkedWorkflowResultFor(request, {
             ...envelope,
             op: request.op,
@@ -950,6 +956,9 @@ export function createWorkflowApplicationService(
             error: {
               code: refused ? "WRITE_REFUSED" : "WRITE_FAILED",
               message: errorMessage(error),
+              ...(refused && error.diagnostics.length > 0
+                ? { diagnostics: error.diagnostics }
+                : {}),
             },
           });
         }

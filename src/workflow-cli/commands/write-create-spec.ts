@@ -26,6 +26,11 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import type { WorkflowApplicationService } from "../../workflow-application.js";
 import { validRepositorySpecPath } from "../../workflow-create-validation.js";
+import {
+  CreateRefusal,
+  createIdentityMismatchDiagnostic,
+  writeCreateRefusalToStderr,
+} from "../../workflow-create-errors.js";
 
 const usage =
   "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]";
@@ -231,18 +236,6 @@ async function assertIndexState(
   }
 }
 
-function reportDiagnostics(diagnostics: readonly RepositoryDiagnostic[]): void {
-  const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
-  process.stderr.write(
-    `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
-      .map(
-        ({ filePath, line, code, message }) =>
-          `${filePath}:${line}: ${code}: ${message}`,
-      )
-      .join("\n")}\n`,
-  );
-}
-
 function artifactDiagnostics(
   discovery: RepositoryDiscovery,
   extra: readonly RepositoryDiagnostic[] = [],
@@ -274,7 +267,12 @@ function localDiagnostics(path: string, source: string) {
       ...(end === undefined ? {} : { end }),
     })),
   ];
-  return { model: analysis.model, diagnostics, formatted: analysis.formatted };
+  return {
+    model: analysis.model,
+    layout: analysis.layout,
+    diagnostics,
+    formatted: analysis.formatted,
+  };
 }
 
 async function transactionDirectory(
@@ -305,13 +303,6 @@ async function transactionDirectory(
   return missing ? [missing] : [];
 }
 
-class CreateRefusal extends Error {
-  constructor() {
-    super("Workflow artifact creation was refused.");
-    this.name = "CreateRefusal";
-  }
-}
-
 export async function createSpec(
   id: string,
   path: string,
@@ -324,8 +315,10 @@ export async function createSpec(
     async (context) => {
       const discovery = context.checkedSnapshot.discovery;
       if (!context.checkedSnapshot.result.ok) {
-        reportDiagnostics(context.checkedSnapshot.result.diagnostics);
-        throw new CreateRefusal();
+        throw new CreateRefusal(
+          undefined,
+          context.checkedSnapshot.result.diagnostics,
+        );
       }
       const index = await inspectIndex(root, discovery);
       const currentDiagnostics = artifactDiagnostics(
@@ -333,27 +326,39 @@ export async function createSpec(
         index.diagnostics,
       );
       if (currentDiagnostics.length) {
-        reportDiagnostics(currentDiagnostics);
-        throw new CreateRefusal();
+        throw new CreateRefusal(undefined, currentDiagnostics);
       }
       const idCollision = discovery.specs.find(
         ({ model }) => model.name === id,
       );
       if (idCollision) {
-        process.stderr.write(
-          `Conflict: spec ID ${id} already exists at ${idCollision.path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: spec ID ${id} already exists at ${idCollision.path}.`,
         );
-        throw new CreateRefusal();
       }
       const target = resolve(root, ...path.split("/"));
       if (await pathExists(target)) {
-        process.stderr.write(
-          `Conflict: spec path already exists at ${path}.\n`,
+        throw new CreateRefusal(
+          `Conflict: spec path already exists at ${path}.`,
         );
-        throw new CreateRefusal();
       }
 
       const parsed = localDiagnostics(path, source);
+      if (parsed.model.name && parsed.model.name !== id) {
+        const identityLine = parsed.layout.lines.find(({ content }) =>
+          new RegExp(`^spec\\s+${parsed.model.name}\\s*$`).test(content.trim()),
+        );
+        throw new CreateRefusal(undefined, [
+          createIdentityMismatchDiagnostic(
+            "Spec",
+            path,
+            id,
+            parsed.model.name,
+            identityLine?.number ?? 1,
+            identityLine?.span,
+          ),
+        ]);
+      }
       const content =
         parsed.diagnostics.length === 0 ? parsed.formatted! : source;
       const proposed: RepositoryDiscovery = {
@@ -387,8 +392,7 @@ export async function createSpec(
           assertIndexState(root, index.snapshot, indexContent),
         validate: async () => {
           if (proposedDiagnostics.length) {
-            reportDiagnostics(proposedDiagnostics);
-            throw new CreateRefusal();
+            throw new CreateRefusal(undefined, proposedDiagnostics);
           }
         },
         postcondition: async (_mutationContext, transaction) => {
@@ -522,6 +526,7 @@ export function makeCreateSpecCommand(
           Effect.match({
             onFailure: (error) => {
               if (error instanceof CreateRefusal) {
+                writeCreateRefusalToStderr(error);
                 state.exitCode = 1;
                 return;
               }
@@ -532,8 +537,11 @@ export function makeCreateSpecCommand(
             },
             onSuccess: (result) => {
               if (!result.ok) {
-                if (result.error.code !== "WRITE_REFUSED")
+                if (result.error.code === "WRITE_REFUSED") {
+                  writeCreateRefusalToStderr(result.error);
+                } else {
                   process.stderr.write(`${result.error.message}\n`);
+                }
                 state.exitCode = 1;
                 return;
               }

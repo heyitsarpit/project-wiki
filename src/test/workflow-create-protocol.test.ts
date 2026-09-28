@@ -343,6 +343,133 @@ test("malformed create requests fail before service execution", async (t) => {
   assert.equal(called, false);
 });
 
+test("create source identity mismatches return structured refusals without writes or stderr", async (t) => {
+  const cases = [
+    {
+      op: "write.create.plan",
+      requestId: "plan-id-mismatch",
+      input: {
+        id: "RequestedPlan",
+        source:
+          "plan ActualPlan\n    title Actual plan\n    goal\n        Preserve identity.\n",
+      },
+      target: "workflow/plans/RequestedPlan.plan",
+      diagnostic: {
+        code: "CREATE_ID_MISMATCH",
+        filePath: "workflow/plans/RequestedPlan.plan",
+        line: 1,
+        message:
+          "Source plan ID ActualPlan does not match request ID RequestedPlan.",
+        start: 0,
+        end: 15,
+      },
+    },
+    {
+      op: "write.create.epic",
+      requestId: "epic-id-mismatch",
+      input: {
+        id: "RequestedEpic",
+        source: "epic ActualEpic\n    title Actual epic\n    status active\n",
+      },
+      target: "workflow/tasks/RequestedEpic/epic.task",
+      diagnostic: {
+        code: "EPIC_ID_PATH_MISMATCH",
+        filePath: "workflow/tasks/RequestedEpic/epic.task",
+        line: 1,
+        message:
+          "Epic ID ActualEpic does not match its directory ID RequestedEpic.",
+        start: 0,
+        end: 15,
+      },
+    },
+    {
+      op: "write.create.spec",
+      requestId: "spec-id-mismatch",
+      input: {
+        id: "RequestedSpec",
+        path: "specs/RequestedSpec.spec",
+        source:
+          "spec ActualSpec\nstatus proposed\nbasis identity parity\nlocation src/workflow.ts\n",
+      },
+      target: "specs/RequestedSpec.spec",
+      diagnostic: {
+        code: "CREATE_ID_MISMATCH",
+        filePath: "specs/RequestedSpec.spec",
+        line: 1,
+        message:
+          "Source Spec ID ActualSpec does not match request ID RequestedSpec.",
+        start: 0,
+        end: 15,
+      },
+    },
+  ] as const;
+
+  for (const route of cases) {
+    await t.test(route.op, async (routeTest) => {
+      const repository = await makeRepository(
+        `workflow-create-identity-${route.op.split(".").at(-1)}-`,
+      );
+      routeTest.after(repository.cleanup);
+      let stderr = "";
+      const originalStderrWrite = process.stderr.write.bind(process.stderr);
+      process.stderr.write = ((chunk: string | Uint8Array) => {
+        stderr +=
+          typeof chunk === "string"
+            ? chunk
+            : Buffer.from(chunk).toString("utf8");
+        return true;
+      }) as typeof process.stderr.write;
+      let outcome;
+      try {
+        outcome = await runWorkflowJsonProtocol(
+          JSON.stringify({
+            version: 1,
+            op: route.op,
+            root: repository.root,
+            requestId: route.requestId,
+            input: route.input,
+          }),
+        );
+      } finally {
+        process.stderr.write = originalStderrWrite;
+      }
+
+      assert.equal(outcome.exitCode, 1);
+      assert.equal(stderr, "");
+      assert.equal(outcome.response.requestId, route.requestId);
+      assert.equal(outcome.response.ok, false);
+      assert.equal(
+        Result.isSuccess(
+          Schema.decodeUnknownResult(WorkflowResultSchema)(outcome.response),
+        ),
+        true,
+      );
+      assert.deepEqual(
+        (
+          outcome.response as unknown as {
+            error: { code: string; diagnostics: readonly unknown[] };
+          }
+        ).error,
+        {
+          code: "WRITE_REFUSED",
+          message: "Workflow artifact creation was refused.",
+          diagnostics: [route.diagnostic],
+        },
+      );
+      await assert.rejects(
+        readFile(join(repository.root, route.target), "utf8"),
+        {
+          code: "ENOENT",
+        },
+      );
+      assert.equal(
+        await readFile(join(repository.root, "spec.index"), "utf8"),
+        "",
+      );
+    });
+  }
+});
+
 test("create refusal preserves the repository without writing a partial artifact", async (t) => {
   const repository = await mkdtemp(
     join(tmpdir(), "workflow-create-refusal-protocol-"),
