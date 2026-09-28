@@ -977,22 +977,26 @@ function validateSpecWithAdmission(
 export function validateSpecProjection(
   layout: ParsedLayout,
   projection: unknown,
+  onSchemaDecode?: (kind: "spec") => void,
 ): {
   model: SpecModel;
   diagnostics: Diagnostic[];
 } {
   return validateSpecWithAdmission(
     layout,
-    decodeSpecModelProjection(projection),
+    decodeSpecModelProjection(projection, onSchemaDecode),
   );
 }
 
-export function validateSpec(layout: ParsedLayout): {
+export function validateSpec(
+  layout: ParsedLayout,
+  onSchemaDecode?: (kind: "spec") => void,
+): {
   model: SpecModel;
   diagnostics: Diagnostic[];
 } {
   return validateSpecWithAdmission(
     layout,
-    buildSpecModelWithDiagnostics(layout),
+    buildSpecModelWithDiagnostics(layout, onSchemaDecode),
   );
 }

@@ -719,7 +719,9 @@ function projectionName(projection: unknown): string {
 
 export function decodeSpecModelProjection(
   projection: unknown,
+  onSchemaDecode?: (kind: "spec") => void,
 ): SpecModelBuildResult {
+  onSchemaDecode?.("spec");
   const decoded = Schema.decodeUnknownResult(SpecModelSchema, {
     errors: "all",
   })(projection);
@@ -743,8 +745,9 @@ export function decodeSpecModelProjection(
 
 export function buildSpecModelWithDiagnostics(
   layout: ParsedLayout,
+  onSchemaDecode?: (kind: "spec") => void,
 ): SpecModelBuildResult {
-  return decodeSpecModelProjection(projectSpecModel(layout));
+  return decodeSpecModelProjection(projectSpecModel(layout), onSchemaDecode);
 }
 
 export function buildSpecModel(layout: ParsedLayout): SpecModel {

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import {
+  analyzeSpecArtifact,
   formatSpec,
   SpecSyntaxError,
   SpecValidationError,
@@ -38,6 +39,35 @@ test("every recoverable fixture has the same relative path under input and expec
     (await readdir(input)).sort(),
     (await readdir(expected)).sort(),
   );
+});
+
+test("the Spec codec analyzes a paired artifact once and preserves authored text", async () => {
+  const source = await readFile(
+    fixture("workflow-formatting", "input"),
+    "utf8",
+  );
+  const expected = await readFile(
+    fixture("workflow-formatting", "expected"),
+    "utf8",
+  );
+  let schemaDecodes = 0;
+
+  const analysis = analyzeSpecArtifact(source, {
+    onSchemaDecode: (kind) => {
+      assert.equal(kind, "spec");
+      schemaDecodes += 1;
+    },
+  });
+
+  assert.equal(schemaDecodes, 1);
+  assert.deepEqual(analysis.layout.syntaxIssues, []);
+  assert.deepEqual(analysis.diagnostics, []);
+  assert.equal(analysis.formatted, expected);
+  assert.deepEqual(analysis.model.operations[0]?.fields.get("argument"), [
+    "Plan and progress arrive at the call boundary.",
+    "The caller does not own executor state.",
+  ]);
+  assert.equal(formatSpec(analysis.formatted!), expected);
 });
 
 function semanticProjection(source: string) {

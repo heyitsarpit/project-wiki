@@ -27,6 +27,17 @@ export class SpecDocumentError extends Error {
   }
 }
 
+export interface SpecArtifactAnalysis {
+  readonly layout: ParsedLayout;
+  readonly model: SpecModel;
+  readonly diagnostics: readonly Diagnostic[];
+  readonly formatted: string | undefined;
+}
+
+export interface SpecArtifactCodecObserver {
+  readonly onSchemaDecode?: (kind: "spec") => void;
+}
+
 interface Field {
   readonly key: string;
   readonly value: string;
@@ -480,16 +491,39 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   return `${rendered.join("\n")}\n`;
 }
 
+function analyzeSpecLayout(
+  layout: ParsedLayout,
+  observer?: SpecArtifactCodecObserver,
+): SpecArtifactAnalysis {
+  const { model, diagnostics } = validateSpec(layout, observer?.onSchemaDecode);
+  const formatted =
+    layout.syntaxIssues.length === 0 && diagnostics.length === 0
+      ? canonicalize(layout, model)
+      : undefined;
+  return { layout, model, diagnostics, formatted };
+}
+
+function formattedSpec(analysis: SpecArtifactAnalysis): string {
+  if (analysis.layout.syntaxIssues.length)
+    throw new SpecSyntaxError(analysis.layout.syntaxIssues);
+  if (analysis.diagnostics.length)
+    throw new SpecValidationError(analysis.diagnostics);
+  return analysis.formatted!;
+}
+
+export function analyzeSpecArtifact(
+  source: string,
+  observer?: SpecArtifactCodecObserver,
+): SpecArtifactAnalysis {
+  return analyzeSpecLayout(parseLayout(source), observer);
+}
+
 export function formatLayout(layout: ParsedLayout): string {
-  if (layout.syntaxIssues.length)
-    throw new SpecSyntaxError(layout.syntaxIssues);
-  const { model, diagnostics } = validateSpec(layout);
-  if (diagnostics.length) throw new SpecValidationError(diagnostics);
-  return canonicalize(layout, model);
+  return formattedSpec(analyzeSpecLayout(layout));
 }
 
 export function formatSpec(source: string): string {
-  return formatLayout(parseLayout(source));
+  return formattedSpec(analyzeSpecArtifact(source));
 }
 
 export function formatDocument(document: SpecDocument): string {
