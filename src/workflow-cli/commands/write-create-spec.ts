@@ -5,18 +5,17 @@ import { dirname, resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/unstable/cli";
 
-import { applyFileTransaction } from "../../file-transaction.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "../../repository-mutation.js";
 import { analyzeSpecArtifact } from "../../formatter.js";
 import { buildRepositoryCheckResult } from "../../repository-check.js";
 import { compareRepositoryText } from "../../repository-order.js";
-import {
-  captureRepositorySourceSnapshot,
-  discoverRepository,
-  type RepositoryDiagnostic,
-  type RepositoryDiscovery,
+import type {
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
 } from "../../repository.js";
-import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
-import { withRepositoryLock } from "../../repository-lock.js";
 import {
   usageError,
   versionOrHelp,
@@ -306,42 +305,6 @@ function localDiagnostics(path: string, source: string) {
   return { model: analysis.model, diagnostics, formatted: analysis.formatted };
 }
 
-function sourceSnapshotAssertion(
-  root: string,
-  snapshot: RepositorySourceSnapshot,
-  targetPath: string,
-  targetContent: string,
-  indexSnapshot: IndexSnapshot,
-  updatedIndex: string,
-): () => Promise<void> {
-  const expectedContents = new Map(snapshot.contents);
-  const expectedPaths = snapshot.files.map(({ path }) => path);
-  return async () => {
-    const current = await captureRepositorySourceSnapshot(root);
-    const currentPaths = current.files.map(({ path }) => path);
-    const targetPresent = current.contents.has(targetPath);
-    const wanted = targetPresent
-      ? [...expectedPaths, targetPath].sort(compareRepositoryText)
-      : expectedPaths;
-    if (
-      currentPaths.length !== wanted.length ||
-      currentPaths.some((path, index) => path !== wanted[index])
-    ) {
-      throw new Error("Repository source inventory changed after preflight.");
-    }
-    for (const [path, content] of expectedContents) {
-      if (current.contents.get(path) !== content)
-        throw new Error(`Repository source changed after preflight: ${path}`);
-    }
-    if (targetPresent && current.contents.get(targetPath) !== targetContent) {
-      throw new Error(
-        `Repository source changed after preflight: ${targetPath}`,
-      );
-    }
-    await assertIndexState(root, indexSnapshot, updatedIndex);
-  };
-}
-
 async function transactionDirectory(
   root: string,
   targetPath: string,
@@ -372,83 +335,102 @@ async function transactionDirectory(
 
 class CreateRefusal extends Error {}
 
-async function createSpec(
+export async function createSpec(
   id: string,
   path: string,
   source: string,
   root: string,
+  observer?: RepositoryMutationObserver,
 ): Promise<{ readonly cleanupWarnings: readonly string[] }> {
-  return withRepositoryLock(root, async () => {
-    const snapshot = await captureRepositorySourceSnapshot(root);
-    const discovery = await discoverRepository(root, snapshot);
-    const index = await inspectIndex(root, discovery);
-    const currentDiagnostics = artifactDiagnostics(
-      discovery,
-      index.diagnostics,
-    );
-    if (currentDiagnostics.length) {
-      reportDiagnostics(currentDiagnostics);
-      throw new CreateRefusal();
-    }
-    const idCollision = discovery.specs.find(({ model }) => model.name === id);
-    if (idCollision) {
-      process.stderr.write(
-        `Conflict: spec ID ${id} already exists at ${idCollision.path}.\n`,
+  return executeRepositoryMutation(
+    root,
+    async (context) => {
+      const discovery = context.checkedSnapshot.discovery;
+      if (!context.checkedSnapshot.result.ok) {
+        reportDiagnostics(context.checkedSnapshot.result.diagnostics);
+        throw new CreateRefusal();
+      }
+      const index = await inspectIndex(root, discovery);
+      const currentDiagnostics = artifactDiagnostics(
+        discovery,
+        index.diagnostics,
       );
-      throw new CreateRefusal();
-    }
-    const target = resolve(root, ...path.split("/"));
-    if (await pathExists(target)) {
-      process.stderr.write(`Conflict: spec path already exists at ${path}.\n`);
-      throw new CreateRefusal();
-    }
+      if (currentDiagnostics.length) {
+        reportDiagnostics(currentDiagnostics);
+        throw new CreateRefusal();
+      }
+      const idCollision = discovery.specs.find(
+        ({ model }) => model.name === id,
+      );
+      if (idCollision) {
+        process.stderr.write(
+          `Conflict: spec ID ${id} already exists at ${idCollision.path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
+      const target = resolve(root, ...path.split("/"));
+      if (await pathExists(target)) {
+        process.stderr.write(
+          `Conflict: spec path already exists at ${path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
 
-    const parsed = localDiagnostics(path, source);
-    const content =
-      parsed.diagnostics.length === 0 ? parsed.formatted! : source;
-    const proposed: RepositoryDiscovery = {
-      ...discovery,
-      specs: [
-        ...discovery.specs,
-        { path, model: parsed.model, diagnostics: parsed.diagnostics },
-      ].sort((left, right) => compareRepositoryText(left.path, right.path)),
-    };
-    const proposedDiagnostics = artifactDiagnostics(proposed);
-    if (proposedDiagnostics.length) {
-      reportDiagnostics(proposedDiagnostics);
-      throw new CreateRefusal();
-    }
+      const parsed = localDiagnostics(path, source);
+      const content =
+        parsed.diagnostics.length === 0 ? parsed.formatted! : source;
+      const proposed: RepositoryDiscovery = {
+        ...discovery,
+        specs: [
+          ...discovery.specs,
+          { path, model: parsed.model, diagnostics: parsed.diagnostics },
+        ].sort((left, right) => compareRepositoryText(left.path, right.path)),
+      };
+      const proposedDiagnostics = artifactDiagnostics(proposed);
 
-    if (index.snapshot.kind !== "file") {
-      throw new Error("spec.index changed after preflight.");
-    }
-    const indexContent = Buffer.from(
-      `${proposed.specs.map(({ path: specPath }) => specPath).join("\n")}\n`,
-      "utf8",
-    ).toString("utf8");
-    const createDirectories = await transactionDirectory(root, path);
-    const assertReadSnapshot = sourceSnapshotAssertion(
-      root,
-      snapshot,
-      path,
-      content,
-      index.snapshot,
-      indexContent,
-    );
-    const transaction = await applyFileTransaction(
-      root,
-      [
-        { path, expected: null, content },
-        {
-          path: "spec.index",
-          expected: index.snapshot.bytes.toString("utf8"),
-          content: indexContent,
+      if (index.snapshot.kind !== "file") {
+        throw new Error("spec.index changed after preflight.");
+      }
+      const indexContent = Buffer.from(
+        `${proposed.specs.map(({ path: specPath }) => specPath).join("\n")}\n`,
+        "utf8",
+      ).toString("utf8");
+      const createDirectories = await transactionDirectory(root, path);
+      return {
+        changes: [
+          { path, expected: null, content },
+          {
+            path: "spec.index",
+            expected: index.snapshot.bytes.toString("utf8"),
+            content: indexContent,
+          },
+        ],
+        transactionOptions: { createDirectories },
+        assertReadSnapshot: () =>
+          assertIndexState(root, index.snapshot, indexContent),
+        validate: async () => {
+          if (proposedDiagnostics.length) {
+            reportDiagnostics(proposedDiagnostics);
+            throw new CreateRefusal();
+          }
         },
-      ],
-      { createDirectories, assertReadSnapshot },
-    );
-    return { cleanupWarnings: transaction.cleanupWarnings };
-  });
+        postcondition: async (_mutationContext, transaction) => {
+          const createdSpec = transaction.preview.some(
+            (change) => change.path === path && change.action === "create",
+          );
+          const updatedIndex = transaction.preview.some(
+            (change) =>
+              change.path === "spec.index" && change.action === "update",
+          );
+          if (!createdSpec || !updatedIndex) {
+            throw new Error(`Create postcondition failed for ${path}.`);
+          }
+          return { cleanupWarnings: transaction.cleanupWarnings };
+        },
+      };
+    },
+    observer ? { observer } : undefined,
+  );
 }
 
 export function makeCreateSpecCommand(state: CliExecutionState) {
