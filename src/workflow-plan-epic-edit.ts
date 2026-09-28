@@ -40,6 +40,12 @@ export interface WorkflowArtifactEditProposal<Model> {
   readonly model: Model;
 }
 
+/** Minimal T2D projection required by the source-edit proposal functions. */
+export type WorkflowArtifactEditAnalysis<Model> = Pick<
+  WorkflowArtifactAnalysis<Model>,
+  "layout" | "model" | "diagnostics" | "sourceFields"
+>;
+
 function editDiagnostic(
   filePath: string,
   code: string,
@@ -88,19 +94,19 @@ function makeProposal<Model>(
 }
 
 function sourceLine(
-  analysis: WorkflowArtifactAnalysis<unknown>,
+  analysis: WorkflowArtifactEditAnalysis<unknown>,
   field: WorkflowArtifactSourceField,
 ): SourceLine | undefined {
   return analysis.layout.lines[field.line - 1];
 }
 
 function sourceField(
-  analysis: WorkflowArtifactAnalysis<unknown>,
+  analysis: WorkflowArtifactEditAnalysis<unknown>,
   owner: "plan" | "epic",
   ownerId: string,
   name: string,
 ): WorkflowArtifactSourceField | undefined {
-  return analysis.sourceFields.find(
+  return analysis.sourceFields?.find(
     (field) =>
       field.owner === owner && field.ownerId === ownerId && field.name === name,
   );
@@ -127,7 +133,7 @@ function lineTerminatorEnd(source: string, line: SourceLine): number {
 
 function replaceMissingPlanStatus(
   source: string,
-  analysis: WorkflowArtifactAnalysis<PlanModel>,
+  analysis: WorkflowArtifactEditAnalysis<PlanModel>,
   title: WorkflowArtifactSourceField,
   value: string,
 ): SourceEdit | undefined {
@@ -143,7 +149,7 @@ function replaceMissingPlanStatus(
 
 function multilineEdit(
   source: string,
-  analysis: WorkflowArtifactAnalysis<unknown>,
+  analysis: WorkflowArtifactEditAnalysis<unknown>,
   location: WorkflowArtifactSourceField,
   field: "goal" | "description",
   value: string,
@@ -217,8 +223,31 @@ export function proposePlanEdit(
   fields: PlanEditFields,
 ): WorkflowArtifactEditProposal<PlanModel> {
   const initial = analyzePlanArtifact(source, filePath);
+  return proposePlanEditFromAnalysis(source, filePath, fields, initial);
+}
+
+/** Reuse a supplied T2D analysis; the source and analysis must describe the same bytes. */
+export function proposePlanEditFromAnalysis(
+  source: string,
+  filePath: string,
+  fields: PlanEditFields,
+  initial: WorkflowArtifactEditAnalysis<PlanModel>,
+): WorkflowArtifactEditProposal<PlanModel> {
   if (initial.diagnostics.length > 0)
     return refuse(filePath, initial.model, initial.diagnostics);
+  if (
+    initial.sourceFields === undefined ||
+    !sourceField(initial, "plan", initial.model.id, "title") ||
+    !sourceField(initial, "plan", initial.model.id, "goal")
+  ) {
+    return refuse(filePath, initial.model, [
+      editDiagnostic(
+        filePath,
+        "EDIT_SOURCE_FIELDS_MISSING",
+        "Plan field source metadata is unavailable; refusing the edit.",
+      ),
+    ]);
+  }
   if (
     [fields.title, fields.status].some(
       (value) => value !== undefined && /[\r\n]/.test(value),
@@ -274,8 +303,31 @@ export function proposeEpicEdit(
   fields: EpicEditFields,
 ): WorkflowArtifactEditProposal<EpicModel> {
   const initial = analyzeEpicArtifact(source, filePath);
+  return proposeEpicEditFromAnalysis(source, filePath, fields, initial);
+}
+
+/** Reuse a supplied T2D analysis; the source and analysis must describe the same bytes. */
+export function proposeEpicEditFromAnalysis(
+  source: string,
+  filePath: string,
+  fields: EpicEditFields,
+  initial: WorkflowArtifactEditAnalysis<EpicModel>,
+): WorkflowArtifactEditProposal<EpicModel> {
   if (initial.diagnostics.length > 0)
     return refuse(filePath, initial.model, initial.diagnostics);
+  if (
+    initial.sourceFields === undefined ||
+    !sourceField(initial, "epic", initial.model.id, "title") ||
+    !sourceField(initial, "epic", initial.model.id, "status")
+  ) {
+    return refuse(filePath, initial.model, [
+      editDiagnostic(
+        filePath,
+        "EDIT_SOURCE_FIELDS_MISSING",
+        "Epic field source metadata is unavailable; refusing the edit.",
+      ),
+    ]);
+  }
   if (
     [fields.title, fields.status].some(
       (value) => value !== undefined && /[\r\n]/.test(value),

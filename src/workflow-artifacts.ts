@@ -70,7 +70,7 @@ export interface WorkflowArtifactAnalysis<T> {
   readonly model: T;
   readonly diagnostics: readonly WorkflowArtifactDiagnostic[];
   readonly formatted: string | undefined;
-  readonly sourceFields: readonly WorkflowArtifactSourceField[];
+  readonly sourceFields?: readonly WorkflowArtifactSourceField[];
 }
 
 /** Codec-owned source location for a semantic artifact field. */
@@ -1816,7 +1816,9 @@ function analyzeWorkflowArtifact<T>(
     model: parsed.result.model,
     diagnostics,
     formatted: diagnostics.length === 0 ? formatArtifact(parsed) : undefined,
-    sourceFields: parsed.sourceFields ?? [],
+    ...(parsed.sourceFields === undefined
+      ? {}
+      : { sourceFields: parsed.sourceFields }),
   };
 }
 

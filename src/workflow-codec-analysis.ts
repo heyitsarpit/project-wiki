@@ -9,6 +9,7 @@ import {
   analyzePhaseTasksArtifact,
   analyzePlanArtifact,
   type WorkflowArtifactDiagnostic,
+  type WorkflowArtifactSourceField,
 } from "./workflow-artifacts.js";
 import type {
   EpicModel,
@@ -39,6 +40,7 @@ export interface WorkflowArtifactCodecAnalysis {
     | SpecDiagnostic
     | WorkflowArtifactDiagnostic
   )[];
+  readonly sourceFields?: readonly WorkflowArtifactSourceField[];
 }
 
 interface CachedArtifactAnalysis {
@@ -92,6 +94,9 @@ function decodeArtifact(
       model: result.model,
       layout: result.layout,
       diagnostics: result.diagnostics,
+      ...(result.sourceFields === undefined
+        ? {}
+        : { sourceFields: result.sourceFields }),
     };
   }
   if (extension === ".task" && basename(path) === "epic.task") {
@@ -101,6 +106,9 @@ function decodeArtifact(
       model: result.model,
       layout: result.layout,
       diagnostics: result.diagnostics,
+      ...(result.sourceFields === undefined
+        ? {}
+        : { sourceFields: result.sourceFields }),
     };
   }
   if (extension === ".task") {

@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  analyzeEpicArtifact,
+  analyzePlanArtifact,
+} from "../workflow-artifacts.js";
+import {
   proposeEpicEdit,
+  proposeEpicEditFromAnalysis,
   proposePlanEdit,
+  proposePlanEditFromAnalysis,
 } from "../workflow-plan-epic-edit.js";
 
 const planPath = "workflow/plans/Roadmap.plan";
@@ -117,6 +123,25 @@ test("Plan edit refuses invalid source and proposes no writes", () => {
   assert.deepEqual(result.changes, []);
 });
 
+test("Plan edit refuses when source field metadata is absent", () => {
+  const source = "plan Roadmap\ntitle Roadmap\ngoal\n    Goal\n";
+  const { sourceFields: _sourceFields, ...analysis } = analyzePlanArtifact(
+    source,
+    planPath,
+  );
+
+  const result = proposePlanEditFromAnalysis(
+    source,
+    planPath,
+    { title: "Changed" },
+    analysis,
+  );
+
+  assert.equal(result.accepted, false);
+  assert.deepEqual(result.changes, []);
+  assert.equal(result.diagnostics[0]?.code, "EDIT_SOURCE_FIELDS_MISSING");
+});
+
 test("Epic edit replaces multiline and relationship fields while preserving order", () => {
   const source = [
     "epic Roadmap",
@@ -224,6 +249,25 @@ test("Epic edit refuses invalid relationship direction with no proposed writes",
 
   assert.ok(result.diagnostics.length > 0);
   assert.deepEqual(result.changes, []);
+});
+
+test("Epic edit refuses when source field metadata is absent", () => {
+  const source = "epic Roadmap\ntitle Epic\nstatus active\n";
+  const { sourceFields: _sourceFields, ...analysis } = analyzeEpicArtifact(
+    source,
+    epicPath,
+  );
+
+  const result = proposeEpicEditFromAnalysis(
+    source,
+    epicPath,
+    { title: "Changed" },
+    analysis,
+  );
+
+  assert.equal(result.accepted, false);
+  assert.deepEqual(result.changes, []);
+  assert.equal(result.diagnostics[0]?.code, "EDIT_SOURCE_FIELDS_MISSING");
 });
 
 test("unchanged Plan and Epic fields produce no writes", () => {
