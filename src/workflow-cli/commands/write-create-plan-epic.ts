@@ -6,18 +6,16 @@ import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/unstable/cli";
 import type { Command as CliCommand } from "effect/unstable/cli/Command";
 
-import { applyFileTransaction } from "../../file-transaction.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "../../repository-mutation.js";
 import { buildRepositoryCheckResult } from "../../repository-check.js";
 import { compareRepositoryText } from "../../repository-order.js";
-import {
-  assertRepositorySourceSnapshot,
-  captureRepositorySourceSnapshot,
-  discoverRepository,
-  type RepositoryDiagnostic,
-  type RepositoryDiscovery,
+import type {
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
 } from "../../repository.js";
-import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
-import { withRepositoryLock } from "../../repository-lock.js";
 import {
   analyzeEpicArtifact,
   analyzePlanArtifact,
@@ -290,49 +288,6 @@ function reportDiagnostics(
   );
 }
 
-function sourceSnapshotAssertion(
-  root: string,
-  snapshot: RepositorySourceSnapshot,
-  targetPath: string,
-  targetContent: string,
-): () => Promise<void> {
-  const expected = new Map(snapshot.contents);
-  const expectedPaths = snapshot.files.map(({ path }) => path);
-  return async () => {
-    const targetExists = await pathExists(
-      resolve(root, ...targetPath.split("/")),
-    );
-    if (!targetExists) {
-      await assertRepositorySourceSnapshot(root, snapshot);
-      return;
-    }
-
-    // A create adds exactly one known candidate path. Compare the full candidate inventory and
-    // every pre-existing source byte, then admit the new path only with the staged content.
-    const current = await captureRepositorySourceSnapshot(root);
-    const currentPaths = current.files.map(({ path }) => path);
-    const wantedPaths = [...expectedPaths, targetPath].sort(
-      compareRepositoryText,
-    );
-    if (
-      currentPaths.length !== wantedPaths.length ||
-      currentPaths.some((path, index) => path !== wantedPaths[index])
-    ) {
-      throw new Error("Repository source inventory changed after preflight.");
-    }
-    for (const [path, content] of expected) {
-      if (current.contents.get(path) !== content) {
-        throw new Error(`Repository source changed after preflight: ${path}`);
-      }
-    }
-    if (current.contents.get(targetPath) !== targetContent) {
-      throw new Error(
-        `Repository source changed after preflight: ${targetPath}`,
-      );
-    }
-  };
-}
-
 async function transactionDirectory(
   root: string,
   targetPath: string,
@@ -369,11 +324,12 @@ async function transactionDirectory(
   return [parent];
 }
 
-async function createArtifact(
+export async function createArtifact(
   kind: Kind,
   id: string,
   source: string,
   root: string,
+  observer?: RepositoryMutationObserver,
 ): Promise<{
   readonly path: string;
   readonly cleanupWarnings: readonly string[];
@@ -383,118 +339,128 @@ async function createArtifact(
       ? `workflow/plans/${id}.plan`
       : `workflow/tasks/${id}/epic.task`;
 
-  return withRepositoryLock(root, async () => {
-    const snapshot = await captureRepositorySourceSnapshot(root);
-    const discovery = await discoverRepository(root, snapshot);
-    const index = await inspectSpecIndex(root, discovery);
-    const existingDiagnostics = artifactDiagnostics(
-      discovery,
-      index.diagnostics,
-    );
-    if (existingDiagnostics.length) {
-      reportDiagnostics(existingDiagnostics);
-      throw new CreateRefusal();
-    }
-
-    const existing =
-      kind === "plan"
-        ? discovery.plans.find(({ model }) => model.id === id)
-        : discovery.epics.find(({ model }) => model.id === id);
-    if (existing) {
-      process.stderr.write(
-        `Conflict: ${kind === "plan" ? "plan" : "Epic"} ID ${id} already exists at ${existing.path}.\n`,
+  return executeRepositoryMutation(
+    root,
+    async (context) => {
+      const discovery = context.checkedSnapshot.discovery;
+      if (!context.checkedSnapshot.result.ok) {
+        reportDiagnostics(context.checkedSnapshot.result.diagnostics);
+        throw new CreateRefusal();
+      }
+      const index = await inspectSpecIndex(root, discovery);
+      const existingDiagnostics = artifactDiagnostics(
+        discovery,
+        index.diagnostics,
       );
-      throw new CreateRefusal();
-    }
+      if (existingDiagnostics.length) {
+        reportDiagnostics(existingDiagnostics);
+        throw new CreateRefusal();
+      }
 
-    const target = resolve(root, ...path.split("/"));
-    if (kind === "epic" && (await pathExists(dirname(target)))) {
-      process.stderr.write(
-        `Conflict: Epic path already exists at workflow/tasks/${id}.\n`,
-      );
-      throw new CreateRefusal();
-    }
-    if (await pathExists(target)) {
-      process.stderr.write(
-        `Conflict: ${kind} path already exists at ${path}.\n`,
-      );
-      throw new CreateRefusal();
-    }
+      const existing =
+        kind === "plan"
+          ? discovery.plans.find(({ model }) => model.id === id)
+          : discovery.epics.find(({ model }) => model.id === id);
+      if (existing) {
+        process.stderr.write(
+          `Conflict: ${kind === "plan" ? "plan" : "Epic"} ID ${id} already exists at ${existing.path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
 
-    let proposed: RepositoryDiscovery;
-    let content: string;
-    if (kind === "plan") {
-      const parsed = analyzePlanArtifact(source, path);
-      content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
-      proposed = {
-        ...discovery,
-        plans: [
-          ...discovery.plans,
-          {
-            path,
-            model: parsed.model,
-            diagnostics: parsed.diagnostics.map(
-              ({ code, line, message, start, end }) => ({
-                filePath: path,
-                code,
-                line,
-                message,
-                ...(start === undefined ? {} : { start }),
-                ...(end === undefined ? {} : { end }),
-              }),
-            ),
-          },
-        ],
+      const target = resolve(root, ...path.split("/"));
+      if (kind === "epic" && (await pathExists(dirname(target)))) {
+        process.stderr.write(
+          `Conflict: Epic path already exists at workflow/tasks/${id}.\n`,
+        );
+        throw new CreateRefusal();
+      }
+      if (await pathExists(target)) {
+        process.stderr.write(
+          `Conflict: ${kind} path already exists at ${path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
+
+      let proposed: RepositoryDiscovery;
+      let content: string;
+      if (kind === "plan") {
+        const parsed = analyzePlanArtifact(source, path);
+        content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
+        proposed = {
+          ...discovery,
+          plans: [
+            ...discovery.plans,
+            {
+              path,
+              model: parsed.model,
+              diagnostics: parsed.diagnostics.map(
+                ({ code, line, message, start, end }) => ({
+                  filePath: path,
+                  code,
+                  line,
+                  message,
+                  ...(start === undefined ? {} : { start }),
+                  ...(end === undefined ? {} : { end }),
+                }),
+              ),
+            },
+          ],
+        };
+      } else {
+        const parsed = analyzeEpicArtifact(source, path);
+        content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
+        proposed = {
+          ...discovery,
+          epics: [
+            ...discovery.epics,
+            {
+              path,
+              model: parsed.model,
+              diagnostics: parsed.diagnostics.map(
+                ({ code, line, message, start, end }) => ({
+                  filePath: path,
+                  code,
+                  line,
+                  message,
+                  ...(start === undefined ? {} : { start }),
+                  ...(end === undefined ? {} : { end }),
+                }),
+              ),
+            },
+          ],
+        };
+      }
+
+      const proposedDiagnostics = artifactDiagnostics(
+        proposed,
+        index.diagnostics,
+      );
+      const createDirectories = await transactionDirectory(root, path);
+      return {
+        changes: [{ path, expected: null, content }],
+        transactionOptions: { createDirectories },
+        assertReadSnapshot: index.assertUnchanged,
+        validate: async () => {
+          if (proposedDiagnostics.length) {
+            reportDiagnostics(proposedDiagnostics);
+            throw new CreateRefusal();
+          }
+        },
+        postcondition: async (_mutationContext, transaction) => {
+          if (
+            !transaction.preview.some(
+              (entry) => entry.path === path && entry.action === "create",
+            )
+          ) {
+            throw new Error(`Create postcondition failed for ${path}.`);
+          }
+          return { path, cleanupWarnings: transaction.cleanupWarnings };
+        },
       };
-    } else {
-      const parsed = analyzeEpicArtifact(source, path);
-      content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
-      proposed = {
-        ...discovery,
-        epics: [
-          ...discovery.epics,
-          {
-            path,
-            model: parsed.model,
-            diagnostics: parsed.diagnostics.map(
-              ({ code, line, message, start, end }) => ({
-                filePath: path,
-                code,
-                line,
-                message,
-                ...(start === undefined ? {} : { start }),
-                ...(end === undefined ? {} : { end }),
-              }),
-            ),
-          },
-        ],
-      };
-    }
-
-    const proposedDiagnostics = artifactDiagnostics(
-      proposed,
-      index.diagnostics,
-    );
-    if (proposedDiagnostics.length) {
-      reportDiagnostics(proposedDiagnostics);
-      throw new CreateRefusal();
-    }
-
-    const createDirectories = await transactionDirectory(root, path);
-    const assertReadSnapshot = async () => {
-      await sourceSnapshotAssertion(root, snapshot, path, content)();
-      await index.assertUnchanged();
-    };
-    const transaction = await applyFileTransaction(
-      root,
-      [{ path, expected: null, content }],
-      {
-        createDirectories,
-        assertReadSnapshot,
-      },
-    );
-    return { path, cleanupWarnings: transaction.cleanupWarnings };
-  });
+    },
+    observer ? { observer } : undefined,
+  );
 }
 
 class CreateRefusal extends Error {
