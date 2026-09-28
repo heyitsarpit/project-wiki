@@ -46,6 +46,34 @@ test("format writes through the checked repository mutation lifecycle", async (t
   ]);
 });
 
+test("format refuses a spec.index change after checked admission", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-format-index-race-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const source = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
+  const target = join(root, "specs/Actor.spec");
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, source, "utf8");
+
+  let injected = false;
+  const format = formatWorkflowRepository(root, {
+    path: "specs/Actor.spec",
+    write: true,
+    assertReadSnapshot: async () => {
+      if (injected) return;
+      injected = true;
+      await writeFile(join(root, "spec.index"), "specs/External.spec\n");
+    },
+  });
+
+  await assert.rejects(format, /File changed after preflight: spec\.index/);
+  assert.equal(injected, true);
+  assert.equal(await readFile(target, "utf8"), source);
+  assert.equal(
+    await readFile(join(root, "spec.index"), "utf8"),
+    "specs/External.spec\n",
+  );
+});
+
 test("format repair surfaces injected backup cleanup warnings and retains the backup", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "workflow-format-cleanup-warning-"),
