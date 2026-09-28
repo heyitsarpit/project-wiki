@@ -1,4 +1,9 @@
-import { parseLayout, type ParsedLayout, type SourceLine } from "./parser.js";
+import {
+  parseLayout,
+  type ParsedLayout,
+  type SourceLine,
+  type SourceSpan,
+} from "./parser.js";
 import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
@@ -65,6 +70,18 @@ export interface WorkflowArtifactAnalysis<T> {
   readonly model: T;
   readonly diagnostics: readonly WorkflowArtifactDiagnostic[];
   readonly formatted: string | undefined;
+  readonly sourceFields: readonly WorkflowArtifactSourceField[];
+}
+
+/** Codec-owned source location for a semantic artifact field. */
+export interface WorkflowArtifactSourceField {
+  readonly owner: "plan" | "epic" | "phase" | "task";
+  readonly ownerId: string;
+  readonly name: string;
+  readonly line: number;
+  /** The full field, including an indented block when the field has one. */
+  readonly span: SourceSpan;
+  readonly valueSpan?: SourceSpan;
 }
 
 type PlanSection = "outcomes" | "decisions" | "constraints" | "questions";
@@ -137,6 +154,19 @@ interface InternalPlanResult {
   readonly result: WorkflowArtifactResult<PlanModel>;
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
   readonly layout: ParsedLayout;
+  readonly sourceFields: readonly WorkflowArtifactSourceField[];
+}
+
+function workflowFieldValueSpan(
+  line: SourceLine,
+  fieldName: string,
+): SourceSpan {
+  const nameOffset = line.content.indexOf(fieldName);
+  const afterName = nameOffset + fieldName.length;
+  const separatorLength =
+    /^[\t ]+/.exec(line.content.slice(afterName))?.[0].length ?? 0;
+  const start = line.contentSpan.start + afterName + separatorLength;
+  return { start, end: line.span.end };
 }
 
 function parsePlanInternal(
@@ -157,6 +187,7 @@ function parsePlanInternal(
   );
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
+  const sourceFields: WorkflowArtifactSourceField[] = [];
   const expectedPath = /^workflow\/plans\/([A-Za-z][A-Za-z0-9_-]*)\.plan$/;
   const pathId = expectedPath.exec(filePath)?.[1];
   if (!pathId) {
@@ -254,6 +285,15 @@ function parsePlanInternal(
       const value = fieldMatch?.[2] ?? "";
       if (name === "title") {
         title = value;
+        if (previous === undefined)
+          sourceFields.push({
+            owner: "plan",
+            ownerId: id,
+            name: "title",
+            line: line.number,
+            span: line.span,
+            valueSpan: workflowFieldValueSpan(line, name),
+          });
         formatRoles.set(line.number, {
           indentation: 0,
           content: `title   ${value}`.trimEnd(),
@@ -269,6 +309,15 @@ function parsePlanInternal(
         index += 1;
       } else if (name === "status") {
         status = value;
+        if (previous === undefined)
+          sourceFields.push({
+            owner: "plan",
+            ownerId: id,
+            name: "status",
+            line: line.number,
+            span: line.span,
+            valueSpan: workflowFieldValueSpan(line, name),
+          });
         formatRoles.set(line.number, {
           indentation: 0,
           content: `status  ${value}`.trimEnd(),
@@ -294,6 +343,21 @@ function parsePlanInternal(
           );
         const block = blockText(lines, index + 1, line.indentation.length + 4);
         goal = block.text;
+        if (previous === undefined) {
+          const lastBlockLine = block.lineNumbers.at(-1);
+          sourceFields.push({
+            owner: "plan",
+            ownerId: id,
+            name: "goal",
+            line: line.number,
+            span: {
+              start: line.span.start,
+              end: lastBlockLine
+                ? lines[lastBlockLine - 1]!.span.end
+                : line.span.end,
+            },
+          });
+        }
         for (const number of block.lineNumbers) {
           const blockLine = lines[number - 1]!;
           formatRoles.set(number, {
@@ -477,7 +541,12 @@ function parsePlanInternal(
         constraints: [],
         questions: [],
       };
-  return { result: { model, diagnostics }, formatRoles, layout };
+  return {
+    result: { model, diagnostics },
+    formatRoles,
+    layout,
+    sourceFields,
+  };
 }
 
 function formatParsedPlan(parsed: InternalPlanResult): string {
@@ -507,6 +576,7 @@ export function analyzePlanArtifact(
     model: parsed.result.model,
     diagnostics,
     formatted: diagnostics.length === 0 ? formatParsedPlan(parsed) : undefined,
+    sourceFields: parsed.sourceFields,
   };
 }
 
@@ -772,6 +842,7 @@ interface InternalArtifactResult<T> {
   readonly result: WorkflowArtifactResult<T>;
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
   readonly layout: ParsedLayout;
+  readonly sourceFields?: readonly WorkflowArtifactSourceField[];
 }
 
 function internalEpicTask(
@@ -792,6 +863,7 @@ function internalEpicTask(
   );
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
+  const sourceFields: WorkflowArtifactSourceField[] = [];
   const pathMatch =
     /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/epic\.task$/.exec(filePath);
   const pathId = pathMatch?.[1];
@@ -878,7 +950,8 @@ function internalEpicTask(
       index += 1;
       continue;
     }
-    if (seen.has(field.name))
+    const previous = seen.has(field.name);
+    if (previous)
       diagnostic(
         diagnostics,
         filePath,
@@ -894,6 +967,15 @@ function internalEpicTask(
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
+      if (!previous)
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "title",
+          line: line.number,
+          span: line.span,
+          valueSpan: workflowFieldValueSpan(line, field.name),
+        });
       formatRoles.set(line.number, {
         indentation: 0,
         content: alignedWorkflowField("title", field.value),
@@ -909,6 +991,15 @@ function internalEpicTask(
     } else if (field.name === "status") {
       statusCount += 1;
       status = field.value;
+      if (!previous)
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "status",
+          line: line.number,
+          span: line.span,
+          valueSpan: workflowFieldValueSpan(line, field.name),
+        });
       formatRoles.set(line.number, {
         indentation: 0,
         content: alignedWorkflowField("status", field.value),
@@ -932,6 +1023,21 @@ function internalEpicTask(
         );
       }
       description = field.value || block!.text;
+      if (!previous) {
+        const lastBlockLine = block!.lineNumbers.at(-1);
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "description",
+          line: line.number,
+          span: {
+            start: line.span.start,
+            end: lastBlockLine
+              ? lines[lastBlockLine - 1]!.span.end
+              : line.span.end,
+          },
+        });
+      }
       formatRoles.set(line.number, {
         indentation: 0,
         content: field.value
@@ -942,6 +1048,15 @@ function internalEpicTask(
       index = block!.next;
       continue;
     } else if (field.name === "blocked_by") {
+      if (!previous)
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "blocked_by",
+          line: line.number,
+          span: line.span,
+          valueSpan: workflowFieldValueSpan(line, field.name),
+        });
       formatRoles.set(line.number, {
         indentation: 0,
         content: alignedWorkflowField(
@@ -957,6 +1072,15 @@ function internalEpicTask(
         diagnostics,
       ) as WorkflowTaskReference[];
     } else {
+      if (!previous)
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "derives_from",
+          line: line.number,
+          span: line.span,
+          valueSpan: workflowFieldValueSpan(line, field.name),
+        });
       formatRoles.set(line.number, {
         indentation: 0,
         content: alignedWorkflowField(
@@ -1021,7 +1145,12 @@ function internalEpicTask(
         blockedBy: [],
         derivesFrom: [],
       };
-  return { result: { model, diagnostics }, formatRoles, layout };
+  return {
+    result: { model, diagnostics },
+    formatRoles,
+    layout,
+    sourceFields,
+  };
 }
 
 function dateIsValid(value: string): boolean {
@@ -1687,6 +1816,7 @@ function analyzeWorkflowArtifact<T>(
     model: parsed.result.model,
     diagnostics,
     formatted: diagnostics.length === 0 ? formatArtifact(parsed) : undefined,
+    sourceFields: parsed.sourceFields ?? [],
   };
 }
 
