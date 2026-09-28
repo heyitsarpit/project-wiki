@@ -854,7 +854,7 @@ interface InternalArtifactResult<T> {
   readonly result: WorkflowArtifactResult<T>;
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
   readonly layout: ParsedLayout;
-  readonly sourceFields?: readonly WorkflowArtifactSourceField[];
+  readonly sourceFields: readonly WorkflowArtifactSourceField[];
 }
 
 function internalEpicTask(
@@ -1744,6 +1744,7 @@ function internalPhaseTasks(
     );
 
   const tasks: TaskModel[] = [];
+  const sourceFields: WorkflowArtifactSourceField[] = [];
   const seenIds = new Set<string>();
   if (tasksIndex >= 0) {
     while (index < lines.length) {
@@ -1867,9 +1868,7 @@ function analyzeWorkflowArtifact<T>(
     model: parsed.result.model,
     diagnostics,
     formatted: diagnostics.length === 0 ? formatArtifact(parsed) : undefined,
-    ...(parsed.sourceFields === undefined
-      ? {}
-      : { sourceFields: parsed.sourceFields }),
+    sourceFields: parsed.sourceFields,
   };
 }
 

@@ -1,0 +1,946 @@
+import { applySourceEdits } from "./source-edits.js";
+import { parseDocument } from "./document.js";
+import { analyzeSpecArtifact, analyzeSpecDocument } from "./formatter.js";
+import { parseReferenceArray } from "./spec-references.js";
+import { validateRepository } from "./repository-graph.js";
+import type { FileChange } from "./file-transaction.js";
+import type {
+  RepositoryDiscovery,
+  RepositoryDiagnostic,
+} from "./repository.js";
+import type { SpecModel } from "./spec-model.js";
+import {
+  analyzeEpicArtifact,
+  analyzePhaseTasksArtifact,
+  type EpicModel,
+  type PhaseTasksModel,
+  type PlanModel,
+  type WorkflowArtifactAnalysis,
+  type WorkflowArtifactSourceField,
+  type TaskModel,
+} from "./workflow-artifacts.js";
+
+export type WorkflowLinkProposalKind =
+  | "parent"
+  | "blocked-by"
+  | "derives-from"
+  | "satisfies"
+  | "spec-trace";
+
+export type WorkflowLinkEndpoint =
+  | { readonly kind: "task"; readonly epicId: string; readonly taskId: string }
+  | { readonly kind: "epic"; readonly epicId: string }
+  | {
+      readonly kind: "plan";
+      readonly planId: string;
+      readonly objectId?: string;
+    }
+  | { readonly kind: "spec"; readonly specId: string };
+
+export interface WorkflowLinkProposalRequest {
+  readonly operation: "add" | "remove";
+  readonly kind: WorkflowLinkProposalKind;
+  readonly source: WorkflowLinkEndpoint;
+  readonly target: WorkflowLinkEndpoint;
+}
+
+/** Immutable inputs needed by the pure proposal builder. */
+export interface WorkflowLinkProposalContext {
+  /** Projected from the mutation coordinator's checked repository snapshot. */
+  readonly discovery: RepositoryDiscovery;
+  /** Exact bytes from that same captured source snapshot. */
+  readonly sources: ReadonlyMap<string, string>;
+}
+
+export interface WorkflowLinkProposalObserver {
+  readonly onLayoutParse?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+  readonly onSchemaDecode?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+}
+
+export interface WorkflowLinkProposalDiagnostic {
+  readonly code: string;
+  readonly filePath: string;
+  readonly line: number;
+  readonly message: string;
+}
+
+export type WorkflowLinkProposalResult =
+  | {
+      readonly kind: "proposed";
+      readonly changes: readonly [FileChange];
+      readonly diagnostics: readonly [];
+    }
+  | {
+      readonly kind: "refused";
+      readonly changes: readonly [];
+      readonly diagnostics: readonly WorkflowLinkProposalDiagnostic[];
+    };
+
+interface TaskSource {
+  readonly artifact: RepositoryDiscovery["phases"][number];
+  readonly task: TaskModel;
+}
+
+type Relation = "parent" | "blocked_by" | "derives_from" | "satisfies";
+
+function refusal(
+  _request: WorkflowLinkProposalRequest,
+  code: string,
+  message: string,
+  filePath = "",
+  line = 1,
+): WorkflowLinkProposalResult {
+  return {
+    kind: "refused",
+    changes: [],
+    diagnostics: [{ code, filePath, line, message }],
+  };
+}
+
+function taskSource(
+  discovery: RepositoryDiscovery,
+  epicId: string,
+  taskId: string,
+): TaskSource | undefined {
+  for (const artifact of discovery.phases) {
+    if (artifact.model.epicId !== epicId) continue;
+    const task = artifact.model.tasks.find(({ id }) => id === taskId);
+    if (task) return { artifact, task };
+  }
+  return undefined;
+}
+
+function endpointLabel(endpoint: WorkflowLinkEndpoint): string {
+  switch (endpoint.kind) {
+    case "task":
+      return `@task.${endpoint.epicId}.${endpoint.taskId}`;
+    case "epic":
+      return `@epic.${endpoint.epicId}`;
+    case "plan":
+      return `@plan.${endpoint.planId}${endpoint.objectId ? `.${endpoint.objectId}` : ""}`;
+    case "spec":
+      return `@spec.${endpoint.specId}`;
+  }
+}
+
+function targetReference(endpoint: WorkflowLinkEndpoint): string {
+  switch (endpoint.kind) {
+    case "task":
+      return `@task.${endpoint.epicId}.${endpoint.taskId}`;
+    case "plan":
+      return `@plan.${endpoint.planId}${endpoint.objectId ? `.${endpoint.objectId}` : ""}`;
+    case "epic":
+    case "spec":
+      throw new Error(`${endpoint.kind} is not a link target.`);
+  }
+}
+
+function findPlan(
+  discovery: RepositoryDiscovery,
+  planId: string,
+): RepositoryDiscovery["plans"][number] | undefined {
+  return discovery.plans.find(({ model }) => model.id === planId);
+}
+
+function planObjectExists(plan: PlanModel, objectId: string): boolean {
+  return [plan.outcomes, plan.decisions, plan.constraints, plan.questions].some(
+    (objects) => objects.some(({ id }) => id === objectId),
+  );
+}
+
+function endpointExists(
+  discovery: RepositoryDiscovery,
+  endpoint: WorkflowLinkEndpoint,
+): boolean {
+  switch (endpoint.kind) {
+    case "task":
+      return (
+        taskSource(discovery, endpoint.epicId, endpoint.taskId) !== undefined
+      );
+    case "epic":
+      return discovery.epics.some(({ model }) => model.id === endpoint.epicId);
+    case "plan": {
+      const plan = findPlan(discovery, endpoint.planId);
+      return Boolean(
+        plan &&
+        (endpoint.objectId === undefined ||
+          planObjectExists(plan.model, endpoint.objectId)),
+      );
+    }
+    case "spec":
+      return discovery.specs.some(
+        ({ model }) => model.name === endpoint.specId,
+      );
+  }
+}
+
+function acceptedDirection(request: WorkflowLinkProposalRequest): boolean {
+  const { kind, source, target } = request;
+  switch (kind) {
+    case "parent":
+      return source.kind === "task" && target.kind === "task";
+    case "blocked-by":
+      return (
+        (source.kind === "task" || source.kind === "epic") &&
+        target.kind === "task"
+      );
+    case "derives-from":
+      return (
+        (source.kind === "task" || source.kind === "epic") &&
+        target.kind === "plan"
+      );
+    case "satisfies":
+      return source.kind === "task" && target.kind === "plan";
+    case "spec-trace":
+      return (
+        source.kind === "spec" &&
+        (target.kind === "task" || target.kind === "plan")
+      );
+  }
+}
+
+function relationFor(kind: WorkflowLinkProposalKind): Relation | undefined {
+  switch (kind) {
+    case "parent":
+      return "parent";
+    case "blocked-by":
+      return "blocked_by";
+    case "derives-from":
+      return "derives_from";
+    case "satisfies":
+      return "satisfies";
+    case "spec-trace":
+      return undefined;
+  }
+}
+
+function taskReferences(
+  task: TaskModel,
+  relation: Relation,
+): readonly string[] {
+  switch (relation) {
+    case "parent":
+      return task.parent.map(
+        ({ epicId, taskId }) => `@task.${epicId}.${taskId}`,
+      );
+    case "blocked_by":
+      return task.blockedBy.map(
+        ({ epicId, taskId }) => `@task.${epicId}.${taskId}`,
+      );
+    case "derives_from":
+      return task.derivesFrom.map(
+        ({ planId, objectId }) =>
+          `@plan.${planId}${objectId ? `.${objectId}` : ""}`,
+      );
+    case "satisfies":
+      return task.satisfies.map(
+        ({ planId, objectId }) =>
+          `@plan.${planId}${objectId ? `.${objectId}` : ""}`,
+      );
+  }
+}
+
+function epicReferences(
+  epic: EpicModel,
+  relation: "blocked_by" | "derives_from",
+): readonly string[] {
+  return relation === "blocked_by"
+    ? epic.blockedBy.map(({ epicId, taskId }) => `@task.${epicId}.${taskId}`)
+    : epic.derivesFrom.map(
+        ({ planId, objectId }) =>
+          `@plan.${planId}${objectId ? `.${objectId}` : ""}`,
+      );
+}
+
+function arrayValue(references: readonly string[]): string {
+  return `[${references.join(", ")}]`;
+}
+
+type WorkflowSourceAnalysis = Pick<
+  WorkflowArtifactAnalysis<unknown>,
+  "layout" | "sourceFields"
+>;
+
+function sourceLineTerminatorEnd(source: string, end: number): number {
+  if (source.startsWith("\r\n", end)) return end + 2;
+  return source[end] === "\n" || source[end] === "\r" ? end + 1 : end;
+}
+
+function lineEnding(source: string): string {
+  return source.match(/\r\n|\n|\r/)?.[0] ?? "\n";
+}
+
+function appendFieldLine(
+  source: string,
+  offset: number,
+  indentation: string,
+  name: string,
+  value: string,
+): string {
+  const ending = lineEnding(source);
+  const startsAtLineBoundary =
+    offset === 0 || source[offset - 1] === "\n" || source[offset - 1] === "\r";
+  const prefix = startsAtLineBoundary ? "" : ending;
+  const suffix =
+    offset < source.length || source.endsWith("\n") || source.endsWith("\r")
+      ? ending
+      : "";
+  return applySourceEdits(source, [
+    {
+      start: offset,
+      end: offset,
+      replacement: `${prefix}${indentation}${name} ${value}${suffix}`,
+    },
+  ]);
+}
+
+function preserveGroupReferenceValue(
+  source: string,
+  field: WorkflowArtifactSourceField,
+  references: readonly string[],
+): string {
+  if (!field.valueSpan) return arrayValue(references);
+  const value = source.slice(field.valueSpan.start, field.valueSpan.end).trim();
+  const open = value.indexOf(".{");
+  const close = open < 0 ? -1 : value.indexOf("}", open + 2);
+  if (open < 0 || close !== value.length - 1) return arrayValue(references);
+  const group = value.slice(0, close + 1);
+  if (!parseReferenceArray(group)) return arrayValue(references);
+  const prefix = group.slice(0, open);
+  const grouped = references.filter((reference) =>
+    reference.startsWith(`${prefix}.`),
+  );
+  if (!grouped.length) return arrayValue(references);
+  const memberText = grouped
+    .map((reference) => reference.slice(prefix.length + 1))
+    .join(", ");
+  const replacementGroup = `${prefix}.{${memberText}}`;
+  const remaining = references.filter(
+    (reference) => !reference.startsWith(`${prefix}.`),
+  );
+  return remaining.length
+    ? `[${replacementGroup}, ${remaining.join(", ")}]`
+    : replacementGroup;
+}
+
+function editWorkflowSourceField(
+  source: string,
+  analysis: WorkflowSourceAnalysis,
+  owner: WorkflowArtifactSourceField["owner"],
+  ownerId: string,
+  name: string,
+  references: readonly string[],
+  appendBeforeLine?: number,
+): string {
+  const fields =
+    analysis.sourceFields?.filter(
+      (field) => field.owner === owner && field.ownerId === ownerId,
+    ) ?? [];
+  const existing = fields.find((field) => field.name === name);
+  if (existing) {
+    if (references.length === 0) {
+      return applySourceEdits(source, [
+        {
+          start: existing.span.start,
+          end: sourceLineTerminatorEnd(source, existing.span.end),
+          replacement: "",
+        },
+      ]);
+    }
+    if (!existing.valueSpan)
+      throw new Error(`Missing value span for ${owner} ${ownerId} ${name}.`);
+    return applySourceEdits(source, [
+      {
+        ...existing.valueSpan,
+        replacement: preserveGroupReferenceValue(source, existing, references),
+      },
+    ]);
+  }
+
+  const firstField = fields[0];
+  const firstLine = firstField
+    ? analysis.layout.lines.find(({ number }) => number === firstField.line)
+    : undefined;
+  if (!firstLine)
+    throw new Error(`Missing codec source fields for ${owner} ${ownerId}.`);
+  const indentation = firstLine.indentation;
+  const before = appendBeforeLine
+    ? analysis.layout.lines.find(({ number }) => number === appendBeforeLine)
+        ?.span.start
+    : undefined;
+  return appendFieldLine(
+    source,
+    before ?? source.length,
+    indentation,
+    name,
+    arrayValue(references),
+  );
+}
+
+function applyTaskLink(
+  source: string,
+  filePath: string,
+  task: TaskModel,
+  relation: Relation,
+  references: readonly string[],
+  observer?: WorkflowLinkProposalObserver,
+):
+  | { readonly content: string; readonly model: PhaseTasksModel }
+  | WorkflowLinkProposalDiagnostic {
+  const workflowObserver = observer
+    ? {
+        onLayoutParse: (kind: "plan" | "epic" | "phase-tasks") =>
+          observer.onLayoutParse?.(kind),
+        onSchemaDecode: (kind: "plan" | "epic" | "phase-tasks") =>
+          observer.onSchemaDecode?.(kind),
+      }
+    : undefined;
+  const analysis = analyzePhaseTasksArtifact(
+    source,
+    filePath,
+    workflowObserver,
+  );
+  if (analysis.diagnostics.length) {
+    const first = analysis.diagnostics[0];
+    return {
+      code: first?.code ?? "LINK_ARTIFACT_INVALID",
+      filePath,
+      line: first?.line ?? task.line,
+      message: first?.message ?? `Cannot analyze ${filePath}.`,
+    };
+  }
+  const sourceTask = analysis.model.tasks.find(({ id }) => id === task.id);
+  if (!sourceTask) {
+    return {
+      code: "LINK_SOURCE_NOT_FOUND",
+      filePath,
+      line: task.line,
+      message: `Task ${task.id} is missing from captured source bytes.`,
+    };
+  }
+  const nextTaskLine = analysis.model.tasks
+    .filter(({ line }) => line > sourceTask.line)
+    .map(({ line }) => line)
+    .sort((left, right) => left - right)[0];
+  const candidate = editWorkflowSourceField(
+    source,
+    analysis,
+    "task",
+    task.id,
+    relation,
+    references,
+    nextTaskLine,
+  );
+  const changed = analyzePhaseTasksArtifact(
+    candidate,
+    filePath,
+    workflowObserver,
+  );
+  if (changed.diagnostics.length) {
+    const first = changed.diagnostics[0];
+    return {
+      code: first?.code ?? "LINK_ARTIFACT_INVALID",
+      filePath,
+      line: first?.line ?? task.line,
+      message: first?.message ?? `Cannot analyze proposed ${filePath}.`,
+    };
+  }
+  return {
+    content: candidate,
+    model: changed.model,
+  };
+}
+
+function applyEpicLink(
+  source: string,
+  filePath: string,
+  epic: EpicModel,
+  relation: "blocked_by" | "derives_from",
+  references: readonly string[],
+  observer?: WorkflowLinkProposalObserver,
+):
+  | { readonly content: string; readonly model: EpicModel }
+  | WorkflowLinkProposalDiagnostic {
+  const workflowObserver = observer
+    ? {
+        onLayoutParse: (kind: "plan" | "epic" | "phase-tasks") =>
+          observer.onLayoutParse?.(kind),
+        onSchemaDecode: (kind: "plan" | "epic" | "phase-tasks") =>
+          observer.onSchemaDecode?.(kind),
+      }
+    : undefined;
+  const analysis = analyzeEpicArtifact(source, filePath, workflowObserver);
+  if (analysis.diagnostics.length) {
+    const first = analysis.diagnostics[0];
+    return {
+      code: first?.code ?? "LINK_ARTIFACT_INVALID",
+      filePath,
+      line: first?.line ?? epic.line,
+      message: first?.message ?? `Cannot analyze ${filePath}.`,
+    };
+  }
+  const candidate = editWorkflowSourceField(
+    source,
+    analysis,
+    "epic",
+    epic.id,
+    relation,
+    references,
+  );
+  const changed = analyzeEpicArtifact(candidate, filePath, workflowObserver);
+  if (changed.diagnostics.length) {
+    const first = changed.diagnostics[0];
+    return {
+      code: first?.code ?? "LINK_ARTIFACT_INVALID",
+      filePath,
+      line: first?.line ?? epic.line,
+      message: first?.message ?? `Cannot analyze proposed ${filePath}.`,
+    };
+  }
+  return {
+    content: candidate,
+    model: changed.model,
+  };
+}
+
+type LinkSpecAnalysis =
+  | ReturnType<typeof analyzeSpecArtifact>
+  | ReturnType<typeof analyzeSpecDocument>;
+
+type SpecSourceNode = SpecModel["roots"][number];
+
+function sourceFieldName(node: SpecSourceNode): string {
+  const content = node.content.trimStart();
+  const separator = content.search(/\s/);
+  return separator < 0 ? content : content.slice(0, separator);
+}
+
+function sourceLineEdits(
+  source: string,
+  node: SpecSourceNode,
+): {
+  readonly start: number;
+  readonly end: number;
+  readonly replacement: "";
+}[] {
+  if (!node.span)
+    throw new Error(`Missing source span for Spec line ${node.line}.`);
+  return [
+    {
+      start: node.span.start,
+      end: sourceLineTerminatorEnd(source, node.span.end),
+      replacement: "",
+    },
+    ...node.children.flatMap((child) => sourceLineEdits(source, child)),
+  ];
+}
+
+function editSpecDerivesFrom(
+  source: string,
+  analysis: LinkSpecAnalysis,
+  references: readonly string[],
+): string {
+  const fields = analysis.model.roots
+    .filter((node) => sourceFieldName(node) === "derives_from")
+    .sort((left, right) => left.line - right.line);
+  if (fields.length === 0) {
+    const sectionLine = analysis.model.sections
+      .map(({ line }) => line)
+      .sort((left, right) => left - right)[0];
+    const section = sectionLine
+      ? analysis.layout.lines.find(({ number }) => number === sectionLine)
+      : undefined;
+    const bodyEnd =
+      analysis.layout.sourceOffset + analysis.layout.source.length;
+    return appendFieldLine(
+      source,
+      section?.span.start ?? bodyEnd,
+      "",
+      "derives_from",
+      arrayValue(references),
+    );
+  }
+
+  const first = fields[0]!;
+  if (!first.contentSpan)
+    throw new Error(`Missing derives_from source span on line ${first.line}.`);
+  const edits = [
+    {
+      ...first.contentSpan,
+      replacement: `derives_from ${arrayValue(references)}`,
+    },
+    ...first.children.flatMap((child) => sourceLineEdits(source, child)),
+    ...fields.slice(1).flatMap((field) => sourceLineEdits(source, field)),
+  ];
+  return applySourceEdits(source, edits);
+}
+
+function analyzeLinkSpecArtifact(
+  source: string,
+  filePath: string,
+  observer?: WorkflowLinkProposalObserver,
+): LinkSpecAnalysis {
+  const specObserver = {
+    filePath,
+    onSchemaDecode: observer
+      ? (_kind: "spec") => observer.onSchemaDecode?.("spec")
+      : undefined,
+  };
+  const onLayoutParse = observer
+    ? () => observer.onLayoutParse?.("spec")
+    : undefined;
+  if (filePath.endsWith(".md")) {
+    const document = parseDocument(source, "markdown", onLayoutParse);
+    return analyzeSpecDocument(document, specObserver);
+  }
+  return analyzeSpecArtifact(source, {
+    ...specObserver,
+    onLayoutParse,
+  });
+}
+
+function applySpecLink(
+  source: string,
+  filePath: string,
+  references: readonly string[],
+  observer?: WorkflowLinkProposalObserver,
+):
+  | { readonly content: string; readonly model: SpecModel }
+  | WorkflowLinkProposalDiagnostic {
+  const analysis = analyzeLinkSpecArtifact(source, filePath, observer);
+  if (analysis.diagnostics.length) {
+    const first = analysis.diagnostics[0];
+    return {
+      code: first?.code ?? "LINK_ARTIFACT_INVALID",
+      filePath,
+      line: first?.line ?? 1,
+      message: first?.message ?? `Cannot analyze ${filePath}.`,
+    };
+  }
+  const candidate = editSpecDerivesFrom(source, analysis, references);
+  const changed = analyzeLinkSpecArtifact(candidate, filePath, observer);
+  if (changed.diagnostics.length) {
+    const first = changed.diagnostics[0];
+    return {
+      code: first?.code ?? "LINK_ARTIFACT_INVALID",
+      filePath,
+      line: first?.line ?? 1,
+      message: first?.message ?? `Cannot analyze proposed ${filePath}.`,
+    };
+  }
+  return {
+    content: candidate,
+    model: changed.model,
+  };
+}
+
+function withPhase(
+  discovery: RepositoryDiscovery,
+  path: string,
+  model: PhaseTasksModel,
+): RepositoryDiscovery {
+  return {
+    ...discovery,
+    phases: discovery.phases.map((artifact) =>
+      artifact.path !== path ? artifact : { ...artifact, model },
+    ),
+  };
+}
+
+function withEpic(
+  discovery: RepositoryDiscovery,
+  path: string,
+  transform: (epic: EpicModel) => EpicModel,
+): RepositoryDiscovery {
+  return {
+    ...discovery,
+    epics: discovery.epics.map((artifact) =>
+      artifact.path === path
+        ? { ...artifact, model: transform(artifact.model) }
+        : artifact,
+    ),
+  };
+}
+
+function withSpec(
+  discovery: RepositoryDiscovery,
+  path: string,
+  model: SpecModel,
+): RepositoryDiscovery {
+  return {
+    ...discovery,
+    specs: discovery.specs.map((artifact) =>
+      artifact.path === path ? { ...artifact, model } : artifact,
+    ),
+  };
+}
+
+function asProposalDiagnostic(
+  diagnostic: RepositoryDiagnostic,
+): WorkflowLinkProposalDiagnostic {
+  return {
+    code: diagnostic.code,
+    filePath: diagnostic.filePath,
+    line: diagnostic.line,
+    message: diagnostic.message,
+  };
+}
+
+/** Build one source edit from checked discovery and captured bytes; perform no I/O or writes. */
+export function buildWorkflowLinkProposal(
+  context: WorkflowLinkProposalContext,
+  request: WorkflowLinkProposalRequest,
+  observer?: WorkflowLinkProposalObserver,
+): WorkflowLinkProposalResult {
+  if (!acceptedDirection(request)) {
+    return refusal(
+      request,
+      "LINK_DIRECTION",
+      `Link ${request.kind} cannot run from ${request.source.kind} to ${request.target.kind}.`,
+    );
+  }
+
+  if (!endpointExists(context.discovery, request.source)) {
+    return refusal(
+      request,
+      "LINK_SOURCE_NOT_FOUND",
+      `Link source ${endpointLabel(request.source)} does not resolve.`,
+    );
+  }
+  if (
+    request.kind === "satisfies" &&
+    request.target.kind === "plan" &&
+    request.target.objectId === undefined
+  ) {
+    return refusal(
+      request,
+      "LINK_SATISFIES_OUTCOME_REQUIRED",
+      "A satisfies link must target one Plan outcome.",
+    );
+  }
+  if (request.kind === "satisfies" && request.target.kind === "plan") {
+    const target = request.target;
+    const plan = findPlan(context.discovery, target.planId)?.model;
+    if (plan && !plan.outcomes.some(({ id }) => id === target.objectId)) {
+      return refusal(
+        request,
+        "LINK_SATISFIES_OUTCOME",
+        "A satisfies link must target an existing outcome object.",
+      );
+    }
+  }
+  if (!endpointExists(context.discovery, request.target)) {
+    return refusal(
+      request,
+      "LINK_TARGET_NOT_FOUND",
+      `Link target ${endpointLabel(request.target)} does not resolve.`,
+    );
+  }
+
+  if (request.kind === "parent") {
+    const source = request.source;
+    const target = request.target;
+    if (source.kind !== "task" || target.kind !== "task")
+      throw new Error("Unreachable link direction.");
+    if (source.epicId !== target.epicId) {
+      return refusal(
+        request,
+        "LINK_PARENT_EPIC",
+        "A task parent must belong to the same Epic.",
+      );
+    }
+    if (source.epicId === target.epicId && source.taskId === target.taskId) {
+      return refusal(
+        request,
+        "LINK_SELF_PARENT",
+        "A task cannot parent itself.",
+      );
+    }
+  }
+
+  const relation = relationFor(request.kind);
+  let targetPath: string;
+  let existingReferences: readonly string[];
+  let line = 1;
+  let apply: (
+    references: readonly string[],
+  ) =>
+    | { readonly content: string; readonly discovery: RepositoryDiscovery }
+    | WorkflowLinkProposalDiagnostic;
+
+  if (request.kind === "spec-trace") {
+    if (request.source.kind !== "spec")
+      throw new Error("Unreachable link direction.");
+    const specId = request.source.specId;
+    const artifact = context.discovery.specs.find(
+      ({ model }) => model.name === specId,
+    )!;
+    targetPath = artifact.path;
+    line = artifact.model.lines[0]?.number ?? 1;
+    existingReferences = artifact.model.header.derivesFrom;
+    apply = (references) => {
+      const source = context.sources.get(targetPath);
+      if (source === undefined) {
+        return {
+          code: "LINK_SOURCE_BYTES_MISSING",
+          filePath: targetPath,
+          line,
+          message: `Captured source bytes are missing for ${targetPath}.`,
+        };
+      }
+      const updated = applySpecLink(source, targetPath, references, observer);
+      if ("code" in updated) return updated;
+      return {
+        content: updated.content,
+        discovery: withSpec(context.discovery, targetPath, updated.model),
+      };
+    };
+  } else if (request.source.kind === "task") {
+    const epicId = request.source.epicId;
+    const taskId = request.source.taskId;
+    const source = taskSource(context.discovery, epicId, taskId)!;
+    const path = source.artifact.path;
+    const task = source.task;
+    const taskRelation = relation!;
+    targetPath = path;
+    line = task.line;
+    existingReferences = taskReferences(task, taskRelation);
+    apply = (references) => {
+      const bytes = context.sources.get(path);
+      if (bytes === undefined) {
+        return {
+          code: "LINK_SOURCE_BYTES_MISSING",
+          filePath: path,
+          line,
+          message: `Captured source bytes are missing for ${path}.`,
+        };
+      }
+      const updated = applyTaskLink(
+        bytes,
+        path,
+        task,
+        taskRelation,
+        references,
+        observer,
+      );
+      if ("code" in updated) return updated;
+      return {
+        content: updated.content,
+        discovery: withPhase(context.discovery, path, updated.model),
+      };
+    };
+  } else if (request.source.kind === "epic") {
+    const epicId = request.source.epicId;
+    const artifact = context.discovery.epics.find(
+      ({ model }) => model.id === epicId,
+    )!;
+    if (relation !== "blocked_by" && relation !== "derives_from")
+      throw new Error("Unreachable Epic link relation.");
+    targetPath = artifact.path;
+    line = artifact.model.line;
+    existingReferences = epicReferences(artifact.model, relation);
+    apply = (references) => {
+      const bytes = context.sources.get(targetPath);
+      if (bytes === undefined) {
+        return {
+          code: "LINK_SOURCE_BYTES_MISSING",
+          filePath: targetPath,
+          line,
+          message: `Captured source bytes are missing for ${targetPath}.`,
+        };
+      }
+      const updated = applyEpicLink(
+        bytes,
+        targetPath,
+        artifact.model,
+        relation,
+        references,
+        observer,
+      );
+      if ("code" in updated) return updated;
+      return {
+        content: updated.content,
+        discovery: withEpic(context.discovery, targetPath, () => updated.model),
+      };
+    };
+  } else {
+    throw new Error("Unreachable link source kind.");
+  }
+
+  const reference = targetReference(request.target);
+  const hasReference = existingReferences.includes(reference);
+  if (request.operation === "add" && hasReference) {
+    return refusal(
+      request,
+      "LINK_ALREADY_EXISTS",
+      `Link ${request.kind} from ${endpointLabel(request.source)} to ${reference} already exists.`,
+      targetPath,
+      line,
+    );
+  }
+  if (request.operation === "remove" && !hasReference) {
+    return refusal(
+      request,
+      "LINK_NOT_FOUND",
+      `Link ${request.kind} from ${endpointLabel(request.source)} to ${reference} does not exist.`,
+      targetPath,
+      line,
+    );
+  }
+
+  let references: string[];
+  if (request.operation === "add") {
+    if (request.kind === "parent" && existingReferences.length > 0) {
+      return refusal(
+        request,
+        "TASK_PARENT_CARDINALITY",
+        "A task may have at most one parent.",
+        targetPath,
+        line,
+      );
+    }
+    references = [...existingReferences, reference];
+  } else {
+    references = existingReferences.filter(
+      (existing) => existing !== reference,
+    );
+  }
+
+  const candidate = apply(references);
+  if ("code" in candidate) {
+    return {
+      kind: "refused",
+      changes: [],
+      diagnostics: [candidate],
+    };
+  }
+
+  const graphDiagnostics = validateRepository(candidate.discovery);
+  if (graphDiagnostics.length > 0) {
+    return {
+      kind: "refused",
+      changes: [],
+      diagnostics: graphDiagnostics.map(asProposalDiagnostic),
+    };
+  }
+
+  const expected = context.sources.get(targetPath);
+  if (expected === undefined) {
+    return refusal(
+      request,
+      "LINK_SOURCE_BYTES_MISSING",
+      `Captured source bytes are missing for ${targetPath}.`,
+      targetPath,
+      line,
+    );
+  }
+  return {
+    kind: "proposed",
+    changes: [{ path: targetPath, expected, content: candidate.content }],
+    diagnostics: [],
+  };
+}
