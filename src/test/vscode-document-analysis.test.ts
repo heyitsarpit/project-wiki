@@ -356,6 +356,67 @@ test("workflow brace groups keep member targets and source ranges distinct", () 
   );
 });
 
+test("Plan derives_from brace groups retain decision and constraint member ranges", () => {
+  const group = "@plan.RebuildWorkflow.{D1,C1}";
+  const source = [
+    "phase P1",
+    "    title Plan group source",
+    "    tasks",
+    "        T1",
+    "            title Source task",
+    "            status open",
+    "            priority high",
+    `            derives_from ${group}`,
+    "",
+  ].join("\n");
+  const line = source.split("\n")[7]!;
+  const groupStart = line.indexOf(group);
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
+    path: "workflow/tasks/RebuildWorkflow/P1.task",
+    version: 1,
+    source,
+  });
+
+  assert.deepEqual(
+    analysis.references.map(({ target, range }) => ({
+      target: target.target,
+      objectId: target.objectId,
+      artifactKind: target.artifactKind,
+      start: range.start,
+      end: range.end,
+    })),
+    [
+      {
+        target: "@plan.RebuildWorkflow.D1",
+        objectId: "D1",
+        artifactKind: "plan",
+        start: {
+          line: 7,
+          character: groupStart + group.indexOf("D1"),
+        },
+        end: {
+          line: 7,
+          character: groupStart + group.indexOf("D1") + 2,
+        },
+      },
+      {
+        target: "@plan.RebuildWorkflow.C1",
+        objectId: "C1",
+        artifactKind: "plan",
+        start: {
+          line: 7,
+          character: groupStart + group.indexOf("C1"),
+        },
+        end: {
+          line: 7,
+          character: groupStart + group.indexOf("C1") + 2,
+        },
+      },
+    ],
+  );
+});
+
 test("all artifact codecs parse and decode once per document version", async () => {
   const fixtureRoot = fileURLToPath(
     new URL("../../test/fixtures/vscode/input/semantic/", import.meta.url),

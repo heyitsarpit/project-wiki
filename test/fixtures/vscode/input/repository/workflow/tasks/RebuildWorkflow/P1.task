@@ -16,5 +16,6 @@ phase P1
             title Grouped reference source
             status open
             priority low
+            derives_from @plan.RebuildWorkflow.{D1,C1}
             parent [@T1B]
             blocked_by [@task.RebuildWorkflow.{T1A,T1B}]

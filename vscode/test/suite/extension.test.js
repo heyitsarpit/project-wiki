@@ -187,6 +187,40 @@ suite("Workflow language support", () => {
       assert.equal(definition.range.end.line, targetLine);
       assert.equal(definition.range.end.character, targetStart + member.length);
     }
+
+    const planGroup = "@plan.RebuildWorkflow.{D1,C1}";
+    const planPath = path.join(
+      workspace.uri.fsPath,
+      "workflow/plans/RebuildWorkflow.plan",
+    );
+    const plan = await vscode.workspace.openTextDocument(planPath);
+    for (const [member, content] of [
+      ["D1", "D1 Keep decision links addressable."],
+      ["C1", "C1 Keep constraint links addressable."],
+    ]) {
+      const hover = await hoverAt(task, planGroup, member);
+      assert.ok(
+        hover.includes(content),
+        `Plan brace-group hover for ${member} contains its authored target content`,
+      );
+      assert.ok(
+        hover.includes(`${member} content is available on hover.`),
+        `Plan brace-group hover for ${member} contains its nested authored content`,
+      );
+      const definition = await definitionAt(task, planGroup, member);
+      assert.equal(definition.path, planPath);
+      const targetLine = plan
+        .getText()
+        .split(/\r?\n/)
+        .findIndex((line) => line.trim().startsWith(`${member} `));
+      assert.notEqual(targetLine, -1, `plan declares ${member}`);
+      const targetStart = plan.lineAt(targetLine).text.indexOf(member);
+      assert.equal(definition.range.start.line, targetLine);
+      assert.equal(definition.range.start.character, targetStart);
+      assert.equal(definition.range.end.line, targetLine);
+      assert.equal(definition.range.end.character, targetStart + member.length);
+    }
+
     assert.ok(
       (await hoverAt(task, "@task.OtherWorkflow.T1")).includes(
         "Qualified task target authored content.",
