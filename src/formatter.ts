@@ -327,7 +327,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           for (const argument of operation.children.filter(
             (node) => parseField(node.content)?.key === "argument",
           )) {
-            setLine(argument, 8, "argument");
+            const value = parseField(argument.content)?.value;
+            setLine(argument, 8, value ? `argument  ${value}` : "argument");
             for (const child of argument.children) generic(child, 12);
           }
         }
