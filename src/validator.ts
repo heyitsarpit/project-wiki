@@ -173,9 +173,12 @@ function validateLocalArray(
     parsed?.references ??
     (allowSuffix ? undefined : parseReferenceArray(value, context));
   if (!references) {
+    const hasQualifiedGroupAttempt =
+      /^\s*@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\s*\.\s*\{/.test(value);
     if (
       allowProse &&
       !value.trim().startsWith("[") &&
+      !hasQualifiedGroupAttempt &&
       !containsUnqualifiedStableId(value)
     )
       return;

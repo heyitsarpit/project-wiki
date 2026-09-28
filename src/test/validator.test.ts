@@ -95,6 +95,28 @@ test("malformed grouped references in prose-allowed fields are rejected", async 
   );
 });
 
+test("invalid and empty brace-group attempts are not accepted as prose", async (t) => {
+  const source = await canonicalSource();
+  for (const group of ["{bogus}", "{}"] as const) {
+    await t.test(group, () => {
+      const malformed = source.replace(
+        "enforced_by  [@I1, @I2, @I3], execute steps 1-3",
+        `enforced_by  @spec.TransactionExecution.${group}, execute steps 1-3`,
+      );
+      assert.notEqual(malformed, source);
+
+      const result = validateSpec(parseLayout(malformed));
+
+      assert.ok(
+        result.diagnostics.some(
+          (diagnostic) => diagnostic.code === "REFERENCE_SYNTAX",
+        ),
+        `${group} must be rejected as a malformed reference group`,
+      );
+    });
+  }
+});
+
 test("bare same-file references validate and retain their stable IDs", async () => {
   const source = (await canonicalSource()).replaceAll(
     "@spec.TransactionExecution.",
