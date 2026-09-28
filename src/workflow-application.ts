@@ -227,6 +227,159 @@ const WorkflowCreateSpecRequestSchema = Schema.Struct({
   }),
 });
 
+const WorkflowEditPlanRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.plan"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    planId: WorkflowLogicalIdSchema,
+    fields: Schema.Struct({
+      title: Schema.optionalKey(Schema.String),
+      status: Schema.optionalKey(Schema.String),
+      goal: Schema.optionalKey(Schema.String),
+    }),
+  }),
+});
+
+const WorkflowEditEpicRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.epic"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    epicId: WorkflowLogicalIdSchema,
+    fields: Schema.Struct({
+      title: Schema.optionalKey(Schema.String),
+      status: Schema.optionalKey(Schema.String),
+      description: Schema.optionalKey(Schema.String),
+      blocked_by: Schema.optionalKey(Schema.Array(Schema.String)),
+      derives_from: Schema.optionalKey(Schema.Array(Schema.String)),
+    }),
+  }),
+});
+
+const WorkflowEditPhaseRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.phase"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    epicId: WorkflowLogicalIdSchema,
+    phaseId: WorkflowPhaseIdSchema,
+    fields: Schema.Struct({
+      title: Schema.optionalKey(Schema.String),
+    }),
+  }),
+});
+
+const WorkflowTaskStatusSchema = Schema.Literals([
+  "draft",
+  "open",
+  "in_progress",
+  "review",
+  "done",
+  "tombstone",
+]);
+const WorkflowTaskPrioritySchema = Schema.Literals([
+  "low",
+  "medium",
+  "high",
+  "max",
+]);
+
+const WorkflowEditTaskRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.task"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    epicId: WorkflowLogicalIdSchema,
+    taskId: WorkflowTaskIdSchema,
+    fields: Schema.Struct({
+      title: Schema.optionalKey(Schema.String),
+      status: Schema.optionalKey(WorkflowTaskStatusSchema),
+      priority: Schema.optionalKey(WorkflowTaskPrioritySchema),
+      assignee: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      labels: Schema.optionalKey(Schema.Array(Schema.String)),
+      defer_until: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      description: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      acceptance: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      comment: Schema.optionalKey(
+        Schema.Struct({
+          timestamp: Schema.String,
+          text: Schema.String,
+        }),
+      ),
+      deleted_at: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      deletion_reason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      cleanup_when_unreferenced: Schema.optionalKey(
+        Schema.NullOr(Schema.Boolean),
+      ),
+    }),
+  }),
+});
+
+const WorkflowEditSpecRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.spec"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    specId: WorkflowLogicalIdSchema,
+    fields: Schema.Struct({
+      status: Schema.optionalKey(
+        Schema.Literals(["proposed", "accepted", "superseded"]),
+      ),
+      basis: Schema.optionalKey(Schema.String),
+      location: Schema.optionalKey(Schema.String),
+      realized_by: Schema.optionalKey(Schema.String),
+      derives_from: Schema.optionalKey(Schema.Array(Schema.String)),
+      provides: Schema.optionalKey(Schema.String),
+    }),
+  }),
+});
+
+const WorkflowLinkEndpointSchema = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("task"),
+    epicId: WorkflowLogicalIdSchema,
+    taskId: WorkflowTaskIdSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("epic"),
+    epicId: WorkflowLogicalIdSchema,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("plan"),
+    planId: WorkflowLogicalIdSchema,
+    objectId: Schema.optionalKey(WorkflowLogicalIdSchema),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("spec"),
+    specId: WorkflowLogicalIdSchema,
+  }),
+]);
+
+const WorkflowLinkRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.link"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    operation: Schema.Literals(["add", "remove"]),
+    kind: Schema.Literals([
+      "parent",
+      "blocked-by",
+      "derives-from",
+      "satisfies",
+      "spec-trace",
+    ]),
+    source: WorkflowLinkEndpointSchema,
+    target: WorkflowLinkEndpointSchema,
+  }),
+});
+
 /** Request variants are added here as their application routes are integrated. */
 export const WorkflowRequestSchema = Schema.Union([
   WorkflowCheckRequestSchema,
@@ -244,6 +397,12 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowCreatePhaseRequestSchema,
   WorkflowCreateTaskRequestSchema,
   WorkflowCreateSpecRequestSchema,
+  WorkflowEditPlanRequestSchema,
+  WorkflowEditEpicRequestSchema,
+  WorkflowEditPhaseRequestSchema,
+  WorkflowEditTaskRequestSchema,
+  WorkflowEditSpecRequestSchema,
+  WorkflowLinkRequestSchema,
 ]);
 export type WorkflowRequest = typeof WorkflowRequestSchema.Type;
 export type WorkflowQueryRequest = Extract<
@@ -261,6 +420,14 @@ export type WorkflowDataRequest = Extract<
 export type WorkflowCreateRequest = Extract<
   WorkflowRequest,
   { readonly op: `write.create.${string}` }
+>;
+export type WorkflowEditRequest = Extract<
+  WorkflowRequest,
+  { readonly op: `write.edit.${string}` }
+>;
+export type WorkflowLinkRequest = Extract<
+  WorkflowRequest,
+  { readonly op: "write.link" }
 >;
 
 const CheckDataSchema = Schema.Struct({
@@ -420,6 +587,13 @@ const WorkflowFileChangePreviewSchema = Schema.Struct({
   after: Schema.NullOr(Schema.String),
 });
 
+const WorkflowMutationDataSchema = Schema.Struct({
+  preview: Schema.Array(WorkflowFileChangePreviewSchema),
+  diagnostics: Schema.Array(WorkflowRepairDiagnosticSchema),
+  written: Schema.Boolean,
+  cleanupWarnings: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
 const WorkflowRepairIndexDataSchema = Schema.Struct({
   paths: Schema.Array(Schema.String),
   diagnostics: Schema.Array(WorkflowRepairDiagnosticSchema),
@@ -451,7 +625,7 @@ const WorkflowCreateDataSchema = Schema.Struct({
   cleanupWarnings: Schema.Array(Schema.String),
 });
 
-const WorkflowCreateErrorSchema = Schema.Struct({
+const WorkflowWriteErrorSchema = Schema.Struct({
   code: Schema.Literals(["WRITE_REFUSED", "WRITE_FAILED"]),
   message: Schema.String,
   diagnostics: Schema.optionalKey(Schema.Array(WorkflowRepairDiagnosticSchema)),
@@ -714,7 +888,7 @@ const WorkflowCreatePlanErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowCreateErrorSchema,
+  error: WorkflowWriteErrorSchema,
 });
 
 const WorkflowCreateEpicSuccessSchema = Schema.Struct({
@@ -732,7 +906,7 @@ const WorkflowCreateEpicErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowCreateErrorSchema,
+  error: WorkflowWriteErrorSchema,
 });
 
 const WorkflowCreatePhaseSuccessSchema = Schema.Struct({
@@ -750,7 +924,7 @@ const WorkflowCreatePhaseErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowCreateErrorSchema,
+  error: WorkflowWriteErrorSchema,
 });
 
 const WorkflowCreateTaskSuccessSchema = Schema.Struct({
@@ -768,7 +942,7 @@ const WorkflowCreateTaskErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowCreateErrorSchema,
+  error: WorkflowWriteErrorSchema,
 });
 
 const WorkflowCreateSpecSuccessSchema = Schema.Struct({
@@ -786,7 +960,69 @@ const WorkflowCreateSpecErrorSchema = Schema.Struct({
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
-  error: WorkflowCreateErrorSchema,
+  error: WorkflowWriteErrorSchema,
+});
+
+const WorkflowEditOperationSchema = Schema.Literals([
+  "write.edit.plan",
+  "write.edit.epic",
+  "write.edit.phase",
+  "write.edit.task",
+  "write.edit.spec",
+]);
+
+const WorkflowEditSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: WorkflowEditOperationSchema,
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowMutationDataSchema,
+});
+
+const WorkflowEditInvalidSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: WorkflowEditOperationSchema,
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  data: WorkflowMutationDataSchema,
+});
+
+const WorkflowEditErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: WorkflowEditOperationSchema,
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowWriteErrorSchema,
+});
+
+const WorkflowLinkSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.link"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowMutationDataSchema,
+});
+
+const WorkflowLinkInvalidSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.link"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  data: WorkflowMutationDataSchema,
+});
+
+const WorkflowLinkErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.link"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowWriteErrorSchema,
 });
 
 const WorkflowErrorResponseSchema = Schema.Struct({
@@ -835,6 +1071,12 @@ export const WorkflowResultSchema = Schema.Union([
   WorkflowCreateTaskErrorSchema,
   WorkflowCreateSpecSuccessSchema,
   WorkflowCreateSpecErrorSchema,
+  WorkflowEditSuccessSchema,
+  WorkflowEditInvalidSchema,
+  WorkflowEditErrorSchema,
+  WorkflowLinkSuccessSchema,
+  WorkflowLinkInvalidSchema,
+  WorkflowLinkErrorSchema,
   WorkflowErrorResponseSchema,
 ]);
 export type WorkflowResult = typeof WorkflowResultSchema.Type;
@@ -865,6 +1107,14 @@ export type WorkflowDataResult = Extract<
 export type WorkflowCreateResult = Extract<
   WorkflowResult,
   { readonly op: `write.create.${string}` }
+>;
+export type WorkflowEditResult = Extract<
+  WorkflowResult,
+  { readonly op: `write.edit.${string}` }
+>;
+export type WorkflowLinkResult = Extract<
+  WorkflowResult,
+  { readonly op: "write.link" }
 >;
 export type WorkflowResultForRequest<Request extends WorkflowRequest> = Extract<
   WorkflowResult,
@@ -1119,6 +1369,18 @@ export function createWorkflowApplicationService(
           });
         }
       }
+      if (
+        request.op === "write.edit.plan" ||
+        request.op === "write.edit.epic" ||
+        request.op === "write.edit.phase" ||
+        request.op === "write.edit.task" ||
+        request.op === "write.edit.spec" ||
+        request.op === "write.link"
+      ) {
+        throw new Error(
+          `No application route is registered for ${request.op}.`,
+        );
+      }
       if (request.op !== "check") {
         const inputError = validateWorkflowQueryRequest(request);
         if (inputError) {
@@ -1321,7 +1583,13 @@ export async function runWorkflowJsonProtocol(
     value.op !== "write.create.epic" &&
     value.op !== "write.create.phase" &&
     value.op !== "write.create.task" &&
-    value.op !== "write.create.spec"
+    value.op !== "write.create.spec" &&
+    value.op !== "write.edit.plan" &&
+    value.op !== "write.edit.epic" &&
+    value.op !== "write.edit.phase" &&
+    value.op !== "write.edit.task" &&
+    value.op !== "write.edit.spec" &&
+    value.op !== "write.link"
   ) {
     const response = protocolFailure(
       "UNSUPPORTED_OPERATION",
@@ -1372,7 +1640,7 @@ export async function runWorkflowJsonProtocol(
           ? "QUERY_FAILED"
           : decoded.success.op.startsWith("data.")
             ? "DATA_FAILED"
-            : decoded.success.op.startsWith("write.create.")
+            : decoded.success.op.startsWith("write.")
               ? "WRITE_FAILED"
               : "REPAIR_FAILED";
     const response = checkedWorkflowResult({
