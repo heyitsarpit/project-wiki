@@ -17,6 +17,37 @@ import type {
 } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
 
+async function captureArgv(
+  args: readonly string[],
+  applicationService: WorkflowApplicationService,
+): Promise<{
+  readonly status: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  let stdout = "";
+  let stderr = "";
+  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+  const originalStderrWrite = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    stdout +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderr +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const status = await runWorkflowCli(args, { applicationService });
+    return { status, stdout, stderr };
+  } finally {
+    process.stdout.write = originalStdoutWrite;
+    process.stderr.write = originalStderrWrite;
+  }
+}
+
 test("repair.format JSON is schema-admitted before shared service execution", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-repair-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
@@ -159,4 +190,101 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
     files: protocol.response.data.files,
     written: protocol.response.data.written,
   });
+});
+
+test("repair.index JSON and argv share one typed dry-run result", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-index-protocol-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const requests: WorkflowRequest[] = [];
+  const service: WorkflowApplicationService = {
+    async execute<Request extends WorkflowRequest>(request: Request) {
+      requests.push(request);
+      return workflowApplicationService.execute(request);
+    },
+  };
+  const protocolRequest = {
+    version: 1,
+    op: "repair.index",
+    root,
+    requestId: "index-one",
+    input: { dryRun: true },
+  } as const;
+  assert.ok(
+    Result.isSuccess(
+      Schema.decodeUnknownResult(WorkflowRequestSchema)(protocolRequest),
+    ),
+  );
+  const protocol = await runWorkflowJsonProtocol(
+    JSON.stringify(protocolRequest),
+    service,
+  );
+  assert.equal(protocol.exitCode, 0);
+  assert.deepEqual(protocol.response, {
+    version: 1,
+    op: "repair.index",
+    root,
+    requestId: "index-one",
+    ok: true,
+    data: {
+      paths: [],
+      diagnostics: [],
+      written: false,
+      preview: [
+        { path: "spec.index", action: "create", before: null, after: "" },
+      ],
+      cleanupWarnings: [],
+    },
+  });
+
+  const argv = await captureArgv(
+    ["repair", "index", "--dry-run", "--json", "--root", root],
+    service,
+  );
+  assert.equal(argv.status, 0);
+  assert.equal(argv.stderr, "");
+  assert.deepEqual(requests, [
+    protocolRequest,
+    {
+      version: 1,
+      op: "repair.index",
+      root,
+      input: { dryRun: true },
+    },
+  ]);
+  assert.deepEqual(JSON.parse(argv.stdout), {
+    ok: true,
+    command: "repair index",
+    paths: [],
+    written: false,
+    preview: [
+      { path: "spec.index", action: "create", before: null, after: "" },
+    ],
+  });
+  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+
+  const malformed = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      ...protocolRequest,
+      requestId: "index-invalid",
+      input: { dryRun: "yes" },
+    }),
+    service,
+  );
+  assert.deepEqual(malformed, {
+    exitCode: 2,
+    response: {
+      version: 1,
+      op: "repair.index",
+      root,
+      requestId: "index-invalid",
+      ok: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message: "Request does not match the repair.index operation schema.",
+      },
+    },
+  });
+  assert.equal(requests.length, 2);
+  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
 });

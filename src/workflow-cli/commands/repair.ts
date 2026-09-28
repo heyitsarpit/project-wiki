@@ -347,7 +347,7 @@ function indexRepairHandler(
   input: { readonly dryRun: boolean },
   options: WorkflowOptions,
   state: CliExecutionState,
-  services: RepairCommandServices,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => indexHelp(options, state)))
     return Effect.void;
@@ -359,17 +359,23 @@ function indexRepairHandler(
   }
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
+  const request: Extract<WorkflowRequest, { readonly op: "repair.index" }> = {
+    version: 1,
+    op: "repair.index",
+    root: rootDirectory,
+    input: { dryRun: input.dryRun },
+  };
   return Effect.tryPromise({
-    try: () =>
-      repairSpecIndex(rootDirectory, {
-        dryRun: input.dryRun,
-        ...("transactionOptions" in services
-          ? { transactionOptions: services.transactionOptions }
-          : {}),
-        ...(services.assertIndexReadSnapshot === undefined
-          ? {}
-          : { assertReadSnapshot: services.assertIndexReadSnapshot }),
-      }),
+    try: async () => {
+      const result = await applicationService.execute(request);
+      if (result.op !== "repair.index") {
+        throw new Error(
+          "Workflow repair service returned a mismatched result.",
+        );
+      }
+      if ("error" in result) throw new Error(result.error.message);
+      return { ...result.data, ok: result.ok };
+    },
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -446,7 +452,7 @@ export function makeRepairCommand(
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* indexRepairHandler(input, options, state, services);
+        yield* indexRepairHandler(input, options, state, applicationService);
       }),
   );
 
