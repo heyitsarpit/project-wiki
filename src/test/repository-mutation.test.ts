@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -101,6 +109,64 @@ test("source mutation guards allow only declared target transitions", async (t) 
     assertRepositorySourceChanges(root, snapshot, changes),
     /inventory changed/,
   );
+});
+
+test("repository mutation rolls back transaction faults and releases its lock", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-mutation-rollback-"));
+  const stateHome = await mkdtemp(
+    join(tmpdir(), "workflow-mutation-rollback-state-"),
+  );
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(root, { recursive: true, force: true });
+    await rm(stateHome, { recursive: true, force: true });
+  });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const stages: string[] = [];
+  let linkCalls = 0;
+  let postconditionCalled = false;
+
+  await assert.rejects(
+    executeRepositoryMutation(
+      root,
+      async () => ({
+        changes: [
+          { path: "a.marker", expected: null, content: "first\n" },
+          { path: "b.marker", expected: null, content: "second\n" },
+        ],
+        transactionOptions: {
+          linkFile: async (from, to) => {
+            linkCalls += 1;
+            if (linkCalls === 2)
+              throw new Error("injected coordinator install failure");
+            await link(from, to);
+          },
+        },
+        validate: async () => undefined,
+        postcondition: async () => {
+          postconditionCalled = true;
+          return undefined;
+        },
+      }),
+      { observer: { onStage: (stage) => stages.push(stage) } },
+    ),
+    /injected coordinator install failure/,
+  );
+
+  assert.equal(linkCalls, 2);
+  assert.equal(postconditionCalled, false);
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+  ]);
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+  await withRepositoryLock(root, async () => undefined);
 });
 
 test("checked source admission accepts only captured snapshots and canonical single-candidate overlays", async (t) => {
