@@ -1,24 +1,76 @@
 {
-  "status": 1,
-  "stdoutJson": {
-    "ok": false,
-    "command": "query list",
-    "diagnostics": [
-      {
-        "filePath": "spec.index",
-        "line": 1,
-        "code": "SPEC_INDEX_MISSING",
-        "message": "spec.index is missing; run workflow repair index."
+  "results": [
+    {
+      "status": 1,
+      "stdoutJson": {
+        "ok": false,
+        "command": "query list",
+        "diagnostics": [
+          {
+            "filePath": "spec.index",
+            "line": 1,
+            "code": "SPEC_INDEX_MISSING",
+            "message": "spec.index is missing; run workflow repair index."
+          },
+          {
+            "filePath": "workflow/tasks/Demo/P1.task",
+            "line": 8,
+            "code": "UNRESOLVED_TASK_REFERENCE",
+            "message": "Task reference @task.Missing.T9 does not resolve."
+          }
+        ]
       },
-      {
-        "filePath": "workflow/tasks/Demo/P1.task",
-        "line": 8,
-        "code": "UNRESOLVED_TASK_REFERENCE",
-        "message": "Task reference @task.Missing.T9 does not resolve."
-      }
-    ]
-  },
-  "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
-  "stderr": "",
-  "repositoryState": "unchanged"
+      "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
+      "stderr": "",
+      "repositoryState": "unchanged"
+    },
+    {
+      "status": 1,
+      "stdoutJson": {
+        "ok": false,
+        "command": "query show",
+        "diagnostics": [
+          {
+            "filePath": "spec.index",
+            "line": 1,
+            "code": "SPEC_INDEX_MISSING",
+            "message": "spec.index is missing; run workflow repair index."
+          },
+          {
+            "filePath": "workflow/tasks/Demo/P1.task",
+            "line": 8,
+            "code": "UNRESOLVED_TASK_REFERENCE",
+            "message": "Task reference @task.Missing.T9 does not resolve."
+          }
+        ]
+      },
+      "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
+      "stderr": "",
+      "repositoryState": "unchanged"
+    },
+    {
+      "status": 1,
+      "stdoutJson": {
+        "ok": false,
+        "command": "query next",
+        "diagnostics": [
+          {
+            "filePath": "spec.index",
+            "line": 1,
+            "code": "SPEC_INDEX_MISSING",
+            "message": "spec.index is missing; run workflow repair index."
+          },
+          {
+            "filePath": "workflow/tasks/Demo/P1.task",
+            "line": 8,
+            "code": "UNRESOLVED_TASK_REFERENCE",
+            "message": "Task reference @task.Missing.T9 does not resolve."
+          }
+        ]
+      },
+      "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
+      "stderr": "",
+      "repositoryState": "unchanged"
+    }
+  ]
 }
