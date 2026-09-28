@@ -67,13 +67,21 @@ These are two separate interfaces:
    node dist/workflow-cli.js --json < request.json
    ```
 
-The protocol operations are `check`; `query.list`, `query.show`, `query.next`;
+The protocol operations are `check`; `query.list`, `query.show`, `query.next`,
+`query.batch`;
 `repair.format`, `repair.index`, `repair.cleanup`, `repair.migrate.spec-refs`;
 `data.export`, `data.import`; `write.create.plan`, `.epic`, `.phase`, `.task`,
 `.spec`; `write.edit.plan`, `.epic`, `.phase`, `.task`, `.spec`; and
 `write.link`. Requests carry
 `version: 1`, an operation name, a root path, operation-specific input, and an
 optional `requestId`. Schema failures are rejected before repository work.
+
+`query.batch` is protocol-only; there is no argv subcommand. It accepts a list
+of `query.list`, `query.show`, or `query.next` requests for the same root and
+runs them against one fresh, validated repository snapshot. Results remain in
+input order and retain each query's response shape and request ID. It is
+read-only and cannot batch writes, repairs, or data operations. An empty batch
+returns `results: []` without reading the repository.
 
 The protocol is one JSON request per process invocation, not a JSON-lines
 session. CLI controls such as `--help` and `--version` are argv-only; they are
