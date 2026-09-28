@@ -4,5 +4,17 @@ phase P1
         T1A
             title Define stable task identity
             status open
-            priority P1
-            DERIVES_FROM [@plan.RebuildWorkflow.O1]
+            priority high
+            blocked_by [@task.OtherWorkflow.T1]
+            derives_from [@plan.RebuildWorkflow.O1]
+        T1B
+            title Local task target
+            status done
+            priority medium
+            description Local task target authored content.
+        T1C
+            title Grouped reference source
+            status open
+            priority low
+            parent [@T1B]
+            blocked_by [@task.RebuildWorkflow.{T1A,T1B}]

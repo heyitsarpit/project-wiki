@@ -42,6 +42,60 @@ async function createOnigLib(repositoryRoot) {
   };
 }
 
+async function hoverAt(document, locator, token = locator) {
+  const lineNumber = document
+    .getText()
+    .split(/\r?\n/)
+    .findIndex((line) => line.includes(locator));
+  assert.notEqual(lineNumber, -1, `fixture contains ${locator}`);
+  const line = document.lineAt(lineNumber);
+  const start = line.text.indexOf(token);
+  assert.notEqual(start, -1, `fixture line contains ${token}`);
+  const hovers = await vscode.commands.executeCommand(
+    "vscode.executeHoverProvider",
+    document.uri,
+    new vscode.Position(lineNumber, start + Math.floor(token.length / 2)),
+  );
+  assert.ok(
+    Array.isArray(hovers) && hovers.length === 1,
+    `VS Code returned one hover for ${token}`,
+  );
+  const hover = hovers[0];
+  assert.equal(hover.range.start.line, lineNumber);
+  assert.equal(hover.range.start.character, start);
+  assert.equal(hover.range.end.line, lineNumber);
+  assert.equal(hover.range.end.character, start + token.length);
+  return hover.contents
+    .map((content) => (typeof content === "string" ? content : content.value))
+    .join("\n");
+}
+
+async function definitionAt(document, locator, token = locator) {
+  const lineNumber = document
+    .getText()
+    .split(/\r?\n/)
+    .findIndex((line) => line.includes(locator));
+  assert.notEqual(lineNumber, -1, `fixture contains ${locator}`);
+  const line = document.lineAt(lineNumber);
+  const start = line.text.indexOf(token);
+  assert.notEqual(start, -1, `fixture line contains ${token}`);
+  const definitions = await vscode.commands.executeCommand(
+    "vscode.executeDefinitionProvider",
+    document.uri,
+    new vscode.Position(lineNumber, start + Math.floor(token.length / 2)),
+  );
+  assert.ok(Array.isArray(definitions) && definitions.length === 1);
+  const definition = definitions[0];
+  const targetRange =
+    "targetSelectionRange" in definition
+      ? definition.targetSelectionRange
+      : definition.range;
+  return {
+    path: vscode.Uri.parse(definitionUriString(definition)).fsPath,
+    range: targetRange,
+  };
+}
+
 suite("Workflow language support", () => {
   test("normalizes Location and LocationLink URI values", () => {
     const uri = vscode.Uri.file(path.join(process.cwd(), "definition.spec"));
@@ -49,6 +103,120 @@ suite("Workflow language support", () => {
 
     assert.equal(definitionUriString({ targetUri: uri }), expected);
     assert.equal(definitionUriString({ uri }), expected);
+  });
+
+  test("provides resolved-reference and enum hovers through VS Code's Hover API", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    await extension.activate();
+
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace, "fixture repository is the active workspace");
+    const task = await vscode.workspace.openTextDocument(
+      vscode.Uri.joinPath(
+        workspace.uri,
+        "workflow/tasks/RebuildWorkflow/P1.task",
+      ),
+    );
+    await vscode.window.showTextDocument(task);
+
+    assert.equal(
+      await hoverAt(task, "priority high", "high"),
+      [
+        "Task priority (least to most urgent)",
+        "",
+        "`low` → `medium` → `high` → `max`",
+      ].join("\n"),
+    );
+    assert.match(task.getText(), /priority high/);
+
+    const spec = await vscode.workspace.openTextDocument(
+      vscode.Uri.joinPath(workspace.uri, "specs/z/Shared.spec"),
+    );
+    await vscode.window.showTextDocument(spec);
+    assert.ok(
+      (await hoverAt(spec, "@R2")).includes(
+        "when a preflight failure reaches the claim decision while the lease is idle, reject without cleanup or retirement and allow a later attempt",
+      ),
+      "bare local spec reference resolves to authored target content",
+    );
+    assert.ok(
+      (await hoverAt(spec, "@spec.AlphaSpec.R1")).includes(
+        "constructing a lease or its disposal program starts no preflight, cleanup, or retirement work",
+      ),
+      "qualified spec reference resolves to authored target content",
+    );
+    assert.ok(
+      (await hoverAt(task, "@plan.RebuildWorkflow.O1")).includes(
+        "O1 Stable IDs resolve to declarations.",
+      ),
+      "qualified plan reference resolves to authored target content",
+    );
+    assert.ok(
+      (await hoverAt(task, "@T1B")).includes(
+        "Local task target authored content.",
+      ),
+      "bare local task reference resolves to authored target content",
+    );
+
+    const group = "@task.RebuildWorkflow.{T1A,T1B}";
+    const taskPath = path.join(
+      workspace.uri.fsPath,
+      "workflow/tasks/RebuildWorkflow/P1.task",
+    );
+    for (const [member, content] of [
+      ["T1A", "Define stable task identity"],
+      ["T1B", "Local task target authored content."],
+    ]) {
+      assert.ok(
+        (await hoverAt(task, group, member)).includes(content),
+        `brace-group hover for ${member} contains its authored target content`,
+      );
+      const definition = await definitionAt(task, group, member);
+      assert.equal(definition.path, taskPath);
+      const targetLine = task
+        .getText()
+        .split(/\r?\n/)
+        .findIndex((line) => line.trim() === member);
+      assert.notEqual(targetLine, -1, `fixture declares ${member}`);
+      const targetStart = task.lineAt(targetLine).text.indexOf(member);
+      assert.equal(definition.range.start.line, targetLine);
+      assert.equal(definition.range.start.character, targetStart);
+      assert.equal(definition.range.end.line, targetLine);
+      assert.equal(definition.range.end.character, targetStart + member.length);
+    }
+    assert.ok(
+      (await hoverAt(task, "@task.OtherWorkflow.T1")).includes(
+        "Qualified task target authored content.",
+      ),
+      "qualified task reference resolves to authored target content",
+    );
+
+    assert.equal(
+      await hoverAt(task, "status open", "open"),
+      [
+        "Task status values",
+        "",
+        "- `draft` — being prepared",
+        "- `open` — not started, readiness depends on dependencies",
+        "- `in_progress` — active",
+        "- `review` — awaiting review",
+        "- `done` — complete",
+        "- `tombstone` — deleted but retained for references/cleanup",
+      ].join("\n"),
+    );
+    assert.equal(
+      await hoverAt(spec, "proposed"),
+      [
+        "Spec status values",
+        "",
+        "- `proposed` — under consideration",
+        "- `accepted` — adopted/current",
+        "- `superseded` — replaced by a newer spec",
+      ].join("\n"),
+    );
   });
 
   test("activates and navigates an indexed @spec reference to its declaration", async () => {

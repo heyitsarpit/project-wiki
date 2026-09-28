@@ -27,6 +27,11 @@ export interface WorkflowDefinitionTarget {
   readonly originEndCharacter: number;
 }
 
+export interface WorkflowHoverTarget {
+  readonly definition: WorkflowDefinitionTarget;
+  readonly content: string;
+}
+
 interface DeclarationCandidate {
   readonly path: string;
   readonly id: string;
@@ -227,4 +232,46 @@ export async function resolveWorkflowDefinitionFromAnalysis(
   } catch {
     return undefined;
   }
+}
+
+/** Resolve the same checked declaration as Go to Definition and return its authored content. */
+export async function resolveWorkflowHoverFromAnalysis(
+  workspaceRoot: string,
+  analysis: DocumentAnalysis,
+  position: DocumentPosition,
+  checked: CheckedRepositorySnapshot,
+  analysisService: WorkflowDocumentAnalysisService,
+  versionForPath: (path: string) => number | undefined = () => undefined,
+): Promise<WorkflowHoverTarget | undefined> {
+  const definition = await resolveWorkflowDefinitionFromAnalysis(
+    workspaceRoot,
+    analysis,
+    position,
+    checked,
+    analysisService,
+    versionForPath,
+  );
+  if (!definition) return undefined;
+
+  const checkedData = readCheckedRepositorySnapshot(checked);
+  const source = checkedData?.sourceSnapshot.contents.get(definition.path);
+  if (!checkedData || source === undefined) return undefined;
+
+  const root = resolve(workspaceRoot);
+  const targetAnalysis = analysisService.analyze({
+    uri: pathToFileURL(resolve(root, definition.path)).toString(),
+    path: definition.path,
+    version: versionForPath(definition.path),
+    source,
+  });
+  const declaration = targetAnalysis.declarations.find(
+    ({ sourceLine, range }) =>
+      sourceLine === definition.line &&
+      range.start.character === definition.startCharacter &&
+      range.end.character === definition.endCharacter,
+  );
+  const content = declaration
+    ? targetAnalysis.contentForDeclaration(declaration)
+    : undefined;
+  return content === undefined ? undefined : { definition, content };
 }

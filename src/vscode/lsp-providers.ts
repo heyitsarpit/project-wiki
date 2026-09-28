@@ -23,7 +23,10 @@ import {
   workflowDocumentAnalysisService,
   type DocumentAnalysis,
 } from "./document-analysis.js";
-import { resolveWorkflowDefinitionFromAnalysis } from "./definition.js";
+import {
+  resolveWorkflowDefinitionFromAnalysis,
+  resolveWorkflowHoverFromAnalysis,
+} from "./definition.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
 import {
   workflowSpecIndexDocumentNotification,
@@ -35,18 +38,63 @@ type SemanticCancellationToken = NonNullable<
   Parameters<SemanticTokenProvider["semanticHighlight"]>[2]
 >;
 
+const repositoryIndexes = new WeakMap<object, WorkflowRepositoryIndex>();
+
+function workflowRepositoryIndexFor(
+  services: LangiumServices,
+): WorkflowRepositoryIndex {
+  const owner = services.shared as object;
+  let index = repositoryIndexes.get(owner);
+  if (!index) {
+    index = new WorkflowRepositoryIndex(services);
+    repositoryIndexes.set(owner, index);
+    services.shared.lsp.Connection?.onNotification(
+      workflowSpecIndexDocumentNotification,
+      ({ uri, text }: WorkflowSpecIndexDocumentUpdate) => {
+        index!.updateOpenSpecIndexDocument(uri, text);
+      },
+    );
+  }
+  return index;
+}
+
+interface DocumentAnalysisContext {
+  readonly root: string;
+  readonly path: string;
+  readonly analysis: DocumentAnalysis;
+}
+
+async function analysisContextForDocument(
+  services: LangiumServices,
+  document: LangiumDocument,
+): Promise<DocumentAnalysisContext | undefined> {
+  const context = await repositoryDocumentContext(services, document.uri);
+  if (!context) return undefined;
+  return {
+    ...context,
+    analysis: workflowDocumentAnalysisService(services.shared).analyze({
+      uri: document.uri.toString(),
+      path: context.path,
+      version: document.textDocument.version,
+      source: document.textDocument.getText(),
+    }),
+  };
+}
+
 async function analysisForDocument(
   services: LangiumServices,
   document: LangiumDocument,
 ): Promise<DocumentAnalysis | undefined> {
-  const context = await repositoryDocumentContext(services, document.uri);
-  if (!context) return undefined;
-  return workflowDocumentAnalysisService(services.shared).analyze({
-    uri: document.uri.toString(),
-    path: context.path,
-    version: document.textDocument.version,
-    source: document.textDocument.getText(),
-  });
+  return (await analysisContextForDocument(services, document))?.analysis;
+}
+
+function referenceContentMarkup(content: string): string {
+  const longestBacktickRun = Math.max(
+    0,
+    ...Array.from(content.matchAll(/`+/g), ([run]) => run.length),
+  );
+  const fence = "`".repeat(Math.max(3, longestBacktickRun + 1));
+  return `${fence}text\n${content}\n${fence}`;
 }
 
 export class WorkflowHoverProvider implements HoverProvider {
@@ -56,11 +104,37 @@ export class WorkflowHoverProvider implements HoverProvider {
     document: LangiumDocument,
     params: HoverParams,
   ): Promise<Hover | undefined> {
-    const analysis = await analysisForDocument(this.services, document);
-    const symbol = analysis?.hoverAt(params.position);
+    const context = await analysisContextForDocument(this.services, document);
+    if (!context) return undefined;
+    const symbol = context.analysis.hoverAt(params.position);
     if (!symbol) return undefined;
+
+    let kind: MarkupKind = MarkupKind.PlainText;
+    let value = symbol.value;
+    if (symbol.kind === "enum") {
+      kind = MarkupKind.Markdown;
+      value = symbol.documentation;
+    } else if (symbol.kind === "reference") {
+      const repositoryIndex = workflowRepositoryIndexFor(this.services);
+      try {
+        const checked = await repositoryIndex.get(context.root);
+        const target = await resolveWorkflowHoverFromAnalysis(
+          context.root,
+          context.analysis,
+          params.position,
+          checked,
+          workflowDocumentAnalysisService(this.services.shared),
+          (path) => repositoryIndex.documentVersion(checked, path),
+        );
+        if (!target) return undefined;
+        kind = MarkupKind.Markdown;
+        value = referenceContentMarkup(target.content);
+      } catch {
+        return undefined;
+      }
+    }
     return {
-      contents: { kind: MarkupKind.PlainText, value: symbol.value },
+      contents: { kind, value },
       range: Range.create(
         symbol.range.start.line,
         symbol.range.start.character,
@@ -75,13 +149,7 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
   private readonly repositoryIndex: WorkflowRepositoryIndex;
 
   constructor(private readonly services: LangiumServices) {
-    this.repositoryIndex = new WorkflowRepositoryIndex(services);
-    services.shared.lsp.Connection?.onNotification(
-      workflowSpecIndexDocumentNotification,
-      ({ uri, text }: WorkflowSpecIndexDocumentUpdate) => {
-        this.repositoryIndex.updateOpenSpecIndexDocument(uri, text);
-      },
-    );
+    this.repositoryIndex = workflowRepositoryIndexFor(services);
   }
 
   async getDefinition(

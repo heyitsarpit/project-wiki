@@ -65,6 +65,25 @@ export interface DocumentAnalysisDiagnostic extends RepositoryDiagnostic {
   readonly severity: "error";
 }
 
+export type DocumentHoverTarget =
+  | {
+      readonly kind: "declaration";
+      readonly value: string;
+      readonly range: DocumentRange;
+    }
+  | {
+      readonly kind: "reference";
+      readonly value: string;
+      readonly range: DocumentRange;
+      readonly reference: DocumentReference;
+    }
+  | {
+      readonly kind: "enum";
+      readonly value: string;
+      readonly range: DocumentRange;
+      readonly documentation: string;
+    };
+
 interface DocumentAnalysisBase {
   readonly uri: string;
   /** Repository-relative POSIX path. */
@@ -77,9 +96,8 @@ interface DocumentAnalysisBase {
   readonly references: readonly DocumentReference[];
   readonly semanticTokens: readonly DocumentSemanticToken[];
   readonly diagnostics: readonly DocumentAnalysisDiagnostic[];
-  hoverAt(
-    position: DocumentPosition,
-  ): { readonly value: string; readonly range: DocumentRange } | undefined;
+  hoverAt(position: DocumentPosition): DocumentHoverTarget | undefined;
+  contentForDeclaration(declaration: DocumentSymbol): string | undefined;
 }
 
 export type DocumentAnalysis = DocumentAnalysisBase &
@@ -108,6 +126,31 @@ export interface DocumentAnalysisObserver {
 }
 
 type ArtifactCodecResult = WorkflowArtifactCodecAnalysis;
+
+const taskStatusHelp = [
+  "Task status values",
+  "",
+  "- `draft` — being prepared",
+  "- `open` — not started, readiness depends on dependencies",
+  "- `in_progress` — active",
+  "- `review` — awaiting review",
+  "- `done` — complete",
+  "- `tombstone` — deleted but retained for references/cleanup",
+].join("\n");
+
+const taskPriorityHelp = [
+  "Task priority (least to most urgent)",
+  "",
+  "`low` → `medium` → `high` → `max`",
+].join("\n");
+
+const specStatusHelp = [
+  "Spec status values",
+  "",
+  "- `proposed` — under consideration",
+  "- `accepted` — adopted/current",
+  "- `superseded` — replaced by a newer spec",
+].join("\n");
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -189,6 +232,119 @@ function declarationsFor(artifact: ArtifactCodecResult): DocumentSymbol[] {
     }
   }
   return result;
+}
+
+interface DocumentEnumValue {
+  readonly value: string;
+  readonly range: DocumentRange;
+  readonly documentation: string;
+}
+
+function enumValueRange(
+  line: SourceLine,
+  field: "status" | "priority",
+  value: string,
+): DocumentRange | undefined {
+  const match = new RegExp(
+    `^${field}\\s+(${escapeRegExp(value)})(?=\\s*$)`,
+  ).exec(line.content);
+  if (!match) return undefined;
+  const startCharacter =
+    line.indentation.length + match.index + match[0].length - value.length;
+  return {
+    start: { line: line.number - 1, character: startCharacter },
+    end: { line: line.number - 1, character: startCharacter + value.length },
+  };
+}
+
+function enumValuesFor(artifact: ArtifactCodecResult): DocumentEnumValue[] {
+  const values: DocumentEnumValue[] = [];
+  if (artifact.artifactKind === "spec") {
+    const model = artifact.model as SpecModel;
+    for (const status of model.header.status) {
+      if (
+        status !== "proposed" &&
+        status !== "accepted" &&
+        status !== "superseded"
+      )
+        continue;
+      for (const root of model.roots) {
+        const line = artifact.layout.lines[root.line - 1];
+        const range = line && enumValueRange(line, "status", status);
+        if (range)
+          values.push({ value: status, range, documentation: specStatusHelp });
+      }
+    }
+    return values;
+  }
+
+  if (artifact.artifactKind !== "phase-tasks") return values;
+
+  const model = artifact.model as PhaseTasksModel;
+  for (const task of model.tasks) {
+    const heading = artifact.layout.lines[task.line - 1];
+    if (!heading) continue;
+    for (const line of artifact.layout.lines.slice(task.line)) {
+      if (
+        line.content.trim() &&
+        line.indentation.length <= heading.indentation.length
+      ) {
+        break;
+      }
+      if (line.indentation.length !== heading.indentation.length + 4) continue;
+      if (
+        [
+          "draft",
+          "open",
+          "in_progress",
+          "review",
+          "done",
+          "tombstone",
+        ].includes(task.status)
+      ) {
+        const range = enumValueRange(line, "status", task.status);
+        if (range)
+          values.push({
+            value: task.status,
+            range,
+            documentation: taskStatusHelp,
+          });
+      }
+      const range = enumValueRange(line, "priority", task.priority);
+      if (range)
+        values.push({
+          value: task.priority,
+          range,
+          documentation: taskPriorityHelp,
+        });
+    }
+  }
+  return values;
+}
+
+function contentForDeclaration(
+  layout: ParsedLayout,
+  declaration: DocumentSymbol,
+): string | undefined {
+  const startIndex = layout.lines.findIndex(
+    ({ number }) => number === declaration.sourceLine,
+  );
+  if (startIndex < 0) return undefined;
+  const first = layout.lines[startIndex]!;
+  let endIndex = startIndex + 1;
+  for (let index = startIndex + 1; index < layout.lines.length; index += 1) {
+    const line = layout.lines[index]!;
+    if (!line.content.trim()) {
+      endIndex = index + 1;
+      continue;
+    }
+    if (line.indentation.length <= first.indentation.length) break;
+    endIndex = index + 1;
+  }
+  const last = layout.lines[endIndex - 1] ?? first;
+  const startOffset = first.span.start - layout.sourceOffset;
+  const endOffset = last.span.end - layout.sourceOffset;
+  return layout.source.slice(startOffset, endOffset);
 }
 
 function referenceContext(artifact: ArtifactCodecResult): ReferenceContext {
@@ -549,17 +705,30 @@ function diagnosticsFor(
 function hoverAt(
   declarations: readonly DocumentSymbol[],
   references: readonly DocumentReference[],
+  enumValues: readonly DocumentEnumValue[],
   position: DocumentPosition,
-): { readonly value: string; readonly range: DocumentRange } | undefined {
+): DocumentHoverTarget | undefined {
   const contains = (range: DocumentRange) =>
     position.line === range.start.line &&
     position.character >= range.start.character &&
     position.character < range.end.character;
+  const enumValue = enumValues.find(({ range }) => contains(range));
+  if (enumValue) return { kind: "enum", ...enumValue };
   const declaration = declarations.find(({ range }) => contains(range));
-  if (declaration) return { value: declaration.id, range: declaration.range };
+  if (declaration)
+    return {
+      kind: "declaration",
+      value: declaration.id,
+      range: declaration.range,
+    };
   const reference = references.find(({ range }) => contains(range));
   return reference
-    ? { value: reference.value, range: reference.range }
+    ? {
+        kind: "reference",
+        value: reference.value,
+        range: reference.range,
+        reference,
+      }
     : undefined;
 }
 
@@ -575,6 +744,7 @@ function createDocumentAnalysis(
   );
   const declarations = declarationsFor(artifact);
   const references = referencesFor(artifact);
+  const enumValues = enumValuesFor(artifact);
   const referenceSyntaxRanges = new Map<string, DocumentRange>();
   for (const reference of references) {
     const { start, end } = reference.syntaxRange;
@@ -602,19 +772,22 @@ function createDocumentAnalysis(
     (left, right) => left.line - right.line || left.character - right.character,
   );
   const diagnostics = diagnosticsFor(artifact, input.path);
+  const layout = structuredClone(artifact.layout);
   const analysis = {
     ...input,
     artifactKind: artifact.artifactKind,
     // Keep the shared codec cache private: editor consumers receive detached model/layout
     // values so mutating a DocumentAnalysis cannot alter a later checked discovery.
     model: structuredClone(artifact.model),
-    layout: structuredClone(artifact.layout),
+    layout,
     declarations,
     references,
     semanticTokens,
     diagnostics,
     hoverAt: (position: DocumentPosition) =>
-      hoverAt(declarations, references, position),
+      hoverAt(declarations, references, enumValues, position),
+    contentForDeclaration: (declaration: DocumentSymbol) =>
+      contentForDeclaration(layout, declaration),
   } as DocumentAnalysis;
   observer?.onAnalysis?.(analysis);
   return analysis;

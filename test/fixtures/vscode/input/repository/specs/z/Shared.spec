@@ -13,10 +13,11 @@ realized-by  packages/flow-state-rewrite/src/runtime-next/actor/actor-lease.ts
              packages/flow-state-rewrite/src/runtime-next/test/actors.test.ts
              packages/flow-state-rewrite/src/runtime-next/test/lifecycle.test.ts
 provides     dispose
-DERIVES_FROM [@spec.AlphaSpec.R1]
+derives_from [@spec.AlphaSpec.R1]
 
 requirements
     R1
+        supersedes [@R2]
         source  packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts constructs a lease and a disposal program before observing any callback
         must    constructing a lease or its disposal program starts no preflight, cleanup, or retirement work
 
