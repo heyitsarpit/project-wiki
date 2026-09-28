@@ -16,21 +16,21 @@ requirements
         must    Open obligations remain attached to their requirement.
 
 open
-    Q1 an open obligation is retained until evidence is available
+    Q1  an open obligation is retained until evidence is available
 
 owner RecordReader
     lifetime  one reader service
     state     the current record snapshot
 
     invariants
-        I1 readers preserve the stable record identity [@R1]
+        I1  readers preserve the stable record identity [@R1]
 
 owner RecordWriter
     lifetime  one writer service
     state     the proposed record changes
 
     invariants
-        I2 writers retain authored prose: realized-by is not a field alias [@R1]
+        I2  writers retain authored prose: realized-by is not a field alias [@R1]
 
 operations
     record(value: Record) -> Receipt
@@ -54,8 +54,8 @@ coverage
         open_by      [@Q1]
 
 attacks
-    A1 a stale write is rejected
+    A1  a stale write is rejected
         blocked_by  concurrent repository snapshot
 
 tests
-    T1 reads and writes retain stable record keys
+    T1  reads and writes retain stable record keys

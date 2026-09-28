@@ -26,15 +26,15 @@ requirements
         must    return success only after every step succeeded
 
 open
-    Q1 interruption has no declared domain outcome
+    Q1  interruption has no declared domain outcome
         assume  interruption fails the current step and execution
 
-    Q2 confirmation polling has no common exhaustion outcome
+    Q2  confirmation polling has no common exhaustion outcome
         assume  bounded exhaustion returns ConfirmationTimedOut
 
-    FB1 EVM currently continues after a failed receipt and returns success
-    FB2 SVM and TVM currently return before confirmation polling completes
-    FB3 SVM confirmation currently ignores the transaction execution result
+    FB1  EVM currently continues after a failed receipt and returns success
+    FB2  SVM and TVM currently return before confirmation polling completes
+    FB3  SVM confirmation currently ignores the transaction execution result
 
 model
     StepId = stable identity within one TransactionPlan
@@ -79,12 +79,12 @@ owner ExecutionRun
     state     current step index, current StepStatus, active confirmation
 
     invariants
-        I1 every step before the current step is Succeeded                 [@R1, @R2]
-        I2 every step after the current step is Idle or Preparing          [@R1, @R2]
-        I3 at most one wallet or chain operation is active                 [@R1]
-        I4 a Failed step is terminal for the entire plan                   [@R2, @R4]
-        I5 ExecutionSuccess returns exactly when every step succeeded      [@R4]
-        I6 bounded confirmation cannot leave a step permanently Confirming [@R3]
+        I1  every step before the current step is Succeeded                 [@R1, @R2]
+        I2  every step after the current step is Idle or Preparing          [@R1, @R2]
+        I3  at most one wallet or chain operation is active                 [@R1]
+        I4  a Failed step is terminal for the entire plan                   [@R2, @R4]
+        I5  ExecutionSuccess returns exactly when every step succeeded      [@R4]
+        I6  bounded confirmation cannot leave a step permanently Confirming [@R3]
 
 operations
     execute(plan: TransactionPlan, progress: TransactionProgress) -> ExecutionSuccess
@@ -246,24 +246,24 @@ coverage
         proven_by    [@T2, @T3]
 
 attacks
-    A1 start step two before step one succeeds
+    A1  start step two before step one succeeds
         blocked_by  I1 I2 and the sequential interpreter
 
-    A2 return success after a failed receipt
+    A2  return success after a failed receipt
         blocked_by  I4 I5 and the typed failure channel
 
-    A3 leave confirmation pending forever
+    A3  leave confirmation pending forever
         blocked_by  I6 and the bounded confirmation policy
 
-    A4 close the UI while confirmation is pending
+    A4  close the UI while confirmation is pending
         outcome  interruption cancels scoped work and publishes Failed{Interrupted}
 
-    A5 reject one wallet request
+    A5  reject one wallet request
         outcome  that step fails and later steps do not start
 
 tests
-    T1 fake Wallet and ChainClient observe strictly sequential execution
-    T2 a failed prerequisite prevents every later submission
-    T3 a failed receipt fails with ExecutionFailure and publishes Failed
-    T4 controlled time reaches both confirmation success and timeout
-    T5 interruption cancels outstanding confirmation work
+    T1  fake Wallet and ChainClient observe strictly sequential execution
+    T2  a failed prerequisite prevents every later submission
+    T3  a failed receipt fails with ExecutionFailure and publishes Failed
+    T4  controlled time reaches both confirmation success and timeout
+    T5  interruption cancels outstanding confirmation work

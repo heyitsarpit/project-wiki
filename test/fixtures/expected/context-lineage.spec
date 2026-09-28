@@ -59,10 +59,10 @@ requirements
                 enumerate every inherited cut once per descendant
 
 open
-    RK1 ContextLineage imposes no maximum key length; traversal and retained prefixes
+    RK1  ContextLineage imposes no maximum key length; traversal and retained prefixes
         grow with key length, so key-size policy remains outside this boundary
 
-    RK2 current owner tests do not isolate inherited-cut selection; T7 proposes a direct proof
+    RK2  current owner tests do not isolate inherited-cut selection; T7 proposes a direct proof
 
 model
     ActorIdentity = one actor incarnation with a stable key
@@ -86,12 +86,12 @@ owner ContextCoordinator
     state     RegisteredContextNode.lineage and RegisteredContextNode.debt
 
     invariants
-        I1 each lineage key equals its cut identity key and each revision is a non-negative safe integer [@R2]
-        I2 one lineage has at most one cut per actor key; provider paths join only at an exact identity and revision [@R1]
-        I3 no consumer appears in its own lineage [@R2]
-        I4 a debt cut is removed only when coverage has the same identity and a sufficient revision [@R3]
-        I5 newly inherited requirements come only from the provider's current ancestry [@R4]
-        I6 a failed reconciliation leaves its input lineage and debt unchanged [@R5]
+        I1  each lineage key equals its cut identity key and each revision is a non-negative safe integer [@R2]
+        I2  one lineage has at most one cut per actor key; provider paths join only at an exact identity and revision [@R1]
+        I3  no consumer appears in its own lineage [@R2]
+        I4  a debt cut is removed only when coverage has the same identity and a sufficient revision [@R3]
+        I5  newly inherited requirements come only from the provider's current ancestry [@R4]
+        I6  a failed reconciliation leaves its input lineage and debt unchanged [@R5]
 
 operations
     reconcileContextLineage(consumer, previous, providers) -> ContextLineage
@@ -250,41 +250,41 @@ coverage
         proven_by    [@T5, @T6]
 
 attacks
-    A1 two provider branches attest different revisions for the same actor
+    A1  two provider branches attest different revisions for the same actor
         blocked_by  exact-cut join in I2
 
-    A2 an actor key is reused by a later actor incarnation while old debt remains
+    A2  an actor key is reused by a later actor incarnation while old debt remains
         blocked_by  identity comparison rejects the cut instead of settling prior debt
 
-    A3 an invalid or self-referential lineage reaches reconciliation
+    A3  an invalid or self-referential lineage reaches reconciliation
         blocked_by  cut validation and I3 before the result is returned
 
-    A4 a caller changes its source map or cut after planning
+    A4  a caller changes its source map or cut after planning
         blocked_by  copied owned cuts and private production lineage views
 
-    A5 a deep chain or repeated diamond causes recursion overflow or repeated full ancestry scans
+    A5  a deep chain or repeated diamond causes recursion overflow or repeated full ancestry scans
         blocked_by  iterative trie walks, persistent subtree reuse, and wave-local pair caches
 
-    A6 a blocked edge inherits a changed cut that its provider ancestry does not attest
+    A6  a blocked edge inherits a changed cut that its provider ancestry does not attest
         blocked_by  inherited selection in reconcileOwnedContextDebtBatch
 
-    A7 an unusually long actor key increases indexing work
+    A7  an unusually long actor key increases indexing work
         outcome  work grows with key length; RK1 leaves actor-key limits unresolved
 
 tests
-    T1 shared ancestry merges only for an exact common cut and returns the previous value when unchanged
+    T1  shared ancestry merges only for an exact common cut and returns the previous value when unchanged
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T2 recycled identity, consumer cycle, and invalid revision fail without changing previous lineage
+    T2  recycled identity, consumer cycle, and invalid revision fail without changing previous lineage
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T3 debt survives insufficient coverage, clears at covering revision, and owns its published cut
+    T3  debt survives insufficient coverage, clears at covering revision, and owns its published cut
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T4 incompatible debt or invalid coverage fails without losing earlier requirements
+    T4  incompatible debt or invalid coverage fails without losing earlier requirements
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T5 a 1,024-actor chain plans without revisiting every ancestor
+    T5  a 1,024-actor chain plans without revisiting every ancestor
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T6 a 256-level diamond ladder merges within bounded key and map reads, clears exact debt, and rejects a conflicting right branch
+    T6  a 256-level diamond ladder merges within bounded key and map reads, clears exact debt, and rejects a conflicting right branch
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T7 proposed: blocked-edge reconciliation ignores newly changed cuts absent from provider ancestry and preserves existing debt
+    T7  proposed: blocked-edge reconciliation ignores newly changed cuts absent from provider ancestry and preserves existing debt
         packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T8 production lineage views reject map writes and own cuts independently of caller mutation
+    T8  production lineage views reject map writes and own cuts independently of caller mutation
         packages/flow-state-rewrite/src/runtime-next/test/context-debt-owner.test.ts

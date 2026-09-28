@@ -15,11 +15,11 @@ requirements
         supersedes  [@R1]
 
 open
-    Q1 further proof for R2 is not available in this fixture
+    Q1  further proof for R2 is not available in this fixture
 
 owner QualifiedOwner
     invariants
-        I1 local requirement citations retain both spec and object identity [@R1, @R2]
+        I1  local requirement citations retain both spec and object identity [@R1, @R2]
 
 coverage
     @R1
@@ -31,4 +31,4 @@ coverage
         open_by      [@Q1]
 
 tests
-    T1 a local spec test is preserved as a qualified proof reference
+    T1  a local spec test is preserved as a qualified proof reference

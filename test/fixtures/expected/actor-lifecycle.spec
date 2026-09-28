@@ -36,7 +36,7 @@ requirements
         must    keep cleanup independent of any one caller's wait while making its lifetime a child of the lease owner lifetime
 
 open
-    RK1 any cleanup failure is terminal for ActorLease and skips retirement, while ActorEngine.shutdown can fail either before or after publishing disposed
+    RK1  any cleanup failure is terminal for ActorLease and skips retirement, while ActorEngine.shutdown can fail either before or after publishing disposed
         outcome  a pre-terminal failure can reopen mailbox admission and a post-terminal cleanup failure can leave a disposed actor registered; recovery across these owners is unspecified
 
 model
@@ -69,11 +69,11 @@ owner ActorLease
     state     fixed actor value, Idle or Claimed with one shared settlement
 
     invariants
-        I1 a failed preflight cannot claim an Idle lease [@R2]
-        I2 at most one cleanup worker is started for one lease [@R3]
-        I3 every caller arriving after the claim awaits the same completion [@R3]
-        I4 retirement is not invoked after cleanup failure [@R4]
-        I5 the worker belongs to the lease owner lifetime, not to the caller that won the claim [@R5]
+        I1  a failed preflight cannot claim an Idle lease [@R2]
+        I2  at most one cleanup worker is started for one lease [@R3]
+        I3  every caller arriving after the claim awaits the same completion [@R3]
+        I4  retirement is not invoked after cleanup failure [@R4]
+        I5  the worker belongs to the lease owner lifetime, not to the caller that won the claim [@R5]
 
 operations
     makeActorLease(actor, ownerLifetime, preflight, cleanup, retire) -> ActorLease
@@ -181,26 +181,26 @@ coverage
         proven_by    [@T3, @T6]
 
 attacks
-    A1 two callers both pass the initial Idle read
+    A1  two callers both pass the initial Idle read
         blocked_by  the atomic claim re-read makes one start and the other join
 
-    A2 interrupt the caller that started disposal
+    A2  interrupt the caller that started disposal
         blocked_by  cleanup runs in the lease owner lifetime and the caller only owns its wait
 
-    A3 reject disposal while dependencies remain, then remove the dependency
+    A3  reject disposal while dependencies remain, then remove the dependency
         outcome  the lease remains Idle and a later preflight may claim it
 
-    A4 close the lease owner lifetime during active cleanup
+    A4  close the lease owner lifetime during active cleanup
         outcome  cleanup is interrupted and its full terminal outcome is settled for later callers; no retry is available on the claimed lease
 
-    A5 fail cleanup after the actor engine has sealed admission
+    A5  fail cleanup after the actor engine has sealed admission
         outcome  the lease caches the failure and skips retirement; if the engine has not published disposed, RK1 remains
 
 tests
-    T1 packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts proves inert construction, rejected preflight, and retry
-    T2 packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts RN-ADMIT-009 proves dependency preflight rejection before cleanup and directory retirement
-    T3 packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts and packages/flow-state-rewrite/src/runtime-next/test/actors.test.ts RN-ACTOR-010 prove one cleanup, shared outcome, and caller interruption isolation
-    T4 packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts proves the cleanup Cause is retained and retirement is skipped
-    T5 packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts RN-ADMIT-009 and RN-ADMIT-011 prove successful retirement and that cleanup failure does not tombstone the registration
-    T6 packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts proves owner-scope interruption settles the cached result
-    T7 packages/flow-state-rewrite/src/runtime-next/test/actors.test.ts RN-ACTOR-005 and packages/flow-state-rewrite/src/runtime-next/test/lifecycle.test.ts prove actor shutdown drains earlier work, closes admission, and settles cleanup failure
+    T1  packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts proves inert construction, rejected preflight, and retry
+    T2  packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts RN-ADMIT-009 proves dependency preflight rejection before cleanup and directory retirement
+    T3  packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts and packages/flow-state-rewrite/src/runtime-next/test/actors.test.ts RN-ACTOR-010 prove one cleanup, shared outcome, and caller interruption isolation
+    T4  packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts proves the cleanup Cause is retained and retirement is skipped
+    T5  packages/flow-state-rewrite/src/runtime-next/test/admission.test.ts RN-ADMIT-009 and RN-ADMIT-011 prove successful retirement and that cleanup failure does not tombstone the registration
+    T6  packages/flow-state-rewrite/src/runtime-next/test/actor-lease-owner.test.ts proves owner-scope interruption settles the cached result
+    T7  packages/flow-state-rewrite/src/runtime-next/test/actors.test.ts RN-ACTOR-005 and packages/flow-state-rewrite/src/runtime-next/test/lifecycle.test.ts prove actor shutdown drains earlier work, closes admission, and settles cleanup failure

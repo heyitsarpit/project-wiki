@@ -677,6 +677,7 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
       validateRecordFields(
         node,
         [
+          "argument",
           "fails",
           "requires",
           "ensures",

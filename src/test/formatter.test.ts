@@ -18,6 +18,7 @@ const fixtureNames = [
   "context-lineage",
   "submission-overlap",
   "lowercase-fields",
+  "workflow-formatting",
 ] as const;
 
 function fixture(name: string, suffix: string): string {
@@ -128,7 +129,7 @@ function semanticProjection(source: string) {
   };
 }
 
-test("all four canonical Specs validate and format idempotently", async (t) => {
+test("all canonical Specs validate and format idempotently", async (t) => {
   for (const name of fixtureNames) {
     await t.test(name, async () => {
       const source = await readFile(fixture(name, "expected"), "utf8");
@@ -138,6 +139,37 @@ test("all four canonical Specs validate and format idempotently", async (t) => {
       assert.equal(formatted, source);
       assert.equal(formatSpec(formatted), formatted);
     });
+  }
+});
+
+test("multiple owners keep their invariants and operation arguments scoped", async () => {
+  const expected = await readFile(fixture("workflow-formatting", "expected"), "utf8");
+  const formatted = formatSpec(
+    await readFile(fixture("workflow-formatting", "input"), "utf8"),
+  );
+  const model = buildSpecModel(parseLayout(formatted));
+
+  assert.equal(formatted, expected);
+  assert.deepEqual(model.owners.map(({ name }) => name), ["ExecutionRun", "ConfirmationPoller"]);
+  assert.deepEqual(model.invariants.map(({ id }) => id), ["I1", "I2", "I3"]);
+  assert.deepEqual(model.operations[0]?.fields.get("argument"), [
+    "Plan and progress arrive at the call boundary.",
+    "The caller does not own executor state.",
+  ]);
+});
+
+test("standalone top-level invariants and arguments are rejected", async () => {
+  const source = await readFile(fixture("workflow-formatting", "expected"), "utf8");
+  for (const unsupported of ["invariants\n    I4 this invariant has no owner", "argument\n    this argument has no operation"]) {
+    const invalid = `${source}\n${unsupported}\n`;
+    const result = validateSpec(parseLayout(invalid));
+    assert.ok(result.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"));
+    assert.throws(
+      () => formatSpec(invalid),
+      (error: unknown) =>
+        error instanceof SpecValidationError &&
+        error.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"),
+    );
   }
 });
 
@@ -187,8 +219,8 @@ test("spec shared-prefix groups validate, expand in order, shorten local targets
     )
     .replace("supersedes  [@R1]", "supersedes  @spec.QualifiedReferences.{R1}")
     .replace(
-      "I1 local requirement citations retain both spec and object identity [@R1, @R2]",
-      "I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]",
+      "I1  local requirement citations retain both spec and object identity [@R1, @R2]",
+      "I1  local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]",
     )
     .replace(
       "enforced_by  [@I1]",

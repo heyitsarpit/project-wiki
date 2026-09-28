@@ -29,14 +29,14 @@ requirements
         must    every started attempt releases its active work after completion is handled, whether or not it still owns publication
 
 open
-    FB1 packages/flow-state-rewrite/src/runtime-next/actor/actor-activities.ts retains only the latest occurrence for one descriptor and key, while packages/flow-state/src/core/orchestrator/orchestrator-transaction-concurrency.ts retains multiple active attempts and gives only the newest generation snapshot ownership
+    FB1  packages/flow-state-rewrite/src/runtime-next/actor/actor-activities.ts retains only the latest occurrence for one descriptor and key, while packages/flow-state/src/core/orchestrator/orchestrator-transaction-concurrency.ts retains multiple active attempts and gives only the newest generation snapshot ownership
 
-    Q1 the source requirements do not define how an external store reconciles a stale save that committed after a newer save failed
+    Q1  the source requirements do not define how an external store reconciles a stale save that committed after a newer save failed
         assume  stale callbacks are fenced from local publication; remote reconciliation remains the adapter or application responsibility
 
-    RK1 a stale save may have changed remote state before its completion is ignored; the frozen controlled adapter returns values but does not model remote state or convergence
+    RK1  a stale save may have changed remote state before its completion is ignored; the frozen controlled adapter returns values but does not model remote state or convergence
 
-    Q2 interruption is present in the rewrite transaction model but is not exercised by the brownfield allow-overlap oracles
+    Q2  interruption is present in the rewrite transaction model but is not exercised by the brownfield allow-overlap oracles
         assume  interruption is outside this slice until a separate Spec defines its publication and preview-reconciliation behavior
 
 model
@@ -74,10 +74,10 @@ owner TransactionAttemptLedger
     state     active attempts by generation, latest publication generation, and per-attempt preview layers
 
     invariants
-        I1 each admitted allow attempt owns one completion lifetime until it settles [@R1, @R4]
-        I2 publication ownership moves only to a newer started generation and never moves back [@R2, @R3]
-        I3 stale outcomes cannot replace the current transaction state or publish their routed event [@R2, @R3]
-        I4 reconciling one attempt's preview cannot apply its stale returned value or overwrite a newer surviving preview [@R3]
+        I1  each admitted allow attempt owns one completion lifetime until it settles [@R1, @R4]
+        I2  publication ownership moves only to a newer started generation and never moves back [@R2, @R3]
+        I3  stale outcomes cannot replace the current transaction state or publish their routed event [@R2, @R3]
+        I4  reconciling one attempt's preview cannot apply its stale returned value or overwrite a newer surviving preview [@R3]
 
 operations
     submit(transaction: Transaction, params: Params) -> AttemptGeneration
@@ -180,23 +180,23 @@ coverage
         proven_by    [@T1, @T2]
 
 attacks
-    A1 complete older Draft A with failure after Draft B has started
+    A1  complete older Draft A with failure after Draft B has started
         blocked_by  I2 I3; Draft B stays pending and no stale failure is routed
 
-    A2 complete Draft B successfully, then complete older Draft A with success, failure, or defect
+    A2  complete Draft B successfully, then complete older Draft A with success, failure, or defect
         blocked_by  I2 I3 I4; the winning transaction and resource snapshots remain unchanged
 
-    A3 complete Draft B with failure, then return success for Draft A
+    A3  complete Draft B with failure, then return success for Draft A
         blocked_by  I2 I4; the transaction remains failed and removing Draft A's preview reveals the base resource value
 
-    A4 remote save for Draft A commits before its stale completion is discarded
+    A4  remote save for Draft A commits before its stale completion is discarded
         outcome  local publication stays fenced, but remote convergence remains RK1
 
-    A5 settle the same attempt twice
+    A5  settle the same attempt twice
         blocked_by  the matching active attempt entry is removed after its first settlement
 
 tests
-    T1 packages/flow-state/src/submit-transaction-allow-latest-wins-oracle.test.ts completes older failure while newer allow attempt is pending, then completes newer success
-    T2 packages/flow-state/src/submit-transaction-stale-allow-publication-oracle.test.ts completes newer success first, then older success, failure, and defect in separate cases
-    T3 packages/flow-state/src/submit-transaction-stale-allow-publication-oracle.test.ts completes newer failure, then older success; the transaction remains failed and stale preview removal reveals the seeded base value
-    T4 packages/flow-state-rewrite/src/runtime-next/test/actor-operation.test.ts supplies the generic stale-occurrence proof; extend it with two same-key allow commits settled in both orders, each worker finalizing once and only the latest generation publishing
+    T1  packages/flow-state/src/submit-transaction-allow-latest-wins-oracle.test.ts completes older failure while newer allow attempt is pending, then completes newer success
+    T2  packages/flow-state/src/submit-transaction-stale-allow-publication-oracle.test.ts completes newer success first, then older success, failure, and defect in separate cases
+    T3  packages/flow-state/src/submit-transaction-stale-allow-publication-oracle.test.ts completes newer failure, then older success; the transaction remains failed and stale preview removal reveals the seeded base value
+    T4  packages/flow-state-rewrite/src/runtime-next/test/actor-operation.test.ts supplies the generic stale-occurrence proof; extend it with two same-key allow commits settled in both orders, each worker finalizing once and only the latest generation publishing

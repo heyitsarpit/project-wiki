@@ -46,6 +46,12 @@ function matching(
   return nodes.filter((node) => pattern.test(node.content.trim()));
 }
 
+function titledId(content: string, pattern: RegExp): string {
+  const match = pattern.exec(content.trim());
+  if (!match) return content.trimEnd();
+  return match[2] ? `${match[1]}  ${match[2].trim()}` : match[1]!;
+}
+
 function expandSharedPrefixGroups(value: string): string {
   return value.replace(
     /(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}/g,
@@ -219,7 +225,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const records = matching(entries, /^R\d+(?:\s|$)/);
         separate(records);
         for (const record of records) {
-          setLine(record, 4);
+          setLine(record, 4, titledId(record.content, /^(R\d+)(?:\s+(.*))?$/));
           alignFields(record, 4, ["source", "must", "supersedes", "reason"]);
         }
         break;
@@ -234,7 +240,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           else compactBefore.add(current.line);
         }
         for (const record of records) {
-          setLine(record, 4);
+          setLine(record, 4, titledId(record.content, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/));
           alignFields(record, 4, ["assume", "outcome"], 8);
         }
         break;
@@ -290,7 +296,10 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             if (index > 0) separators.add(entry.line);
             setLine(entry, 4);
             compact(entry.children);
-            for (const invariant of entry.children) generic(invariant, 8);
+            for (const invariant of entry.children) {
+              setLine(invariant, 8, titledId(invariant.content, /^(I\d+)(?:\s+(.*))?$/));
+              for (const child of invariant.children) generic(child, 12);
+            }
           }
         }
         for (const entry of entries) {
@@ -315,6 +324,12 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             "completes",
             "interruption",
           ]);
+          for (const argument of operation.children.filter(
+            (node) => parseField(node.content)?.key === "argument",
+          )) {
+            setLine(argument, 8, "argument");
+            for (const child of argument.children) generic(child, 12);
+          }
         }
         break;
       }
@@ -403,7 +418,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const records = matching(entries, /^A\d+\s+/);
         separate(records);
         for (const attack of records) {
-          setLine(attack, 4);
+          setLine(attack, 4, titledId(attack.content, /^(A\d+)(?:\s+(.*))?$/));
           alignFields(attack, 4, ["blocked_by", "outcome"], 8);
         }
         break;
@@ -411,7 +426,10 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       case "tests": {
         const records = matching(entries, /^T\d+\s+/);
         compact(records);
-        for (const specTest of records) generic(specTest, 4);
+        for (const specTest of records) {
+          setLine(specTest, 4, titledId(specTest.content, /^(T\d+)(?:\s+(.*))?$/));
+          for (const child of specTest.children) generic(child, 8);
+        }
         break;
       }
     }
