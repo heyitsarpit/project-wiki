@@ -5,7 +5,6 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 
 import { Effect } from "effect";
-import { flock } from "fs-ext";
 
 const retryDelayMs = 25;
 
@@ -20,12 +19,15 @@ function flockAsync(
   fileDescriptor: number,
   operation: "exnb" | "un",
 ): Promise<void> {
-  return new Promise((resolve, reject) => {
-    flock(fileDescriptor, operation, (error) => {
-      if (error) reject(error);
-      else resolve();
-    });
-  });
+  return import("fs-ext").then(
+    ({ flock }) =>
+      new Promise((resolve, reject) => {
+        flock(fileDescriptor, operation, (error) => {
+          if (error) reject(error);
+          else resolve();
+        });
+      }),
+  );
 }
 
 function isContended(error: unknown): boolean {

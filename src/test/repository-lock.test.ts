@@ -16,7 +16,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 import { flock } from "fs-ext";
@@ -113,6 +113,53 @@ function tryNonblockingExclusiveLock(fileDescriptor: number): Promise<void> {
     });
   });
 }
+
+test("repository-lock module loads when fs-ext is unavailable", async (t) => {
+  const { sandbox } = await createLockSandbox(t);
+  const loaderPath = join(sandbox, "block-fs-ext-loader.mjs");
+  await writeFile(
+    loaderPath,
+    [
+      "export async function resolve(specifier, context, nextResolve) {",
+      '  if (specifier === "fs-ext") {',
+      "    const error = new Error(\"Cannot find package 'fs-ext'\");",
+      '    error.code = "ERR_MODULE_NOT_FOUND";',
+      "    throw error;",
+      "  }",
+      "  return nextResolve(specifier, context);",
+      "}",
+    ].join("\n"),
+    "utf8",
+  );
+
+  const child = spawn(
+    process.execPath,
+    [
+      "--no-warnings",
+      "--experimental-loader",
+      pathToFileURL(loaderPath).href,
+      "--input-type=module",
+      "-e",
+      `await import(${JSON.stringify(pathToFileURL(repositoryLockModule).href)}); process.stdout.write("READY\\n");`,
+    ],
+    { stdio: ["ignore", "pipe", "pipe"] },
+  );
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
+  child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+  child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
+  const [exitCode] = (await once(child, "close")) as [
+    number | null,
+    NodeJS.Signals | null,
+  ];
+
+  assert.equal(
+    exitCode,
+    0,
+    `module import failed: ${Buffer.concat(stderr).toString("utf8")}`,
+  );
+  assert.equal(Buffer.concat(stdout).toString("utf8"), "READY\n");
+});
 
 test("repository locks serialize aliases, release after handled failures, and leave a stable inode", async (t) => {
   const { sandbox, stateDirectory } = await createLockSandbox(t);
