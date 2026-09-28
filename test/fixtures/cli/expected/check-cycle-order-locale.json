@@ -1,6 +1,6 @@
 {
   "status": 1,
-  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[{\"filePath\":\"workflow/tasks/Alpha/P1.task\",\"line\":23,\"code\":\"TASK_BLOCKER_CYCLE\",\"message\":\"Blocking relationship cycle: @task.Alpha.T1 -> @task.Alpha.T2I -> @task.Alpha.T3 -> @task.Alpha.T1.\"}]}\n",
+  "stdout": "{\"version\":1,\"op\":\"check\",\"root\":\"$ROOT\",\"ok\":false,\"data\":{\"diagnostics\":[{\"filePath\":\"workflow/tasks/Alpha/P1.task\",\"line\":23,\"code\":\"TASK_BLOCKER_CYCLE\",\"message\":\"Blocking relationship cycle: @task.Alpha.T1 -> @task.Alpha.T2I -> @task.Alpha.T3 -> @task.Alpha.T1.\"}]}}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

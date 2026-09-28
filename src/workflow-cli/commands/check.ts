@@ -3,7 +3,10 @@ import { resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/unstable/cli";
 
-import { checkRepository } from "../../repository-check.js";
+import {
+  validateWorkflowResult,
+  workflowApplicationService,
+} from "../../workflow-application.js";
 import {
   checkUsage,
   helpText,
@@ -50,7 +53,12 @@ function checkHandler(
 
   const rootDirectory = resolve(rootFlag ?? positionalPath ?? process.cwd());
   return Effect.tryPromise({
-    try: () => checkRepository(rootDirectory),
+    try: () =>
+      workflowApplicationService.execute({
+        version: 1,
+        op: "check",
+        root: rootDirectory,
+      }),
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -61,22 +69,30 @@ function checkHandler(
         state.exitCode = 1;
       },
       onSuccess: (check) => {
-        const result = {
-          ok: check.ok,
-          command: "check",
-          root: rootDirectory,
-          diagnostics: check.diagnostics,
-        };
-        const human = check.diagnostics.length
-          ? `Repository check found ${check.diagnostics.length} ${check.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${check.diagnostics
+        const response = validateWorkflowResult(check);
+        if ("error" in response) {
+          if (options.json) {
+            writeWorkflowResult(response, {
+              json: true,
+              human: "",
+            });
+          } else {
+            process.stderr.write(`${response.error.message}\n`);
+          }
+          state.exitCode = 1;
+          return;
+        }
+        const diagnostics = response.data.diagnostics;
+        const human = diagnostics.length
+          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
               .map(
                 ({ filePath, line, code, message }) =>
                   `${filePath}:${line}: ${code}: ${message}`,
               )
               .join("\n")}\n`
           : "Repository is valid.\n";
-        writeWorkflowResult(result, { json: options.json, human });
-        state.exitCode = check.ok ? 0 : 1;
+        writeWorkflowResult(response, { json: options.json, human });
+        state.exitCode = response.ok ? 0 : 1;
       },
     }),
   );

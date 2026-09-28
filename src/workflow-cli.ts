@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 import { Console, Effect } from "effect";
 import { CliConfig, CliError, Command } from "effect/unstable/cli";
 
+import {
+  encodeWorkflowResult,
+  runWorkflowJsonProtocol,
+} from "./workflow-application.js";
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommand } from "./workflow-cli/commands/data.js";
 import {
@@ -157,6 +161,15 @@ function renderParseFailure(error: unknown, args: readonly string[]): number {
   return usageError(message, message ? helpText : usageForPath(path, error));
 }
 
+async function readStandardInput(): Promise<string> {
+  process.stdin.setEncoding("utf8");
+  const chunks: string[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === "string" ? chunk : chunk.toString("utf8"));
+  }
+  return chunks.join("");
+}
+
 const silentCliConsole: Console.Console = Object.assign(
   Object.create(console),
   {
@@ -175,6 +188,11 @@ export async function runWorkflowCli(
   } = {},
 ): Promise<number> {
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
+  if (normalized.length === 1 && normalized[0] === "--json") {
+    const outcome = await runWorkflowJsonProtocol(await readStandardInput());
+    process.stdout.write(`${encodeWorkflowResult(outcome.response)}\n`);
+    return outcome.exitCode;
+  }
   const state: CliExecutionState = { exitCode: 0 };
   const command = workflowCommand(
     state,
