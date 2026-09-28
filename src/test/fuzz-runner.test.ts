@@ -23,6 +23,7 @@ test("fuzz CLI defaults to the bounded routine profile and exposes only implemen
       { id: "syntax-multiline", kind: "memory" },
       { id: "schema-diagnostics", kind: "memory" },
       { id: "reference-graph", kind: "memory" },
+      { id: "checked-reference-graph", kind: "temporary" },
       { id: "cli-argv-path", kind: "temporary" },
       { id: "repository-lock", kind: "temporary" },
       { id: "transaction-fault", kind: "temporary" },

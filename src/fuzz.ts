@@ -33,10 +33,16 @@ import type { RepositoryDiscovery } from "./repository.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import {
   validateRepository,
+  getEpicProgressDetail,
+  getPhaseProgressDetail,
+  getTaskReadinessDetail,
+  getTaskReadinessSummaries,
   getEpicProgress,
   getNextTask,
   getTaskReadiness,
+  InvalidRepositoryError,
 } from "./repository-graph.js";
+import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { parseLayout } from "./parser.js";
 import { buildSpecModel, decodeSpecModelProjection } from "./spec-model.js";
@@ -46,6 +52,7 @@ export type FuzzBoundaryId =
   | "syntax-multiline"
   | "schema-diagnostics"
   | "reference-graph"
+  | "checked-reference-graph"
   | "cli-argv-path"
   | "repository-lock"
   | "transaction-fault";
@@ -81,6 +88,12 @@ export const FUZZ_BOUNDARIES: readonly FuzzBoundaryDefinition[] = [
     kind: "memory",
     routineCases: 64,
     extendedCases: 1_000,
+  },
+  {
+    id: "checked-reference-graph",
+    kind: "temporary",
+    routineCases: 4,
+    extendedCases: 16,
   },
   {
     id: "cli-argv-path",
@@ -1266,6 +1279,26 @@ export function shrinkFuzzInput(
             }
           }
         }
+      }
+    } else if (
+      boundary === "checked-reference-graph" &&
+      (record.kind === "checked-reference-graph" ||
+        record.kind === "checked-invalid-reference-graph") &&
+      Array.isArray(record.tasks)
+    ) {
+      const tasks = record.tasks as GeneratedTask[];
+      if (tasks.length > 1) {
+        const reducedTasks = tasks.slice(
+          0,
+          Math.max(1, Math.ceil(tasks.length / 2)),
+        );
+        add({
+          ...record,
+          tasks: reducedTasks,
+          ...(record.kind === "checked-reference-graph"
+            ? { expected: graphOracle(reducedTasks) }
+            : {}),
+        });
       }
     } else if (boundary === "cli-argv-path") {
       const args = record.args;
@@ -2639,6 +2672,271 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
   };
 }
 
+function instrumentQueryIndexBuilds(): {
+  readonly count: number;
+  restore(): void;
+} {
+  const descriptor = Object.getOwnPropertyDescriptor(
+    Array.prototype,
+    "flatMap",
+  );
+  assert.ok(descriptor);
+  const original = descriptor.value as (
+    this: unknown[],
+    ...args: unknown[]
+  ) => unknown;
+  let count = 0;
+  Object.defineProperty(Array.prototype, "flatMap", {
+    ...descriptor,
+    value: function (this: unknown[], ...args: unknown[]) {
+      count += 1;
+      return Reflect.apply(original, this, args);
+    },
+  });
+  return {
+    get count() {
+      return count;
+    },
+    restore() {
+      Object.defineProperty(Array.prototype, "flatMap", descriptor);
+    },
+  };
+}
+
+function checkedReferenceGraphSources(
+  tasks: readonly GeneratedTask[],
+  includeMissingReference: boolean,
+): { readonly epic: string; readonly phase: string } {
+  const epic = [
+    "epic FuzzEpic",
+    "    title Checked generated graph Epic",
+    "    status active",
+    "",
+  ].join("\n");
+  const taskLines = tasks.flatMap(taskStatusLines);
+  if (includeMissingReference) {
+    const firstTaskPriority = taskLines.findIndex((line) =>
+      line.startsWith("            priority "),
+    );
+    assert.ok(firstTaskPriority >= 0);
+    taskLines.splice(
+      firstTaskPriority + 1,
+      0,
+      "            blocked_by [@task.Missing.T9]",
+    );
+  }
+  const phase = [
+    "phase P1",
+    "    title Checked generated P1 phase",
+    "    tasks",
+    ...taskLines,
+    "",
+  ].join("\n");
+  return { epic, phase };
+}
+
+async function assertCheckedReferenceGraphScenario(
+  scenario: Record<string, unknown>,
+  sandboxRoot: string,
+): Promise<void> {
+  const tasks = scenario.tasks as GeneratedTask[];
+  assert.ok(tasks.length > 0 && tasks.length <= ORDERED_TASK_IDS.length);
+  const isInvalid = scenario.kind === "checked-invalid-reference-graph";
+  assert.ok(
+    isInvalid || scenario.kind === "checked-reference-graph",
+    `unknown checked graph kind: ${String(scenario.kind)}`,
+  );
+  const { epic, phase } = checkedReferenceGraphSources(tasks, isInvalid);
+  const root = join(sandboxRoot, "checked-reference-graph-repository");
+  const epicPath = join(root, "workflow", "tasks", "FuzzEpic", "epic.task");
+  const phasePath = join(root, "workflow", "tasks", "FuzzEpic", "P1.task");
+  await mkdir(dirname(epicPath), { recursive: true });
+  await writeFile(epicPath, epic, "utf8");
+  await writeFile(phasePath, phase, "utf8");
+  await writeFile(join(root, "spec.index"), "", "utf8");
+
+  const layoutParses: string[] = [];
+  const schemaDecodes: string[] = [];
+  const checked = await checkRepositoryWithDiscovery(root, {
+    onLayoutParse(kind) {
+      layoutParses.push(kind);
+    },
+    onSchemaDecode(kind) {
+      schemaDecodes.push(kind);
+    },
+  });
+  assert.deepEqual(layoutParses.sort(), ["epic", "phase-tasks"]);
+  assert.deepEqual(schemaDecodes.sort(), ["epic", "phase-tasks"]);
+
+  if (isInvalid) {
+    assert.equal(checked.result.ok, false);
+    const diagnosticLine =
+      phase.split("\n").findIndex((line) => line.includes("@task.Missing.T9")) +
+      1;
+    assert.deepEqual(
+      checked.result.diagnostics.map(({ filePath, line, code, message }) => ({
+        filePath,
+        line,
+        code,
+        message,
+      })),
+      [
+        {
+          filePath: "workflow/tasks/FuzzEpic/P1.task",
+          line: diagnosticLine,
+          code: "UNRESOLVED_TASK_REFERENCE",
+          message: "Task reference @task.Missing.T9 does not resolve.",
+        },
+      ],
+    );
+    const instrumentation = instrumentQueryIndexBuilds();
+    try {
+      const reads = [
+        () => getTaskReadinessSummaries(checked),
+        () => getTaskReadinessDetail(checked, "FuzzEpic", tasks[0]!.id),
+        () => getEpicProgressDetail(checked, "FuzzEpic"),
+        () => getPhaseProgressDetail(checked, "FuzzEpic", "P1"),
+      ];
+      for (const read of reads) {
+        assert.throws(read, (error: unknown) => {
+          assert.ok(error instanceof InvalidRepositoryError);
+          assert.deepEqual(error.diagnostics, checked.result.diagnostics);
+          return true;
+        });
+      }
+    } finally {
+      instrumentation.restore();
+    }
+    assert.equal(
+      instrumentation.count,
+      0,
+      "invalid checked reads expose no partial rows and build no query index",
+    );
+    return;
+  }
+
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
+  );
+  const expected = graphOracle(tasks);
+  assert.deepEqual(scenario.expected, expected);
+  const instrumentation = instrumentQueryIndexBuilds();
+  let summaries: ReturnType<typeof getTaskReadinessSummaries>;
+  let progress: ReturnType<typeof getEpicProgressDetail>;
+  let phaseProgress: ReturnType<typeof getPhaseProgressDetail>;
+  try {
+    summaries = getTaskReadinessSummaries(checked, "2026-09-26");
+    for (const readiness of expected.readinessByTask) {
+      const actual = getTaskReadinessDetail(
+        checked,
+        "FuzzEpic",
+        readiness.taskId,
+        "2026-09-26",
+      );
+      assert.ok(actual, `generated task ${readiness.taskId} resolves`);
+      assert.deepEqual(
+        {
+          ready: actual.ready,
+          reasons: actual.reasons,
+          unresolvedBlockers: actual.unresolvedBlockers,
+        },
+        {
+          ready: readiness.ready,
+          reasons: readiness.reasons,
+          unresolvedBlockers: readiness.unresolvedBlockers,
+        },
+      );
+    }
+    progress = getEpicProgressDetail(checked, "FuzzEpic");
+    phaseProgress = getPhaseProgressDetail(checked, "FuzzEpic", "P1");
+  } finally {
+    instrumentation.restore();
+  }
+  assert.equal(
+    instrumentation.count,
+    1,
+    "all checked graph reads share one query index per admitted snapshot",
+  );
+  assert.deepEqual(
+    summaries!.map(({ task, ready, blocked, reasons }) => ({
+      taskId: task.id,
+      ready,
+      blocked,
+      reasons,
+    })),
+    expected.readinessByTask.map(
+      ({ taskId, ready, reasons, unresolvedBlockers }) => ({
+        taskId,
+        ready,
+        blocked: unresolvedBlockers.length > 0,
+        reasons,
+      }),
+    ),
+  );
+  const nextTask = summaries!
+    .filter(({ ready }) => ready)
+    .slice()
+    .sort(
+      (left, right) =>
+        ({ max: 0, high: 1, medium: 2, low: 3 })[left.task.priority] -
+          { max: 0, high: 1, medium: 2, low: 3 }[right.task.priority] ||
+        compareNaturalTaskIds(left.task.id, right.task.id),
+    )[0];
+  assert.equal(nextTask?.task.id, expected.nextTaskId);
+  assert.deepEqual(progress, expected.progress);
+  assert.deepEqual(phaseProgress, expected.progress);
+}
+
+async function checkedReferenceGraphScenarioStillFails(
+  candidate: string,
+  sandboxRoot: string,
+): Promise<boolean> {
+  let scenario: Record<string, unknown>;
+  try {
+    scenario = JSON.parse(candidate) as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  if (
+    (scenario.kind !== "checked-reference-graph" &&
+      scenario.kind !== "checked-invalid-reference-graph") ||
+    !Array.isArray(scenario.tasks) ||
+    (!recordValue(scenario.expected) &&
+      scenario.kind === "checked-reference-graph")
+  ) {
+    return false;
+  }
+  try {
+    await assertCheckedReferenceGraphScenario(scenario, sandboxRoot);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+async function checkedReferenceGraphCase(
+  context: FuzzCaseContext,
+): Promise<void> {
+  const tasks = generateTasks(context.random);
+  const isInvalid = context.caseIndex % 4 === 3;
+  const scenario = {
+    kind: isInvalid
+      ? "checked-invalid-reference-graph"
+      : "checked-reference-graph",
+    tasks,
+    ...(!isInvalid ? { expected: graphOracle(tasks) } : {}),
+  };
+  context.captureInput(scenario, (candidate) =>
+    checkedReferenceGraphScenarioStillFails(candidate, context.sandboxRoot!),
+  );
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES,
+  );
+  await assertCheckedReferenceGraphScenario(scenario, context.sandboxRoot!);
+}
+
 function referenceGraphCase(context: FuzzCaseContext): void {
   const mode = context.caseIndex % 8;
   const epicSource = [
@@ -3994,6 +4292,7 @@ const CASE_RUNNERS: Readonly<Record<FuzzBoundaryId, CaseRunner>> = {
   "syntax-multiline": syntaxMultilineCase,
   "schema-diagnostics": schemaDiagnosticsCase,
   "reference-graph": referenceGraphCase,
+  "checked-reference-graph": checkedReferenceGraphCase,
   "cli-argv-path": cliArgvPathCase,
   "repository-lock": repositoryLockCase,
   "transaction-fault": transactionFaultCase,

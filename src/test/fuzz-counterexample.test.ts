@@ -4,7 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { captureFuzzFailure, shrinkFuzzInput } from "../fuzz.js";
+import {
+  captureFuzzFailure,
+  graphOracle,
+  shrinkFuzzInput,
+  type GeneratedTask,
+} from "../fuzz.js";
 
 test("forced fuzz failures keep replay identity and input and capture fixtures without overwriting", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-fuzz-counterexample-"));
@@ -100,4 +105,73 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
   });
   assert.equal(second.created, false);
   assert.equal(await readFile(first.fixturePath, "utf8"), originalFixture);
+});
+
+test("checked reference-graph failures retain a deterministic verified graph shrink", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-checked-graph-fuzz-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const tasks: GeneratedTask[] = [
+    { id: "T1", status: "open", priority: "max", blockers: [] },
+    {
+      id: "T1A",
+      status: "open",
+      priority: "high",
+      parentIndex: 0,
+      blockers: [0],
+    },
+    { id: "T2", status: "done", priority: "medium", blockers: [] },
+    { id: "T10", status: "open", priority: "low", blockers: [1] },
+  ];
+  const scenario = {
+    kind: "checked-reference-graph",
+    tasks,
+    expected: graphOracle(tasks),
+  };
+  const input = JSON.stringify(scenario, null, 2);
+  const identity = {
+    seed: 24_301,
+    boundary: "checked-reference-graph" as const,
+    caseIndex: 3,
+  };
+  const first = await captureFuzzFailure({
+    identity,
+    input,
+    cause: new Error("forced checked graph oracle mismatch"),
+    fixtureDirectory: root,
+    stillFails(candidate) {
+      const parsed = JSON.parse(candidate) as { tasks?: readonly unknown[] };
+      return (parsed.tasks?.length ?? 0) > 1;
+    },
+  });
+  assert.equal(first.created, true);
+  const minimized = JSON.parse(first.minimizedInput) as {
+    kind: string;
+    tasks: readonly GeneratedTask[];
+    expected: ReturnType<typeof graphOracle>;
+  };
+  assert.equal(minimized.kind, "checked-reference-graph");
+  assert.equal(minimized.tasks.length, 2);
+  assert.ok(
+    minimized.tasks.every(
+      ({ parentIndex, blockers }) =>
+        (parentIndex === undefined || parentIndex < minimized.tasks.length) &&
+        blockers.every((blocker) => blocker < minimized.tasks.length),
+    ),
+    "prefix shrinking preserves in-range parent and blocker references",
+  );
+  assert.deepEqual(minimized.expected, graphOracle(minimized.tasks));
+  assert.ok(first.verifiedShrinkCandidates.includes(first.minimizedInput));
+  const fixture = JSON.parse(await readFile(first.fixturePath, "utf8")) as {
+    minimizedInput: string;
+    verifiedShrinkCandidates: readonly string[];
+  };
+  assert.equal(fixture.minimizedInput, first.minimizedInput);
+  assert.deepEqual(
+    fixture.verifiedShrinkCandidates,
+    first.verifiedShrinkCandidates,
+  );
+  assert.deepEqual(
+    shrinkFuzzInput("checked-reference-graph", input),
+    shrinkFuzzInput("checked-reference-graph", input),
+  );
 });

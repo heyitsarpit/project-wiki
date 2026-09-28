@@ -4,9 +4,11 @@ import test from "node:test";
 import {
   artifactCodecScenarioForCase,
   createCaseRandom,
+  graphOracle,
   runFuzzCase,
   schemaDiagnosticsScenarioForCase,
   shrinkFuzzInput,
+  type GeneratedTask,
 } from "../fuzz.js";
 
 test("source-codec shrinker preserves an artifact-specific malformed array", () => {
@@ -117,4 +119,53 @@ test("repository lock fuzzes aliases, contention, operation failure, and cancell
   for (let caseIndex = 0; caseIndex < 4; caseIndex += 1) {
     await runFuzzCase(24_301, "repository-lock", caseIndex);
   }
+});
+
+test("checked reference-graph fuzz replays generated source and shrinks valid graph prefixes", async () => {
+  const tasks: GeneratedTask[] = [
+    { id: "T1", status: "open", priority: "high", blockers: [] },
+    {
+      id: "T1A",
+      status: "open",
+      priority: "medium",
+      parentIndex: 0,
+      blockers: [0],
+    },
+    { id: "T2", status: "done", priority: "low", blockers: [] },
+  ];
+  const scenario = {
+    kind: "checked-reference-graph",
+    tasks,
+    expected: graphOracle(tasks),
+  };
+  const input = JSON.stringify(scenario, null, 2);
+  const shrunk = shrinkFuzzInput("checked-reference-graph", input);
+  assert.ok(shrunk.length > 0, "checked graph shrinker reduces task prefixes");
+  const reduced = JSON.parse(shrunk[0]!) as typeof scenario;
+  assert.equal(reduced.kind, scenario.kind);
+  assert.equal(reduced.tasks.length, 2);
+  assert.deepEqual(reduced.tasks[1], tasks[1]);
+  assert.deepEqual(reduced.expected, graphOracle(reduced.tasks));
+  assert.deepEqual(shrunk, shrinkFuzzInput("checked-reference-graph", input));
+  const invalidInput = JSON.stringify(
+    {
+      kind: "checked-invalid-reference-graph",
+      tasks,
+    },
+    null,
+    2,
+  );
+  const invalidShrink = shrinkFuzzInput(
+    "checked-reference-graph",
+    invalidInput,
+  );
+  assert.ok(invalidShrink.length > 0);
+  const reducedInvalid = JSON.parse(invalidShrink[0]!) as {
+    kind: string;
+    tasks: readonly GeneratedTask[];
+  };
+  assert.equal(reducedInvalid.kind, "checked-invalid-reference-graph");
+  assert.equal(reducedInvalid.tasks.length, 2);
+  await runFuzzCase(24_301, "checked-reference-graph", 0);
+  await runFuzzCase(24_301, "checked-reference-graph", 3);
 });
