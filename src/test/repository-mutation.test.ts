@@ -120,6 +120,14 @@ test("checked source admission accepts only captured snapshots and canonical sin
     () => (snapshot.contents as Map<string, string>).set("fake.spec", "x"),
     /immutable/,
   );
+  assert.throws(
+    () =>
+      (snapshot.contents.valueOf() as Map<string, string>).set(
+        "fake.spec",
+        "x",
+      ),
+    /immutable/,
+  );
   const overlay = await overlayRepositorySourceSnapshot(
     root,
     snapshot,
