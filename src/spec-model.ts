@@ -206,8 +206,14 @@ function softWrapChunk(
   | { readonly marked: false; readonly value: string }
   | { readonly marked: true; readonly value: string } {
   const trailingSlashes = /(\\+)$/.exec(value)?.[1];
-  if (!trailingSlashes || trailingSlashes.length % 2 === 0)
-    return { marked: false, value };
+  if (!trailingSlashes) return { marked: false, value };
+
+  if (trailingSlashes.length % 2 === 0) {
+    return {
+      marked: false,
+      value: `${value.slice(0, -trailingSlashes.length)}${"\\".repeat(trailingSlashes.length / 2)}`,
+    };
+  }
 
   const withoutMarker = value.slice(0, -1);
   const escapedSlashes = /(\\+)$/.exec(withoutMarker)?.[1];
@@ -226,7 +232,7 @@ export function foldSoftWrapContinuations(
   startLine: number,
 ): { readonly value: string; readonly consumed: ReadonlySet<number> } {
   const first = softWrapChunk(value);
-  if (!first.marked) return { value, consumed: new Set() };
+  if (!first.marked) return { value: first.value, consumed: new Set() };
 
   const nextAt = (line: number) =>
     children.find(

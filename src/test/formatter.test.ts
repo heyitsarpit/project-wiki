@@ -261,6 +261,32 @@ test("long prose fields and reference arrays wrap at 100 columns without changin
   );
 });
 
+test("escaped terminal backslashes decode as literal prose without a wrap", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    "the source ends with a literal backslash \\\\",
+  );
+  const model = buildSpecModel(parseLayout(source));
+  const formatted = formatSpec(source);
+  const formattedModel = buildSpecModel(parseLayout(formatted));
+
+  assert.equal(
+    model.requirements[0]?.source[0],
+    "the source ends with a literal backslash \\",
+  );
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+  assert.equal(
+    formattedModel.requirements[0]?.source[0],
+    model.requirements[0]?.source[0],
+  );
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatSpec(formatted), formatted);
+});
+
 test("oversized reference items keep array structure and semantic identity", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
