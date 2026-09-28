@@ -1,0 +1,6 @@
+specs/CheckedRepositorySnapshot.spec
+specs/RepositoryMutationCoordinator.spec
+specs/WorkflowApplicationBoundary.spec
+specs/WorkflowApplicationServiceBoundary.spec
+specs/WorkflowArtifactCodec.spec
+specs/WorkflowQueryService.spec

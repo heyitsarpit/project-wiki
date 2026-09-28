@@ -1,0 +1,6 @@
+epic         WorkflowSystem
+title        Build the repository-native workflow and specification system
+status       closed
+derives_from [@plan.WorkflowSystem.O1, @plan.WorkflowSystem.O2, @plan.WorkflowSystem.O3, @plan.WorkflowSystem.O4, @plan.WorkflowSystem.O5, @plan.WorkflowSystem.O6, @plan.WorkflowSystem.O7]
+description
+    Imported from the completed task map in task.md. The source listed 34 checked tasks; all are represented as done in four stage phases.
