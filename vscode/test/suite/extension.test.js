@@ -723,14 +723,13 @@ suite("Workflow language support", () => {
     }
   });
 
-  test("applies semantic styling defaults in light, dark, and high-contrast themes", async () => {
+  test("preserves theme colors and syntax scopes across built-in theme rotation", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
     assert.ok(extension);
 
     const workbench = vscode.workspace.getConfiguration("workbench");
-    const editor = vscode.workspace.getConfiguration("editor");
     const previousTheme = workbench.get("colorTheme");
     const expectedThemes = [
       { name: "Light+", kind: vscode.ColorThemeKind.Light },
@@ -744,16 +743,6 @@ suite("Workflow language support", () => {
         kind: vscode.ColorThemeKind.HighContrastLight,
       },
     ];
-    const requiredScopes = [
-      "keyword.control.declaration.workflow",
-      "entity.name.field.workflow",
-      "entity.name.identifier.workflow",
-      "entity.name.title.workflow",
-      "constant.language.status.workflow",
-      "constant.numeric.priority.workflow",
-      "variable.other.reference.workflow",
-    ];
-
     try {
       for (const theme of expectedThemes) {
         await workbench.update(
@@ -777,26 +766,6 @@ suite("Workflow language support", () => {
           theme.kind,
           `${theme.name} should be active in the Extension Development Host`,
         );
-        const customizations = editor.get("tokenColorCustomizations", {});
-        const themeRules = customizations[`[${theme.name}]`]?.textMateRules;
-        assert.ok(themeRules, `${theme.name} workflow palette is active`);
-        for (const scope of requiredScopes) {
-          const rule = themeRules.find(
-            (candidate) =>
-              candidate.scope === scope ||
-              (Array.isArray(candidate.scope) &&
-                candidate.scope.includes(scope)),
-          );
-          assert.ok(rule, `${theme.name} should style ${scope}`);
-          if (
-            scope.startsWith("entity.name.identifier") ||
-            scope.startsWith("entity.name.title") ||
-            scope.startsWith("constant.") ||
-            scope.startsWith("variable.other.reference")
-          ) {
-            assert.equal(rule.settings.fontStyle, "bold");
-          }
-        }
       }
     } finally {
       await workbench.update(
@@ -805,6 +774,58 @@ suite("Workflow language support", () => {
         vscode.ConfigurationTarget.Global,
       );
     }
+
+    const defaults = extension.packageJSON.contributes.configurationDefaults;
+    assert.equal(
+      defaults["editor.tokenColorCustomizations"],
+      undefined,
+      "the extension must not override theme token colors or font styles",
+    );
+    assert.equal(
+      defaults["editor.semanticTokenColorCustomizations"],
+      undefined,
+      "the extension must not override theme semantic token colors",
+    );
+    assert.equal(
+      defaults["[code-spec]"]["editor.semanticHighlighting.enabled"],
+      true,
+    );
+
+    const grammar = JSON.parse(
+      await readFile(
+        grammarPathForScope(extension, "source.workflow-artifact"),
+        "utf8",
+      ),
+    );
+    const repository = grammar.repository;
+    assert.equal(
+      repository.declaration.captures["1"].name,
+      "keyword.control.declaration.workflow",
+    );
+    assert.equal(
+      repository.declaration.captures["3"].name,
+      "entity.name.identifier.workflow",
+    );
+    assert.equal(
+      repository.field.captures["2"].name,
+      "entity.name.field.workflow",
+    );
+    assert.equal(
+      repository["status-field"].captures["4"].name,
+      "constant.language.status.workflow",
+    );
+    assert.equal(
+      repository["priority-field"].captures["4"].name,
+      "constant.numeric.priority.workflow",
+    );
+    assert.equal(
+      repository["title-value"].captures["4"].name,
+      "markup.heading.title.workflow",
+    );
+    assert.equal(
+      repository.reference.name,
+      "variable.other.reference.workflow",
+    );
 
     const semanticScopes =
       extension.packageJSON.contributes.semanticTokenScopes.find(

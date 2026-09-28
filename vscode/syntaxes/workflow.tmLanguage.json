@@ -211,7 +211,7 @@
       }
     },
     "priority-field": {
-      "match": "^([ \\t]*)(priority)([ \\t]+)(P[0-9]+)",
+      "match": "^([ \\t]*)(priority)([ \\t]+)(low|medium|high|max)(?=$|[ \\t])",
       "captures": {
         "2": {
           "name": "entity.name.field.workflow"
@@ -228,7 +228,7 @@
           "name": "entity.name.field.workflow"
         },
         "4": {
-          "name": "entity.name.title.workflow"
+          "name": "markup.heading.title.workflow"
         }
       }
     },

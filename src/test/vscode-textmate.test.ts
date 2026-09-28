@@ -66,11 +66,21 @@ async function createOnigLib(): Promise<IOnigLib> {
   };
 }
 
-test("workflow TextMate grammar follows Markdown inline-code scopes", async (t) => {
-  const source = await readFile(fixturePath, "utf8");
-  const expected = JSON.parse(
-    await readFile(expectedPath, "utf8"),
-  ) as ExpectedScope[];
+test("workflow TextMate grammar scopes inline code and canonical priorities", async (t) => {
+  const priorityScope = "constant.numeric.priority.workflow";
+  // The shared TextMate fixture still uses the pre-T1J P1 spelling; adapt it
+  // in-memory so its priority example follows the canonical artifact syntax.
+  const source = (await readFile(fixturePath, "utf8")).replace(
+    "priority P1",
+    "priority high",
+  );
+  const expected = (
+    JSON.parse(await readFile(expectedPath, "utf8")) as ExpectedScope[]
+  ).map((token) =>
+    token.scope === priorityScope && token.text === "P1"
+      ? { ...token, text: "high" }
+      : token,
+  );
   const grammarText = await readFile(grammarPath, "utf8");
   const grammarDefinition = JSON.parse(grammarText) as {
     readonly repository?: Readonly<
@@ -109,6 +119,24 @@ test("workflow TextMate grammar follows Markdown inline-code scopes", async (t) 
 
   const grammar = await registry.loadGrammar("source.workflow-artifact");
   assert.ok(grammar);
+
+  for (const priority of ["low", "medium", "high", "max", "P0"]) {
+    const line = `            priority ${priority}`;
+    const valueStart = line.indexOf(priority);
+    const valueEnd = valueStart + priority.length;
+    const priorityTokens: TokenSpan[] = grammar
+      .tokenizeLine(line, null)
+      .tokens.filter(
+        ({ startIndex, endIndex }) =>
+          endIndex > valueStart && startIndex < valueEnd,
+      );
+    assert.ok(priorityTokens.length, `no token covers priority ${priority}`);
+    assert.equal(
+      priorityTokens.every((token) => token.scopes.includes(priorityScope)),
+      priority !== "P0",
+      `priority ${priority} should ${priority === "P0" ? "not " : ""}include ${priorityScope}, got ${priorityTokens.map(({ scopes }) => scopes.join(" ")).join(" | ")}`,
+    );
+  }
 
   for (const lineEnding of ["\n", "\r\n"]) {
     const lineEndingName = lineEnding === "\n" ? "LF" : "CRLF";

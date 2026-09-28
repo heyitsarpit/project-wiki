@@ -64,7 +64,7 @@
   {
     "line": 11,
     "text": "Rebuild workflow",
-    "scope": "entity.name.title.workflow"
+    "scope": "markup.heading.title.workflow"
   },
   {
     "line": 12,
@@ -135,7 +135,7 @@
   {
     "line": 19,
     "text": "Core model",
-    "scope": "entity.name.title.workflow"
+    "scope": "markup.heading.title.workflow"
   },
   {
     "line": 20,
@@ -155,7 +155,7 @@
   {
     "line": 22,
     "text": "Resolve qualified references",
-    "scope": "entity.name.title.workflow"
+    "scope": "markup.heading.title.workflow"
   },
   {
     "line": 23,
