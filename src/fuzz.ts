@@ -7,6 +7,7 @@ import {
   open,
   readFile,
   readdir,
+  realpath,
   rename,
   lstat,
   readlink,
@@ -3376,7 +3377,14 @@ const CLI_USAGE =
   "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
   "Families: check, write, query, repair, data\n";
 
-function assertCliScenarioResult(
+export async function sameCanonicalPathIdentity(
+  leftPath: string,
+  rightPath: string,
+): Promise<boolean> {
+  return (await realpath(leftPath)) === (await realpath(rightPath));
+}
+
+async function assertCliScenarioResult(
   scenario: CliArgvScenario,
   result: {
     readonly exitCode: number;
@@ -3385,7 +3393,7 @@ function assertCliScenarioResult(
   },
   rootAlias: string,
   invalidRoot: string,
-): void {
+): Promise<void> {
   assert.equal(result.exitCode, scenario.expectedExitCode);
   if (scenario.mode === 0) {
     assert.equal(result.stderr, "");
@@ -3403,9 +3411,14 @@ function assertCliScenarioResult(
     });
   } else if (scenario.mode === 1) {
     assert.equal(result.stdout, "");
+    const diagnosticPrefix = "Repository root must be a real directory: ";
+    assert.ok(result.stderr.startsWith(diagnosticPrefix));
+    assert.ok(result.stderr.endsWith("\n"));
+    const diagnosticRoot = result.stderr.slice(diagnosticPrefix.length, -1);
     assert.equal(
-      result.stderr,
-      `Repository root must be a real directory: ${invalidRoot}\n`,
+      await sameCanonicalPathIdentity(diagnosticRoot, invalidRoot),
+      true,
+      "diagnostic root and invalid root identify the same canonical path",
     );
   } else {
     assert.equal(result.stdout, "");
@@ -3498,7 +3511,12 @@ async function cliScenarioStillFails(
     const before = await snapshotTree(root);
     const result = await captureWorkflowCli(args);
     assert.deepEqual(await snapshotTree(root), before);
-    assertCliScenarioResult(scenario, result, normalizedRootAlias, invalidRoot);
+    await assertCliScenarioResult(
+      scenario,
+      result,
+      normalizedRootAlias,
+      invalidRoot,
+    );
     return false;
   } catch {
     return true;
@@ -3512,7 +3530,14 @@ async function cliArgvPathCase(context: FuzzCaseContext): Promise<void> {
   const rootAlias = cliRootAlias(root, context.random.int(6));
   const style = context.random.int(4);
   const invalidRoot = join(context.sandboxRoot!, "not a repository Ω");
-  if (mode === 1) await writeFile(invalidRoot, "not a directory\n", "utf8");
+  if (mode === 1) {
+    const invalidRootTarget = join(
+      context.sandboxRoot!,
+      "not a repository target Ω",
+    );
+    await writeFile(invalidRootTarget, "not a directory\n", "utf8");
+    await symlink(invalidRootTarget, invalidRoot);
+  }
   const args =
     mode === 0
       ? style === 0
@@ -3554,7 +3579,7 @@ async function cliArgvPathCase(context: FuzzCaseContext): Promise<void> {
     before,
     "workflow check must not write repository files",
   );
-  assertCliScenarioResult(scenario, result, rootAlias, invalidRoot);
+  await assertCliScenarioResult(scenario, result, rootAlias, invalidRoot);
 }
 
 function transactionText(random: CaseRandom, label: string): string {

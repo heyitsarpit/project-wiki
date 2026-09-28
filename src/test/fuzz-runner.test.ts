@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import {
@@ -6,7 +9,19 @@ import {
   FuzzUsageError,
   createCaseRandom,
   parseFuzzArguments,
+  sameCanonicalPathIdentity,
 } from "../fuzz.js";
+
+test("CLI path oracle identifies a regular file and its symlink alias canonically", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-cli-path-identity-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const target = join(root, "regular-file-root");
+  const alias = join(root, "regular-file-root-alias");
+  await writeFile(target, "not a directory\n", "utf8");
+  await symlink(target, alias);
+
+  assert.equal(await sameCanonicalPathIdentity(target, alias), true);
+});
 
 test("fuzz CLI defaults to the bounded routine profile and exposes only implemented boundaries", () => {
   assert.deepEqual(parseFuzzArguments([]), {
