@@ -1056,6 +1056,28 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
     ),
     "utf8",
   );
+  const multilineEpic = source.replace(
+    "    The repository-native workflow for planning, task graphs, specs, and code.\n",
+    "    First paragraph.\n\n    Second paragraph.\n",
+  );
+  const multilineEpicAnalysis = analyzeEpicArtifact(
+    multilineEpic,
+    "workflow/tasks/RebuildWorkflow/epic.task",
+  );
+  const descriptionFields = multilineEpicAnalysis.sourceFields?.filter(
+    ({ owner, ownerId, name }) =>
+      owner === "epic" &&
+      ownerId === "RebuildWorkflow" &&
+      name === "description",
+  );
+  assert.equal(descriptionFields?.length, 1);
+  assert.equal(
+    multilineEpic.slice(
+      descriptionFields?.[0]?.span.start,
+      descriptionFields?.[0]?.span.end,
+    ),
+    "description\n    First paragraph.\n\n    Second paragraph.",
+  );
   const inline = source.replace(
     "description\n    The repository-native workflow for planning, task graphs, specs, and code.\n",
     "description A concise Epic description.\n",

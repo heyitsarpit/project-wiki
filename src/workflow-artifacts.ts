@@ -976,6 +976,13 @@ function internalEpicTask(
       field.name === "description"
         ? blockText(lines, index + 1, line.indentation.length + 4)
         : undefined;
+    const lastBlockLine = block?.lineNumbers.at(-1);
+    const blockEnd = lastBlockLine
+      ? lines[lastBlockLine - 1]!.span.end
+      : line.span.end;
+    sourceFields.push(
+      sourceField(line, "epic", id, field.name, field.value, blockEnd),
+    );
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
