@@ -182,6 +182,106 @@ test("ordinary inline wraps preserve a literal backslash before a word boundary"
   assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
 });
 
+test("inline wrap width includes escaped terminal backslashes", () => {
+  const planTitle = `${"p".repeat(40)} ${"q".repeat(50)}\\ tail ${"r".repeat(20)}`;
+  const planSource = [
+    "plan InlineBackslashWidth",
+    `  title ${planTitle}`,
+    "  status active",
+    "  goal",
+    "      Goal.",
+    "outcomes",
+    "    O1  Outcome.",
+    "",
+  ].join("\n");
+  const planPath = "workflow/plans/InlineBackslashWidth.plan";
+  const planBefore = parsePlan(planSource, planPath);
+  const planFormatted = formatPlan(planSource, planPath);
+  const planAfter = parsePlan(planFormatted, planPath);
+
+  assert.deepEqual(planBefore.diagnostics, []);
+  assert.deepEqual(planAfter.diagnostics, []);
+  assert.equal(planAfter.model.title, planBefore.model.title);
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatPlan(planFormatted, planPath), planFormatted);
+
+  const taskTitle = `${"t".repeat(30)} ${"u".repeat(51)}\\ tail ${"v".repeat(20)}`;
+  const taskSource = [
+    "phase P1",
+    "    title Inline backslash width",
+    "    tasks",
+    "        T1",
+    `            title ${taskTitle}`,
+    "            status open",
+    "            priority high",
+    "",
+  ].join("\n");
+  const taskPath = "workflow/tasks/InlineBackslashWidth/P1.task";
+  const taskBefore = parsePhaseTasks(taskSource, taskPath);
+  const taskFormatted = formatPhaseTasks(taskSource, taskPath);
+  const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
+
+  assert.deepEqual(taskBefore.diagnostics, []);
+  assert.deepEqual(taskAfter.diagnostics, []);
+  assert.equal(
+    taskAfter.model.tasks[0]?.title,
+    taskBefore.model.tasks[0]?.title,
+  );
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
+});
+
+test("long inline wraps preserve repeated whitespace separators", () => {
+  const planTitle =
+    `${"p".repeat(89)}  keeps spaces ${"with words ".repeat(12)}`.trimEnd();
+  const planSource = [
+    "plan InlineSpaces",
+    `  title ${planTitle}`,
+    "  status active",
+    "  goal",
+    "      Goal.",
+    "outcomes",
+    "    O1  Outcome.",
+    "",
+  ].join("\n");
+  const planPath = "workflow/plans/InlineSpaces.plan";
+  const planBefore = parsePlan(planSource, planPath);
+  const planFormatted = formatPlan(planSource, planPath);
+  const planAfter = parsePlan(planFormatted, planPath);
+
+  assert.deepEqual(planBefore.diagnostics, []);
+  assert.deepEqual(planAfter.diagnostics, []);
+  assert.equal(planAfter.model.title, planBefore.model.title);
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatPlan(planFormatted, planPath), planFormatted);
+
+  const taskTitle =
+    `${"t".repeat(79)}   keeps spaces ${"with words ".repeat(12)}`.trimEnd();
+  const taskSource = [
+    "phase P1",
+    "    title Inline spaces",
+    "    tasks",
+    "        T1",
+    `            title ${taskTitle}`,
+    "            status open",
+    "            priority high",
+    "",
+  ].join("\n");
+  const taskPath = "workflow/tasks/InlineSpaces/P1.task";
+  const taskBefore = parsePhaseTasks(taskSource, taskPath);
+  const taskFormatted = formatPhaseTasks(taskSource, taskPath);
+  const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
+
+  assert.deepEqual(taskBefore.diagnostics, []);
+  assert.deepEqual(taskAfter.diagnostics, []);
+  assert.equal(
+    taskAfter.model.tasks[0]?.title,
+    taskBefore.model.tasks[0]?.title,
+  );
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
+});
+
 test("wrapped outcome titles stay distinct from their descriptions at each ID width", async () => {
   const input = await readFile(
     new URL(

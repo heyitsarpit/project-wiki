@@ -1087,45 +1087,18 @@ function wrapArtifactLine(
   const continuation = continuationIndentation ?? prefix.length;
   const firstLineWidth = artifactPrintWidth - prefix.length;
   const continuationWidth = artifactPrintWidth - continuation;
-  const words = value.trim().split(/\s+/).filter(Boolean);
-  if (
-    words.some(
-      (word) =>
-        escapeTerminalBackslashes(word).length >
-        Math.min(firstLineWidth, continuationWidth),
-    )
-  )
-    return wrapValueWithSoftTokens(
-      prefix,
-      words,
-      continuation,
-      firstLineWidth,
-      continuationWidth,
-    );
-  const output: string[] = [];
-  let first = true;
-  let current = "";
-  for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    const available = first ? firstLineWidth : continuationWidth;
-    if (current && candidate.length > available) {
-      output.push(
-        `${first ? prefix : " ".repeat(continuation)}${escapeTerminalBackslashes(current)}`,
-      );
-      first = false;
-      current = word;
-    } else {
-      current = candidate;
-    }
-  }
-  if (current)
-    output.push(`${first ? prefix : " ".repeat(continuation)}${current}`);
-  return output;
+  return wrapValueWithSeparators(
+    prefix,
+    value,
+    continuation,
+    firstLineWidth,
+    continuationWidth,
+  );
 }
 
-function wrapValueWithSoftTokens(
+function wrapValueWithSeparators(
   prefix: string,
-  words: readonly string[],
+  value: string,
   continuation: number,
   firstWidth: number,
   continuationWidth: number,
@@ -1133,53 +1106,56 @@ function wrapValueWithSoftTokens(
   const continuationPrefix = " ".repeat(continuation);
   const output: string[] = [];
   let first = true;
-  let current = "";
+  let remaining = value.trim();
 
-  const flush = (hasContinuation = false) => {
-    if (!current) return;
-    output.push(
-      `${first ? prefix : continuationPrefix}${hasContinuation ? escapeTerminalBackslashes(current) : current}`,
-    );
-    first = false;
-    current = "";
-  };
-
-  for (const word of words) {
+  while (remaining.length > (first ? firstWidth : continuationWidth)) {
     const available = first ? firstWidth : continuationWidth;
-    const candidate = current ? `${current} ${word}` : word;
-    if (escapeTerminalBackslashes(candidate).length <= available) {
-      current = candidate;
+    let selectedBoundary:
+      | { readonly end: number; readonly chunk: string; readonly soft: boolean }
+      | undefined;
+    const whitespace = /\s+/gu;
+    for (const match of remaining.matchAll(whitespace)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (start === 0 || end >= remaining.length) continue;
+
+      const soft = match[0] !== " ";
+      const chunk = remaining.slice(0, soft ? end : start);
+      const encodedWidth =
+        escapeTerminalBackslashes(chunk).length + (soft ? 1 : 0);
+      if (encodedWidth <= available) selectedBoundary = { end, chunk, soft };
+    }
+
+    if (selectedBoundary) {
+      output.push(
+        `${first ? prefix : continuationPrefix}${escapeTerminalBackslashes(selectedBoundary.chunk)}${selectedBoundary.soft ? "\\" : ""}`,
+      );
+      remaining = remaining.slice(selectedBoundary.end);
+      first = false;
       continue;
     }
 
-    flush(true);
-    let remaining = Array.from(word);
-    let tokenWidth = first ? firstWidth : continuationWidth;
-    while (escapeTerminalBackslashes(remaining.join("")).length > tokenWidth) {
-      let bestCut = 0;
-      const maxCut = Math.min(remaining.length - 1, tokenWidth);
-      for (let cut = 1; cut <= maxCut; cut += 1) {
-        const chunk = remaining.slice(0, cut).join("");
-        if (escapeTerminalBackslashes(chunk).length + 1 <= tokenWidth)
-          bestCut = cut;
-      }
-      if (bestCut === 0) {
-        current = remaining.join("");
-        break;
-      }
-
-      const chunk = remaining.slice(0, bestCut).join("");
-      output.push(
-        `${first ? prefix : continuationPrefix}${escapeTerminalBackslashes(chunk)}\\`,
-      );
-      first = false;
-      remaining = remaining.slice(bestCut);
-      tokenWidth = continuationWidth;
+    const characters = Array.from(remaining);
+    let bestCut = 0;
+    const maxCut = Math.min(characters.length - 1, available);
+    for (let cut = 1; cut <= maxCut; cut += 1) {
+      if (/\s/u.test(characters[cut]!)) continue;
+      const chunk = characters.slice(0, cut).join("");
+      if (escapeTerminalBackslashes(chunk).length + 1 <= available)
+        bestCut = cut;
     }
-    if (!current) current = remaining.join("");
+    if (bestCut === 0)
+      return [`${first ? prefix : continuationPrefix}${remaining}`];
+
+    const chunk = characters.slice(0, bestCut).join("");
+    output.push(
+      `${first ? prefix : continuationPrefix}${escapeTerminalBackslashes(chunk)}\\`,
+    );
+    remaining = characters.slice(bestCut).join("");
+    first = false;
   }
 
-  flush();
+  output.push(`${first ? prefix : continuationPrefix}${remaining}`);
   return output;
 }
 
