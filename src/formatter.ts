@@ -34,6 +34,11 @@ export interface SpecArtifactAnalysis {
   readonly formatted: string | undefined;
 }
 
+/** Admission, source mapping, and canonical formatting for a parsed .spec/.md document. */
+export interface SpecDocumentAnalysis extends SpecArtifactAnalysis {
+  readonly document: SpecDocument;
+}
+
 export interface SpecArtifactCodecObserver {
   readonly filePath?: string;
   readonly onLayoutParse?: (kind: "spec") => void;
@@ -530,16 +535,58 @@ export function analyzeSpecArtifact(
   return analyzeSpecLayout(parseLayout(source), observer);
 }
 
-export function formatLayout(layout: ParsedLayout): string {
-  return formattedSpec(analyzeSpecLayout(layout));
+/** Analyze a Spec document by reusing its existing Langium layout and Markdown envelope. */
+export function analyzeSpecDocument(
+  document: SpecDocument,
+  observer?: SpecArtifactCodecObserver,
+): SpecDocumentAnalysis {
+  const spec = analyzeSpecLayout(document.layout, observer);
+  const documentDiagnostics: Diagnostic[] = document.documentIssues.map(
+    ({ code, line, message }) => ({
+      code,
+      severity: "error",
+      line,
+      message,
+      ...(observer?.filePath ? { filePath: observer.filePath } : {}),
+    }),
+  );
+  const diagnostics = [...documentDiagnostics, ...spec.diagnostics];
+  const formatted =
+    documentDiagnostics.length === 0 && spec.formatted !== undefined
+      ? `${document.prefix}${spec.formatted}${document.suffix}`
+      : undefined;
+  return {
+    ...spec,
+    document,
+    diagnostics,
+    formatted,
+  };
 }
 
-export function formatSpec(source: string): string {
-  return formattedSpec(analyzeSpecArtifact(source));
+export function formatLayout(
+  layout: ParsedLayout,
+  observer?: SpecArtifactCodecObserver,
+): string {
+  return formattedSpec(analyzeSpecLayout(layout, observer));
 }
 
-export function formatDocument(document: SpecDocument): string {
+export function formatSpec(
+  source: string,
+  observer?: SpecArtifactCodecObserver,
+): string {
+  return formattedSpec(analyzeSpecArtifact(source, observer));
+}
+
+export function formatDocument(
+  document: SpecDocument,
+  observer?: SpecArtifactCodecObserver,
+): string {
   if (document.documentIssues.length)
     throw new SpecDocumentError(document.documentIssues);
-  return `${document.prefix}${formatLayout(document.layout)}${document.suffix}`;
+  const analysis = analyzeSpecDocument(document, observer);
+  if (analysis.layout.syntaxIssues.length)
+    throw new SpecSyntaxError(analysis.layout.syntaxIssues);
+  if (analysis.diagnostics.length)
+    throw new SpecValidationError(analysis.diagnostics);
+  return analysis.formatted!;
 }

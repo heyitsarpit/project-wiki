@@ -58,7 +58,9 @@ function makeDocument(
   suffix: string,
   lineOffset: number,
   documentIssues: readonly DocumentIssue[] = [],
+  onLayoutParse?: () => void,
 ): SpecDocument {
+  onLayoutParse?.();
   return {
     kind,
     source,
@@ -73,28 +75,48 @@ function makeDocument(
 export function parseDocument(
   source: string,
   kind: SpecDocumentKind,
+  onLayoutParse?: () => void,
 ): SpecDocument {
-  if (kind === "spec") return makeDocument(source, kind, source, "", "", 0);
+  if (kind === "spec")
+    return makeDocument(source, kind, source, "", "", 0, [], onLayoutParse);
 
   const lines = physicalLines(source);
   const starts = lines.filter((line) => /^```spec[ \t]*$/.test(line.text));
   if (starts.length === 0) {
-    return makeDocument(source, kind, "", "", source, 0, [
-      {
-        code: "SPEC_FENCE_MISSING",
-        line: 1,
-        message: "Expected exactly one fenced `spec` block.",
-      },
-    ]);
+    return makeDocument(
+      source,
+      kind,
+      "",
+      "",
+      source,
+      0,
+      [
+        {
+          code: "SPEC_FENCE_MISSING",
+          line: 1,
+          message: "Expected exactly one fenced `spec` block.",
+        },
+      ],
+      onLayoutParse,
+    );
   }
   if (starts.length > 1) {
-    return makeDocument(source, kind, "", "", source, 0, [
-      {
-        code: "SPEC_FENCE_MULTIPLE",
-        line: starts[1]!.number,
-        message: "Found more than one fenced `spec` block.",
-      },
-    ]);
+    return makeDocument(
+      source,
+      kind,
+      "",
+      "",
+      source,
+      0,
+      [
+        {
+          code: "SPEC_FENCE_MULTIPLE",
+          line: starts[1]!.number,
+          message: "Found more than one fenced `spec` block.",
+        },
+      ],
+      onLayoutParse,
+    );
   }
 
   const start = starts[0]!;
@@ -102,19 +124,37 @@ export function parseDocument(
     (line) => line.start >= start.next && /^```[ \t]*$/.test(line.text),
   );
   if (!close) {
-    return makeDocument(source, kind, "", "", source, start.number, [
-      {
-        code: "SPEC_FENCE_UNCLOSED",
-        line: start.number,
-        message: "The fenced `spec` block has no closing code fence.",
-      },
-    ]);
+    return makeDocument(
+      source,
+      kind,
+      "",
+      "",
+      source,
+      start.number,
+      [
+        {
+          code: "SPEC_FENCE_UNCLOSED",
+          line: start.number,
+          message: "The fenced `spec` block has no closing code fence.",
+        },
+      ],
+      onLayoutParse,
+    );
   }
 
   const prefix = source.slice(0, start.next);
   const suffix = source.slice(close.start);
   const body = source.slice(start.next, close.start);
-  return makeDocument(source, kind, body, prefix, suffix, start.number);
+  return makeDocument(
+    source,
+    kind,
+    body,
+    prefix,
+    suffix,
+    start.number,
+    [],
+    onLayoutParse,
+  );
 }
 
 export function validateDocument(document: SpecDocument): {

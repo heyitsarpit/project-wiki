@@ -10,9 +10,11 @@ import {
 
 import {
   formatDocument,
+  formatSpec,
   SpecDocumentError,
   SpecSyntaxError,
   SpecValidationError,
+  type SpecArtifactCodecObserver,
 } from "../formatter.js";
 import { parseDocument } from "../document.js";
 import {
@@ -26,11 +28,12 @@ import {
 } from "../repository.js";
 import { withRepositoryLock } from "../repository-lock.js";
 import {
-  formatEpicTask,
-  formatPhaseTasks,
-  formatPlan,
+  analyzeEpicArtifact,
+  analyzePhaseTasksArtifact,
+  analyzePlanArtifact,
   WorkflowArtifactFormatError,
 } from "../workflow-artifacts.js";
+import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
 
 export interface WorkflowFormatDiagnostic {
   readonly code: string;
@@ -98,24 +101,60 @@ function formatDiagnostics(
   ];
 }
 
-function formatCandidate(path: string, source: string): FormattedCandidate {
+function specObserver(
+  path: string,
+  observer?: RepositoryArtifactCodecObserver,
+): SpecArtifactCodecObserver {
+  return {
+    filePath: path,
+    ...(observer?.onSchemaDecode
+      ? { onSchemaDecode: () => observer.onSchemaDecode!("spec") }
+      : {}),
+  };
+}
+
+function formatCandidate(
+  path: string,
+  source: string,
+  observer?: RepositoryArtifactCodecObserver,
+): FormattedCandidate {
   try {
     const extension = extname(path);
     let formatted: string | undefined;
     if (extension === ".spec") {
-      formatted = formatDocument(parseDocument(source, "spec"));
+      const sourceObserver = specObserver(path, observer);
+      formatted = formatSpec(source, {
+        ...sourceObserver,
+        ...(observer?.onLayoutParse
+          ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
+          : {}),
+      });
     } else if (extension === ".md") {
       if (!/^```spec[ \t]*$/m.test(source)) {
         return { path, source, diagnostics: [] };
       }
-      formatted = formatDocument(parseDocument(source, "markdown"));
+      const sourceObserver = specObserver(path, observer);
+      const document = parseDocument(
+        source,
+        "markdown",
+        observer?.onLayoutParse
+          ? () => observer.onLayoutParse!("spec")
+          : undefined,
+      );
+      formatted = formatDocument(document, sourceObserver);
     } else if (path.startsWith("workflow/plans/") && extension === ".plan") {
-      formatted = formatPlan(source, path);
+      const analysis = analyzePlanArtifact(source, path, observer);
+      if (analysis.diagnostics.length)
+        throw new WorkflowArtifactFormatError(analysis.diagnostics);
+      formatted = analysis.formatted!;
     } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
-      formatted =
+      const analysis =
         basename(path) === "epic.task"
-          ? formatEpicTask(source, path)
-          : formatPhaseTasks(source, path);
+          ? analyzeEpicArtifact(source, path, observer)
+          : analyzePhaseTasksArtifact(source, path, observer);
+      if (analysis.diagnostics.length)
+        throw new WorkflowArtifactFormatError(analysis.diagnostics);
+      formatted = analysis.formatted!;
     }
     return { path, source, formatted, diagnostics: [] };
   } catch (error) {
@@ -152,12 +191,17 @@ async function formatRepositoryUnlocked(
     readonly path?: string;
     readonly write: boolean;
     readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
+    readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
   },
 ): Promise<WorkflowFormatResult> {
   const root = resolve(rootDirectory);
   const snapshot = await captureRepositorySourceSnapshot(root);
   const candidates = snapshot.files.map((file) =>
-    formatCandidate(file.path, snapshot.contents.get(file.path)!),
+    formatCandidate(
+      file.path,
+      snapshot.contents.get(file.path)!,
+      options.workflowArtifactCodecObserver,
+    ),
   );
   const diagnostics = candidates.flatMap((candidate) => candidate.diagnostics);
   if (diagnostics.length > 0) {
@@ -224,6 +268,7 @@ export function formatWorkflowRepository(
     readonly path?: string;
     readonly write: boolean;
     readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
+    readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
   },
 ): Promise<WorkflowFormatResult> {
   return withRepositoryLock(rootDirectory, () =>
