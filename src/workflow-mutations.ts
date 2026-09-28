@@ -22,6 +22,7 @@ import {
 } from "./repository.js";
 import { parseReferenceArray } from "./spec-references.js";
 import { withRepositoryLock } from "./repository-lock.js";
+import type { RepositoryMutationStage } from "./repository-mutation.js";
 import type { SpecModel } from "./spec-model.js";
 import {
   analyzeEpicArtifact,
@@ -36,6 +37,7 @@ import {
 } from "./workflow-artifacts.js";
 
 export interface MutationArtifactCodecObserver extends WorkflowArtifactCodecObserver {
+  readonly onMutationStage?: (stage: RepositoryMutationStage) => void;
   readonly onLayoutParse?: (
     kind: "spec" | "plan" | "epic" | "phase-tasks",
   ) => void;

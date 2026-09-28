@@ -645,6 +645,34 @@ test("Plan and object dry runs preview edits while preserving source bytes", asy
   );
 });
 
+test("plan rename enters the repository mutation coordinator", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2f-plan-rename-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/plans/OldPlan.plan",
+    "plan OldPlan\n    title Old plan\n    goal\n        Preserve IDs.\n",
+  );
+  const stages: string[] = [];
+
+  const result = await renameLogicalId(
+    root,
+    { kind: "plan", oldId: "OldPlan", newId: "NewPlan", dryRun: true },
+    { onMutationStage: (stage) => stages.push(stage) },
+  );
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ]);
+});
+
 test("plan and plan object ID collisions fail without previewing or writing", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2b-plan-collision-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
