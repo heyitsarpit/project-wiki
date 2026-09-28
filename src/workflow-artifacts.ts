@@ -1,4 +1,4 @@
-import { parseLayout, type SourceLine } from "./parser.js";
+import { parseLayout, type ParsedLayout, type SourceLine } from "./parser.js";
 import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
@@ -11,6 +11,7 @@ import type {
   WorkflowPlanReference,
   WorkflowReference,
   WorkflowTaskReference,
+  WorkflowSchemaDecodeObserver,
 } from "./workflow-schema.js";
 
 export {
@@ -36,6 +37,7 @@ export type {
   WorkflowPlanReference,
   WorkflowReference,
   WorkflowTaskReference,
+  WorkflowSchemaDecodeObserver,
 } from "./workflow-schema.js";
 
 export interface WorkflowArtifactDiagnostic {
@@ -49,6 +51,17 @@ export interface WorkflowArtifactDiagnostic {
 export interface WorkflowArtifactResult<T> {
   readonly model: T;
   readonly diagnostics: readonly WorkflowArtifactDiagnostic[];
+}
+
+export interface WorkflowArtifactCodecObserver {
+  readonly onSchemaDecode?: WorkflowSchemaDecodeObserver;
+}
+
+export interface WorkflowArtifactAnalysis<T> {
+  readonly layout: ParsedLayout;
+  readonly model: T;
+  readonly diagnostics: readonly WorkflowArtifactDiagnostic[];
+  readonly formatted: string | undefined;
 }
 
 type PlanSection = "outcomes" | "decisions" | "constraints" | "questions";
@@ -120,11 +133,13 @@ interface FormatRole {
 interface InternalPlanResult {
   readonly result: WorkflowArtifactResult<PlanModel>;
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
+  readonly layout: ParsedLayout;
 }
 
 function parsePlanInternal(
   source: string,
   filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
 ): InternalPlanResult {
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
@@ -437,7 +452,12 @@ function parsePlanInternal(
     constraints: collections.constraints,
     questions: collections.questions,
   };
-  const admitted = decodeWorkflowModelProjection("plan", projection, filePath);
+  const admitted = decodeWorkflowModelProjection(
+    "plan",
+    projection,
+    filePath,
+    observer?.onSchemaDecode,
+  );
   diagnostics.push(...admitted.diagnostics);
   const model = admitted.admitted
     ? admitted.model
@@ -453,7 +473,36 @@ function parsePlanInternal(
         constraints: [],
         questions: [],
       };
-  return { result: { model, diagnostics }, formatRoles };
+  return { result: { model, diagnostics }, formatRoles, layout };
+}
+
+function formatParsedPlan(parsed: InternalPlanResult): string {
+  const lines = parsed.layout.lines;
+  const canonical = lines.map((line) => {
+    if (isBlank(line)) return "";
+    const role = parsed.formatRoles.get(line.number);
+    if (!role) return lineContent(line);
+    return `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
+  });
+  const output = canonical.join("\n");
+  return `${output}\n`;
+}
+
+export function analyzePlanArtifact(
+  source: string,
+  filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
+): WorkflowArtifactAnalysis<PlanModel> {
+  const parsed = parsePlanInternal(source, filePath, observer);
+  return {
+    layout: parsed.layout,
+    model: parsed.result.model,
+    diagnostics: parsed.result.diagnostics,
+    formatted:
+      parsed.result.diagnostics.length === 0
+        ? formatParsedPlan(parsed)
+        : undefined,
+  };
 }
 
 export function parsePlan(
@@ -478,18 +527,10 @@ export class WorkflowArtifactFormatError extends Error {
 }
 
 export function formatPlan(source: string, filePath: string): string {
-  const { result, formatRoles } = parsePlanInternal(source, filePath);
-  if (result.diagnostics.length)
-    throw new WorkflowArtifactFormatError(result.diagnostics);
-  const lines = parseLayout(source).lines;
-  const canonical = lines.map((line) => {
-    if (isBlank(line)) return "";
-    const role = formatRoles.get(line.number);
-    if (!role) return lineContent(line);
-    return `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
-  });
-  const output = canonical.join("\n");
-  return `${output}\n`;
+  const analysis = analyzePlanArtifact(source, filePath);
+  if (analysis.diagnostics.length)
+    throw new WorkflowArtifactFormatError(analysis.diagnostics);
+  return analysis.formatted!;
 }
 
 const taskStatuses = new Set([

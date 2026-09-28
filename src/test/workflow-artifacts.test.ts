@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import {
+  analyzePlanArtifact,
   formatEpicTask,
   formatPhaseTasks,
   formatPlan,
@@ -76,6 +77,30 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
 
   assert.equal(formatPlan(source, planRepoPath), expected);
   assert.equal(formatPlan(expected, planRepoPath), expected);
+});
+
+test("the Plan codec analyzes a paired artifact once and preserves multiline text", async () => {
+  const source = await readFile(inputPlanPath, "utf8");
+  const expected = await readFile(expectedPlanPath, "utf8");
+  let schemaDecodes = 0;
+
+  const analysis = analyzePlanArtifact(source, planRepoPath, {
+    onSchemaDecode: (kind) => {
+      assert.equal(kind, "plan");
+      schemaDecodes += 1;
+    },
+  });
+
+  assert.equal(schemaDecodes, 1);
+  assert.deepEqual(analysis.layout.syntaxIssues, []);
+  assert.deepEqual(analysis.diagnostics, []);
+  assert.equal(analysis.formatted, expected);
+  assert.equal(
+    analysis.model.decisions[0]?.description,
+    "Multi-line content uses nested text blocks and preserves authored line breaks.\n\n" +
+      "Interior blank lines in a value remain part of that value.",
+  );
+  assert.equal(formatPlan(analysis.formatted!, planRepoPath), expected);
 });
 
 test("a plan formatter preserves an authored trailing blank line", async () => {

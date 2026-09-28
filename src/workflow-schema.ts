@@ -120,6 +120,10 @@ export type WorkflowModelProjectionResult<T> =
       readonly diagnostics: readonly WorkflowArtifactSchemaDiagnostic[];
     };
 
+export type WorkflowSchemaDecodeObserver = (
+  kind: "plan" | "epic" | "phase-tasks",
+) => void;
+
 interface FormattedSchemaIssue {
   readonly path: readonly PropertyKey[];
   readonly message: string;
@@ -191,7 +195,10 @@ function decodeProjection<T>(
   schema: Schema.Codec<T>,
   projection: unknown,
   filePath: string,
+  kind: "plan" | "epic" | "phase-tasks",
+  onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ): WorkflowModelProjectionResult<T> {
+  onSchemaDecode?.(kind);
   const decoded = Schema.decodeUnknownResult(schema, { errors: "all" })(
     projection,
   );
@@ -216,31 +223,53 @@ export function decodeWorkflowModelProjection(
   kind: "plan",
   projection: unknown,
   filePath: string,
+  onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ): WorkflowModelProjectionResult<PlanModel>;
 export function decodeWorkflowModelProjection(
   kind: "epic",
   projection: unknown,
   filePath: string,
+  onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ): WorkflowModelProjectionResult<EpicModel>;
 export function decodeWorkflowModelProjection(
   kind: "phase-tasks",
   projection: unknown,
   filePath: string,
+  onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ): WorkflowModelProjectionResult<PhaseTasksModel>;
 export function decodeWorkflowModelProjection(
   kind: "plan" | "epic" | "phase-tasks",
   projection: unknown,
   filePath: string,
+  onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ):
   | WorkflowModelProjectionResult<PlanModel>
   | WorkflowModelProjectionResult<EpicModel>
   | WorkflowModelProjectionResult<PhaseTasksModel> {
   switch (kind) {
     case "plan":
-      return decodeProjection(PlanModelSchema, projection, filePath);
+      return decodeProjection(
+        PlanModelSchema,
+        projection,
+        filePath,
+        kind,
+        onSchemaDecode,
+      );
     case "epic":
-      return decodeProjection(EpicModelSchema, projection, filePath);
+      return decodeProjection(
+        EpicModelSchema,
+        projection,
+        filePath,
+        kind,
+        onSchemaDecode,
+      );
     case "phase-tasks":
-      return decodeProjection(PhaseTasksModelSchema, projection, filePath);
+      return decodeProjection(
+        PhaseTasksModelSchema,
+        projection,
+        filePath,
+        kind,
+        onSchemaDecode,
+      );
   }
 }
