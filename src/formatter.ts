@@ -7,6 +7,10 @@ import {
 import type { SpecDocument } from "./document.js";
 import type { Diagnostic } from "./validator.js";
 import { validateSpec } from "./validator.js";
+import {
+  resolveIndentationWidth,
+  type FormattingOptions,
+} from "./formatting-options.js";
 
 export class SpecSyntaxError extends Error {
   constructor(readonly issues: ParsedLayout["syntaxIssues"]) {
@@ -300,6 +304,7 @@ function wrapLongLine(
   line: string,
   valueColumn?: number,
   continuationColumn?: number,
+  indentationWidth = 4,
   preserveFinalWrapMarker = false,
 ): string[] {
   if (line.length <= maximumSpecLineLength) return [line];
@@ -331,7 +336,7 @@ function wrapLongLine(
     return wrapWords(
       body,
       line.slice(0, indentation),
-      " ".repeat(indentation + 4),
+      " ".repeat(indentation + indentationWidth),
       preserveFinalWrapMarker,
     );
 
@@ -348,12 +353,18 @@ function wrapLongLine(
         ? `${genericPair[1]} ${genericPair[3]}`
         : body,
     firstPrefix,
-    " ".repeat(recordHeader ? firstPrefix.length : indentation + 4),
+    " ".repeat(
+      recordHeader ? firstPrefix.length : indentation + indentationWidth,
+    ),
     preserveFinalWrapMarker,
   );
 }
 
-function canonicalize(layout: ParsedLayout, model: SpecModel): string {
+function canonicalize(
+  layout: ParsedLayout,
+  model: SpecModel,
+  indentationWidth: number,
+): string {
   const indentation = new Map<number, number>();
   const content = new Map<number, string>();
   const valueColumn = new Map<number, number>();
@@ -371,7 +382,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   };
   const generic = (node: SpecLineNode, spaces: number) => {
     setLine(node, spaces);
-    for (const child of node.children) generic(child, spaces + 4);
+    for (const child of node.children)
+      generic(child, spaces + indentationWidth);
   };
   const separate = (nodes: readonly SpecLineNode[]) => {
     for (const node of nodes.slice(1)) separators.add(node.line);
@@ -394,7 +406,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       return field && allowed.has(field.key) ? [{ node, field }] : [];
     });
     const width = Math.max(0, ...fields.map(({ field }) => field.key.length));
-    const fieldIndent = parentIndent + 4;
+    const fieldIndent = parentIndent + indentationWidth;
     const valueIndent = fieldIndent + width + 2;
     for (const { node, field } of fields) {
       setLine(
@@ -476,17 +488,22 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         separate(records);
         for (const record of records) {
           const id = /^R\d+/.exec(record.content.trim())![0];
-          const titleColumn = 4 + id.length + 2;
+          const titleColumn = indentationWidth + id.length + 2;
+          const sourceTitleColumn = record.indentation + id.length + 2;
           const wrappedTitle = foldSoftWrapContinuations(
             record.content.trim(),
             record.children,
-            titleColumn,
+            sourceTitleColumn,
             record.line,
           );
-          setLine(record, 4, titledId(record.content, /^(R\d+)(?:\s+(.*))?$/));
+          setLine(
+            record,
+            indentationWidth,
+            titledId(record.content, /^(R\d+)(?:\s+(.*))?$/),
+          );
           alignFields(
             record,
-            4,
+            indentationWidth,
             ["source", "must", "supersedes", "reason"],
             undefined,
             wrappedTitle.consumed,
@@ -508,21 +525,22 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         }
         for (const record of records) {
           const id = /^(?:Q|FB|RK)\d+/.exec(record.content.trim())![0];
-          const titleColumn = 4 + id.length + 2;
+          const titleColumn = indentationWidth + id.length + 2;
+          const sourceTitleColumn = record.indentation + id.length + 2;
           const wrappedTitle = foldSoftWrapContinuations(
             record.content.trim(),
             record.children,
-            titleColumn,
+            sourceTitleColumn,
             record.line,
           );
           setLine(
             record,
-            4,
+            indentationWidth,
             titledId(record.content, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/),
           );
           alignFields(
             record,
-            4,
+            indentationWidth,
             ["assume", "outcome"],
             undefined,
             wrappedTitle.consumed,
@@ -534,7 +552,12 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             }
             const field = parseField(child.content);
             if (field && ["assume", "outcome"].includes(field.key)) continue;
-            generic(child, child.indentation === titleColumn ? titleColumn : 8);
+            generic(
+              child,
+              child.indentation === sourceTitleColumn
+                ? titleColumn
+                : indentationWidth * 2,
+            );
           }
         }
         break;
@@ -542,10 +565,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       case "model": {
         separate(entries);
         for (const entry of entries) {
-          setLine(entry, 4);
+          setLine(entry, indentationWidth);
           if (entry.content.trim() === "transitions") {
             compact(entry.children);
-            for (const transition of entry.children) generic(transition, 8);
+            for (const transition of entry.children)
+              generic(transition, indentationWidth * 2);
             continue;
           }
           const hasUnionMarker = entry.children.some((child) =>
@@ -566,11 +590,13 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           if (union) {
             for (const alternative of entry.children) {
               const text = alternative.content.trim().replace(/^\|\s*/, "");
-              setLine(alternative, 8, `| ${text}`.trimEnd());
-              for (const child of alternative.children) generic(child, 12);
+              setLine(alternative, indentationWidth * 2, `| ${text}`.trimEnd());
+              for (const child of alternative.children)
+                generic(child, indentationWidth * 3);
             }
           } else {
-            for (const child of entry.children) generic(child, 8);
+            for (const child of entry.children)
+              generic(child, indentationWidth * 2);
           }
         }
         break;
@@ -588,20 +614,22 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
                 (child) => child.line === entry.line,
               ) ?? -1;
             if (index > 0) separators.add(entry.line);
-            setLine(entry, 4);
+            setLine(entry, indentationWidth);
             compact(entry.children);
             for (const invariant of entry.children) {
               setLine(
                 invariant,
-                8,
+                indentationWidth * 2,
                 titledId(invariant.content, /^(I\d+)(?:\s+(.*))?$/),
               );
-              for (const child of invariant.children) generic(child, 12);
+              for (const child of invariant.children)
+                generic(child, indentationWidth * 3);
             }
           }
         }
         for (const entry of entries) {
-          if (entry.content.trim() !== "invariants") generic(entry, 4);
+          if (entry.content.trim() !== "invariants")
+            generic(entry, indentationWidth);
         }
         alignFields(root, 0, ["lifetime", "state", "derived"]);
         break;
@@ -613,8 +641,8 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         );
         separate(declarations);
         for (const operation of declarations) {
-          setLine(operation, 4);
-          const fields = alignFields(operation, 4, [
+          setLine(operation, indentationWidth);
+          const fields = alignFields(operation, indentationWidth, [
             "fails",
             "requires",
             "ensures",
@@ -645,11 +673,17 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             (node) => parseField(node.content)?.key === "argument",
           )) {
             const value = parseField(argument.content)?.value;
-            setLine(argument, 8, value ? `argument  ${value}` : "argument");
-            valueColumn.set(argument.line, 18);
+            setLine(
+              argument,
+              indentationWidth * 2,
+              value ? `argument  ${value}` : "argument",
+            );
+            const argumentValueColumn =
+              indentationWidth * 2 + "argument".length + 2;
+            valueColumn.set(argument.line, argumentValueColumn);
             for (const child of argument.children) {
-              generic(child, 18);
-              valueColumn.set(child.line, 18);
+              generic(child, argumentValueColumn);
+              valueColumn.set(child.line, argumentValueColumn);
             }
           }
         }
@@ -657,18 +691,18 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       }
       case "algorithm": {
         separate(entries);
-        for (const block of entries) generic(block, 4);
+        for (const block of entries) generic(block, indentationWidth);
         break;
       }
       case "composition": {
         separate(entries);
         for (const group of entries) {
-          setLine(group, 4);
+          setLine(group, indentationWidth);
           if (group.content.trim() === "uses") {
             separate(group.children);
             for (const use of group.children) {
-              setLine(use, 8);
-              alignFields(use, 8, [
+              setLine(use, indentationWidth * 2);
+              alignFields(use, indentationWidth * 2, [
                 "kind",
                 "found_in",
                 "role",
@@ -683,11 +717,16 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           } else if (group.content.trim() === "boundaries") {
             separate(group.children);
             for (const boundary of group.children) {
-              setLine(boundary, 8);
-              alignFields(boundary, 8, ["protocol", "facts", "hides"]);
+              setLine(boundary, indentationWidth * 2);
+              alignFields(boundary, indentationWidth * 2, [
+                "protocol",
+                "facts",
+                "hides",
+              ]);
             }
           } else {
-            for (const flowLine of group.children) generic(flowLine, 8);
+            for (const flowLine of group.children)
+              generic(flowLine, indentationWidth * 2);
           }
         }
         break;
@@ -700,10 +739,10 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         });
         const width = Math.max(0, ...parsed.map(({ item }) => item.key.length));
         for (const { entry, item } of parsed) {
-          const valueIndent = 4 + width + 2;
+          const valueIndent = indentationWidth + width + 2;
           setLine(
             entry,
-            4,
+            indentationWidth,
             `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd(),
           );
           valueColumn.set(entry.line, valueIndent);
@@ -720,7 +759,10 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             const folded = foldSoftWrapContinuations(
               node.content.trim(),
               node.children,
-              node.indentation + 4,
+              node.indentation +
+                (node.children[0]?.indentation === node.indentation + 2
+                  ? 2
+                  : 4),
               node.line,
             );
             return (
@@ -736,10 +778,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           if (blockSiblings) separate(rows);
           for (const row of rows) {
             setLine(row, spaces);
-            if (row.children.length) renderRows(row.children, spaces + 4);
+            if (row.children.length)
+              renderRows(row.children, spaces + indentationWidth);
           }
         };
-        renderRows(entries, 4);
+        renderRows(entries, indentationWidth);
         break;
       }
       case "coverage": {
@@ -749,8 +792,12 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         );
         separate(rows);
         for (const row of rows) {
-          setLine(row, 4);
-          alignFields(row, 4, ["enforced_by", "proven_by", "open_by"]);
+          setLine(row, indentationWidth);
+          alignFields(row, indentationWidth, [
+            "enforced_by",
+            "proven_by",
+            "open_by",
+          ]);
         }
         break;
       }
@@ -759,19 +806,24 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         separate(records);
         for (const attack of records) {
           const id = /^A\d+/.exec(attack.content.trim())![0];
-          const titleColumn = 4 + id.length + 2;
+          const titleColumn = indentationWidth + id.length + 2;
+          const sourceTitleColumn = attack.indentation + id.length + 2;
           const wrappedTitle = foldSoftWrapContinuations(
             attack.content.trim(),
             attack.children,
-            titleColumn,
+            sourceTitleColumn,
             attack.line,
           );
-          setLine(attack, 4, titledId(attack.content, /^(A\d+)(?:\s+(.*))?$/));
+          setLine(
+            attack,
+            indentationWidth,
+            titledId(attack.content, /^(A\d+)(?:\s+(.*))?$/),
+          );
           alignFields(
             attack,
-            4,
+            indentationWidth,
             ["blocked_by", "outcome"],
-            8,
+            indentationWidth * 2,
             wrappedTitle.consumed,
           );
           for (const child of attack.children)
@@ -785,22 +837,25 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         compact(records);
         for (const specTest of records) {
           const id = /^T\d+/.exec(specTest.content.trim())![0];
-          const titleColumn = 4 + id.length + 2;
+          const titleColumn = indentationWidth + id.length + 2;
+          const sourceTitleColumn = specTest.indentation + id.length + 2;
           const wrappedTitle = foldSoftWrapContinuations(
             specTest.content.trim(),
             specTest.children,
-            titleColumn,
+            sourceTitleColumn,
             specTest.line,
           );
           setLine(
             specTest,
-            4,
+            indentationWidth,
             titledId(specTest.content, /^(T\d+)(?:\s+(.*))?$/),
           );
           for (const child of specTest.children)
             generic(
               child,
-              wrappedTitle.consumed.has(child.line) ? titleColumn : 8,
+              wrappedTitle.consumed.has(child.line)
+                ? titleColumn
+                : indentationWidth * 2,
             );
         }
         break;
@@ -872,6 +927,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         line,
         valueColumn.get(lineNumber),
         continuationColumn.get(lineNumber),
+        indentationWidth,
         hasFollowingWrap,
       );
     })
@@ -881,7 +937,9 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
 function analyzeSpecLayout(
   layout: ParsedLayout,
   observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
 ): SpecArtifactAnalysis {
+  const indentationWidth = resolveIndentationWidth(options);
   const { model, diagnostics } = validateSpec(layout, observer?.onSchemaDecode);
   const lineByNumber = new Map(layout.lines.map((line) => [line.number, line]));
   const locatedDiagnostics = diagnostics.map((diagnostic) => {
@@ -894,7 +952,7 @@ function analyzeSpecLayout(
   });
   const formatted =
     layout.syntaxIssues.length === 0 && locatedDiagnostics.length === 0
-      ? canonicalize(layout, model)
+      ? canonicalize(layout, model, indentationWidth)
       : undefined;
   return { layout, model, diagnostics: locatedDiagnostics, formatted };
 }
@@ -910,17 +968,19 @@ function formattedSpec(analysis: SpecArtifactAnalysis): string {
 export function analyzeSpecArtifact(
   source: string,
   observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
 ): SpecArtifactAnalysis {
   observer?.onLayoutParse?.("spec");
-  return analyzeSpecLayout(parseLayout(source), observer);
+  return analyzeSpecLayout(parseLayout(source), observer, options);
 }
 
 /** Analyze a Spec document by reusing its existing Langium layout and Markdown envelope. */
 export function analyzeSpecDocument(
   document: SpecDocument,
   observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
 ): SpecDocumentAnalysis {
-  const spec = analyzeSpecLayout(document.layout, observer);
+  const spec = analyzeSpecLayout(document.layout, observer, options);
   const documentDiagnostics: Diagnostic[] = document.documentIssues.map(
     ({ code, line, message }) => ({
       code,
@@ -946,24 +1006,27 @@ export function analyzeSpecDocument(
 export function formatLayout(
   layout: ParsedLayout,
   observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
 ): string {
-  return formattedSpec(analyzeSpecLayout(layout, observer));
+  return formattedSpec(analyzeSpecLayout(layout, observer, options));
 }
 
 export function formatSpec(
   source: string,
   observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
 ): string {
-  return formattedSpec(analyzeSpecArtifact(source, observer));
+  return formattedSpec(analyzeSpecArtifact(source, observer, options));
 }
 
 export function formatDocument(
   document: SpecDocument,
   observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
 ): string {
   if (document.documentIssues.length)
     throw new SpecDocumentError(document.documentIssues);
-  const analysis = analyzeSpecDocument(document, observer);
+  const analysis = analyzeSpecDocument(document, observer, options);
   if (analysis.layout.syntaxIssues.length)
     throw new SpecSyntaxError(analysis.layout.syntaxIssues);
   if (analysis.diagnostics.length)

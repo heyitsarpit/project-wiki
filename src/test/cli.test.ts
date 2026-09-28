@@ -144,6 +144,64 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
   }
 });
 
+test("code-spec format supports two- and four-space indentation in stdout, check, and write modes", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "code-spec-indent-width-"));
+  t.after(async () => rm(directory, { recursive: true, force: true }));
+  const target = join(directory, "WorkflowFormatting.spec");
+  const source = await readFile(
+    fixture("workflow-formatting", "input"),
+    "utf8",
+  );
+  await writeFile(target, source, "utf8");
+
+  const defaultFormat = invoke("format", target);
+  const fourSpaceFormat = invoke("format", "--indent-width", "4", target);
+  assert.equal(defaultFormat.status, 0, defaultFormat.stderr);
+  assert.equal(fourSpaceFormat.status, 0, fourSpaceFormat.stderr);
+  assert.equal(defaultFormat.stdout, fourSpaceFormat.stdout);
+  assert.match(defaultFormat.stdout, /^    R1  Stable claim identity$/m);
+  assert.ok(
+    defaultFormat.stdout.split(/\r?\n/).every((line) => line.length <= 100),
+  );
+
+  const twoSpaceFormat = invoke("format", "--indent-width", "2", target);
+  assert.equal(twoSpaceFormat.status, 0, twoSpaceFormat.stderr);
+  assert.match(twoSpaceFormat.stdout, /^  R1  Stable claim identity$/m);
+  assert.match(twoSpaceFormat.stdout, /^    source  agreed naming rule$/m);
+  assert.doesNotMatch(
+    twoSpaceFormat.stdout,
+    /^    R1  Stable claim identity$/m,
+  );
+  assert.ok(
+    twoSpaceFormat.stdout.split(/\r?\n/).every((line) => line.length <= 100),
+  );
+
+  const writeTwo = invoke("format", "--write", "--indent-width", "2", target);
+  assert.equal(writeTwo.status, 0, writeTwo.stderr);
+  assert.equal(await readFile(target, "utf8"), twoSpaceFormat.stdout);
+  assert.equal(
+    invoke("format", "--check", "--indent-width", "2", target).status,
+    0,
+  );
+  assert.equal(invoke("format", "--check", target).status, 1);
+
+  const writeFour = invoke("format", "--write", "--indent-width", "4", target);
+  assert.equal(writeFour.status, 0, writeFour.stderr);
+  assert.equal(await readFile(target, "utf8"), defaultFormat.stdout);
+  assert.equal(
+    invoke("format", "--check", "--indent-width", "4", target).status,
+    0,
+  );
+  assert.equal(invoke("format", "--check", target).status, 0);
+  const writeDefault = invoke("format", "--write", target);
+  assert.equal(writeDefault.status, 0, writeDefault.stderr);
+  assert.equal(await readFile(target, "utf8"), defaultFormat.stdout);
+
+  const invalidWidth = invoke("format", "--indent-width", "3", target);
+  assert.equal(invalidWidth.status, 2);
+  assert.match(invalidWidth.stderr, /indent-width/i);
+});
+
 test("legacy CLI reuses one retained codec admission for check and format write", async (t) => {
   const directory = await mkdtemp(
     join(tmpdir(), "code-spec-cli-codec-counts-"),

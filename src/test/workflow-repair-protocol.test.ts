@@ -61,7 +61,7 @@ test("repair.format JSON is schema-admitted before shared service execution", as
     op: "repair.format",
     root,
     requestId: "format-one",
-    input: { mode: "check" },
+    input: { mode: "check", indentationWidth: 2 },
   };
   assert.ok(
     Result.isSuccess(
@@ -114,6 +114,28 @@ test("repair.format JSON is schema-admitted before shared service execution", as
       },
     },
   });
+  const invalidIndentWidth = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      ...request,
+      requestId: "format-bad-indent-width",
+      input: { mode: "check", indentationWidth: 3 },
+    }),
+    service,
+  );
+  assert.deepEqual(invalidIndentWidth, {
+    exitCode: 2,
+    response: {
+      version: 1,
+      op: "repair.format",
+      root,
+      requestId: "format-bad-indent-width",
+      ok: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message: "Request does not match the repair.format operation schema.",
+      },
+    },
+  });
   assert.equal(
     calls.length,
     1,
@@ -139,7 +161,7 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
     op: "repair.format",
     root,
     requestId: "adapter-one",
-    input: { mode: "check" },
+    input: { mode: "check", indentationWidth: 2 },
   } as const;
   const protocol = await runWorkflowJsonProtocol(
     JSON.stringify(protocolRequest),
@@ -163,7 +185,16 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
   let status: number;
   try {
     status = await runWorkflowCli(
-      ["repair", "format", "--check", "--json", "--root", root],
+      [
+        "repair",
+        "format",
+        "--check",
+        "--indent-width",
+        "2",
+        "--json",
+        "--root",
+        root,
+      ],
       { applicationService: service },
     );
   } finally {
@@ -182,7 +213,7 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
       version: 1,
       op: "repair.format",
       root,
-      input: { mode: "check" },
+      input: { mode: "check", indentationWidth: 2 },
     },
   ]);
   assert.deepEqual(JSON.parse(stdout), {

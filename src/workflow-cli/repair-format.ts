@@ -62,6 +62,7 @@ export interface WorkflowFormatResult {
 
 export interface WorkflowFormatOptions {
   readonly path?: string;
+  readonly indentationWidth?: 2 | 4;
   readonly write: boolean;
   readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
   readonly assertReadSnapshot?: () => Promise<void>;
@@ -142,18 +143,23 @@ function formatCandidate(
   path: string,
   source: string,
   observer?: RepositoryArtifactCodecObserver,
+  indentationWidth: 2 | 4 = 4,
 ): FormattedCandidate {
   try {
     const extension = extname(path);
     let formatted: string | undefined;
     if (extension === ".spec") {
       const sourceObserver = specObserver(path, observer);
-      formatted = formatSpec(source, {
-        ...sourceObserver,
-        ...(observer?.onLayoutParse
-          ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
-          : {}),
-      });
+      formatted = formatSpec(
+        source,
+        {
+          ...sourceObserver,
+          ...(observer?.onLayoutParse
+            ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
+            : {}),
+        },
+        { indentationWidth },
+      );
     } else if (extension === ".md") {
       if (!/^```spec[ \t]*$/m.test(source)) {
         return { path, source, diagnostics: [] };
@@ -166,17 +172,23 @@ function formatCandidate(
           ? () => observer.onLayoutParse!("spec")
           : undefined,
       );
-      formatted = formatDocument(document, sourceObserver);
+      formatted = formatDocument(document, sourceObserver, {
+        indentationWidth,
+      });
     } else if (path.startsWith("workflow/plans/") && extension === ".plan") {
-      const analysis = analyzePlanArtifact(source, path, observer);
+      const analysis = analyzePlanArtifact(source, path, observer, {
+        indentationWidth,
+      });
       if (analysis.diagnostics.length)
         throw new WorkflowArtifactFormatError(analysis.diagnostics);
       formatted = analysis.formatted!;
     } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
       const analysis =
         basename(path) === "epic.task"
-          ? analyzeEpicArtifact(source, path, observer)
-          : analyzePhaseTasksArtifact(source, path, observer);
+          ? analyzeEpicArtifact(source, path, observer, { indentationWidth })
+          : analyzePhaseTasksArtifact(source, path, observer, {
+              indentationWidth,
+            });
       if (analysis.diagnostics.length)
         throw new WorkflowArtifactFormatError(analysis.diagnostics);
       formatted = analysis.formatted!;
@@ -222,7 +234,7 @@ function formatPlan(
   sourceSnapshot: RepositorySourceSnapshot,
   options: Pick<
     WorkflowFormatOptions,
-    "path" | "workflowArtifactCodecObserver"
+    "path" | "indentationWidth" | "workflowArtifactCodecObserver"
   >,
 ): {
   readonly files: readonly string[];
@@ -233,6 +245,7 @@ function formatPlan(
       file.path,
       sourceSnapshot.contents.get(file.path)!,
       options.workflowArtifactCodecObserver,
+      options.indentationWidth,
     ),
   );
   const diagnostics = candidates.flatMap((candidate) => candidate.diagnostics);
@@ -357,6 +370,7 @@ async function formatRepositoryUnlocked(
   rootDirectory: string,
   options: {
     readonly path?: string;
+    readonly indentationWidth?: 2 | 4;
     readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
   },
 ): Promise<WorkflowFormatResult> {

@@ -303,6 +303,7 @@ function migrateSpecRefsHandler(
 function formatRepairHandler(
   input: {
     readonly path: Option.Option<string>;
+    readonly indentationWidth: readonly string[];
     readonly check: boolean;
     readonly write: boolean;
   },
@@ -318,6 +319,20 @@ function formatRepairHandler(
       state.exitCode = usageError(formatRepairUsage);
     });
   }
+  const rawIndentWidth = input.indentationWidth[0];
+  if (
+    input.indentationWidth.length > 1 ||
+    (rawIndentWidth !== undefined &&
+      rawIndentWidth !== "2" &&
+      rawIndentWidth !== "4")
+  ) {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--indent-width accepts only 2 or 4.",
+        formatRepairUsage,
+      );
+    });
+  }
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "") {
     return Effect.sync(() => {
@@ -327,6 +342,8 @@ function formatRepairHandler(
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
   const path = Option.getOrUndefined(input.path);
+  const indentationWidth =
+    rawIndentWidth === undefined ? undefined : rawIndentWidth === "2" ? 2 : 4;
   const request: Extract<WorkflowRequest, { readonly op: "repair.format" }> = {
     version: 1,
     op: "repair.format",
@@ -334,6 +351,7 @@ function formatRepairHandler(
     input: {
       mode: input.write ? "write" : "check",
       ...(path === undefined ? {} : { path }),
+      ...(indentationWidth === undefined ? {} : { indentationWidth }),
     },
   };
   return Effect.tryPromise({
@@ -470,6 +488,10 @@ export function makeRepairCommand(
     "format",
     {
       path: Argument.optional(Argument.string("path")),
+      indentationWidth: Flag.string("indent-width").pipe(
+        Flag.atMost(1),
+        Flag.map((values) => values),
+      ),
       check: Flag.boolean("check").pipe(Flag.withDefault(false)),
       write: Flag.boolean("write").pipe(Flag.withDefault(false)),
     },

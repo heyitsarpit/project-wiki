@@ -44,7 +44,7 @@ export const checkUsage =
 export const repairUsage =
   "Usage: workflow repair <format|index|cleanup|migrate> ...";
 export const formatRepairUsage =
-  "Usage: workflow repair format [path] [--check|--write] [--json] [--root <dir>]";
+  "Usage: workflow repair format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]";
 export const indexRepairUsage =
   "Usage: workflow repair index [--dry-run] [--json] [--root <dir>]";
 export const cleanupRepairUsage =

@@ -222,6 +222,140 @@ function checkOutput(root: string): CliOutput {
   };
 }
 
+test("workflow repair format supports two- and four-space indentation in check and write modes", async (t) => {
+  const context = await createContext(t, "repair-cleanup-repository");
+  const help = runCli(context, ["repair", "format", "--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /--indent-width <2\|4>/);
+  const planPath = join(context.root, "workflow/plans/Workflow.plan");
+  const specPath = join(context.root, "specs/cleanup.spec");
+  const markdownPath = join(context.root, "notes.md");
+  const phasePath = join(context.root, "workflow/tasks/Demo/P1.task");
+  const fence = String.fromCharCode(96).repeat(3);
+  const formattingFixture = await readFile(
+    new URL(
+      "../../test/fixtures/input/workflow-formatting.spec",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const specSource = formattingFixture.replace(
+    "spec WorkflowFormatting",
+    "spec CleanupSpec",
+  );
+  const markdownSource = [
+    "# Unrelated note",
+    "",
+    fence + "spec",
+    ...specSource
+      .replace("spec CleanupSpec", "spec CleanupNote")
+      .trimEnd()
+      .split("\n"),
+    fence,
+    "",
+  ].join("\n");
+  await writeFile(specPath, specSource, "utf8");
+  await writeFile(markdownPath, markdownSource, "utf8");
+
+  const writeTwo = runCli(context, [
+    "repair",
+    "format",
+    "--write",
+    "--indent-width",
+    "2",
+    "--root",
+    "$ROOT",
+  ]);
+  assert.equal(writeTwo.status, 0, writeTwo.stderr);
+  const planTwo = await readFile(planPath, "utf8");
+  const specTwo = await readFile(specPath, "utf8");
+  const markdownTwo = await readFile(markdownPath, "utf8");
+  const phaseTwo = await readFile(phasePath, "utf8");
+  assert.match(planTwo, /^  O1  /m);
+  assert.match(specTwo, /^  R1  Stable claim identity$/m);
+  assert.ok(markdownTwo.includes("\n  R1  Stable claim identity"));
+  assert.match(phaseTwo, /^  T1$/m);
+  assert.ok(
+    [planTwo, specTwo, markdownTwo, phaseTwo].every((source) =>
+      source.split(/\r?\n/).every((line) => line.length <= 100),
+    ),
+  );
+
+  assert.equal(
+    runCli(context, [
+      "repair",
+      "format",
+      "--check",
+      "--indent-width",
+      "2",
+      "--root",
+      "$ROOT",
+    ]).status,
+    0,
+  );
+  assert.equal(
+    runCli(context, [
+      "repair",
+      "format",
+      "--check",
+      "--indent-width",
+      "4",
+      "--root",
+      "$ROOT",
+    ]).status,
+    1,
+  );
+
+  const writeDefault = runCli(context, [
+    "repair",
+    "format",
+    "--write",
+    "--root",
+    "$ROOT",
+  ]);
+  assert.equal(writeDefault.status, 0, writeDefault.stderr);
+  assert.match(await readFile(planPath, "utf8"), /^    O1  /m);
+  assert.equal(
+    runCli(context, [
+      "repair",
+      "format",
+      "--check",
+      "--indent-width",
+      "4",
+      "--root",
+      "$ROOT",
+    ]).status,
+    0,
+  );
+  const writeFour = runCli(context, [
+    "repair",
+    "format",
+    "--write",
+    "--indent-width",
+    "4",
+    "--root",
+    "$ROOT",
+  ]);
+  assert.equal(writeFour.status, 0, writeFour.stderr);
+  assert.match(await readFile(planPath, "utf8"), /^    O1  /m);
+  assert.equal(
+    runCli(context, ["repair", "format", "--check", "--root", "$ROOT"]).status,
+    0,
+  );
+
+  const invalidWidth = runCli(context, [
+    "repair",
+    "format",
+    "--check",
+    "--indent-width",
+    "3",
+    "--root",
+    "$ROOT",
+  ]);
+  assert.equal(invalidWidth.status, 2);
+  assert.match(invalidWidth.stderr, /indent-width/i);
+});
+
 async function assertInvocationCwdUnchanged(
   context: TestContext,
 ): Promise<void> {

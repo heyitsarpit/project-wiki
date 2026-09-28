@@ -4,6 +4,11 @@ import {
   type SourceLine,
   type SourceSpan,
 } from "./parser.js";
+import {
+  resolveIndentationWidth,
+  type FormattingOptions,
+  type IndentationWidth,
+} from "./formatting-options.js";
 import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
@@ -104,6 +109,79 @@ function lineContent(line: { readonly content: string }): string {
 
 function isBlank(line: { readonly content: string }): boolean {
   return line.content.trim().length === 0;
+}
+
+function indentationStep(
+  parent: SourceLine,
+  child: SourceLine,
+): IndentationWidth | undefined {
+  const step = child.indentation.length - parent.indentation.length;
+  return step === 2 || step === 4 ? step : undefined;
+}
+
+function followingIndentedLine(
+  layout: ParsedLayout,
+  parentIndex: number,
+): SourceLine | undefined {
+  const parent = layout.lines[parentIndex]!;
+  for (let index = parentIndex + 1; index < layout.lines.length; index += 1) {
+    const line = layout.lines[index]!;
+    if (isBlank(line)) continue;
+    return line.indentation.length > parent.indentation.length
+      ? line
+      : undefined;
+  }
+  return undefined;
+}
+
+function planSourceIndentationWidth(layout: ParsedLayout): IndentationWidth {
+  const sections = new Set([
+    "outcomes",
+    "decisions",
+    "constraints",
+    "questions",
+  ]);
+  for (let index = 0; index < layout.lines.length; index += 1) {
+    const line = layout.lines[index]!;
+    if (!sections.has(line.content.trim())) continue;
+    const candidate = followingIndentedLine(layout, index);
+    if (candidate && /^(?:O|D|C|Q)\d+\s/.test(candidate.content.trim())) {
+      const step = indentationStep(line, candidate);
+      if (step) return step;
+    }
+  }
+  for (let index = 0; index < layout.lines.length; index += 1) {
+    const line = layout.lines[index]!;
+    if (!/^goal(?:\s|$)/.test(line.content.trim())) continue;
+    const candidate = followingIndentedLine(layout, index);
+    const step = candidate && indentationStep(line, candidate);
+    if (step) return step;
+  }
+  return 4;
+}
+
+function epicSourceIndentationWidth(layout: ParsedLayout): IndentationWidth {
+  for (let index = 0; index < layout.lines.length; index += 1) {
+    const line = layout.lines[index]!;
+    if (!/^description(?:\s|$)/.test(line.content.trim())) continue;
+    const candidate = followingIndentedLine(layout, index);
+    const step = candidate && indentationStep(line, candidate);
+    if (step) return step;
+  }
+  return 4;
+}
+
+function phaseSourceIndentationWidth(layout: ParsedLayout): IndentationWidth {
+  for (let index = 0; index < layout.lines.length; index += 1) {
+    const line = layout.lines[index]!;
+    if (!/^tasks(?:\s|$)/.test(line.content.trim())) continue;
+    const candidate = followingIndentedLine(layout, index);
+    if (candidate && taskIdPattern.test(candidate.content.trim())) {
+      const step = indentationStep(line, candidate);
+      if (step) return step;
+    }
+  }
+  return 4;
 }
 
 interface BlockTextResult {
@@ -306,9 +384,11 @@ function parsePlanInternal(
   source: string,
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
+  indentationWidth: IndentationWidth = 4,
 ): InternalPlanResult {
   observer?.onLayoutParse?.("plan");
   const layout = parseLayout(source);
+  const sourceWidth = planSourceIndentationWidth(layout);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
     (issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
@@ -496,7 +576,11 @@ function parsePlanInternal(
             line.number,
             "The goal field uses an indented text block.",
           );
-        const block = blockText(lines, index + 1, line.indentation.length + 4);
+        const block = blockText(
+          lines,
+          index + 1,
+          line.indentation.length + sourceWidth,
+        );
         goal = block.text;
         if (previous === undefined) {
           const lastBlockLine = block.lineNumbers.at(-1);
@@ -513,7 +597,7 @@ function parsePlanInternal(
             },
           });
         }
-        markBlockRoles(formatRoles, block, 4, suppressedLines);
+        markBlockRoles(formatRoles, block, indentationWidth, suppressedLines);
         if (!goal)
           diagnostic(
             diagnostics,
@@ -546,7 +630,8 @@ function parsePlanInternal(
           index += 1;
           continue;
         }
-        if (entry.indentation.length < line.indentation.length + 4) break;
+        if (entry.indentation.length < line.indentation.length + sourceWidth)
+          break;
         const match = /^(O\d+|D\d+|C\d+|Q\d+)\s+(.+)$/.exec(
           entry.content.trim(),
         );
@@ -564,7 +649,7 @@ function parsePlanInternal(
         const objectId = match[1]!;
         const sourceObjectTitle = match[2]!;
         const titleValueColumn = entry.indentation.length + objectId.length + 2;
-        const bodyValueColumn = entry.indentation.length + 4;
+        const bodyValueColumn = entry.indentation.length + sourceWidth;
         const ambiguousTitleColumn = titleValueColumn === bodyValueColumn;
         const isTitleContinuation = (candidateIndex: number) => {
           const candidate = lines[candidateIndex];
@@ -598,7 +683,7 @@ function parsePlanInternal(
           }
         }
         formatRoles.set(entry.number, {
-          indentation: 4,
+          indentation: indentationWidth,
           content: `${objectId}  ${objectTitle}`,
           ...(ambiguousTitleColumn ? { softWrapInline: true } : {}),
         });
@@ -633,9 +718,14 @@ function parsePlanInternal(
         const details = blockText(
           lines,
           consumedTitleLines,
-          entry.indentation.length + 4,
+          entry.indentation.length + sourceWidth,
         );
-        markBlockRoles(formatRoles, details, 8, suppressedLines);
+        markBlockRoles(
+          formatRoles,
+          details,
+          indentationWidth * 2,
+          suppressedLines,
+        );
         collections[section].push({
           id: objectId,
           title: objectTitle,
@@ -752,8 +842,15 @@ export function analyzePlanArtifact(
   source: string,
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
+  options?: FormattingOptions,
 ): WorkflowArtifactAnalysis<PlanModel> {
-  const parsed = parsePlanInternal(source, filePath, observer);
+  const indentationWidth = resolveIndentationWidth(options);
+  const parsed = parsePlanInternal(
+    source,
+    filePath,
+    observer,
+    indentationWidth,
+  );
   const diagnostics = locateWorkflowDiagnostics(
     parsed.layout,
     parsed.result.diagnostics,
@@ -788,8 +885,12 @@ export class WorkflowArtifactFormatError extends Error {
   }
 }
 
-export function formatPlan(source: string, filePath: string): string {
-  const analysis = analyzePlanArtifact(source, filePath);
+export function formatPlan(
+  source: string,
+  filePath: string,
+  options?: FormattingOptions,
+): string {
+  const analysis = analyzePlanArtifact(source, filePath, undefined, options);
   if (analysis.diagnostics.length)
     throw new WorkflowArtifactFormatError(analysis.diagnostics);
   return analysis.formatted!;
@@ -1312,9 +1413,11 @@ function internalEpicTask(
   source: string,
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
+  indentationWidth: IndentationWidth = 4,
 ): InternalArtifactResult<EpicModel> {
   observer?.onLayoutParse?.("epic");
   const layout = parseLayout(source);
+  const sourceWidth = epicSourceIndentationWidth(layout);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
     (issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
@@ -1456,7 +1559,7 @@ function internalEpicTask(
     }
     const block =
       field.name === "description"
-        ? blockText(lines, consumedNext, line.indentation.length + 4)
+        ? blockText(lines, consumedNext, line.indentation.length + sourceWidth)
         : undefined;
     if (field.name === "title") {
       titleCount += 1;
@@ -1538,7 +1641,7 @@ function internalEpicTask(
           ? alignedWorkflowField("description", fieldValue)
           : "description",
       });
-      markBlockRoles(formatRoles, block!, 4, suppressedLines);
+      markBlockRoles(formatRoles, block!, indentationWidth, suppressedLines);
       index = block!.next;
       continue;
     } else if (field.name === "blocked_by") {
@@ -1674,6 +1777,8 @@ function parseTaskRecord(
   formatRoles: Map<number, FormatRole>,
   sourceFields: WorkflowArtifactSourceField[],
   suppressedLines: Set<number>,
+  sourceWidth: IndentationWidth,
+  indentationWidth: IndentationWidth,
 ): {
   readonly task: TaskModel;
   readonly next: number;
@@ -1708,7 +1813,7 @@ function parseTaskRecord(
     fieldStart += 1;
   }
   formatRoles.set(heading.number, {
-    indentation: 4,
+    indentation: indentationWidth,
     content: id,
     softWrapToken: true,
   });
@@ -1782,7 +1887,8 @@ function parseTaskRecord(
       .filter(({ indentation }) => indentation === sourceFieldIndentation)
       .map(({ name }) => name.length),
   );
-  const taskValueIndentation = 8 + sourceTaskFieldWidth + 1;
+  const taskValueIndentation =
+    sourceFieldIndentation + sourceTaskFieldWidth + 1;
   while (index < lines.length) {
     const line = lines[index]!;
     if (isBlank(line)) {
@@ -1883,7 +1989,11 @@ function parseTaskRecord(
       field.name === "deletion_reason" ||
       field.name === "comment"
     ) {
-      const block = blockText(lines, consumedNext, line.indentation.length + 4);
+      const block = blockText(
+        lines,
+        consumedNext,
+        line.indentation.length + sourceWidth,
+      );
       const lastBlockLine =
         block.lineNumbers.at(-1) ??
         (consumedNext > index + 1
@@ -1919,7 +2029,7 @@ function parseTaskRecord(
           line: line.number,
         });
         formatRoles.set(line.number, {
-          indentation: 12,
+          indentation: indentationWidth * 3,
           content: `comment ${fieldValue}`,
         });
       } else if (field.name === "description") {
@@ -1934,7 +2044,7 @@ function parseTaskRecord(
         }
         description = fieldValue || block.text;
         formatRoles.set(line.number, {
-          indentation: 12,
+          indentation: indentationWidth * 3,
           content: fieldValue ? `description ${fieldValue}` : "description",
         });
       } else {
@@ -1948,9 +2058,12 @@ function parseTaskRecord(
           );
         if (field.name === "acceptance") acceptance = block.text;
         if (field.name === "deletion_reason") deletionReason = block.text;
-        formatRoles.set(line.number, { indentation: 12, content: field.name });
+        formatRoles.set(line.number, {
+          indentation: indentationWidth * 3,
+          content: field.name,
+        });
       }
-      markBlockRoles(formatRoles, block, 12, suppressedLines);
+      markBlockRoles(formatRoles, block, indentationWidth * 3, suppressedLines);
       index = block.next;
       continue;
     }
@@ -2013,7 +2126,7 @@ function parseTaskRecord(
         derivesFrom = references as WorkflowPlanReference[];
       else satisfies = references as WorkflowPlanReference[];
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `${field.name} ${canonicalReferenceArray(fieldValue)}`,
       });
       index = consumedNext;
@@ -2028,13 +2141,13 @@ function parseTaskRecord(
       );
       labels.push(...parsedLabels);
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `labels [${parsedLabels.join(", ")}]`,
       });
     } else if (field.name === "label") {
       labels.push(fieldValue);
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `labels [${fieldValue}]`.trimEnd(),
       });
       if (!identifierPattern.test(fieldValue))
@@ -2047,7 +2160,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "title") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `title ${fieldValue}`.trimEnd(),
       });
       if (!fieldValue)
@@ -2060,7 +2173,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "status") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `status ${fieldValue}`,
       });
       if (!taskStatuses.has(fieldValue))
@@ -2073,7 +2186,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "priority") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `priority ${fieldValue}`,
       });
       if (!isTaskPriority(fieldValue))
@@ -2086,7 +2199,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "work_type" || field.name === "assignee") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `${field.name} ${fieldValue}`.trimEnd(),
       });
       if (!identifierPattern.test(fieldValue))
@@ -2099,7 +2212,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "defer_until") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `defer_until ${fieldValue}`,
       });
       if (!dateIsValid(fieldValue))
@@ -2112,7 +2225,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "deleted_at") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `deleted_at ${fieldValue}`,
       });
       if (!timestampIsValid(fieldValue))
@@ -2125,7 +2238,7 @@ function parseTaskRecord(
         );
     } else if (field.name === "cleanup_when_unreferenced") {
       formatRoles.set(line.number, {
-        indentation: 12,
+        indentation: indentationWidth * 3,
         content: `cleanup_when_unreferenced ${fieldValue}`,
       });
       if (fieldValue !== "true" && fieldValue !== "false")
@@ -2149,7 +2262,7 @@ function parseTaskRecord(
     if (!role) continue;
     const value = role.content.slice(name.length).trimStart();
     formatRoles.set(line, {
-      indentation: 8,
+      indentation: indentationWidth * 2,
       content: value
         ? `${name}${" ".repeat(taskFieldWidth - name.length + 1)}${value}`
         : name,
@@ -2230,9 +2343,11 @@ function internalPhaseTasks(
   source: string,
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
+  indentationWidth: IndentationWidth = 4,
 ): InternalArtifactResult<PhaseTasksModel> {
   observer?.onLayoutParse?.("phase-tasks");
   const layout = parseLayout(source);
+  const sourceWidth = phaseSourceIndentationWidth(layout);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
     (issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
@@ -2429,6 +2544,8 @@ function internalPhaseTasks(
         formatRoles,
         sourceFields,
         suppressedLines,
+        sourceWidth,
+        indentationWidth,
       );
       orderedFieldGroups.push(parsed.orderedFieldGroup);
       if (seenIds.has(parsed.task.id))
@@ -2601,8 +2718,12 @@ export function analyzeEpicArtifact(
   source: string,
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
+  options?: FormattingOptions,
 ): WorkflowArtifactAnalysis<EpicModel> {
-  return analyzeWorkflowArtifact(internalEpicTask(source, filePath, observer));
+  const indentationWidth = resolveIndentationWidth(options);
+  return analyzeWorkflowArtifact(
+    internalEpicTask(source, filePath, observer, indentationWidth),
+  );
 }
 
 export function parseEpicTask(
@@ -2619,8 +2740,12 @@ export function validateEpicTask(
   return parseEpicTask(source, filePath);
 }
 
-export function formatEpicTask(source: string, filePath: string): string {
-  const analysis = analyzeEpicArtifact(source, filePath);
+export function formatEpicTask(
+  source: string,
+  filePath: string,
+  options?: FormattingOptions,
+): string {
+  const analysis = analyzeEpicArtifact(source, filePath, undefined, options);
   if (analysis.diagnostics.length)
     throw new WorkflowArtifactFormatError(analysis.diagnostics);
   return analysis.formatted!;
@@ -2674,8 +2799,15 @@ export function analyzePhaseTasksArtifact(
   source: string,
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
+  options?: FormattingOptions,
 ): WorkflowArtifactAnalysis<PhaseTasksModel> {
-  const parsed = internalPhaseTasks(source, filePath, observer);
+  const indentationWidth = resolveIndentationWidth(options);
+  const parsed = internalPhaseTasks(
+    source,
+    filePath,
+    observer,
+    indentationWidth,
+  );
   return analyzeWorkflowArtifact({
     ...parsed,
     formatRoles: phaseFormatRoles(parsed),
@@ -2696,8 +2828,17 @@ export function validatePhaseTasks(
   return parsePhaseTasks(source, filePath);
 }
 
-export function formatPhaseTasks(source: string, filePath: string): string {
-  const analysis = analyzePhaseTasksArtifact(source, filePath);
+export function formatPhaseTasks(
+  source: string,
+  filePath: string,
+  options?: FormattingOptions,
+): string {
+  const analysis = analyzePhaseTasksArtifact(
+    source,
+    filePath,
+    undefined,
+    options,
+  );
   if (analysis.diagnostics.length)
     throw new WorkflowArtifactFormatError(analysis.diagnostics);
   return analysis.formatted!;

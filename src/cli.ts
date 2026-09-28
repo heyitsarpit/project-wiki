@@ -39,7 +39,8 @@ function usage(): string {
     "Usage: code-spec <parse|check|format> [--check|--write] <file.spec|file.md>",
     "  parse   Print the typed Spec model as JSON.",
     "  check   Parse and validate the Spec.",
-    "  format  Print canonical output; use --check or --write for explicit file actions.",
+    "  format  Print canonical output; --indent-width <2|4> selects spaces (default: 4).",
+    "          Use --check or --write for explicit file actions.",
     "          .md input formats only the single fenced spec block.",
   ].join("\n");
 }
@@ -100,6 +101,7 @@ function sourceKind(file: string): SpecDocumentKind {
 interface CliInvocation {
   readonly command: string | undefined;
   readonly formatMode: string | undefined;
+  readonly indentationWidth: 2 | 4 | undefined;
   readonly fileArgument: string | undefined;
   readonly extraArguments: readonly string[];
   readonly valid: boolean;
@@ -109,22 +111,59 @@ function parseCliInvocation(args: readonly string[]): CliInvocation {
   const normalized = args[0] === "--" ? args.slice(1) : args;
   const command = normalized[0];
   const rest = normalized.slice(1);
-  const commandArguments = [...(rest[0] === "--" ? rest.slice(1) : rest)];
-  const formatMode =
-    command === "format" &&
-    ["--check", "--write"].includes(commandArguments[0] ?? "")
-      ? commandArguments.shift()
-      : undefined;
-  const fileArgument = commandArguments[0];
-  const extraArguments = commandArguments.slice(1);
+  const rawArguments = rest[0] === "--" ? rest.slice(1) : rest;
+  let formatMode: string | undefined;
+  let indentationWidth: 2 | 4 | undefined;
+  let validArguments = true;
+  let sawIndentationWidth = false;
+  const positionalArguments: string[] = [];
+  for (let index = 0; index < rawArguments.length; index += 1) {
+    const argument = rawArguments[index]!;
+    if (command === "format" && ["--check", "--write"].includes(argument)) {
+      if (formatMode !== undefined) validArguments = false;
+      else formatMode = argument;
+      continue;
+    }
+    if (argument === "--indent-width") {
+      const value = rawArguments[index + 1];
+      if (
+        command !== "format" ||
+        sawIndentationWidth ||
+        (value !== "2" && value !== "4")
+      ) {
+        validArguments = false;
+        if (value !== undefined && !value.startsWith("--")) index += 1;
+      } else {
+        sawIndentationWidth = true;
+        indentationWidth = value === "2" ? 2 : 4;
+        index += 1;
+      }
+      continue;
+    }
+    if (argument.startsWith("--")) {
+      validArguments = false;
+      continue;
+    }
+    positionalArguments.push(argument);
+  }
+  const fileArgument = positionalArguments[0];
+  const extraArguments = positionalArguments.slice(1);
   const valid = Boolean(
     command &&
     fileArgument &&
+    validArguments &&
     extraArguments.length === 0 &&
     ["parse", "check", "format"].includes(command) &&
     !(command !== "format" && fileArgument.startsWith("--")),
   );
-  return { command, formatMode, fileArgument, extraArguments, valid };
+  return {
+    command,
+    formatMode,
+    indentationWidth,
+    fileArgument,
+    extraArguments,
+    valid,
+  };
 }
 
 interface PreparedWriteTarget {
@@ -284,6 +323,7 @@ async function runLegacyFormatWrite(
   target: PreparedWriteTarget,
   observer?: SpecArtifactCodecObserver,
   mutationObserver?: RepositoryMutationObserver,
+  indentationWidth?: 2 | 4,
 ): Promise<number> {
   const relativePath = relative(target.repositoryRoot, target.absoluteFile)
     .split(sep)
@@ -329,7 +369,11 @@ async function runLegacyFormatWrite(
       let formatted: string | undefined;
       if (diagnostics.length === 0) {
         try {
-          formatted = formatDocument(document, observer);
+          formatted = formatDocument(
+            document,
+            observer,
+            indentationWidth === undefined ? undefined : { indentationWidth },
+          );
         } catch (error) {
           const formatDiagnostics = formatWriteDiagnostics(error);
           if (!formatDiagnostics) throw error;
@@ -470,7 +514,13 @@ async function runCliUnlocked(
   }
 
   try {
-    const formatted = formatDocument(document, observer);
+    const formatted = formatDocument(
+      document,
+      observer,
+      invocation.indentationWidth === undefined
+        ? undefined
+        : { indentationWidth: invocation.indentationWidth },
+    );
     if (formatMode === "--check") {
       const clean = formatted === source;
       process.stdout.write(
@@ -519,7 +569,12 @@ export function runCli(
   }
   if (!invocation.fileArgument) return runCliUnlocked(args, observer);
   return prepareWriteTarget(invocation.fileArgument).then((target) =>
-    runLegacyFormatWrite(target, observer, mutationObserver),
+    runLegacyFormatWrite(
+      target,
+      observer,
+      mutationObserver,
+      invocation.indentationWidth,
+    ),
   );
 }
 

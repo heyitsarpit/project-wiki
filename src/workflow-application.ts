@@ -148,6 +148,7 @@ const WorkflowRepairFormatRequestSchema = Schema.Struct({
   input: Schema.Struct({
     mode: Schema.Literals(["check", "write"]),
     path: Schema.optionalKey(Schema.String),
+    indentationWidth: Schema.optionalKey(Schema.Literals([2, 4])),
   }),
 });
 
@@ -1190,6 +1191,9 @@ export function createWorkflowApplicationService(
             ...(request.input.path === undefined
               ? {}
               : { path: request.input.path }),
+            ...(request.input.indentationWidth === undefined
+              ? {}
+              : { indentationWidth: request.input.indentationWidth }),
             write: request.input.mode === "write",
             ...(options.repairTransactionOptions === undefined
               ? {}
