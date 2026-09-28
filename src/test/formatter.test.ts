@@ -50,15 +50,21 @@ test("the Spec codec analyzes a paired artifact once and preserves authored text
     fixture("workflow-formatting", "expected"),
     "utf8",
   );
+  let layoutParses = 0;
   let schemaDecodes = 0;
 
   const analysis = analyzeSpecArtifact(source, {
+    onLayoutParse: (kind) => {
+      assert.equal(kind, "spec");
+      layoutParses += 1;
+    },
     onSchemaDecode: (kind) => {
       assert.equal(kind, "spec");
       schemaDecodes += 1;
     },
   });
 
+  assert.equal(layoutParses, 1);
   assert.equal(schemaDecodes, 1);
   assert.deepEqual(analysis.layout.syntaxIssues, []);
   assert.deepEqual(analysis.diagnostics, []);

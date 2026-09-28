@@ -56,6 +56,7 @@ export interface WorkflowArtifactResult<T> {
 }
 
 export interface WorkflowArtifactCodecObserver {
+  readonly onLayoutParse?: WorkflowSchemaDecodeObserver;
   readonly onSchemaDecode?: WorkflowSchemaDecodeObserver;
 }
 
@@ -143,6 +144,7 @@ function parsePlanInternal(
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
 ): InternalPlanResult {
+  observer?.onLayoutParse?.("plan");
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
     (issue) => ({
@@ -777,6 +779,7 @@ function internalEpicTask(
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
 ): InternalArtifactResult<EpicModel> {
+  observer?.onLayoutParse?.("epic");
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
     (issue) => ({
@@ -1431,6 +1434,7 @@ function internalPhaseTasks(
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
 ): InternalArtifactResult<PhaseTasksModel> {
+  observer?.onLayoutParse?.("phase-tasks");
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
     (issue) => ({

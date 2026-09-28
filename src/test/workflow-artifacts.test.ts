@@ -84,15 +84,21 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
 test("the Plan codec analyzes a paired artifact once and preserves multiline text", async () => {
   const source = await readFile(inputPlanPath, "utf8");
   const expected = await readFile(expectedPlanPath, "utf8");
+  let layoutParses = 0;
   let schemaDecodes = 0;
 
   const analysis = analyzePlanArtifact(source, planRepoPath, {
+    onLayoutParse: (kind) => {
+      assert.equal(kind, "plan");
+      layoutParses += 1;
+    },
     onSchemaDecode: (kind) => {
       assert.equal(kind, "plan");
       schemaDecodes += 1;
     },
   });
 
+  assert.equal(layoutParses, 1);
   assert.equal(schemaDecodes, 1);
   assert.deepEqual(analysis.layout.syntaxIssues, []);
   assert.deepEqual(analysis.diagnostics, []);
@@ -142,13 +148,21 @@ test("the Task codec analyzes paired Epic and phase artifacts once", async (t) =
       ),
       "utf8",
     );
+    let layoutParses = 0;
     const decodedKinds: string[] = [];
     const analysis = analyzeEpicArtifact(
       source,
       "workflow/tasks/RebuildWorkflow/epic.task",
-      { onSchemaDecode: (kind) => decodedKinds.push(kind) },
+      {
+        onLayoutParse: (kind) => {
+          assert.equal(kind, "epic");
+          layoutParses += 1;
+        },
+        onSchemaDecode: (kind) => decodedKinds.push(kind),
+      },
     );
 
+    assert.equal(layoutParses, 1);
     assert.deepEqual(decodedKinds, ["epic"]);
     assert.deepEqual(analysis.layout.syntaxIssues, []);
     assert.deepEqual(analysis.diagnostics, []);
@@ -174,13 +188,21 @@ test("the Task codec analyzes paired Epic and phase artifacts once", async (t) =
       ),
       "utf8",
     );
+    let layoutParses = 0;
     const decodedKinds: string[] = [];
     const analysis = analyzePhaseTasksArtifact(
       source,
       "workflow/tasks/RebuildWorkflow/P1.task",
-      { onSchemaDecode: (kind) => decodedKinds.push(kind) },
+      {
+        onLayoutParse: (kind) => {
+          assert.equal(kind, "phase-tasks");
+          layoutParses += 1;
+        },
+        onSchemaDecode: (kind) => decodedKinds.push(kind),
+      },
     );
 
+    assert.equal(layoutParses, 1);
     assert.deepEqual(decodedKinds, ["phase-tasks"]);
     assert.deepEqual(analysis.layout.syntaxIssues, []);
     assert.deepEqual(analysis.diagnostics, []);

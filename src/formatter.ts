@@ -36,6 +36,7 @@ export interface SpecArtifactAnalysis {
 
 export interface SpecArtifactCodecObserver {
   readonly filePath?: string;
+  readonly onLayoutParse?: (kind: "spec") => void;
   readonly onSchemaDecode?: (kind: "spec") => void;
 }
 
@@ -525,6 +526,7 @@ export function analyzeSpecArtifact(
   source: string,
   observer?: SpecArtifactCodecObserver,
 ): SpecArtifactAnalysis {
+  observer?.onLayoutParse?.("spec");
   return analyzeSpecLayout(parseLayout(source), observer);
 }
 
