@@ -1,9 +1,9 @@
 phase P2
-    title Delivery
+title Delivery
 
-    tasks
-        T1A
-            title Cross phase child
-            status open
-            priority medium
-            parent [@task.Build.T1]
+tasks
+    T1A
+        title    Cross phase child
+        status   open
+        priority medium
+        parent   [@task.Build.T1]

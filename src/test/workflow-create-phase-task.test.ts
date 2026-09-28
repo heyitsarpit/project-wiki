@@ -114,6 +114,21 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
       assert.equal(normalize(result.stderr), golden.stderr, "stderr");
 
       const after = await snapshot(root);
+      if (scenario.name === "task-auto-id-arrays-and-multiline-json") {
+        const created = await readFile(join(root, "workflow/tasks/Build/P1.task"), "utf8");
+        assert.ok(
+          created.includes(
+            "Add creation routes for workflow phases and tasks.\n\n" +
+              "            Keep local references file-scoped.",
+          ),
+        );
+        assert.ok(
+          created.includes(
+            "The task remains valid after writing.\n\n" +
+              "            The validator resolves its local parent.",
+          ),
+        );
+      }
       if (golden.repositoryState === "unchanged") {
         assert.deepEqual(after, before, "refused writes preserve every repository path and byte");
       } else {
