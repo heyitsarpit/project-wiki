@@ -1,5 +1,10 @@
-import { extname, resolve } from "node:path";
+import { lstat, readFile } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
 
+import {
+  checkRepositoryWithSourceSnapshot,
+  readCheckedRepositorySnapshot,
+} from "./checked-repository.js";
 import { parseDocument, type SpecDocumentKind } from "./document.js";
 import {
   analyzeSpecDocument,
@@ -7,16 +12,19 @@ import {
   type SpecDocumentAnalysis,
 } from "./formatter.js";
 import {
-  applyFileTransaction,
   type FileChange,
   type FileChangePreview,
+  type FileTransactionOptions,
 } from "./file-transaction.js";
+import type { RepositoryDiagnostic } from "./repository.js";
 import {
-  assertRepositorySourceSnapshot,
-  captureRepositorySourceSnapshot,
-  type RepositoryDiagnostic,
-} from "./repository.js";
-import { withRepositoryLock } from "./repository-lock.js";
+  overlayRepositorySourceSnapshot,
+  type RepositorySourceSnapshot,
+} from "./repository-discovery.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "./repository-mutation.js";
 import { compareRepositoryText } from "./repository-order.js";
 import { applySourceEdits, type SourceEdit } from "./source-edits.js";
 import { type SpecLineNode, type SpecModel } from "./spec-model.js";
@@ -35,6 +43,8 @@ export interface MigrateSpecReferencesOptions {
   >;
   /** Additional caller-owned state check run at each transaction snapshot boundary. */
   readonly assertReadSnapshot?: () => Promise<void>;
+  readonly mutationObserver?: RepositoryMutationObserver;
+  readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
 }
 
 export interface SpecReferenceMigrationResult {
@@ -55,6 +65,65 @@ interface FieldValueSpan {
   readonly value: string;
   readonly start: number;
   readonly end: number;
+}
+
+class MigrationAdmissionError extends Error {
+  constructor(readonly diagnostics: readonly RepositoryDiagnostic[]) {
+    super("The migrated repository view is invalid.");
+    this.name = "MigrationAdmissionError";
+  }
+}
+
+async function assertCheckedIndexUnchanged(
+  root: string,
+  snapshot: ReturnType<typeof readCheckedRepositorySnapshot>,
+): Promise<void> {
+  const indexState = snapshot?.specIndex;
+  if (!indexState) {
+    throw new Error("Mutation coordinator received an unchecked index state.");
+  }
+  const indexPath = join(root, "spec.index");
+  let details;
+  try {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (indexState.entryType === "missing") return;
+      throw new Error("File changed after preflight: spec.index");
+    }
+    throw error;
+  }
+  if (
+    indexState.entryType !== "regular" ||
+    details.isSymbolicLink() ||
+    !details.isFile()
+  ) {
+    throw new Error("File changed after preflight: spec.index");
+  }
+  if ((await readFile(indexPath, "utf8")) !== indexState.actualContents) {
+    throw new Error("File changed after preflight: spec.index");
+  }
+}
+
+async function validateProposedRepository(
+  root: string,
+  snapshot: RepositorySourceSnapshot,
+  changes: readonly FileChange[],
+): Promise<readonly RepositoryDiagnostic[]> {
+  let proposed = snapshot;
+  for (const change of changes) {
+    if (change.content === null) continue;
+    proposed = await overlayRepositorySourceSnapshot(
+      root,
+      proposed,
+      change.path,
+      change.content,
+    );
+  }
+  const checked = await checkRepositoryWithSourceSnapshot(root, proposed);
+  return checked.result.diagnostics.filter(
+    ({ code }) => !code.startsWith("SPEC_INDEX_"),
+  );
 }
 
 function diagnostic(
@@ -684,142 +753,204 @@ async function migrateSpecReferencesUnlocked(
   rootDirectory: string,
   options: MigrateSpecReferencesOptions = {},
 ): Promise<SpecReferenceMigrationResult> {
-  const root = resolve(rootDirectory);
-  const sourceSnapshot = await captureRepositorySourceSnapshot(root);
-  const assertReadSnapshot = async (
-    mutablePaths: ReadonlySet<string> = new Set(),
-  ) => {
-    await options.assertReadSnapshot?.();
-    await assertRepositorySourceSnapshot(root, sourceSnapshot, mutablePaths);
-  };
-  const candidates: Candidate[] = [];
-  for (const file of sourceSnapshot.files) {
-    const extension = extname(file.path);
-    if (extension !== ".spec" && extension !== ".md") continue;
-    const source = sourceSnapshot.contents.get(file.path)!;
-    const kind: SpecDocumentKind = extension === ".spec" ? "spec" : "markdown";
-    if (kind === "markdown" && !/^```spec[ \t]*$/m.test(source)) continue;
-    const analysis = analyzeMigrationDocument(
-      source,
-      file.path,
-      kind,
-      options.specArtifactCodecObserver,
-    );
-    candidates.push({
-      path: file.path,
-      source,
-      kind,
-      analysis,
-    });
-  }
-
-  const diagnostics: RepositoryDiagnostic[] = [];
-  const firstPathById = new Map<string, string>();
-  for (const candidate of candidates) {
-    if (!candidate.analysis.model.name) {
-      diagnostic(
-        diagnostics,
-        "MIGRATION_MISSING_SPEC_ID",
-        candidate.path,
-        1,
-        "Cannot qualify local references without one valid source spec ID.",
-      );
-      continue;
-    }
-    const existingPath = firstPathById.get(candidate.analysis.model.name);
-    if (existingPath) {
-      diagnostic(
-        diagnostics,
-        "MIGRATION_DUPLICATE_SPEC_ID",
-        candidate.path,
-        1,
-        `Spec ID ${candidate.analysis.model.name} is already declared in ${existingPath}.`,
-      );
-    } else {
-      firstPathById.set(candidate.analysis.model.name, candidate.path);
-    }
-  }
-
-  const changes: FileChange[] = [];
-  for (const candidate of candidates) {
-    const edits = migrateLocalReferences(candidate, diagnostics);
-    const content =
-      edits.length > 0
-        ? applySourceEdits(candidate.source, edits)
-        : candidate.source;
-    const analysis =
-      content === candidate.source
-        ? candidate.analysis
-        : analyzeMigrationDocument(
-            content,
-            candidate.path,
-            candidate.kind,
+  let proposedChanges: FileChange[] = [];
+  try {
+    return await executeRepositoryMutation(
+      rootDirectory,
+      async (context) => {
+        const { root, sourceSnapshot } = context;
+        const candidates: Candidate[] = [];
+        for (const file of sourceSnapshot.files) {
+          const extension = extname(file.path);
+          if (extension !== ".spec" && extension !== ".md") continue;
+          const source = sourceSnapshot.contents.get(file.path)!;
+          const kind: SpecDocumentKind =
+            extension === ".spec" ? "spec" : "markdown";
+          if (kind === "markdown" && !/^```spec[ \t]*$/m.test(source)) continue;
+          const analysis = analyzeMigrationDocument(
+            source,
+            file.path,
+            kind,
             options.specArtifactCodecObserver,
           );
-    for (const issue of analysis.diagnostics) {
-      diagnostic(
-        diagnostics,
-        issue.code,
-        candidate.path,
-        issue.line,
-        issue.message,
-        issue.start,
-        issue.end,
-      );
-    }
-    if (content !== candidate.source) {
-      changes.push({
-        path: candidate.path,
-        expected: candidate.source,
-        content,
-      });
-    }
-  }
+          candidates.push({ path: file.path, source, kind, analysis });
+        }
 
-  const uniqueDiagnostics = [
-    ...new Map(
-      diagnostics.map((issue) => [
-        JSON.stringify([
-          issue.code,
-          issue.filePath,
-          issue.line,
-          issue.message,
-          issue.start,
-          issue.end,
-        ]),
-        issue,
-      ]),
-    ).values(),
-  ];
-  uniqueDiagnostics.sort(compareDiagnostics);
-  if (uniqueDiagnostics.length > 0) {
-    await assertReadSnapshot();
-    return {
-      preview: preview(changes),
-      diagnostics: uniqueDiagnostics,
-      written: false,
-      cleanupWarnings: [],
-    };
+        const diagnostics: RepositoryDiagnostic[] = [];
+        const firstPathById = new Map<string, string>();
+        for (const candidate of candidates) {
+          if (!candidate.analysis.model.name) {
+            diagnostic(
+              diagnostics,
+              "MIGRATION_MISSING_SPEC_ID",
+              candidate.path,
+              1,
+              "Cannot qualify local references without one valid source spec ID.",
+            );
+            continue;
+          }
+          const existingPath = firstPathById.get(candidate.analysis.model.name);
+          if (existingPath) {
+            diagnostic(
+              diagnostics,
+              "MIGRATION_DUPLICATE_SPEC_ID",
+              candidate.path,
+              1,
+              `Spec ID ${candidate.analysis.model.name} is already declared in ${existingPath}.`,
+            );
+          } else {
+            firstPathById.set(candidate.analysis.model.name, candidate.path);
+          }
+        }
+
+        const changes: FileChange[] = [];
+        for (const candidate of candidates) {
+          const edits = migrateLocalReferences(candidate, diagnostics);
+          const content =
+            edits.length > 0
+              ? applySourceEdits(candidate.source, edits)
+              : candidate.source;
+          const analysis =
+            content === candidate.source
+              ? candidate.analysis
+              : analyzeMigrationDocument(
+                  content,
+                  candidate.path,
+                  candidate.kind,
+                  options.specArtifactCodecObserver,
+                );
+          for (const issue of analysis.diagnostics) {
+            diagnostic(
+              diagnostics,
+              issue.code,
+              candidate.path,
+              issue.line,
+              issue.message,
+              issue.start,
+              issue.end,
+            );
+          }
+          if (content !== candidate.source) {
+            changes.push({
+              path: candidate.path,
+              expected: candidate.source,
+              content,
+            });
+          }
+        }
+
+        const uniqueDiagnostics = [
+          ...new Map(
+            diagnostics.map((issue) => [
+              JSON.stringify([
+                issue.code,
+                issue.filePath,
+                issue.line,
+                issue.message,
+                issue.start,
+                issue.end,
+              ]),
+              issue,
+            ]),
+          ).values(),
+        ];
+        uniqueDiagnostics.sort(compareDiagnostics);
+        proposedChanges = changes;
+        const checkedData = readCheckedRepositorySnapshot(
+          context.checkedSnapshot,
+        );
+        if (!checkedData) {
+          throw new Error(
+            "Mutation coordinator received an unchecked snapshot.",
+          );
+        }
+
+        return {
+          changes: uniqueDiagnostics.length === 0 ? changes : [],
+          dryRun: options.dryRun,
+          transactionOptions: options.transactionOptions,
+          assertReadSnapshot: async () => {
+            await options.assertReadSnapshot?.();
+            await assertCheckedIndexUnchanged(root, checkedData);
+          },
+          validate: async (_context, proposed) => {
+            if (uniqueDiagnostics.length > 0) return;
+            const proposedDiagnostics = await validateProposedRepository(
+              root,
+              sourceSnapshot,
+              proposed,
+            );
+            const priorDiagnostics = new Set(
+              context.checkedSnapshot.result.diagnostics
+                .filter(({ code }) => !code.startsWith("SPEC_INDEX_"))
+                .map((issue) =>
+                  JSON.stringify([
+                    issue.code,
+                    issue.filePath,
+                    issue.line,
+                    issue.message,
+                    issue.start,
+                    issue.end,
+                  ]),
+                ),
+            );
+            const introducedDiagnostics = proposedDiagnostics.filter(
+              (issue) =>
+                !priorDiagnostics.has(
+                  JSON.stringify([
+                    issue.code,
+                    issue.filePath,
+                    issue.line,
+                    issue.message,
+                    issue.start,
+                    issue.end,
+                  ]),
+                ),
+            );
+            if (introducedDiagnostics.length > 0) {
+              throw new MigrationAdmissionError(introducedDiagnostics);
+            }
+          },
+          postcondition: async (_context, transaction, committedChanges) => {
+            const shouldWrite =
+              uniqueDiagnostics.length === 0 &&
+              !options.dryRun &&
+              committedChanges.length > 0;
+            if (transaction.written !== shouldWrite) {
+              throw new Error(
+                "Migration postcondition did not match its proposal.",
+              );
+            }
+            return {
+              preview:
+                uniqueDiagnostics.length > 0
+                  ? preview(changes)
+                  : transaction.preview,
+              diagnostics: uniqueDiagnostics,
+              written: transaction.written,
+              cleanupWarnings: transaction.cleanupWarnings,
+            };
+          },
+        };
+      },
+      { observer: options.mutationObserver },
+    );
+  } catch (error) {
+    if (error instanceof MigrationAdmissionError) {
+      return {
+        preview: preview(proposedChanges),
+        diagnostics: error.diagnostics,
+        written: false,
+        cleanupWarnings: [],
+      };
+    }
+    throw error;
   }
-  const mutablePaths = options.dryRun
-    ? new Set<string>()
-    : new Set(changes.map(({ path }) => path));
-  const result = await applyFileTransaction(root, changes, {
-    dryRun: options.dryRun,
-    assertReadSnapshot: () => assertReadSnapshot(mutablePaths),
-  });
-  return {
-    ...result,
-    diagnostics: [],
-    cleanupWarnings: result.cleanupWarnings,
-  };
 }
 
 export function migrateSpecReferences(
   rootDirectory: string,
   options: MigrateSpecReferencesOptions = {},
 ): Promise<SpecReferenceMigrationResult> {
-  return withRepositoryLock(rootDirectory, () =>
-    migrateSpecReferencesUnlocked(rootDirectory, options),
-  );
+  return migrateSpecReferencesUnlocked(rootDirectory, options);
 }
