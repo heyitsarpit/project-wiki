@@ -92,14 +92,14 @@ test("proposed Plan and Epic statuses preserve unlisted structurally valid value
 });
 
 test("Plan and Epic status fields still reject empty values", async () => {
-  const planSource = (await readFile(expectedPlanPath, "utf8")).replace("status active", "status");
+  const planSource = (await readFile(expectedPlanPath, "utf8")).replace(/^status\s+active$/m, "status");
   const epicPath = fileURLToPath(
     new URL(
       "../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/epic.task",
       import.meta.url,
     ),
   );
-  const epicSource = (await readFile(epicPath, "utf8")).replace("status active", "status");
+  const epicSource = (await readFile(epicPath, "utf8")).replace(/^status\s+active$/m, "status");
 
   assert.ok(
     parsePlan(planSource, planRepoPath).diagnostics.some(({ code }) => code === "PLAN_STATUS"),
@@ -206,8 +206,8 @@ test("phase references accept bare same-file tasks and format redundant local qu
   assert.deepEqual(parsed.diagnostics, []);
   assert.equal(parsed.model.tasks[1]?.parent[0]?.value, "@T1");
   assert.equal(parsed.model.tasks[1]?.blockedBy[0]?.value, "@task.Example.T1");
-  assert.match(formatPhaseTasks(source, path), /parent \[@T1\]/);
-  assert.match(formatPhaseTasks(source, path), /blocked_by \[@T1\]/);
+  assert.match(formatPhaseTasks(source, path), /parent\s+\[@T1\]/);
+  assert.match(formatPhaseTasks(source, path), /blocked_by\s+\[@T1\]/);
 });
 
 test("qualified groups expand across Epic and task relationships without changing order or kind", () => {
@@ -232,8 +232,8 @@ test("qualified groups expand across Epic and task relationships without changin
   );
   const formattedEpic = formatEpicTask(epicSource, epicPath);
   assert.equal(formatEpicTask(formattedEpic, epicPath), formattedEpic);
-  assert.match(formattedEpic, /blocked_by @task\.Blockers\.\{T2,T1\}/);
-  assert.match(formattedEpic, /derives_from @plan\.Roadmap\.\{O2,O1\}/);
+  assert.match(formattedEpic, /blocked_by\s+@task\.Blockers\.\{T2,T1\}/);
+  assert.match(formattedEpic, /derives_from\s+@plan\.Roadmap\.\{O2,O1\}/);
 
   const phasePath = "workflow/tasks/Example/P1.task";
   const phaseSource = [
@@ -295,10 +295,10 @@ test("qualified groups expand across Epic and task relationships without changin
 
   const formattedPhase = formatPhaseTasks(phaseSource, phasePath);
   assert.equal(formatPhaseTasks(formattedPhase, phasePath), formattedPhase);
-  assert.match(formattedPhase, /parent \[@T1\]/);
-  assert.match(formattedPhase, /blocked_by \[@T1, @T2\]/);
-  assert.match(formattedPhase, /derives_from @plan\.Roadmap\.\{D1,C1\}/);
-  assert.match(formattedPhase, /satisfies @plan\.Roadmap\.\{O2,O1\}/);
+  assert.match(formattedPhase, /parent\s+\[@T1\]/);
+  assert.match(formattedPhase, /blocked_by\s+\[@T1, @T2\]/);
+  assert.match(formattedPhase, /derives_from\s+@plan\.Roadmap\.\{D1,C1\}/);
+  assert.match(formattedPhase, /satisfies\s+@plan\.Roadmap\.\{O2,O1\}/);
 
   const overfullParent = phaseSource.replace(
     "parent @task.Example.{T1}",
@@ -348,8 +348,8 @@ test("phase formatter preserves task addresses in title prose", () => {
   ].join("\n");
 
   const formatted = formatPhaseTasks(source, path);
-  assert.match(formatted, /title Mentions @task\.Example\.T2 in prose/);
-  assert.match(formatted, /blocked_by \[@T2\]/);
+  assert.match(formatted, /title\s+Mentions @task\.Example\.T2 in prose/);
+  assert.match(formatted, /blocked_by\s+\[@T2\]/);
 });
 
 test("phase formatter shortens local members of cross-phase reference groups", () => {
@@ -371,7 +371,7 @@ test("phase formatter shortens local members of cross-phase reference groups", (
   ].join("\n");
 
   const formatted = formatPhaseTasks(source, path);
-  assert.match(formatted, /blocked_by \[@T1, @task\.Example\.T2\]/);
+  assert.match(formatted, /blocked_by\s+\[@T1, @task\.Example\.T2\]/);
   assert.equal(formatPhaseTasks(formatted, path), formatted);
 });
 
@@ -406,6 +406,43 @@ test("paired Epic and phase fixtures format to their canonical four-space files"
       `${name} idempotence`,
     );
   }
+});
+
+test("Epic and phase formatters flatten root metadata and align nested task fields", async () => {
+  const epicPath = "workflow/tasks/FormatLayout/epic.task";
+  const phasePath = "workflow/tasks/FormatLayout/P1.task";
+  const [epicInput, epicExpected, phaseInput, phaseExpected] = await Promise.all([
+    readFile(
+      fileURLToPath(
+        new URL("../../test/fixtures/workflow/input/tasks/FormatLayout/epic.task", import.meta.url),
+      ),
+      "utf8",
+    ),
+    readFile(
+      fileURLToPath(
+        new URL("../../test/fixtures/workflow/expected/tasks/FormatLayout/epic.task", import.meta.url),
+      ),
+      "utf8",
+    ),
+    readFile(
+      fileURLToPath(
+        new URL("../../test/fixtures/workflow/input/tasks/FormatLayout/P1.task", import.meta.url),
+      ),
+      "utf8",
+    ),
+    readFile(
+      fileURLToPath(
+        new URL("../../test/fixtures/workflow/expected/tasks/FormatLayout/P1.task", import.meta.url),
+      ),
+      "utf8",
+    ),
+  ]);
+
+  assert.equal(formatEpicTask(epicInput, epicPath), epicExpected);
+  assert.equal(formatPhaseTasks(phaseInput, phasePath), phaseExpected);
+  assert.equal(formatPhaseTasks(phaseExpected, phasePath), phaseExpected);
+  assert.equal(parsePhaseTasks(phaseExpected, phasePath).model.tasks[0]?.description,
+    "First authored line.\n\nThird authored line.");
 });
 
 test("task validators enforce required fields, typed arrays, local parent scope, and tombstone reasons", () => {
@@ -485,7 +522,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   ].join("\n");
   assert.match(
     formatPhaseTasks(oneLegacyLabel, "workflow/tasks/RebuildWorkflow/P1A.task"),
-    /labels \[cleanup\]/,
+    /labels\s+\[cleanup\]/,
   );
 });
 
@@ -504,8 +541,8 @@ test("artifact paths bind logical identities and plans require unique addressabl
   assert.ok(mismatchedPhase.diagnostics.some(({ code }) => code === "PHASE_ID_PATH_MISMATCH"));
 
   const duplicateObject = planSource.replace(
-    "        O2 The CLI answers readiness and progress questions from explicit relationships.",
-    "        O1 The CLI answers readiness and progress questions from explicit relationships.",
+    "    O2  The CLI answers readiness and progress questions from explicit relationships.",
+    "    O1  The CLI answers readiness and progress questions from explicit relationships.",
   );
   assert.ok(
     parsePlan(duplicateObject, planRepoPath).diagnostics.some(
@@ -587,16 +624,16 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
     "utf8",
   );
   const inline = source.replace(
-    "    description\n        The repository-native workflow for planning, task graphs, specs, and code.\n",
-    "    description A concise Epic description.\n",
+    "description\n    The repository-native workflow for planning, task graphs, specs, and code.\n",
+    "description A concise Epic description.\n",
   );
   const epicResult = validateEpicTask(inline, "workflow/tasks/RebuildWorkflow/epic.task");
   assert.deepEqual(epicResult.diagnostics, []);
   assert.equal(epicResult.model.description, "A concise Epic description.");
 
   const mixedEpic = inline.replace(
-    "    description A concise Epic description.\n",
-    "    description A concise Epic description.\n        Extra multiline prose.\n",
+    "description A concise Epic description.\n",
+    "description A concise Epic description.\n    Extra multiline prose.\n",
   );
   assert.ok(
     validateEpicTask(mixedEpic, "workflow/tasks/RebuildWorkflow/epic.task").diagnostics.some(
@@ -621,8 +658,8 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
   );
 
   const mixedTask = phaseSource.replace(
-    "            description Map the command boundary for all artifact operations.\n",
-    "            description concise value\n                Extra multiline prose.\n",
+    "        description  Map the command boundary for all artifact operations.\n",
+    "        description  concise value\n            Extra multiline prose.\n",
   );
   assert.ok(
     validatePhaseTasks(mixedTask, "workflow/tasks/RebuildWorkflow/P2.task").diagnostics.some(

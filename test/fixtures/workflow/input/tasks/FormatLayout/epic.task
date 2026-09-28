@@ -1,0 +1,7 @@
+   epic FormatLayout
+       title Aligned Epic
+  status active
+        derives_from [@plan.Roadmap.O1]
+     blocked_by [@task.Gate.T1]
+    description
+        Preserve the authored Epic description.

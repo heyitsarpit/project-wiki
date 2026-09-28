@@ -1,5 +1,5 @@
 plan PausedWorkflow
-    title Structural plan status validation
-    status paused
-    goal
-        Preserve proposal values while keeping required file structure valid.
+title   Structural plan status validation
+status  paused
+goal
+    Preserve proposal values while keeping required file structure valid.

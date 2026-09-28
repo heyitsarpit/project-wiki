@@ -1,0 +1,17 @@
+phase P1
+title Root metadata
+tasks
+    T1
+        title        First task
+        status       open
+        priority     high
+        derives_from [@plan.Roadmap.D1]
+        description
+            First authored line.
+
+            Third authored line.
+    T1A
+        title    Second task
+        status   done
+        priority low
+        parent   [@T1]

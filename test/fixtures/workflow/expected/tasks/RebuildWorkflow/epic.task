@@ -1,7 +1,7 @@
-epic RebuildWorkflow
-    title Rebuild the workflow and spec system
-    description
-        The repository-native workflow for planning, task graphs, specs, and code.
-    status active
-    derives_from @plan.RebuildWorkflow.{O1,O2}
-    blocked_by [@task.RebuildWorkflow.T1A, @task.Other.T99]
+epic         RebuildWorkflow
+title        Rebuild the workflow and spec system
+description
+    The repository-native workflow for planning, task graphs, specs, and code.
+status       active
+derives_from @plan.RebuildWorkflow.{O1,O2}
+blocked_by   [@task.RebuildWorkflow.T1A, @task.Other.T99]

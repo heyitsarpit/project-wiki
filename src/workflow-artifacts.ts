@@ -619,6 +619,10 @@ function scalarField(
   return match ? { name: match[1]!, value: match[2] ?? "" } : undefined;
 }
 
+function alignedWorkflowField(name: string, value: string): string {
+  return `${name}${" ".repeat(13 - name.length)}${value}`.trimEnd();
+}
+
 function markBlockRoles(
   roles: Map<number, FormatRole>,
   lines: readonly SourceLine[],
@@ -672,7 +676,10 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     );
   const id = pathId ?? header?.[1] ?? "";
   if (headerLine && header) {
-    formatRoles.set(headerLine.number, { indentation: 0, content: `epic ${header[1]}` });
+    formatRoles.set(headerLine.number, {
+      indentation: 0,
+      content: alignedWorkflowField("epic", header[1]!),
+    });
     if (pathId && header[1] !== pathId)
       diagnostic(
         diagnostics,
@@ -739,7 +746,10 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
-      formatRoles.set(line.number, { indentation: 4, content: `title ${field.value}`.trimEnd() });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: alignedWorkflowField("title", field.value),
+      });
       if (!field.value)
         diagnostic(
           diagnostics,
@@ -751,7 +761,10 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     } else if (field.name === "status") {
       statusCount += 1;
       status = field.value;
-      formatRoles.set(line.number, { indentation: 4, content: `status ${field.value}`.trimEnd() });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: alignedWorkflowField("status", field.value),
+      });
       if (!field.value)
         diagnostic(
           diagnostics,
@@ -772,16 +785,16 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       }
       description = field.value || block!.text;
       formatRoles.set(line.number, {
-        indentation: 4,
-        content: field.value ? `description ${field.value}` : "description",
+        indentation: 0,
+        content: field.value ? alignedWorkflowField("description", field.value) : "description",
       });
-      markBlockRoles(formatRoles, lines, block!, 8);
+      markBlockRoles(formatRoles, lines, block!, 4);
       index = block!.next;
       continue;
     } else if (field.name === "blocked_by") {
       formatRoles.set(line.number, {
-        indentation: 4,
-        content: `blocked_by ${canonicalReferenceArray(field.value)}`,
+        indentation: 0,
+        content: alignedWorkflowField("blocked_by", canonicalReferenceArray(field.value)),
       });
       blockedBy = typedReferenceArray(
         field.name,
@@ -792,8 +805,8 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       ) as WorkflowTaskReference[];
     } else {
       formatRoles.set(line.number, {
-        indentation: 4,
-        content: `derives_from ${canonicalReferenceArray(field.value)}`,
+        indentation: 0,
+        content: alignedWorkflowField("derives_from", canonicalReferenceArray(field.value)),
       });
       derivesFrom = typedReferenceArray(
         field.name,
@@ -874,8 +887,9 @@ function parseTaskRecord(
 ): { readonly task: TaskModel; readonly next: number } {
   const heading = lines[start]!;
   const id = heading.content.trim();
-  formatRoles.set(heading.number, { indentation: 8, content: id });
+  formatRoles.set(heading.number, { indentation: 4, content: id });
   const values = new Map<string, string>();
+  const taskFieldNames = new Map<number, string>();
   const parents: WorkflowTaskReference[] = [];
   let blockedBy: WorkflowTaskReference[] = [];
   let derivesFrom: WorkflowPlanReference[] = [];
@@ -934,6 +948,7 @@ function parseTaskRecord(
       index += 1;
       continue;
     }
+    taskFieldNames.set(line.number, field.name === "label" ? "labels" : field.name);
     const repeatable = field.name === "comment";
     const fieldKey = field.name === "label" || field.name === "labels" ? "labels" : field.name;
     if (!repeatable && values.has(fieldKey))
@@ -992,7 +1007,7 @@ function parseTaskRecord(
         if (field.name === "deletion_reason") deletionReason = block.text;
         formatRoles.set(line.number, { indentation: 12, content: field.name });
       }
-      markBlockRoles(formatRoles, lines, block, 16);
+      markBlockRoles(formatRoles, lines, block, 12);
       index = block.next;
       continue;
     }
@@ -1142,6 +1157,17 @@ function parseTaskRecord(
     index += 1;
   }
 
+  const taskFieldWidth = Math.max(0, ...[...taskFieldNames.values()].map((name) => name.length));
+  for (const [line, name] of taskFieldNames) {
+    const role = formatRoles.get(line);
+    if (!role) continue;
+    const value = role.content.slice(name.length).trimStart();
+    formatRoles.set(line, {
+      indentation: 8,
+      content: value ? `${name}${" ".repeat(taskFieldWidth - name.length + 1)}${value}` : name,
+    });
+  }
+
   for (const required of ["title", "status", "priority"] as const) {
     if (!values.has(required))
       diagnostic(
@@ -1267,7 +1293,7 @@ function internalPhaseTasks(
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
-      formatRoles.set(line.number, { indentation: 4, content: `title ${field.value}`.trimEnd() });
+      formatRoles.set(line.number, { indentation: 0, content: `title ${field.value}`.trimEnd() });
       if (!field.value)
         diagnostic(
           diagnostics,
@@ -1282,7 +1308,7 @@ function internalPhaseTasks(
     tasksCount += 1;
     tasksIndentation = line.indentation.length;
     tasksIndex = index;
-    formatRoles.set(line.number, { indentation: 4, content: "tasks" });
+    formatRoles.set(line.number, { indentation: 0, content: "tasks" });
     if (field.value)
       diagnostic(
         diagnostics,
@@ -1441,19 +1467,19 @@ export function formatPhaseTasks(source: string, filePath: string): string {
         ...role,
         content: (() => {
           const group =
-            /^(parent|blocked_by) (@task\.([A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\})$/.exec(
+            /^(parent|blocked_by)(\s+)(@task\.([A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\})$/.exec(
               role.content,
             );
-          if (group && group[3] === model.epicId) {
-            const members = group[4]!.split(",").map((member) => member.trim());
+          if (group && group[4] === model.epicId) {
+            const members = group[5]!.split(",").map((member) => member.trim());
             if (!members.some((member) => localTaskIds.has(member))) return role.content;
-            return `${group[1]} [${members
+            return `${group[1]}${group[2]}[${members
               .map((member) =>
                 localTaskIds.has(member) ? `@${member}` : `@task.${model.epicId}.${member}`,
               )
               .join(", ")}]`;
           }
-          return /^(?:parent|blocked_by) \[.*\]$/.test(role.content)
+          return /^(?:parent|blocked_by)\s+\[.*\]$/.test(role.content)
             ? role.content.replace(
                 qualifiedLocalTask,
                 (reference, epicId: string, taskId: string) =>
