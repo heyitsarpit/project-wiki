@@ -341,6 +341,27 @@ test("wrapped prose escapes a literal terminal backslash without exceeding the l
   );
 });
 
+test("wrapped prose decodes an escaped literal backslash on its final line", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const prose = `the requirements introduce stable local declaration IDs and preserve every observation across formatter-created continuation lines ${"additional authored detail ".repeat(6)}\\\\`;
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    prose,
+  );
+  const formatted = formatSpec(source);
+  const finalEscapedContinuation = formatted
+    .split("\n")
+    .find((line) => line.endsWith("\\".repeat(2)));
+
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(finalEscapedContinuation?.startsWith(" ".repeat(16)));
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+});
+
 test("long prose wrapping preserves repeated internal whitespace", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),

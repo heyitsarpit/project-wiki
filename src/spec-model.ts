@@ -249,12 +249,12 @@ export function foldSoftWrapContinuations(
     const chunk = softWrapChunk(child.content);
     consumed.add(child.line);
     if (!chunk.marked) {
-      folded += child.content;
+      folded += chunk.value;
       break;
     }
 
     if (!nextAt(child.line)) {
-      folded += child.content;
+      folded += chunk.value;
       break;
     }
     folded += chunk.value;
