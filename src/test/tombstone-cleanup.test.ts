@@ -8,7 +8,13 @@ import test, { after, before } from "node:test";
 import { checkRepository } from "../repository-check.js";
 import { listRepositoryFiles } from "../repository-discovery.js";
 import { compareRepositoryText } from "../repository-order.js";
-import { cleanupTombstones } from "../workflow-mutations.js";
+import { parseDocument } from "../document.js";
+import { analyzeSpecDocument } from "../formatter.js";
+import { analyzePhaseTasksArtifact } from "../workflow-artifacts.js";
+import {
+  buildTombstoneCleanupProposal,
+  cleanupTombstones,
+} from "../workflow-mutations.js";
 
 const previousStateHome = process.env.XDG_STATE_HOME;
 let isolatedStateHome: string | undefined;
@@ -46,6 +52,207 @@ async function writeFixture(
     );
   }
 }
+
+function pureCleanupInput(phases: readonly (readonly [string, string])[]) {
+  const phaseArtifacts = phases.map(([path, source]) => ({
+    path,
+    model: analyzePhaseTasksArtifact(source, path).model,
+    diagnostics: [],
+  }));
+  return {
+    discovery: {
+      plans: [],
+      epics: [],
+      phases: phaseArtifacts,
+      specs: [],
+    },
+    sources: {
+      contents: new Map(phases),
+      markdownSpecs: [],
+    },
+  };
+}
+
+const eligibleTombstone =
+  "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n";
+
+test("pure cleanup merges same-file prior link removal and tombstone deletion", () => {
+  const path = "workflow/tasks/Demo/P1.task";
+  const original =
+    "phase P1\n    title Cleanup\n    tasks\n" +
+    eligibleTombstone +
+    "        T2\n            title Former reference\n            status open\n            priority high\n            parent [@task.Demo.T1]\n";
+  const afterLinkRemoval = original.replace(
+    "            parent [@task.Demo.T1]\n",
+    "",
+  );
+  const { discovery, sources } = pureCleanupInput([[path, original]]);
+
+  const proposal = buildTombstoneCleanupProposal(discovery, sources, [
+    { path, expected: original, content: afterLinkRemoval },
+  ]);
+
+  assert.equal(proposal.removedTaskCount, 1);
+  assert.deepEqual(proposal.changes, [
+    {
+      path,
+      expected: original,
+      content:
+        "phase P1\n    title Cleanup\n    tasks\n" +
+        "        T2\n            title Former reference\n            status open\n            priority high\n",
+    },
+  ]);
+});
+
+test("pure cleanup removes a target when the prior change removes its last incoming reference", () => {
+  const targetPath = "workflow/tasks/Demo/P1.task";
+  const referencePath = "workflow/tasks/Demo/P2.task";
+  const targetSource =
+    "phase P1\n    title Target\n    tasks\n" + eligibleTombstone;
+  const referenceSource =
+    "phase P2\n    title Reference\n    tasks\n" +
+    "        T2\n            title Reference task\n            status open\n            priority high\n            parent [@task.Demo.T1]\n";
+  const afterLinkRemoval = referenceSource.replace(
+    "            parent [@task.Demo.T1]\n",
+    "",
+  );
+  const { discovery, sources } = pureCleanupInput([
+    [targetPath, targetSource],
+    [referencePath, referenceSource],
+  ]);
+
+  const proposal = buildTombstoneCleanupProposal(discovery, sources, [
+    {
+      path: referencePath,
+      expected: referenceSource,
+      content: afterLinkRemoval,
+    },
+  ]);
+
+  assert.equal(proposal.removedTaskCount, 1);
+  assert.deepEqual(proposal.changes, [
+    {
+      path: targetPath,
+      expected: targetSource,
+      content: "phase P1\n    title Target\n    tasks\n",
+    },
+    {
+      path: referencePath,
+      expected: referenceSource,
+      content: afterLinkRemoval,
+    },
+  ]);
+});
+
+test("pure cleanup overlays a prior Markdown Spec reference removal", () => {
+  const phasePath = "workflow/tasks/Demo/P1.task";
+  const markdownPath = "notes.md";
+  const phaseSource =
+    "phase P1\n    title Target\n    tasks\n" + eligibleTombstone;
+  const markdownSource =
+    "# Notes\n\n```spec\nspec MarkdownSpec\nstatus proposed\nbasis inferred\nlocation docs\n" +
+    "derives_from [@task.Demo.T1]\n```\n";
+  const markdownModel = analyzeSpecDocument(
+    parseDocument(markdownSource, "markdown"),
+  ).model;
+  const afterLinkRemoval = markdownSource.replace(
+    "derives_from [@task.Demo.T1]\n",
+    "",
+  );
+  const { discovery, sources: phaseSources } = pureCleanupInput([
+    [phasePath, phaseSource],
+  ]);
+  const sources = {
+    contents: new Map([
+      ...phaseSources.contents,
+      [markdownPath, markdownSource],
+    ]),
+    markdownSpecs: [
+      { path: markdownPath, source: markdownSource, model: markdownModel },
+    ],
+  };
+
+  const proposal = buildTombstoneCleanupProposal(discovery, sources, [
+    {
+      path: markdownPath,
+      expected: markdownSource,
+      content: afterLinkRemoval,
+    },
+  ]);
+
+  assert.equal(proposal.removedTaskCount, 1);
+  assert.deepEqual(proposal.changes, [
+    { path: markdownPath, expected: markdownSource, content: afterLinkRemoval },
+    {
+      path: phasePath,
+      expected: phaseSource,
+      content: "phase P1\n    title Target\n    tasks\n",
+    },
+  ]);
+});
+
+test("pure cleanup preserves a tombstone while another incoming reference remains", () => {
+  const targetPath = "workflow/tasks/Demo/P1.task";
+  const removedReferencePath = "workflow/tasks/Demo/P2.task";
+  const liveReferencePath = "workflow/tasks/Demo/P3.task";
+  const targetSource =
+    "phase P1\n    title Target\n    tasks\n" + eligibleTombstone;
+  const reference = (phaseId: string, taskId: string) =>
+    `phase ${phaseId}\n    title Reference\n    tasks\n` +
+    `        ${taskId}\n            title Reference task\n            status open\n            priority high\n            parent [@task.Demo.T1]\n`;
+  const removedSource = reference("P2", "T2");
+  const liveSource = reference("P3", "T3");
+  const afterLinkRemoval = removedSource.replace(
+    "            parent [@task.Demo.T1]\n",
+    "",
+  );
+  const { discovery, sources } = pureCleanupInput([
+    [targetPath, targetSource],
+    [removedReferencePath, removedSource],
+    [liveReferencePath, liveSource],
+  ]);
+
+  const proposal = buildTombstoneCleanupProposal(discovery, sources, [
+    {
+      path: removedReferencePath,
+      expected: removedSource,
+      content: afterLinkRemoval,
+    },
+  ]);
+
+  assert.equal(proposal.removedTaskCount, 0);
+  assert.deepEqual(proposal.changes, [
+    {
+      path: removedReferencePath,
+      expected: removedSource,
+      content: afterLinkRemoval,
+    },
+  ]);
+});
+
+test("pure cleanup stops a cascade at a non-candidate task reference", () => {
+  const path = "workflow/tasks/Demo/P1.task";
+  const source =
+    "phase P1\n    title Cascade boundary\n    tasks\n" +
+    eligibleTombstone +
+    "        T2\n            title Candidate child\n            status tombstone\n            priority low\n            parent [@task.Demo.T1]\n            deletion_reason\n                Candidate child.\n            cleanup_when_unreferenced true\n" +
+    "        T3\n            title Live reference\n            status open\n            priority high\n            parent [@task.Demo.T1]\n";
+  const { discovery, sources } = pureCleanupInput([[path, source]]);
+
+  const proposal = buildTombstoneCleanupProposal(discovery, sources, []);
+
+  assert.equal(proposal.removedTaskCount, 1);
+  assert.deepEqual(proposal.changes, [
+    {
+      path,
+      expected: source,
+      content:
+        "phase P1\n    title Cascade boundary\n    tasks\n" +
+        eligibleTombstone +
+        "        T3\n            title Live reference\n            status open\n            priority high\n            parent [@task.Demo.T1]\n",
+    },
+  ]);
+});
 
 test("cleanup returns a structured no-write result for source drift before transaction", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-cleanup-source-drift-"));

@@ -453,13 +453,7 @@ async function markdownSpecModels(
   rootDirectory: string,
   sourceSnapshot?: RepositorySourceSnapshot,
   observer?: MutationArtifactCodecObserver,
-): Promise<
-  {
-    readonly path: string;
-    readonly source: string;
-    readonly model: SpecModel;
-  }[]
-> {
+): Promise<CapturedMarkdownSpec[]> {
   const root = resolve(rootDirectory);
   const files = sourceSnapshot?.files ?? (await listRepositoryFiles(root));
   const results: { path: string; source: string; model: SpecModel }[] = [];
@@ -488,6 +482,27 @@ async function markdownSpecModels(
     results.push({ path: file.path, source, model: parsed.model });
   }
   return results;
+}
+
+export interface CapturedMarkdownSpec {
+  readonly path: string;
+  readonly source: string;
+  readonly model: SpecModel;
+}
+
+export interface TombstoneCleanupSources {
+  /** Original captured bytes for every repository source candidate. */
+  readonly contents: ReadonlyMap<string, string>;
+  /** Markdown Specs parsed from those captured bytes during repository preflight. */
+  readonly markdownSpecs: readonly CapturedMarkdownSpec[];
+}
+
+export interface TombstoneCleanupProposal {
+  /** Discovery after the prior proposed changes, before cleanup edits. */
+  readonly discovery: RepositoryDiscovery;
+  /** Consolidated prior changes and cleanup edits, each guarded by captured bytes. */
+  readonly changes: readonly FileChange[];
+  readonly removedTaskCount: number;
 }
 
 function analyzeMarkdownSpec(
@@ -902,6 +917,136 @@ function replaceProposedArtifacts(
     });
   }
   return { ...discovery, plans, phases, epics, specs };
+}
+
+class TombstoneCleanupEditError extends Error {
+  constructor(
+    readonly filePath: string,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "TombstoneCleanupEditError";
+  }
+}
+
+/**
+ * Build cleanup edits against one captured source view and an optional prior proposal.
+ * The function reads no files and returns one original-byte-guarded change per path.
+ */
+export function buildTombstoneCleanupProposal(
+  discovery: RepositoryDiscovery,
+  sources: TombstoneCleanupSources,
+  priorChanges: readonly FileChange[] = [],
+): TombstoneCleanupProposal {
+  const priorByPath = new Map<string, FileChange>();
+  for (const change of priorChanges) {
+    if (priorByPath.has(change.path)) {
+      throw new Error(`Duplicate prior mutation change: ${change.path}`);
+    }
+    const captured = sources.contents.has(change.path)
+      ? sources.contents.get(change.path)!
+      : null;
+    if (change.expected !== captured) {
+      throw new Error(
+        `Prior mutation precondition does not match captured source: ${change.path}`,
+      );
+    }
+    priorByPath.set(change.path, change);
+  }
+
+  const proposedDiscovery = replaceProposedArtifacts(
+    discovery,
+    priorByPath,
+    sources.markdownSpecs,
+  );
+  const incoming = incomingTaskReferenceSources(proposedDiscovery);
+  const cleanupCandidates = new Map<
+    string,
+    {
+      readonly path: string;
+      readonly task: PhaseTasksModel["tasks"][number];
+    }
+  >();
+  for (const { path, model } of proposedDiscovery.phases) {
+    for (const task of model.tasks) {
+      if (
+        task.status === "tombstone" &&
+        task.cleanupWhenUnreferenced === true
+      ) {
+        cleanupCandidates.set(taskAddress(model.epicId, task.id), {
+          path,
+          task,
+        });
+      }
+    }
+  }
+
+  // Resolve cleanup cascades from leaves inward. Non-candidate tasks and external
+  // artifacts remain live reference sources and keep their targets in place.
+  const removed = new Set<string>();
+  let madeProgress = true;
+  while (madeProgress) {
+    madeProgress = false;
+    for (const address of cleanupCandidates.keys()) {
+      if (removed.has(address)) continue;
+      const references = incoming.get(address) ?? new Set<string | null>();
+      const hasLiveIncoming = [...references].some(
+        (source) => source === null || !removed.has(source),
+      );
+      if (!hasLiveIncoming) {
+        removed.add(address);
+        madeProgress = true;
+      }
+    }
+  }
+
+  const changes = new Map(priorByPath);
+  const taskIdsByPath = new Map<string, Set<string>>();
+  for (const address of removed) {
+    const candidate = cleanupCandidates.get(address)!;
+    const taskIds = taskIdsByPath.get(candidate.path) ?? new Set<string>();
+    taskIds.add(candidate.task.id);
+    taskIdsByPath.set(candidate.path, taskIds);
+  }
+
+  for (const [path, taskIds] of taskIdsByPath) {
+    const artifact = proposedDiscovery.phases.find(
+      (phase) => phase.path === path,
+    );
+    const original = sources.contents.get(path);
+    const prior = priorByPath.get(path);
+    const source = prior ? prior.content : original;
+    if (!artifact || source === undefined || source === null) {
+      throw new TombstoneCleanupEditError(
+        path,
+        new Error(`Cannot find captured phase source for ${path}.`),
+      );
+    }
+    try {
+      const content = removeTaskRecords(source, artifact.model, taskIds);
+      const expected = original ?? null;
+      if (content === expected) {
+        changes.delete(path);
+      } else {
+        changes.set(path, {
+          ...(prior ?? { path, expected }),
+          path,
+          expected,
+          content,
+        });
+      }
+    } catch (error) {
+      throw new TombstoneCleanupEditError(path, error);
+    }
+  }
+
+  return {
+    discovery: proposedDiscovery,
+    changes: [...changes.values()].sort((left, right) =>
+      compareRepositoryText(left.path, right.path),
+    ),
+    removedTaskCount: removed.size,
+  };
 }
 
 async function renamePlanId(
@@ -1898,94 +2043,43 @@ async function cleanupTombstonesUnlocked(
     };
   }
 
-  const incoming = incomingTaskReferenceSources(sourceSnapshot);
-  const cleanupCandidates = new Map<
-    string,
-    {
-      readonly path: string;
-      readonly task: PhaseTasksModel["tasks"][number];
+  let cleanupProposal: TombstoneCleanupProposal;
+  try {
+    cleanupProposal = buildTombstoneCleanupProposal(discovery, {
+      contents: repositorySnapshot.contents,
+      markdownSpecs,
+    });
+  } catch (error) {
+    if (error instanceof TombstoneCleanupEditError) {
+      return {
+        preview: [],
+        diagnostics: [
+          {
+            code: "TOMBSTONE_CLEANUP_EDIT",
+            filePath: error.filePath,
+            line: 1,
+            message: error.message,
+          },
+        ],
+        written: false,
+      };
     }
-  >();
-  for (const { path, model } of sourceSnapshot.phases) {
-    for (const task of model.tasks) {
-      if (
-        task.status === "tombstone" &&
-        task.cleanupWhenUnreferenced === true
-      ) {
-        cleanupCandidates.set(taskAddress(model.epicId, task.id), {
-          path,
-          task,
-        });
-      }
-    }
+    throw error;
   }
 
-  // Resolve cleanup cascades from leaves inward. Non-candidate tasks and external
-  // artifacts remain live reference sources and keep their targets in place.
-  const removed = new Set<string>();
-  let madeProgress = true;
-  while (madeProgress) {
-    madeProgress = false;
-    for (const address of cleanupCandidates.keys()) {
-      if (removed.has(address)) continue;
-      const sources = incoming.get(address) ?? new Set<string | null>();
-      const hasLiveIncoming = [...sources].some(
-        (source) => source === null || !removed.has(source),
-      );
-      if (!hasLiveIncoming) {
-        removed.add(address);
-        madeProgress = true;
-      }
-    }
-  }
-
-  if (removed.size === 0)
+  if (cleanupProposal.removedTaskCount === 0)
     return {
       preview: [],
       diagnostics: [],
       written: false,
       removedTaskCount: 0,
     };
-
-  const taskIdsByPath = new Map<string, Set<string>>();
-  for (const address of removed) {
-    const candidate = cleanupCandidates.get(address)!;
-    const taskIds = taskIdsByPath.get(candidate.path) ?? new Set<string>();
-    taskIds.add(candidate.task.id);
-    taskIdsByPath.set(candidate.path, taskIds);
-  }
-
-  const changes = new Map<string, FileChange>();
-  for (const [path, taskIds] of taskIdsByPath) {
-    try {
-      const artifact = sourceSnapshot.phases.find(
-        (phase) => phase.path === path,
-      )!;
-      const source = repositorySnapshot.contents.get(path)!;
-      addFileChange(
-        changes,
-        path,
-        source,
-        removeTaskRecords(source, artifact.model, taskIds),
-      );
-    } catch (error) {
-      return {
-        preview: [],
-        diagnostics: [
-          {
-            code: "TOMBSTONE_CLEANUP_EDIT",
-            filePath: path,
-            line: 1,
-            message: error instanceof Error ? error.message : String(error),
-          },
-        ],
-        written: false,
-      };
-    }
-  }
+  const changes = new Map(
+    cleanupProposal.changes.map((change) => [change.path, change]),
+  );
 
   return {
-    changes: [...changes.values()],
+    changes: cleanupProposal.changes,
     dryRun: options.dryRun,
     validate: async () => {
       const proposed = replaceProposedArtifacts(
@@ -2001,7 +2095,7 @@ async function cleanupTombstonesUnlocked(
       ...transaction,
       diagnostics: [],
       written: transaction.written,
-      removedTaskCount: removed.size,
+      removedTaskCount: cleanupProposal.removedTaskCount,
     }),
   };
 }
