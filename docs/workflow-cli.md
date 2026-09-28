@@ -1,0 +1,109 @@
+# Workflow CLI command inventory
+
+This inventory describes the CLI currently implemented in `src/workflow-cli.ts`.
+The source and application schemas are authoritative if this page drifts.
+
+## Start here
+
+```sh
+nub run build
+node dist/workflow-cli.js --help
+node dist/workflow-cli.js --version
+```
+
+The root families are `check`, `write`, `query`, `repair`, and `data`. Commands
+use the current directory as the repository root unless a route accepts
+`--root <dir>`. Shared controls include `--help`/`-h`, `--version`/`-v`,
+`--json`, and (for repository routes) `--root <dir>`; each may be supplied at
+most once. Root help lists the families; use the route forms below for
+subcommand syntax. The `workflow` executable is the package-installed entry
+point. A plain repository build emits `dist/workflow-cli.js`; `nub run prepack`
+is the package path that assembles the declared `workflow` bin before
+publishing.
+
+Unless noted otherwise, routes that accept `--json` emit JSON to stdout. A
+usage error exits 2. Repository validation failures generally exit 1, and a
+successful read or write exits 0.
+
+## Commands
+
+| Command | Can do | Cannot do / limits |
+| --- | --- | --- |
+| `workflow check [path] [--json] [--root DIR]` | Validate one repository, including artifact structure, references, graph rules, and `spec.index`; report diagnostics. The optional positional path is an alternative to `--root`. | Read-only: it does not create an index, format files, or repair diagnostics. Positional path and `--root` cannot be combined. The root must already exist as a real directory. |
+| `workflow query list task [filters]` | List task summaries; filter by `--text`, `--status`, `--epic`, `--phase`, `--assignee`, `--priority`, `--label`, `--ready`, or `--blocked`. | No pagination or explicit sort controls. `--ready` and `--blocked` cannot be combined. Every query first validates the full repository and returns no partial rows for an invalid repository. |
+| `workflow query list epic [--text TEXT] [--status VALUE]` | List Epic summaries, optionally matching text, status, or Epic ID. | Task-only filters (`--phase`, `--assignee`, `--priority`, `--label`, `--ready`, `--blocked`) do not apply. No pagination or explicit sort controls. |
+| `workflow query show REF [--tree | --why]` | Show one task, phase, or Epic by `@task.EPIC.TASK`, `@phase.EPIC.PHASE`, or `@epic.EPIC`. `--tree` shows its hierarchy; task `--why` explains readiness and blockers. | One reference per call. `--tree` and `--why` are mutually exclusive; `--why` applies only to tasks. |
+| `workflow query next [--epic ID]` | Return the highest-priority currently ready task, optionally within one Epic; tie-breaking is deterministic. | Read-only suggestion, not a claim/lock/queue operation. It returns at most one task and does not record history. |
+| `workflow write create plan --id ID --set title=... --file goal=PATH\|-` | Create a Plan at `workflow/plans/ID.plan`; optional `--set status=...`. The whole proposed repository is checked before transactional write. | The argv form exposes only title/status and goal text. It cannot create arbitrary Plan objects or modify an existing Plan. The typed JSON protocol accepts full Plan source. |
+| `workflow write create epic --id ID --set title=... --set status=... [fields]` | Create an Epic file; supports description, `blocked_by`, and `derives_from` through `--set` or description through `--file description=...`. Validates the proposed graph before writing. | Does not edit an existing Epic. `--set description` and `--file description` are exclusive. Repeated `--set` keys are rejected; array-valued relationships must be supplied as one DSL array. |
+| `workflow write create phase --epic ID [--id Pn] --set title=...` | Add a titled phase to an existing Epic; can choose the next unused phase ID automatically. | Only creates a phase with a title; it cannot create tasks in the same operation or edit an existing phase. |
+| `workflow write create task --epic ID --phase Pn [--id Tn] --set title=... --set status=... --set priority=... [fields]` | Add a task to an existing phase. Optional fields include labels, work type, assignee, defer date, parent, blocked-by, derives-from, satisfies; description and acceptance text can come from `--file`. IDs can be generated. | Cannot create a task comment or tombstone fields in the create operation. The phase and Epic must already exist. |
+| `workflow write create spec --id ID --path RELATIVE.spec [metadata] [--file body=PATH\|-]` | Create a Spec with required status, basis, and location plus optional links/metadata and body; update `spec.index` in the same validated mutation. | Cannot use absolute paths, traversal, backslashes, protected directories, or an existing target path. It creates only a `.spec` file; fenced Markdown Specs are not create targets. |
+| `workflow write edit REF [--set FIELD=VALUE] [--file FIELD=PATH\|-]` | Edit Plan, Epic, phase, task, or Spec metadata. Plan: title/status/goal. Epic: title/status/description/blocked-by/derives-from. Phase: title. Task: title/status/priority/assignee/labels/defer-until/description/acceptance/comment/deletion fields. Spec: status/basis/location/realized-by/derives-from/provides. Multiline text can use `--file`; nullable fields can be cleared with an empty value. | Does not edit Spec declaration/body text. It cannot change task relationship fields through the edit route; use `write link`. Repeated values are limited to declared array fields. A comment needs both its timestamp and body. |
+| `workflow write link add SOURCE TARGET --type TYPE` / `workflow write link remove SOURCE TARGET --type TYPE` | Add or remove one `parent`, `blocked-by`, `derives-from`, `satisfies`, or `spec-trace` relationship. Validates endpoints, relation direction, cardinality, and the resulting repository; link removal also runs eligible tombstone cleanup. | One source-target pair per call; the CLI does not accept grouped-reference sugar such as `@plan.Name.{D1,C1}`. Relation kinds have specific endpoint rules: `satisfies` targets an existing Plan outcome; `spec-trace` links a Spec to a task or Plan. |
+| `workflow repair format [path] --check` | Check canonical formatting for `.spec`, fenced-Spec Markdown, `.plan`, and `.task` artifacts; exit 1 when changes are needed. Optional path scopes the writes/check result to a discovered artifact. | Does not reflow prose or repair semantic errors. It is not a general Markdown formatter. It analyzes repository candidates before path selection, so unrelated invalid candidates may block a targeted operation. |
+| `workflow repair format [path] --write` | Format supported artifacts, validate the proposed repository, and transactionally write changed files. | Requires exactly one of `--check` or `--write`. It does not bypass validation or follow symlink targets. |
+| `workflow repair index [--dry-run]` | Rebuild sorted `spec.index` entries from discovered `.spec` files; dry-run previews. | Does not repair malformed Specs or duplicate Spec IDs. Refuses a non-regular/symlink index and leaves the repository unchanged on validation failure. |
+| `workflow repair cleanup [--dry-run]` | Remove tombstone tasks marked `cleanup_when_unreferenced` after confirming no incoming references remain; dry-run previews. | Does not delete unmarked or still-referenced tombstones. Invalid graph/reference state prevents writes. |
+| `workflow repair migrate spec-refs [--dry-run]` | Migrate unambiguous legacy Spec references in `.spec` and fenced-Spec Markdown; default mode writes the validated proposal transactionally. | Does not migrate `.plan` or `.task`. Ambiguous/unmapped references (including legacy `implements`/`depends`) or invalid repository state refuse the write. |
+| `workflow data export [--output FILE]` | Export validated `.spec`, `workflow/plans/*.plan`, and `workflow/tasks/*.task` content as a version-1 JSON envelope. Without `--output`, print it to stdout; with it, write the file. | Does not export `spec.index`, Markdown-wrapped Specs, or unrelated repository files. Invalid workflow artifacts block export; a missing/stale index alone does not. |
+| `workflow data import [--dry-run]` | Read a version-1 JSON envelope from stdin, preview or create supported artifact files, validate the proposed repository, and regenerate `spec.index`. | No input file flag, overwrite, or delete mode. Paths must be safe supported artifact paths. Existing differing content and conflicting duplicate paths are refused without partial writes. |
+
+`write`, `query`, `repair`, and `data` without a leaf action are help/usage
+containers; they do not perform a default operation. The `repair format`
+command requires an explicit mode.
+
+## Output JSON and typed stdin protocol
+
+These are two separate interfaces:
+
+1. `workflow query ... --json` (and other leaf commands with `--json`) runs the
+   selected argv command and emits that command's JSON result.
+2. `workflow --json < request.json` reads one version-1 typed request from
+   stdin and emits one versioned response. For example:
+
+   ```sh
+   node dist/workflow-cli.js --json < request.json
+   ```
+
+The protocol operations are `check`; `query.list`, `query.show`, `query.next`;
+`repair.format`, `repair.index`, `repair.cleanup`, `repair.migrate.spec-refs`;
+`data.export`, `data.import`; `write.create.plan`, `.epic`, `.phase`, `.task`,
+`.spec`; `write.edit.plan`, `.epic`, `.phase`, `.task`, `.spec`; and
+`write.link`. Requests carry
+`version: 1`, an operation name, a root path, operation-specific input, and an
+optional `requestId`. Schema failures are rejected before repository work.
+
+The protocol is one JSON request per process invocation, not a JSON-lines
+session. Root-only controls such as `--help` and `--version` are argv controls.
+`data export --output` is also argv-only; the protocol export writes the
+envelope in its response. Human-readable output is not part of the typed
+protocol. Argv and protocol use the same application service, but their JSON
+response wrappers are not identical for every leaf command.
+
+## Legacy single-file Spec CLI
+
+The repository also builds `dist/cli.js`, a separate single-file Spec utility
+used by the README's `nub --node` examples. It has no `--root`, workflow JSON,
+Plan, Task, query, or repository migration commands.
+
+| Command | Can do | Cannot do / limits |
+| --- | --- | --- |
+| `nub --node dist/cli.js parse FILE.spec` (or fenced-Spec `FILE.md`) | Print one parsed Spec model as JSON when document and parse-level checks succeed. | Does not load the repository graph or resolve repository-wide relationships. No output-mode flag. |
+| `nub --node dist/cli.js check FILE.spec` (or fenced-Spec `FILE.md`) | Parse and validate one Spec document; report file diagnostics. | Does not check Plan/Task artifacts, `spec.index`, or cross-file repository graph invariants. |
+| `nub --node dist/cli.js format FILE.spec` | Print canonical formatting for one Spec document. For Markdown, only the one fenced `spec` block is formatted and surrounding text is preserved. | Does not write unless `--write` is specified; does not format Plan/Task files or general Markdown. |
+| `nub --node dist/cli.js format --check FILE.spec` | Compare one file with canonical output; exit 1 when it differs. | Read-only and single-file; it does not repair semantic errors. |
+| `nub --node dist/cli.js format --write FILE.spec` | Transactionally write one file's canonical output while checking the repository snapshot and preserving Markdown outside the Spec fence. | One target per invocation. It is not a whole-repository formatter and does not repair other workflow files. |
+
+This older entry point has no JSON stdin protocol and is not the package's
+`workflow` bin. Its parser/check/formatter details live in `src/cli.ts` and
+`README.md`.
+
+## Source and behavioral evidence
+
+- Command tree and shared flags: `src/workflow-cli.ts`,
+  `src/workflow-cli/context.ts`.
+- Route capabilities: `src/workflow-cli/commands/`.
+- Typed request/result schemas and dispatch: `src/workflow-application.ts`.
+- CLI behavior and protocol tests: `src/test/workflow-*-cli.test.ts`,
+  `src/test/workflow-*-protocol.test.ts`.

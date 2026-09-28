@@ -3,6 +3,10 @@
 Requires Node 22.18+ and `nub` 0.7.5. Install once with `nub install`; build with
 `nub run build` and run all tests with `nub run test`.
 
+The repository-native Plan/Task/Spec workflow commands are documented in the
+[workflow CLI inventory](docs/workflow-cli.md), including each route's
+capabilities, limits, JSON output, and typed stdin protocol.
+
 Commands accept a raw `.spec` file or a Markdown file with exactly one fenced
 `spec` block. Markdown text outside that block is preserved byte-for-byte.
 
