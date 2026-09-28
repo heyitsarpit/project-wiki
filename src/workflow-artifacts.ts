@@ -73,7 +73,7 @@ export interface WorkflowArtifactAnalysis<T> {
   readonly sourceFields?: readonly WorkflowArtifactSourceField[];
 }
 
-/** Codec-owned source location for a semantic artifact field. */
+/** Codec-owned source location captured while projecting a semantic artifact field. */
 export interface WorkflowArtifactSourceField {
   readonly owner: "plan" | "epic" | "phase" | "task";
   readonly ownerId: string;
@@ -822,6 +822,18 @@ function scalarField(
   return match ? { name: match[1]!, value: match[2] ?? "" } : undefined;
 }
 
+function sourceValueSpan(
+  line: SourceLine,
+  name: string,
+  value: string,
+): SourceSpan | undefined {
+  if (!line.content.startsWith(name)) return undefined;
+  let valueStart = name.length;
+  while (/\s/.test(line.content[valueStart] ?? "")) valueStart += 1;
+  const start = line.contentSpan.start + valueStart;
+  return { start, end: start + value.length };
+}
+
 function alignedWorkflowField(name: string, value: string): string {
   return `${name}${" ".repeat(13 - name.length)}${value}`.trimEnd();
 }
@@ -1177,6 +1189,7 @@ function parseTaskRecord(
   filePath: string,
   diagnostics: WorkflowArtifactDiagnostic[],
   formatRoles: Map<number, FormatRole>,
+  sourceFields: WorkflowArtifactSourceField[],
 ): { readonly task: TaskModel; readonly next: number } {
   const heading = lines[start]!;
   const id = heading.content.trim();
@@ -1269,6 +1282,22 @@ function parseTaskRecord(
       field.name === "comment"
     ) {
       const block = blockText(lines, index + 1, line.indentation.length + 4);
+      const lastBlockLine = block.lineNumbers.at(-1);
+      sourceFields.push({
+        owner: "task",
+        ownerId: id,
+        name: field.name,
+        line: line.number,
+        ...(sourceValueSpan(line, field.name, field.value) === undefined
+          ? {}
+          : { valueSpan: sourceValueSpan(line, field.name, field.value) }),
+        span: {
+          start: line.span.start,
+          end: lastBlockLine
+            ? lines[lastBlockLine - 1]!.span.end
+            : line.span.end,
+        },
+      });
       if (field.name === "comment") {
         if (!timestampIsValid(field.value))
           diagnostic(
@@ -1319,6 +1348,16 @@ function parseTaskRecord(
       index = block.next;
       continue;
     }
+    sourceFields.push({
+      owner: "task",
+      ownerId: id,
+      name: field.name === "label" ? "labels" : field.name,
+      line: line.number,
+      ...(sourceValueSpan(line, field.name, field.value) === undefined
+        ? {}
+        : { valueSpan: sourceValueSpan(line, field.name, field.value) }),
+      span: line.span,
+    });
     if (
       field.name === "parent" ||
       field.name === "blocked_by" ||
@@ -1576,6 +1615,7 @@ function internalPhaseTasks(
   );
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
+  const sourceFields: WorkflowArtifactSourceField[] = [];
   const pathMatch =
     /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(
       filePath,
@@ -1646,6 +1686,16 @@ function internalPhaseTasks(
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
+      sourceFields.push({
+        owner: "phase",
+        ownerId: phaseId,
+        name: "title",
+        line: line.number,
+        ...(sourceValueSpan(line, field.name, field.value) === undefined
+          ? {}
+          : { valueSpan: sourceValueSpan(line, field.name, field.value) }),
+        span: line.span,
+      });
       formatRoles.set(line.number, {
         indentation: 0,
         content: `title ${field.value}`.trimEnd(),
@@ -1732,6 +1782,7 @@ function internalPhaseTasks(
         filePath,
         diagnostics,
         formatRoles,
+        sourceFields,
       );
       if (seenIds.has(parsed.task.id))
         diagnostic(
@@ -1773,7 +1824,7 @@ function internalPhaseTasks(
         title: "",
         tasks: [],
       };
-  return { result: { model, diagnostics }, formatRoles, layout };
+  return { result: { model, diagnostics }, formatRoles, layout, sourceFields };
 }
 
 function formatArtifact(parsed: InternalArtifactResult<unknown>): string {

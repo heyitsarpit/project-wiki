@@ -34,6 +34,7 @@ export type WorkflowArtifactModel =
 
 export interface WorkflowArtifactCodecAnalysis {
   readonly artifactKind: "spec" | "plan" | "epic" | "phase-tasks";
+  readonly path: string;
   readonly model: WorkflowArtifactModel;
   readonly layout: ParsedLayout;
   readonly diagnostics: readonly (
@@ -82,6 +83,7 @@ function decodeArtifact(
     });
     return {
       artifactKind: "spec",
+      path,
       model: result.model,
       layout: result.layout,
       diagnostics: result.diagnostics,
@@ -91,6 +93,7 @@ function decodeArtifact(
     const result = analyzePlanArtifact(source, path, observer);
     return {
       artifactKind: "plan",
+      path,
       model: result.model,
       layout: result.layout,
       diagnostics: result.diagnostics,
@@ -103,6 +106,7 @@ function decodeArtifact(
     const result = analyzeEpicArtifact(source, path, observer);
     return {
       artifactKind: "epic",
+      path,
       model: result.model,
       layout: result.layout,
       diagnostics: result.diagnostics,
@@ -115,9 +119,13 @@ function decodeArtifact(
     const result = analyzePhaseTasksArtifact(source, path, observer);
     return {
       artifactKind: "phase-tasks",
+      path,
       model: result.model,
       layout: result.layout,
       diagnostics: result.diagnostics,
+      ...(result.sourceFields === undefined
+        ? {}
+        : { sourceFields: result.sourceFields }),
     };
   }
   throw new Error(`Unsupported workflow document path: ${path}`);
