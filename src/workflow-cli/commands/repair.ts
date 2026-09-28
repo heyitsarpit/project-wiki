@@ -6,7 +6,6 @@ import { Argument, Command, Flag } from "effect/unstable/cli";
 import type { FileTransactionOptions } from "../../file-transaction.js";
 import { repairSpecIndex } from "../../repository.js";
 import { migrateSpecReferences } from "../../spec-reference-migration.js";
-import { parsePhaseTasks } from "../../workflow-artifacts.js";
 import { cleanupTombstones } from "../../workflow-mutations.js";
 import {
   formatWorkflowError,
@@ -114,35 +113,6 @@ function migrateSpecRefsHelp(
   );
 }
 
-function removedTaskCount(
-  preview: readonly {
-    readonly path: string;
-    readonly before: string | null;
-    readonly after: string | null;
-  }[],
-): number {
-  let count = 0;
-  for (const change of preview) {
-    if (
-      change.before === null ||
-      !change.path.endsWith(".task") ||
-      change.path.endsWith("/epic.task")
-    ) {
-      continue;
-    }
-    const before = parsePhaseTasks(change.before, change.path).model;
-    const remainingIds = new Set(
-      change.after === null
-        ? []
-        : parsePhaseTasks(change.after, change.path).model.tasks.map(
-            ({ id }) => id,
-          ),
-    );
-    count += before.tasks.filter(({ id }) => !remainingIds.has(id)).length;
-  }
-  return count;
-}
-
 function diagnosticHuman(
   label: string,
   diagnostics: readonly {
@@ -188,7 +158,7 @@ function cleanupRepairHandler(
         const ok = result.diagnostics.length === 0;
         const cleanupWarnings = result.cleanupWarnings ?? [];
         const warningFields = cleanupWarningFields(cleanupWarnings, options);
-        const count = removedTaskCount(result.preview);
+        const { removedTaskCount: count = 0, ...resultOutput } = result;
         const human = ok
           ? result.written
             ? `Cleanup removed ${count} tombstone${count === 1 ? "" : "s"}.\n`
@@ -201,7 +171,7 @@ function cleanupRepairHandler(
             ok,
             command: "repair cleanup",
             root: rootDirectory,
-            ...result,
+            ...resultOutput,
             ...warningFields,
           },
           { json: options.json, human },

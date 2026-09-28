@@ -123,6 +123,11 @@ export interface MutationResult {
   readonly cleanupWarnings?: readonly string[];
 }
 
+export interface CleanupMutationResult extends MutationResult {
+  /** Count already derived from the admitted phase models used to build this cleanup. */
+  readonly removedTaskCount?: number;
+}
+
 function mutationDiagnostics(
   diagnostics: readonly RepositoryDiagnostic[],
 ): MutationDiagnostic[] {
@@ -1683,7 +1688,7 @@ export function renameLogicalId(
 async function cleanupTombstonesUnlocked(
   rootDirectory: string,
   options: { readonly dryRun?: boolean } = {},
-): Promise<MutationResult> {
+): Promise<CleanupMutationResult> {
   const repositorySnapshot =
     await captureRepositorySourceSnapshot(rootDirectory);
   const discovery = await discoverRepository(rootDirectory, repositorySnapshot);
@@ -1754,7 +1759,12 @@ async function cleanupTombstonesUnlocked(
   }
 
   if (removed.size === 0)
-    return { preview: [], diagnostics: [], written: false };
+    return {
+      preview: [],
+      diagnostics: [],
+      written: false,
+      removedTaskCount: 0,
+    };
 
   const taskIdsByPath = new Map<string, Set<string>>();
   for (const address of removed) {
@@ -1828,13 +1838,18 @@ async function cleanupTombstonesUnlocked(
         ),
     },
   );
-  return { ...transaction, diagnostics: [], written: transaction.written };
+  return {
+    ...transaction,
+    diagnostics: [],
+    written: transaction.written,
+    removedTaskCount: removed.size,
+  };
 }
 
 export function cleanupTombstones(
   rootDirectory: string,
   options: { readonly dryRun?: boolean } = {},
-): Promise<MutationResult> {
+): Promise<CleanupMutationResult> {
   return withRepositoryLock(rootDirectory, () =>
     cleanupTombstonesUnlocked(rootDirectory, options),
   );

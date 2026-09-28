@@ -163,9 +163,11 @@ function jsonOutput(
   result: RepairResult,
 ): CliOutput {
   const ok = result.diagnostics.length === 0;
+  const resultFields = { ...result };
+  Reflect.deleteProperty(resultFields, "removedTaskCount");
   return {
     status: ok ? 0 : 1,
-    stdout: `${JSON.stringify({ ok, command, root, ...result })}\n`,
+    stdout: `${JSON.stringify({ ok, command, root, ...resultFields })}\n`,
     stderr: "",
   };
 }

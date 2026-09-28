@@ -90,6 +90,8 @@ test("cleanup validates a Markdown spec only once when removing a tombstone", as
       phaseAfterCleanup: expectedPhase,
     },
   );
+  assert.equal(preview.removedTaskCount, 1);
+  assert.equal(result.removedTaskCount, 1);
 });
 
 test("cleanup previews eligible tombstone record removal and preserves all other phase bytes", async (t) => {
@@ -121,6 +123,7 @@ test("cleanup previews eligible tombstone record removal and preserves all other
   const preview = await cleanupTombstones(root, { dryRun: true });
 
   assert.equal(preview.written, false);
+  assert.equal(preview.removedTaskCount, 1);
   assert.deepEqual(preview.diagnostics, []);
   assert.deepEqual(
     preview.preview.map(({ path, action, after }) => [path, action, after]),
@@ -134,6 +137,7 @@ test("cleanup previews eligible tombstone record removal and preserves all other
   const result = await cleanupTombstones(root);
 
   assert.equal(result.written, true);
+  assert.equal(result.removedTaskCount, 1);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
@@ -159,6 +163,7 @@ test("cleanup cascades tombstones and keeps the now-empty phase file", async (t)
   const preview = await cleanupTombstones(root, { dryRun: true });
 
   assert.equal(preview.written, false);
+  assert.equal(preview.removedTaskCount, 2);
   assert.deepEqual(preview.diagnostics, []);
   assert.deepEqual(
     preview.preview.map(({ path, action, after }) => [path, action, after]),
@@ -172,6 +177,7 @@ test("cleanup cascades tombstones and keeps the now-empty phase file", async (t)
   const result = await cleanupTombstones(root);
 
   assert.equal(result.written, true);
+  assert.equal(result.removedTaskCount, 2);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
