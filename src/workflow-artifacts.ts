@@ -1663,6 +1663,7 @@ function internalPhaseTasks(
   let tasksCount = 0;
   let tasksIndentation = 0;
   let tasksIndex = -1;
+  const sourceFields: WorkflowArtifactSourceField[] = [];
   let index = headerLine ? firstIndex + 1 : 0;
   const rootFields = new Set(["title", "tasks"]);
   while (index < lines.length) {
@@ -1712,6 +1713,7 @@ function internalPhaseTasks(
       continue;
     }
     tasksCount += 1;
+    sourceFields.push(sourceField(line, "phase", phaseId, field.name));
     tasksIndentation = line.indentation.length;
     tasksIndex = index;
     formatRoles.set(line.number, { indentation: 0, content: "tasks" });

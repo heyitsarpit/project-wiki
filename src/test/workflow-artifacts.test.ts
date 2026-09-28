@@ -207,6 +207,18 @@ test("the Task codec analyzes paired Epic and phase artifacts once", async (t) =
     assert.deepEqual(analysis.layout.syntaxIssues, []);
     assert.deepEqual(analysis.diagnostics, []);
     assert.equal(analysis.formatted, expected);
+    const phaseTitleField = analysis.sourceFields?.find(
+      ({ owner, ownerId, name }) =>
+        owner === "phase" && ownerId === "P1" && name === "title",
+    );
+    assert.ok(phaseTitleField);
+    assert.equal(
+      source.slice(
+        phaseTitleField.valueSpan?.start,
+        phaseTitleField.valueSpan?.end,
+      ),
+      "Core model",
+    );
     assert.match(
       analysis.model.tasks[0]?.description ?? "",
       /source files readable and directly editable by humans\./,

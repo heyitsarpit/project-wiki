@@ -241,7 +241,8 @@ test("parent accepts cross-phase same-Epic links and rejects self, cross-Epic, c
     ),
   );
   assert.match(secondTaskParent.content!, /@task\.Demo\.T3/);
-  assert.match(secondTaskParent.content!, /@task\.Demo\.T1/);
+  assert.match(secondTaskParent.content!, /@T1/);
+  assert.doesNotMatch(secondTaskParent.content!, /@task\.Demo\.T1/);
 
   refused(
     fixtureContext(),
@@ -292,6 +293,43 @@ test("parent accepts cross-phase same-Epic links and rejects self, cross-Epic, c
     ),
     "TASK_PARENT_CYCLE",
   );
+});
+
+test("same-file same-Epic parent proposals use a local task reference", () => {
+  const change = proposed(
+    fixtureContext(),
+    request(
+      "parent",
+      { kind: "task", epicId: "Demo", taskId: "T2" },
+      { kind: "task", epicId: "Demo", taskId: "T1" },
+    ),
+  );
+
+  assert.ok(change.content?.includes("parent [@T1]"));
+  assert.ok(!change.content?.includes("parent [@task.Demo.T1]"));
+});
+
+test("editing a task relationship preserves an existing local reference", () => {
+  const path = "workflow/tasks/Demo/P1.task";
+  const base = fixtureContext();
+  const original = base.sources
+    .get(path)!
+    .replace(
+      "            priority medium\n",
+      "            priority medium\n            blocked_by [@T1]\n",
+    );
+  const context = fixtureContext(new Map([[path, original]]));
+  const change = proposed(
+    context,
+    request(
+      "blocked-by",
+      { kind: "task", epicId: "Demo", taskId: "T2" },
+      { kind: "task", epicId: "Other", taskId: "T9" },
+    ),
+  );
+
+  assert.ok(change.content?.includes("blocked_by [@T1, @task.Other.T9]"));
+  assert.ok(!change.content?.includes("@task.Demo.T1"));
 });
 
 test("blocker links reject direct, transitive, and inherited Epic cycles", () => {

@@ -139,6 +139,20 @@ function targetReference(endpoint: WorkflowLinkEndpoint): string {
   }
 }
 
+function proposalTargetReference(
+  endpoint: WorkflowLinkEndpoint,
+  sourcePath: string,
+  discovery: RepositoryDiscovery,
+): string {
+  if (
+    endpoint.kind === "task" &&
+    taskSource(discovery, endpoint.epicId, endpoint.taskId)?.artifact.path ===
+      sourcePath
+  )
+    return `@${endpoint.taskId}`;
+  return targetReference(endpoint);
+}
+
 function findPlan(
   discovery: RepositoryDiscovery,
   planId: string,
@@ -224,6 +238,22 @@ function taskReferences(
 ): readonly string[] {
   switch (relation) {
     case "parent":
+      return task.parent.map(({ value }) => value);
+    case "blocked_by":
+      return task.blockedBy.map(({ value }) => value);
+    case "derives_from":
+      return task.derivesFrom.map(({ value }) => value);
+    case "satisfies":
+      return task.satisfies.map(({ value }) => value);
+  }
+}
+
+function taskReferenceKeys(
+  task: TaskModel,
+  relation: Relation,
+): readonly string[] {
+  switch (relation) {
+    case "parent":
       return task.parent.map(
         ({ epicId, taskId }) => `@task.${epicId}.${taskId}`,
       );
@@ -303,7 +333,10 @@ function preserveGroupReferenceValue(
   field: WorkflowArtifactSourceField,
   references: readonly string[],
 ): string {
-  if (!field.valueSpan) return arrayValue(references);
+  if (!field.valueSpan)
+    throw new Error(
+      `Missing source value span for ${field.name} at ${field.line}.`,
+    );
   const value = source.slice(field.valueSpan.start, field.valueSpan.end).trim();
   const open = value.indexOf(".{");
   const close = open < 0 ? -1 : value.indexOf("}", open + 2);
@@ -336,10 +369,9 @@ function editWorkflowSourceField(
   references: readonly string[],
   appendBeforeLine?: number,
 ): string {
-  const fields =
-    analysis.sourceFields?.filter(
-      (field) => field.owner === owner && field.ownerId === ownerId,
-    ) ?? [];
+  const fields = (analysis.sourceFields ?? []).filter(
+    (field) => field.owner === owner && field.ownerId === ownerId,
+  );
   const existing = fields.find((field) => field.name === name);
   if (existing) {
     if (references.length === 0) {
@@ -352,7 +384,9 @@ function editWorkflowSourceField(
       ]);
     }
     if (!existing.valueSpan)
-      throw new Error(`Missing value span for ${owner} ${ownerId} ${name}.`);
+      throw new Error(
+        `Missing source value span for ${name} at ${existing.line}.`,
+      );
     return applySourceEdits(source, [
       {
         ...existing.valueSpan,
@@ -361,13 +395,11 @@ function editWorkflowSourceField(
     ]);
   }
 
-  const firstField = fields[0];
-  const firstLine = firstField
-    ? analysis.layout.lines.find(({ number }) => number === firstField.line)
+  const ownerLine = fields[0]
+    ? analysis.layout.lines.find(({ number }) => number === fields[0]!.line)
     : undefined;
-  if (!firstLine)
+  if (!ownerLine)
     throw new Error(`Missing codec source fields for ${owner} ${ownerId}.`);
-  const indentation = firstLine.indentation;
   const before = appendBeforeLine
     ? analysis.layout.lines.find(({ number }) => number === appendBeforeLine)
         ?.span.start
@@ -375,7 +407,7 @@ function editWorkflowSourceField(
   return appendFieldLine(
     source,
     before ?? source.length,
-    indentation,
+    ownerLine.indentation,
     name,
     arrayValue(references),
   );
@@ -765,6 +797,7 @@ export function buildWorkflowLinkProposal(
   const relation = relationFor(request.kind);
   let targetPath: string;
   let existingReferences: readonly string[];
+  let existingReferenceKeys: readonly string[];
   let line = 1;
   let apply: (
     references: readonly string[],
@@ -782,6 +815,7 @@ export function buildWorkflowLinkProposal(
     targetPath = artifact.path;
     line = artifact.model.lines[0]?.number ?? 1;
     existingReferences = artifact.model.header.derivesFrom;
+    existingReferenceKeys = existingReferences;
     apply = (references) => {
       const source = context.sources.get(targetPath);
       if (source === undefined) {
@@ -809,6 +843,7 @@ export function buildWorkflowLinkProposal(
     targetPath = path;
     line = task.line;
     existingReferences = taskReferences(task, taskRelation);
+    existingReferenceKeys = taskReferenceKeys(task, taskRelation);
     apply = (references) => {
       const bytes = context.sources.get(path);
       if (bytes === undefined) {
@@ -843,6 +878,7 @@ export function buildWorkflowLinkProposal(
     targetPath = artifact.path;
     line = artifact.model.line;
     existingReferences = epicReferences(artifact.model, relation);
+    existingReferenceKeys = existingReferences;
     apply = (references) => {
       const bytes = context.sources.get(targetPath);
       if (bytes === undefined) {
@@ -872,7 +908,7 @@ export function buildWorkflowLinkProposal(
   }
 
   const reference = targetReference(request.target);
-  const hasReference = existingReferences.includes(reference);
+  const hasReference = existingReferenceKeys.includes(reference);
   if (request.operation === "add" && hasReference) {
     return refusal(
       request,
@@ -894,7 +930,7 @@ export function buildWorkflowLinkProposal(
 
   let references: string[];
   if (request.operation === "add") {
-    if (request.kind === "parent" && existingReferences.length > 0) {
+    if (request.kind === "parent" && existingReferenceKeys.length > 0) {
       return refusal(
         request,
         "TASK_PARENT_CARDINALITY",
@@ -903,10 +939,13 @@ export function buildWorkflowLinkProposal(
         line,
       );
     }
-    references = [...existingReferences, reference];
+    references = [
+      ...existingReferences,
+      proposalTargetReference(request.target, targetPath, context.discovery),
+    ];
   } else {
     references = existingReferences.filter(
-      (existing) => existing !== reference,
+      (_existing, index) => existingReferenceKeys[index] !== reference,
     );
   }
 
