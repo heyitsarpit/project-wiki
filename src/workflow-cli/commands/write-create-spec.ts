@@ -282,17 +282,25 @@ function artifactDiagnostics(
 function localDiagnostics(path: string, source: string) {
   const analysis = analyzeSpecArtifact(source, { filePath: path });
   const diagnostics: RepositoryDiagnostic[] = [
-    ...analysis.layout.syntaxIssues.map((issue) => ({
-      code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
-      filePath: path,
-      line: issue.line,
-      message: issue.message,
-    })),
-    ...analysis.diagnostics.map(({ code, line, message }) => ({
+    ...analysis.layout.syntaxIssues.map((issue) => {
+      const span = analysis.layout.lines.find(
+        ({ number }) => number === issue.line,
+      )?.span;
+      return {
+        code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+        filePath: path,
+        line: issue.line,
+        message: issue.message,
+        ...(span ? { start: span.start, end: span.end } : {}),
+      };
+    }),
+    ...analysis.diagnostics.map(({ code, line, message, start, end }) => ({
       code,
       filePath: path,
       line,
       message,
+      ...(start === undefined ? {} : { start }),
+      ...(end === undefined ? {} : { end }),
     })),
   ];
   return { model: analysis.model, diagnostics, formatted: analysis.formatted };

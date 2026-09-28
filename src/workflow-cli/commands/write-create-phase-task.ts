@@ -254,12 +254,16 @@ function parsedPhaseEntry(
     entry: {
       path,
       model: parsed.model,
-      diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
-        filePath: path,
-        code,
-        line,
-        message,
-      })),
+      diagnostics: parsed.diagnostics.map(
+        ({ code, line, message, start, end }) => ({
+          filePath: path,
+          code,
+          line,
+          message,
+          ...(start === undefined ? {} : { start }),
+          ...(end === undefined ? {} : { end }),
+        }),
+      ),
     },
   };
 }
