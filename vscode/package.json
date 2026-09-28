@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -243,13 +243,34 @@
             "variable.other.reference.workflow"
           ]
         }
+      },
+      {
+        "language": "code-spec",
+        "scopes": {
+          "string.documentation": [
+            "markup.inline.raw.string.markdown"
+          ]
+        }
       }
     ],
     "grammars": [
       {
         "language": "code-spec",
         "scopeName": "source.workflow-artifact",
-        "path": "./syntaxes/workflow.tmLanguage.json"
+        "path": "./syntaxes/workflow.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.typescriptreact": "typescriptreact",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.jsonc": "jsonc",
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.sql": "sql"
+        }
       }
     ]
   },

@@ -41,3 +41,56 @@ algorithm
     A backslash escaped \` stays plain Markdown.
     An unmatched ` opener stays plain @spec.StableReferences.R1.
     Double markers ``code with ` inside`` retain their Markdown scope.
+description
+    JavaScript fence:
+    ```js
+        const jsFence = "@FENCE_JS";
+    ```
+    TypeScript fence:
+    ```ts
+        const tsFence = "@FENCE_TS";
+    ```
+    TSX fence:
+    ```tsx
+        <span title="@FENCE_TSX">{tsxFence}</span>
+    ```
+    Python fence:
+    ```python
+        print("@FENCE_PY")
+    ```
+    Shell fence:
+    ```bash
+        echo "@FENCE_SH"
+    ```
+    JSON fence:
+    ```json
+        { "jsonFence": "@FENCE_JSON" }
+    ```
+    JSONC fence:
+    ```jsonc
+        { "jsoncFence": "@FENCE_JSONC" }
+    ```
+    YAML fence:
+    ```yaml
+        yamlFence: "@FENCE_YAML"
+    ```
+    HTML fence:
+    ```html
+        <span>@FENCE_HTML</span>
+    ```
+    CSS fence:
+    ```css
+        .fence { color: "@FENCE_CSS"; }
+    ```
+    SQL fence:
+    ```sql
+        SELECT '@FENCE_SQL';
+    ```
+    Untagged fence:
+    ```
+        @FENCE_UNTAGGED
+    ```
+    Unknown fence:
+    ```not-a-language
+        @FENCE_UNKNOWN
+    ```

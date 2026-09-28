@@ -397,5 +397,83 @@
     "text": "@spec.StableReferences.R1",
     "scope": "variable.other.reference.workflow",
     "occurrence": "last"
+  },
+  {
+    "line": 47,
+    "text": "@FENCE_JS",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 51,
+    "text": "@FENCE_TS",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 55,
+    "text": "tsxFence",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 59,
+    "text": "@FENCE_PY",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 63,
+    "text": "@FENCE_SH",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 67,
+    "text": "@FENCE_JSON",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 71,
+    "text": "@FENCE_JSONC",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 75,
+    "text": "@FENCE_YAML",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 79,
+    "text": "@FENCE_HTML",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 83,
+    "text": "@FENCE_CSS",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 87,
+    "text": "@FENCE_SQL",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 91,
+    "text": "@FENCE_UNTAGGED",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 95,
+    "text": "@FENCE_UNKNOWN",
+    "scope": "markup.fenced_code.block.markdown",
+    "notScope": "variable.other.reference.workflow"
   }
 ]
