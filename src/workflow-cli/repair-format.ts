@@ -1,4 +1,4 @@
-import { lstat } from "node:fs/promises";
+import { lstat, readFile } from "node:fs/promises";
 import {
   basename,
   extname,
@@ -18,15 +18,25 @@ import {
 } from "../formatter.js";
 import { parseDocument } from "../document.js";
 import {
-  applyFileTransaction,
   type FileChange,
   type FileTransactionOptions,
 } from "../file-transaction.js";
 import {
+  checkRepositoryWithSourceSnapshot,
+  readCheckedRepositorySnapshot,
+} from "../checked-repository.js";
+import {
   assertRepositorySourceSnapshot,
   captureRepositorySourceSnapshot,
-} from "../repository.js";
+  overlayRepositorySourceSnapshot,
+  type RepositoryDiagnostic,
+  type RepositorySourceSnapshot,
+} from "../repository-discovery.js";
 import { withRepositoryLock } from "../repository-lock.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "../repository-mutation.js";
 import {
   analyzeEpicArtifact,
   analyzePhaseTasksArtifact,
@@ -48,6 +58,15 @@ export interface WorkflowFormatResult {
   readonly files: readonly string[];
   readonly written: boolean;
   readonly cleanupWarnings: readonly string[];
+}
+
+export interface WorkflowFormatOptions {
+  readonly path?: string;
+  readonly write: boolean;
+  readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
+  readonly assertReadSnapshot?: () => Promise<void>;
+  readonly mutationObserver?: RepositoryMutationObserver;
+  readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
 }
 
 interface FormattedCandidate {
@@ -198,21 +217,21 @@ export class WorkflowFormatError extends Error {
   }
 }
 
-async function formatRepositoryUnlocked(
-  rootDirectory: string,
-  options: {
-    readonly path?: string;
-    readonly write: boolean;
-    readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
-    readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
-  },
-): Promise<WorkflowFormatResult> {
-  const root = resolve(rootDirectory);
-  const snapshot = await captureRepositorySourceSnapshot(root);
-  const candidates = snapshot.files.map((file) =>
+function formatPlan(
+  root: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  options: Pick<
+    WorkflowFormatOptions,
+    "path" | "workflowArtifactCodecObserver"
+  >,
+): {
+  readonly files: readonly string[];
+  readonly changes: readonly FileChange[];
+} {
+  const candidates = sourceSnapshot.files.map((file) =>
     formatCandidate(
       file.path,
-      snapshot.contents.get(file.path)!,
+      sourceSnapshot.contents.get(file.path)!,
       options.workflowArtifactCodecObserver,
     ),
   );
@@ -235,7 +254,7 @@ async function formatRepositoryUnlocked(
     );
   }
 
-  const changes: FileChange[] = selected.flatMap((candidate) =>
+  const changes = selected.flatMap((candidate) =>
     candidate.formatted !== undefined &&
     candidate.formatted !== candidate.source
       ? [
@@ -247,43 +266,166 @@ async function formatRepositoryUnlocked(
         ]
       : [],
   );
-  const files = changes.map(({ path }) => path);
+  return { files: changes.map(({ path }) => path), changes };
+}
 
-  if (!options.write || changes.length === 0) {
-    await assertRepositorySourceSnapshot(root, snapshot);
-    return { files, written: false, cleanupWarnings: [] };
+async function validateProposedRepository(
+  root: string,
+  snapshot: RepositorySourceSnapshot,
+  changes: readonly FileChange[],
+): Promise<readonly RepositoryDiagnostic[]> {
+  let proposed = snapshot;
+  for (const change of changes) {
+    if (change.content === null) continue;
+    proposed = await overlayRepositorySourceSnapshot(
+      root,
+      proposed,
+      change.path,
+      change.content,
+    );
   }
+  const checked = await checkRepositoryWithSourceSnapshot(root, proposed);
+  return checked.result.diagnostics.filter(
+    ({ code }) => !code.startsWith("SPEC_INDEX_"),
+  );
+}
 
-  for (const { path } of changes) {
-    const details = await lstat(resolve(root, path));
-    if (details.isSymbolicLink() || !details.isFile()) {
-      throw new Error(`Format target must be a regular file: ${path}`);
+async function assertCheckedIndexUnchanged(
+  root: string,
+  checkedSnapshot: ReturnType<typeof readCheckedRepositorySnapshot>,
+): Promise<void> {
+  const indexState = checkedSnapshot?.specIndex;
+  if (!indexState) {
+    throw new Error("Mutation coordinator received an unchecked index state.");
+  }
+  const indexPath = resolve(root, "spec.index");
+  let details;
+  try {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (indexState.entryType === "missing") return;
+      throw new Error("File changed after preflight: spec.index");
     }
+    throw error;
   }
+  if (
+    indexState.entryType !== "regular" ||
+    details.isSymbolicLink() ||
+    !details.isFile()
+  ) {
+    throw new Error("File changed after preflight: spec.index");
+  }
+  if ((await readFile(indexPath, "utf8")) !== indexState.actualContents) {
+    throw new Error("File changed after preflight: spec.index");
+  }
+}
 
-  const mutablePaths = new Set(changes.map(({ path }) => path));
-  const transaction = await applyFileTransaction(root, changes, {
-    ...options.transactionOptions,
-    assertReadSnapshot: () =>
-      assertRepositorySourceSnapshot(root, snapshot, mutablePaths),
-  });
-  return {
-    files,
-    written: transaction.written,
-    cleanupWarnings: transaction.cleanupWarnings,
-  };
+function diagnosticKey(diagnostic: RepositoryDiagnostic): string {
+  return JSON.stringify([
+    diagnostic.code,
+    diagnostic.filePath,
+    diagnostic.line,
+    diagnostic.message,
+    diagnostic.start,
+    diagnostic.end,
+  ]);
+}
+
+function newRepositoryDiagnostics(
+  previous: readonly RepositoryDiagnostic[],
+  current: readonly RepositoryDiagnostic[],
+): WorkflowFormatDiagnostic[] {
+  const previousKeys = new Set(
+    previous
+      .filter(({ code }) => !code.startsWith("SPEC_INDEX_"))
+      .map(diagnosticKey),
+  );
+  return current
+    .filter((diagnostic) => !previousKeys.has(diagnosticKey(diagnostic)))
+    .map((diagnostic) => ({
+      code: diagnostic.code,
+      filePath: diagnostic.filePath,
+      line: diagnostic.line,
+      message: diagnostic.message,
+      ...(diagnostic.start === undefined ? {} : { start: diagnostic.start }),
+      ...(diagnostic.end === undefined ? {} : { end: diagnostic.end }),
+    }));
+}
+
+async function formatRepositoryUnlocked(
+  rootDirectory: string,
+  options: {
+    readonly path?: string;
+    readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
+  },
+): Promise<WorkflowFormatResult> {
+  const root = resolve(rootDirectory);
+  const snapshot = await captureRepositorySourceSnapshot(root);
+  const { files } = formatPlan(root, snapshot, options);
+  await assertRepositorySourceSnapshot(root, snapshot);
+  return { files, written: false, cleanupWarnings: [] };
+}
+
+async function formatRepositoryMutation(
+  rootDirectory: string,
+  options: WorkflowFormatOptions,
+): Promise<WorkflowFormatResult> {
+  return executeRepositoryMutation(
+    rootDirectory,
+    async (context) => {
+      const { root, sourceSnapshot } = context;
+      const { files, changes } = formatPlan(root, sourceSnapshot, options);
+      const checkedData = readCheckedRepositorySnapshot(
+        context.checkedSnapshot,
+      );
+      if (!checkedData) {
+        throw new Error("Mutation coordinator received an unchecked snapshot.");
+      }
+      return {
+        changes,
+        transactionOptions: options.transactionOptions,
+        assertReadSnapshot: async () => {
+          await options.assertReadSnapshot?.();
+          await assertCheckedIndexUnchanged(root, checkedData);
+        },
+        validate: async (_mutationContext, proposed) => {
+          const current = await validateProposedRepository(
+            root,
+            sourceSnapshot,
+            proposed,
+          );
+          const diagnostics = newRepositoryDiagnostics(
+            context.checkedSnapshot.result.diagnostics,
+            current,
+          );
+          if (diagnostics.length > 0) {
+            throw new WorkflowFormatError(diagnostics);
+          }
+        },
+        postcondition: async (_mutationContext, transaction, committed) => {
+          const shouldWrite = committed.length > 0;
+          if (transaction.written !== shouldWrite) {
+            throw new Error("Format postcondition did not match its proposal.");
+          }
+          return {
+            files,
+            written: transaction.written,
+            cleanupWarnings: transaction.cleanupWarnings,
+          };
+        },
+      };
+    },
+    { observer: options.mutationObserver },
+  );
 }
 
 /** Format all repository artifacts, or validate and format one repository-relative path. */
 export function formatWorkflowRepository(
   rootDirectory: string,
-  options: {
-    readonly path?: string;
-    readonly write: boolean;
-    readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
-    readonly workflowArtifactCodecObserver?: RepositoryArtifactCodecObserver;
-  },
+  options: WorkflowFormatOptions,
 ): Promise<WorkflowFormatResult> {
+  if (options.write) return formatRepositoryMutation(rootDirectory, options);
   return withRepositoryLock(rootDirectory, () =>
     formatRepositoryUnlocked(rootDirectory, options),
   );
