@@ -7,6 +7,7 @@ import { CliConfig, CliError, Command } from "effect/unstable/cli";
 import {
   encodeWorkflowResult,
   runWorkflowJsonProtocol,
+  workflowApplicationService,
 } from "./workflow-application.js";
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommand } from "./workflow-cli/commands/data.js";
@@ -78,7 +79,7 @@ function workflowCommand(
     Command.withSubcommands([
       makeCheckCommand(state),
       makeWriteCommand(state, workflowArtifactCodecObserver),
-      makeQueryCommand(state),
+      makeQueryCommand(state, workflowApplicationService),
       makeRepairCommand(state, repairServices),
       makeDataCommand(state),
     ]),

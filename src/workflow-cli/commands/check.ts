@@ -70,6 +70,13 @@ function checkHandler(
       },
       onSuccess: (check) => {
         const response = validateWorkflowResult(check);
+        if (response.op !== "check") {
+          process.stderr.write(
+            "Workflow check service returned a mismatched result.\n",
+          );
+          state.exitCode = 1;
+          return;
+        }
         if ("error" in response) {
           process.stderr.write(`${response.error.message}\n`);
           state.exitCode = 1;

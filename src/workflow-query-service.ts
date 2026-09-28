@@ -1,0 +1,695 @@
+import { Result, Schema } from "effect";
+
+import { checkRepositoryWithDiscovery } from "./repository-check.js";
+import type { CheckedRepositorySnapshot } from "./repository-check.js";
+import {
+  getEpicProgressDetail,
+  getPhaseProgressDetail,
+  getTaskReadinessDetail,
+  getTaskReadinessSummaries,
+} from "./repository-graph.js";
+import type {
+  TaskReadiness,
+  TaskReadinessReason,
+  TaskReadinessSummary,
+} from "./repository-graph.js";
+import { compareRepositoryText } from "./repository-order.js";
+import type {
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
+} from "./repository.js";
+import type {
+  EpicModel,
+  PhaseTasksModel,
+  TaskModel,
+} from "./workflow-artifacts.js";
+import type { WorkflowQueryRequest } from "./workflow-application.js";
+
+interface TaskRecord {
+  readonly epicId: string;
+  readonly phaseId: string;
+  readonly filePath: string;
+  readonly task: TaskModel;
+}
+
+interface ReadinessProjection {
+  readonly ready: boolean;
+  readonly reasons: readonly TaskReadinessReason[];
+  readonly unresolvedBlockers?: readonly string[];
+}
+
+export type WorkflowQueryExecution =
+  | { readonly kind: "success"; readonly data: Schema.JsonObject }
+  | {
+      readonly kind: "invalid";
+      readonly diagnostics: readonly RepositoryDiagnostic[];
+    }
+  | { readonly kind: "not-found"; readonly message: string }
+  | { readonly kind: "failure"; readonly message: string };
+
+function compareNaturalId(left: string, right: string): number {
+  const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
+  const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
+  for (
+    let index = 0;
+    index < Math.min(leftSegments.length, rightSegments.length);
+    index += 1
+  ) {
+    const a = leftSegments[index]!;
+    const b = rightSegments[index]!;
+    const numericA = /^\d+$/.test(a);
+    const numericB = /^\d+$/.test(b);
+    const order =
+      numericA && numericB
+        ? compareIntegerSegments(a, b)
+        : compareRepositoryText(a, b);
+    if (order !== 0) return order;
+  }
+  return (
+    leftSegments.length - rightSegments.length ||
+    compareRepositoryText(left, right)
+  );
+}
+
+function compareIntegerSegments(left: string, right: string): number {
+  const normalizedLeft = left.replace(/^0+(?=\d)/, "");
+  const normalizedRight = right.replace(/^0+(?=\d)/, "");
+  return (
+    normalizedLeft.length - normalizedRight.length ||
+    compareRepositoryText(normalizedLeft, normalizedRight)
+  );
+}
+
+function taskRecords(discovery: RepositoryDiscovery): TaskRecord[] {
+  return discovery.phases
+    .flatMap(({ path, model }) =>
+      model.tasks.map((task) => ({
+        epicId: model.epicId,
+        phaseId: model.id,
+        filePath: path,
+        task,
+      })),
+    )
+    .sort(
+      (left, right) =>
+        compareRepositoryText(left.epicId, right.epicId) ||
+        compareNaturalId(left.phaseId, right.phaseId) ||
+        compareNaturalId(left.task.id, right.task.id) ||
+        compareRepositoryText(left.filePath, right.filePath),
+    );
+}
+
+function taskIdentity(epicId: string, taskId: string): string {
+  return `${epicId}\u0000${taskId}`;
+}
+
+function taskKey(record: Pick<TaskRecord, "epicId" | "task">): string {
+  return `@task.${record.epicId}.${record.task.id}`;
+}
+
+function projectReadiness(readiness: ReadinessProjection) {
+  return {
+    ready: readiness.ready,
+    reasons: readiness.reasons,
+    ...(readiness.unresolvedBlockers
+      ? { unresolvedBlockers: readiness.unresolvedBlockers }
+      : {}),
+  };
+}
+
+function projectTask(record: TaskRecord, readiness?: ReadinessProjection) {
+  return {
+    id: record.task.id,
+    epicId: record.epicId,
+    phaseId: record.phaseId,
+    filePath: record.filePath,
+    title: record.task.title,
+    status: record.task.status,
+    priority: record.task.priority,
+    ...(record.task.assignee ? { assignee: record.task.assignee } : {}),
+    ...(record.task.workType ? { workType: record.task.workType } : {}),
+    labels: record.task.labels,
+    ...(record.task.deferUntil ? { deferUntil: record.task.deferUntil } : {}),
+    ...(record.task.description
+      ? { description: record.task.description }
+      : {}),
+    parent: record.task.parent.map(({ value }) => value),
+    blockedBy: record.task.blockedBy.map(({ value }) => value),
+    derivesFrom: record.task.derivesFrom.map(({ value }) => value),
+    satisfies: record.task.satisfies.map(({ value }) => value),
+    ...(readiness ? { readiness: projectReadiness(readiness) } : {}),
+  };
+}
+
+function projectEpic(epic: EpicModel) {
+  return {
+    kind: "epic" as const,
+    id: epic.id,
+    title: epic.title,
+    status: epic.status,
+    ...(epic.description ? { description: epic.description } : {}),
+    blockedBy: epic.blockedBy.map(({ value }) => value),
+    derivesFrom: epic.derivesFrom.map(({ value }) => value),
+  };
+}
+
+function projectPhase(phase: PhaseTasksModel) {
+  return {
+    kind: "phase-tasks" as const,
+    id: phase.id,
+    epicId: phase.epicId,
+    title: phase.title,
+  };
+}
+
+function buildChildrenByTask(
+  records: readonly TaskRecord[],
+): Map<string, TaskRecord[]> {
+  const children = new Map<string, TaskRecord[]>();
+  for (const record of records) {
+    for (const parent of record.task.parent) {
+      const parentKey = taskIdentity(parent.epicId, parent.taskId);
+      const siblings = children.get(parentKey) ?? [];
+      siblings.push(record);
+      children.set(parentKey, siblings);
+    }
+  }
+  for (const siblings of children.values()) {
+    siblings.sort(
+      (left, right) =>
+        compareNaturalId(left.phaseId, right.phaseId) ||
+        compareNaturalId(left.task.id, right.task.id) ||
+        compareRepositoryText(left.filePath, right.filePath),
+    );
+  }
+  return children;
+}
+
+interface TaskTreeNode extends Record<string, unknown> {
+  children: TaskTreeNode[];
+}
+
+function taskSubtree(
+  root: TaskRecord,
+  childrenByTask: ReadonlyMap<string, readonly TaskRecord[]>,
+): TaskTreeNode {
+  const tree: TaskTreeNode = { ...projectTask(root), children: [] };
+  const visited = new Set([taskIdentity(root.epicId, root.task.id)]);
+  const stack = [{ record: root, node: tree }];
+  while (stack.length) {
+    const current = stack.pop()!;
+    const children =
+      childrenByTask.get(
+        taskIdentity(current.record.epicId, current.record.task.id),
+      ) ?? [];
+    const pendingChildren: Array<{
+      readonly record: TaskRecord;
+      readonly node: TaskTreeNode;
+    }> = [];
+    for (const child of children) {
+      const identity = taskIdentity(child.epicId, child.task.id);
+      if (visited.has(identity)) continue;
+      visited.add(identity);
+      const childNode: TaskTreeNode = {
+        ...projectTask(child),
+        children: [],
+      };
+      current.node.children.push(childNode);
+      pendingChildren.push({ record: child, node: childNode });
+    }
+    for (let index = pendingChildren.length - 1; index >= 0; index -= 1) {
+      stack.push(pendingChildren[index]!);
+    }
+  }
+  return tree;
+}
+
+function readinessForTask(
+  checked: CheckedRepositorySnapshot,
+  record: TaskRecord,
+): TaskReadiness {
+  const readiness = getTaskReadinessDetail(
+    checked,
+    record.epicId,
+    record.task.id,
+  );
+  if (!readiness)
+    throw new Error(`Task ${taskKey(record)} disappeared during query.`);
+  return readiness;
+}
+
+function taskRecordFromSummary(summary: TaskReadinessSummary): TaskRecord {
+  return {
+    epicId: summary.epicId,
+    phaseId: summary.phaseId,
+    filePath: summary.filePath,
+    task: summary.task,
+  };
+}
+
+function listQuery(
+  checked: CheckedRepositorySnapshot,
+  discovery: RepositoryDiscovery,
+  input: Extract<WorkflowQueryRequest, { op: "query.list" }>["input"],
+): unknown {
+  if (input.kind === "epic") {
+    const text = input.text?.toLowerCase();
+    const epics = discovery.epics
+      .map(({ model }) => model)
+      .filter((epic) => !input.epic || epic.id === input.epic)
+      .filter((epic) => !input.status || epic.status === input.status)
+      .filter(
+        (epic) =>
+          !text ||
+          `${epic.id} ${epic.title} ${epic.description ?? ""}`
+            .toLowerCase()
+            .includes(text),
+      )
+      .sort((left, right) => compareRepositoryText(left.id, right.id))
+      .map(projectEpic);
+    return { epics };
+  }
+
+  const records = taskRecords(discovery);
+  const summaries =
+    input.ready || input.blocked
+      ? getTaskReadinessSummaries(checked)
+      : undefined;
+  const readinessByTask = summaries
+    ? new Map(
+        summaries.map((summary) => [
+          taskIdentity(summary.epicId, summary.task.id),
+          summary,
+        ]),
+      )
+    : undefined;
+  const tasks: ReturnType<typeof projectTask>[] = [];
+  for (const record of records) {
+    const task = record.task;
+    const searchable =
+      `${task.id} ${task.title} ${task.description ?? ""}`.toLowerCase();
+    if (input.text && !searchable.includes(input.text.toLowerCase())) continue;
+    if (input.status && task.status !== input.status) continue;
+    if (input.epic && record.epicId !== input.epic) continue;
+    if (input.phase && record.phaseId !== input.phase) continue;
+    if (input.assignee && task.assignee !== input.assignee) continue;
+    if (input.priority && task.priority !== input.priority) continue;
+    if (input.label && !task.labels.includes(input.label)) continue;
+
+    const readiness = readinessByTask?.get(
+      taskIdentity(record.epicId, task.id),
+    );
+    if (readinessByTask && !readiness) {
+      throw new Error(
+        `Task ${taskKey(record)} disappeared during readiness query.`,
+      );
+    }
+    if (input.ready && !readiness?.ready) continue;
+    if (input.blocked && !readiness?.blocked) continue;
+    tasks.push(projectTask(record, readiness));
+  }
+  return { tasks };
+}
+
+type ShowSelector =
+  | { readonly kind: "task"; readonly epicId: string; readonly id: string }
+  | { readonly kind: "epic"; readonly id: string }
+  | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
+
+function parseShowSelector(value: string): ShowSelector | undefined {
+  const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
+  const task = new RegExp(
+    `^@task\\.${identifier}\\.(T\\d+(?:[A-Za-z]\\d*)*)$`,
+  ).exec(value);
+  if (task) return { kind: "task", epicId: task[1]!, id: task[2]! };
+  const epic = new RegExp(`^@epic\\.${identifier}$`).exec(value);
+  if (epic) return { kind: "epic", id: epic[1]! };
+  const phase = new RegExp(
+    `^@phase\\.${identifier}\\.(P\\d+(?:[A-Za-z]\\d*)*)$`,
+  ).exec(value);
+  if (phase) return { kind: "phase", epicId: phase[1]!, id: phase[2]! };
+  return undefined;
+}
+
+function showQuery(
+  checked: CheckedRepositorySnapshot,
+  discovery: RepositoryDiscovery,
+  input: Extract<WorkflowQueryRequest, { op: "query.show" }>["input"],
+): { readonly data: unknown } | { readonly notFound: string } {
+  const selector = parseShowSelector(input.reference);
+  if (!selector)
+    return { notFound: `Invalid query reference: ${input.reference}` };
+
+  if (selector.kind === "task") {
+    const records = taskRecords(discovery);
+    const selected = records.find(
+      (record) =>
+        record.epicId === selector.epicId && record.task.id === selector.id,
+    );
+    if (!selected) {
+      return {
+        notFound: `Task reference ${input.reference} does not resolve.`,
+      };
+    }
+    const readiness = input.why
+      ? readinessForTask(checked, selected)
+      : undefined;
+    if (input.tree) {
+      return {
+        data: {
+          tree: taskSubtree(selected, buildChildrenByTask(records)),
+        },
+      };
+    }
+    return { data: { task: projectTask(selected, readiness) } };
+  }
+
+  if (selector.kind === "epic") {
+    const epic = discovery.epics.find(
+      ({ model }) => model.id === selector.id,
+    )?.model;
+    if (!epic) {
+      return {
+        notFound: `Epic reference @epic.${selector.id} does not resolve.`,
+      };
+    }
+    const progress = getEpicProgressDetail(checked, epic.id);
+    const phases = discovery.phases
+      .filter(({ model }) => model.epicId === epic.id)
+      .map(({ model }) => model)
+      .sort((left, right) => compareNaturalId(left.id, right.id));
+    const tree = {
+      ...projectEpic(epic),
+      phases: phases.map((phase) => ({
+        ...projectPhase(phase),
+        tasks: phase.tasks
+          .map((task) => ({
+            epicId: phase.epicId,
+            phaseId: phase.id,
+            filePath: phase.filePath,
+            task,
+          }))
+          .sort((left, right) => compareNaturalId(left.task.id, right.task.id))
+          .map((record) => projectTask(record)),
+      })),
+    };
+    return {
+      data: input.tree
+        ? { tree, progress }
+        : { epic: projectEpic(epic), progress },
+    };
+  }
+
+  const phaseArtifact = discovery.phases.find(
+    ({ model }) => model.epicId === selector.epicId && model.id === selector.id,
+  );
+  if (!phaseArtifact) {
+    return {
+      notFound: `Phase reference @phase.${selector.epicId}.${selector.id} does not resolve.`,
+    };
+  }
+  const phase = phaseArtifact.model;
+  const progress = getPhaseProgressDetail(checked, phase.epicId, phase.id);
+  const records = phase.tasks
+    .map((task) => ({
+      epicId: phase.epicId,
+      phaseId: phase.id,
+      filePath: phaseArtifact.path,
+      task,
+    }))
+    .sort((left, right) => compareNaturalId(left.task.id, right.task.id));
+  const tasks = records.map((record) => projectTask(record));
+  return {
+    data: input.tree
+      ? { tree: { ...projectPhase(phase), tasks }, progress }
+      : { phase: projectPhase(phase), progress, tasks },
+  };
+}
+
+const taskPriorityRank: Record<TaskModel["priority"], number> = {
+  max: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+};
+
+function compareNextRecords(left: TaskRecord, right: TaskRecord): number {
+  return (
+    taskPriorityRank[left.task.priority] -
+      taskPriorityRank[right.task.priority] ||
+    compareNaturalId(left.task.id, right.task.id) ||
+    compareRepositoryText(left.epicId, right.epicId) ||
+    compareNaturalId(left.phaseId, right.phaseId) ||
+    compareRepositoryText(left.filePath, right.filePath)
+  );
+}
+
+function nextQuery(
+  checked: CheckedRepositorySnapshot,
+  epicFilter: string | undefined,
+): unknown {
+  const winner = getTaskReadinessSummaries(checked)
+    .filter(
+      (summary) =>
+        summary.ready && (!epicFilter || summary.epicId === epicFilter),
+    )
+    .map(taskRecordFromSummary)
+    .reduce<TaskRecord | undefined>(
+      (selected, candidate) =>
+        !selected || compareNextRecords(candidate, selected) < 0
+          ? candidate
+          : selected,
+      undefined,
+    );
+  if (!winner) return { task: null };
+  const readiness: ReadinessProjection = { ready: true, reasons: [] };
+  return { task: projectTask(winner, readiness) };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Execute all query operations against the same complete T2E checked view. */
+export async function executeWorkflowQuery(
+  request: WorkflowQueryRequest,
+): Promise<WorkflowQueryExecution> {
+  try {
+    const checked = await checkRepositoryWithDiscovery(request.root);
+    if (!checked.result.ok) {
+      return {
+        kind: "invalid",
+        diagnostics: checked.result.diagnostics,
+      };
+    }
+    let data: unknown;
+    if (request.op === "query.list") {
+      data = listQuery(checked, checked.discovery, request.input);
+    } else if (request.op === "query.show") {
+      const result = showQuery(checked, checked.discovery, request.input);
+      if ("notFound" in result)
+        return { kind: "not-found", message: result.notFound };
+      data = result.data;
+    } else {
+      data = nextQuery(checked, request.input.epic);
+    }
+    return {
+      kind: "success",
+      data: Schema.decodeUnknownSync(Schema.JsonObject)(data),
+    };
+  } catch (error) {
+    return { kind: "failure", message: errorMessage(error) };
+  }
+}
+
+function record(value: Schema.Json): Schema.JsonObject | undefined {
+  const decoded = Schema.decodeUnknownResult(Schema.JsonObject)(value);
+  return Result.isSuccess(decoded) ? decoded.success : undefined;
+}
+
+function stringField(value: Schema.JsonObject, key: string): string {
+  const field = value[key];
+  return typeof field === "string" ? field : "";
+}
+
+function stringArray(value: Schema.JsonObject, key: string): readonly string[] {
+  const field = value[key];
+  return Array.isArray(field)
+    ? field.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function jsonScalar(value: Schema.Json): string {
+  if (typeof value === "string" || typeof value === "number")
+    return String(value);
+  if (typeof value === "boolean") return value ? "true" : "false";
+  return JSON.stringify(value) ?? "";
+}
+
+function numberField(value: Schema.JsonObject, key: string): number {
+  const field = value[key];
+  return typeof field === "number" ? field : 0;
+}
+
+function escapeTerminalControls(value: string): string {
+  return Array.from(value, (character) => {
+    const codePoint = character.codePointAt(0)!;
+    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)
+      ? `\\u${codePoint.toString(16).padStart(4, "0")}`
+      : character;
+  }).join("");
+}
+
+function humanTaskLine(task: Schema.JsonObject, indent = 0): string {
+  return `${" ".repeat(indent)}@task.${escapeTerminalControls(stringField(task, "epicId"))}.${escapeTerminalControls(stringField(task, "id"))} [${escapeTerminalControls(stringField(task, "status"))} ${escapeTerminalControls(stringField(task, "priority"))}] ${escapeTerminalControls(stringField(task, "title"))}`;
+}
+
+function humanReferenceLines(
+  task: Schema.JsonObject,
+  indent: number,
+): string[] {
+  const references = [
+    ["Parent", "parent"],
+    ["Blocked by", "blockedBy"],
+    ["Derived from", "derivesFrom"],
+    ["Satisfies", "satisfies"],
+  ] as const;
+  return references.flatMap(([label, key]) => {
+    const values = stringArray(task, key);
+    return values.length
+      ? [
+          `${" ".repeat(indent)}${label}: ${values.map(escapeTerminalControls).join(", ")}`,
+        ]
+      : [];
+  });
+}
+
+function humanEpicLine(epic: Schema.JsonObject): string {
+  return `@epic.${escapeTerminalControls(stringField(epic, "id"))} [${escapeTerminalControls(stringField(epic, "status"))}] ${escapeTerminalControls(stringField(epic, "title"))}`;
+}
+
+function humanPhaseLine(phase: Schema.JsonObject): string {
+  return `@phase.${escapeTerminalControls(stringField(phase, "epicId"))}.${escapeTerminalControls(stringField(phase, "id"))} ${escapeTerminalControls(stringField(phase, "title"))}`;
+}
+
+function progressHumanLine(
+  progress: Schema.JsonObject | undefined,
+): string | undefined {
+  if (!progress) return undefined;
+  const counts = record(progress.statusCounts as Schema.Json) ?? {};
+  const statuses = Object.entries(counts)
+    .sort(([left], [right]) => compareRepositoryText(left, right))
+    .map(([status, count]) => `${status}=${jsonScalar(count)}`)
+    .join(", ");
+  return `Progress: ${numberField(progress, "totalLeafTasks")} leaf tasks; ${numberField(progress, "unfinishedLeafTasks")} unfinished, ${numberField(progress, "finishedLeafTasks")} finished, ${numberField(progress, "tombstoneLeafTasks")} tombstones${statuses ? `; ${statuses}` : ""}`;
+}
+
+function renderTaskTree(task: Schema.JsonObject, indent: number): string[] {
+  const lines = [
+    humanTaskLine(task, indent),
+    ...humanReferenceLines(task, indent + 2),
+  ];
+  const children = task.children;
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      const childRecord = record(child);
+      if (childRecord) lines.push(...renderTaskTree(childRecord, indent + 2));
+    }
+  }
+  return lines;
+}
+
+/** Render the stable human argv view from the service's typed query data. */
+export function renderWorkflowQueryHuman(
+  request: WorkflowQueryRequest,
+  data: Schema.JsonObject,
+): string {
+  if (request.op === "query.list") {
+    const field = request.input.kind === "task" ? "tasks" : "epics";
+    const rows = data[field];
+    if (!Array.isArray(rows) || rows.length === 0) {
+      return request.input.kind === "task"
+        ? "No tasks found.\n"
+        : "No epics found.\n";
+    }
+    const lines = rows.flatMap((row) => {
+      const value = record(row);
+      if (!value) return [];
+      return request.input.kind === "task"
+        ? [humanTaskLine(value)]
+        : [humanEpicLine(value)];
+    });
+    return `${lines.join("\n")}\n`;
+  }
+
+  if (request.op === "query.next") {
+    const task = record(data.task as Schema.Json);
+    return task ? `${humanTaskLine(task)}\n` : "No ready tasks.\n";
+  }
+
+  const lines: string[] = [];
+  const task = record(data.task as Schema.Json);
+  const taskTree = record(data.tree as Schema.Json);
+  const epic = record(data.epic as Schema.Json);
+  const phase = record(data.phase as Schema.Json);
+  const tree = taskTree;
+  if (task && request.input.why) {
+    lines.push(humanTaskLine(task));
+    lines.push(...humanReferenceLines(task, 2));
+    const readiness = record(task.readiness as Schema.Json);
+    if (readiness) {
+      lines.push(`  Ready: ${readiness.ready ? "yes" : "no"}`);
+      const reasons = stringArray(readiness, "reasons");
+      if (reasons.length) lines.push(`  Reasons: ${reasons.join(", ")}`);
+      const blockers = stringArray(readiness, "unresolvedBlockers");
+      if (blockers.length)
+        lines.push(`  Unresolved blockers: ${blockers.join(", ")}`);
+    }
+  } else if (task) {
+    lines.push(humanTaskLine(task));
+    lines.push(...humanReferenceLines(task, 2));
+  } else if (tree && request.input.reference.startsWith("@task.")) {
+    lines.push(...renderTaskTree(tree, 0));
+  } else if (epic || (tree && "phases" in tree)) {
+    const epicValue = epic ?? tree;
+    if (epicValue) {
+      lines.push(humanEpicLine(epicValue));
+      lines.push(...humanReferenceLines(epicValue, 2));
+    }
+    const progress = progressHumanLine(record(data.progress as Schema.Json));
+    if (progress) lines.push(progress);
+    if (tree && Array.isArray(tree.phases)) {
+      for (const phaseValue of tree.phases) {
+        const phaseRecord = record(phaseValue);
+        if (!phaseRecord) continue;
+        lines.push(`  ${humanPhaseLine(phaseRecord)}`);
+        const tasks = phaseRecord.tasks;
+        if (Array.isArray(tasks)) {
+          for (const taskValue of tasks) {
+            const taskRecord = record(taskValue);
+            if (!taskRecord) continue;
+            lines.push(`    ${humanTaskLine(taskRecord)}`);
+            lines.push(...humanReferenceLines(taskRecord, 6));
+          }
+        }
+      }
+    }
+  } else if (phase || (tree && "kind" in tree)) {
+    const phaseValue = phase ?? tree;
+    if (phaseValue) lines.push(humanPhaseLine(phaseValue));
+    const progress = progressHumanLine(record(data.progress as Schema.Json));
+    if (progress) lines.push(progress);
+    if (request.input.tree) {
+      const tasks = tree?.tasks ?? data.tasks;
+      if (Array.isArray(tasks)) {
+        for (const taskValue of tasks) {
+          const taskRecord = record(taskValue);
+          if (!taskRecord) continue;
+          lines.push(`  ${humanTaskLine(taskRecord)}`);
+          lines.push(...humanReferenceLines(taskRecord, 4));
+        }
+      }
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}

@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { Result, Schema } from "effect";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
+import { executeWorkflowQuery } from "./workflow-query-service.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -18,9 +19,59 @@ const WorkflowCheckRequestSchema = Schema.Struct({
   requestId: Schema.optionalKey(Schema.String),
 });
 
+const WorkflowQueryListRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.list"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    kind: Schema.Literals(["task", "epic"]),
+    text: Schema.optionalKey(Schema.String),
+    status: Schema.optionalKey(Schema.String),
+    epic: Schema.optionalKey(Schema.String),
+    phase: Schema.optionalKey(Schema.String),
+    assignee: Schema.optionalKey(Schema.String),
+    priority: Schema.optionalKey(Schema.String),
+    label: Schema.optionalKey(Schema.String),
+    ready: Schema.optionalKey(Schema.Boolean),
+    blocked: Schema.optionalKey(Schema.Boolean),
+  }),
+});
+
+const WorkflowQueryShowRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.show"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    reference: Schema.NonEmptyString,
+    tree: Schema.optionalKey(Schema.Boolean),
+    why: Schema.optionalKey(Schema.Boolean),
+  }),
+});
+
+const WorkflowQueryNextRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.next"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    epic: Schema.optionalKey(Schema.String),
+  }),
+});
+
 /** Request variants are added here as their application routes are integrated. */
-export const WorkflowRequestSchema = Schema.Union([WorkflowCheckRequestSchema]);
+export const WorkflowRequestSchema = Schema.Union([
+  WorkflowCheckRequestSchema,
+  WorkflowQueryListRequestSchema,
+  WorkflowQueryShowRequestSchema,
+  WorkflowQueryNextRequestSchema,
+]);
 export type WorkflowRequest = typeof WorkflowRequestSchema.Type;
+export type WorkflowQueryRequest = Extract<
+  WorkflowRequest,
+  { readonly op: "query.list" | "query.show" | "query.next" }
+>;
 
 const CheckDataSchema = Schema.Struct({
   diagnostics: Schema.Array(RepositoryDiagnosticSchema),
@@ -51,8 +102,37 @@ const WorkflowErrorSchema = Schema.Struct({
     "UNSUPPORTED_VERSION",
     "UNSUPPORTED_OPERATION",
     "CHECK_FAILED",
+    "QUERY_FAILED",
+    "QUERY_NOT_FOUND",
   ]),
   message: Schema.String,
+});
+
+const WorkflowQuerySuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literals(["query.list", "query.show", "query.next"]),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: Schema.JsonObject,
+});
+
+const WorkflowQueryInvalidSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literals(["query.list", "query.show", "query.next"]),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  data: CheckDataSchema,
+});
+
+const WorkflowQueryErrorResponseSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literals(["query.list", "query.show", "query.next"]),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
 });
 
 const WorkflowErrorResponseSchema = Schema.Struct({
@@ -68,9 +148,16 @@ const WorkflowErrorResponseSchema = Schema.Struct({
 export const WorkflowResultSchema = Schema.Union([
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
+  WorkflowQuerySuccessSchema,
+  WorkflowQueryInvalidSchema,
+  WorkflowQueryErrorResponseSchema,
   WorkflowErrorResponseSchema,
 ]);
 export type WorkflowResult = typeof WorkflowResultSchema.Type;
+export type WorkflowQueryResult = Extract<
+  WorkflowResult,
+  { readonly op: "query.list" | "query.show" | "query.next" }
+>;
 
 export interface WorkflowApplicationService {
   readonly execute: (request: WorkflowRequest) => Promise<WorkflowResult>;
@@ -91,7 +178,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Application behavior for the implemented workflow check operation. */
+/** Shared application behavior for checked repository queries and checks. */
 export const workflowApplicationService: WorkflowApplicationService = {
   async execute(request) {
     const root = resolve(request.root);
@@ -100,6 +187,54 @@ export const workflowApplicationService: WorkflowApplicationService = {
       op: "check" as const,
       root,
     };
+    if (request.op !== "check") {
+      try {
+        const query = await executeWorkflowQuery({ ...request, root });
+        if (query.kind === "invalid") {
+          return checkedWorkflowResult({
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: false,
+            data: { diagnostics: query.diagnostics },
+          });
+        }
+        if (query.kind === "not-found") {
+          return checkedWorkflowResult({
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: false,
+            error: { code: "QUERY_NOT_FOUND", message: query.message },
+          });
+        }
+        if (query.kind === "failure") {
+          return checkedWorkflowResult({
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: false,
+            error: { code: "QUERY_FAILED", message: query.message },
+          });
+        }
+        return checkedWorkflowResult({
+          ...envelope,
+          op: request.op,
+          ...requestIdFields(request.requestId),
+          ok: true,
+          data: query.data,
+        });
+      } catch (error) {
+        return checkedWorkflowResult({
+          ...envelope,
+          op: request.op,
+          ...requestIdFields(request.requestId),
+          ok: false,
+          error: { code: "QUERY_FAILED", message: errorMessage(error) },
+        });
+      }
+    }
+
     try {
       const checked = await checkRepositoryWithDiscovery(root);
       const data = { diagnostics: checked.result.diagnostics };
@@ -225,7 +360,12 @@ export async function runWorkflowJsonProtocol(
     return { response, exitCode: protocolFailureExitCode(response) };
   }
 
-  if (value.op !== "check") {
+  if (
+    value.op !== "check" &&
+    value.op !== "query.list" &&
+    value.op !== "query.show" &&
+    value.op !== "query.next"
+  ) {
     const response = protocolFailure(
       "UNSUPPORTED_OPERATION",
       `Operation ${value.op} is not available in this release stage.`,
@@ -238,7 +378,9 @@ export async function runWorkflowJsonProtocol(
   if (Result.isFailure(decoded)) {
     const response = protocolFailure(
       "INVALID_REQUEST",
-      "Request does not match the check operation schema.",
+      value.op === "check"
+        ? "Request does not match the check operation schema."
+        : `Request does not match the ${value.op} operation schema.`,
       value,
     );
     return { response, exitCode: protocolFailureExitCode(response) };
@@ -254,11 +396,13 @@ export async function runWorkflowJsonProtocol(
     };
   } catch (error) {
     const metadata = requestMetadata(decoded.success);
+    const code =
+      decoded.success.op === "check" ? "CHECK_FAILED" : "QUERY_FAILED";
     const response = checkedWorkflowResult({
       version: 1,
       ...metadata,
       ok: false,
-      error: { code: "CHECK_FAILED", message: errorMessage(error) },
+      error: { code, message: errorMessage(error) },
     });
     return { response, exitCode: 1 };
   }
