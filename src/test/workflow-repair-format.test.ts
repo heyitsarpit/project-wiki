@@ -118,3 +118,84 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
     "preview keeps authored Markdown bytes intact",
   );
 });
+
+test("format repair diagnostics retain Spec and workflow source offsets", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-format-source-spans-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const validSpec = await readFile(
+    fixture("input/actor-lifecycle.spec"),
+    "utf8",
+  );
+  const specLine = "unexpectedRoot retained source range";
+  const specSource = `${validSpec}${validSpec.endsWith("\n") ? "" : "\n"}${specLine}\n`;
+  const phaseLine = "            UNKNOWN retained workflow range";
+  const phaseSource = [
+    "phase P1",
+    "    title Foundation",
+    "    tasks",
+    "        T1",
+    "            title Broken admission",
+    "            status open",
+    "            priority high",
+    phaseLine,
+    "",
+  ].join("\n");
+  for (const [path, source] of [
+    ["specs/Actor.spec", specSource],
+    ["workflow/tasks/Build/P1.task", phaseSource],
+  ] as const) {
+    const target = join(root, path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, source, "utf8");
+  }
+
+  const error = await formatWorkflowRepository(root, { write: false }).then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+  assert.ok(error instanceof Error);
+  const diagnostics = Reflect.get(error, "diagnostics");
+  assert.ok(Array.isArray(diagnostics));
+
+  for (const expected of [
+    {
+      path: "specs/Actor.spec",
+      source: specSource,
+      line: specLine,
+      code: "UNKNOWN_TOP_LEVEL",
+    },
+    {
+      path: "workflow/tasks/Build/P1.task",
+      source: phaseSource,
+      line: phaseLine,
+      code: "UNKNOWN_TASK_FIELD",
+    },
+  ]) {
+    const diagnostic: unknown = diagnostics.find((item: unknown) => {
+      if (typeof item !== "object" || item === null) return false;
+      return (
+        Reflect.get(item, "filePath") === expected.path &&
+        Reflect.get(item, "code") === expected.code
+      );
+    });
+    assert.ok(
+      typeof diagnostic === "object" && diagnostic !== null,
+      JSON.stringify(diagnostics),
+    );
+    const start = expected.source.indexOf(expected.line);
+    assert.equal(Reflect.get(diagnostic, "filePath"), expected.path);
+    assert.equal(
+      Reflect.get(diagnostic, "line"),
+      expected.source.slice(0, start).split("\n").length,
+    );
+    assert.equal(Reflect.get(diagnostic, "start"), start);
+    assert.equal(Reflect.get(diagnostic, "end"), start + expected.line.length);
+    assert.equal(
+      expected.source.slice(
+        Reflect.get(diagnostic, "start") as number,
+        Reflect.get(diagnostic, "end") as number,
+      ),
+      expected.line,
+    );
+  }
+});

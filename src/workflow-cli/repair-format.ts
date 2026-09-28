@@ -40,6 +40,8 @@ export interface WorkflowFormatDiagnostic {
   readonly filePath: string;
   readonly line: number;
   readonly message: string;
+  readonly start?: number;
+  readonly end?: number;
 }
 
 export interface WorkflowFormatResult {
@@ -76,19 +78,23 @@ function formatDiagnostics(
     }));
   }
   if (error instanceof SpecValidationError) {
-    return error.diagnostics.map(({ code, line, message }) => ({
+    return error.diagnostics.map(({ code, line, message, start, end }) => ({
       code,
       filePath,
       line,
       message,
+      ...(start === undefined ? {} : { start }),
+      ...(end === undefined ? {} : { end }),
     }));
   }
   if (error instanceof WorkflowArtifactFormatError) {
-    return error.diagnostics.map(({ code, line, message }) => ({
+    return error.diagnostics.map(({ code, line, message, start, end }) => ({
       code,
       filePath,
       line,
       message,
+      ...(start === undefined ? {} : { start }),
+      ...(end === undefined ? {} : { end }),
     }));
   }
   return [
@@ -185,6 +191,13 @@ function diagnosticText(
     .join("\n");
 }
 
+export class WorkflowFormatError extends Error {
+  constructor(readonly diagnostics: readonly WorkflowFormatDiagnostic[]) {
+    super(diagnosticText(diagnostics));
+    this.name = "WorkflowFormatError";
+  }
+}
+
 async function formatRepositoryUnlocked(
   rootDirectory: string,
   options: {
@@ -205,7 +218,7 @@ async function formatRepositoryUnlocked(
   );
   const diagnostics = candidates.flatMap((candidate) => candidate.diagnostics);
   if (diagnostics.length > 0) {
-    throw new Error(diagnosticText(diagnostics));
+    throw new WorkflowFormatError(diagnostics);
   }
 
   const selectedPath =
