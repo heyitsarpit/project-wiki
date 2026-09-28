@@ -449,6 +449,13 @@ suite("Workflow language support", () => {
       "        must supersede the first requirement",
       "        supersedes [@R1]",
       "",
+      "tests",
+      "    T1  Local test target",
+      "",
+      "coverage",
+      "    @R1",
+      "        proven_by [@T1]",
+      "",
     ].join("\n");
 
     try {
@@ -588,6 +595,30 @@ suite("Workflow language support", () => {
           offset,
           specUri,
           5,
+          4,
+          6,
+        );
+      }
+      for (let offset = 0; offset < "@R1".length; offset += 1) {
+        await assertDefinition(
+          specDocument,
+          "    @R1",
+          "@R1",
+          offset,
+          specUri,
+          5,
+          4,
+          6,
+        );
+      }
+      for (let offset = 0; offset < "@T1".length; offset += 1) {
+        await assertDefinition(
+          specDocument,
+          "proven_by [@T1]",
+          "@T1",
+          offset,
+          specUri,
+          14,
           4,
           6,
         );

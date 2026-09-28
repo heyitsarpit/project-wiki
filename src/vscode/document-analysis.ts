@@ -384,9 +384,52 @@ function workflowReferences(
   return references.map(({ value, line }) => ({ value, line }));
 }
 
+function coverageReferenceLine(
+  model: SpecModel,
+  line: number,
+  field: string,
+  value: string,
+): number | undefined {
+  if (
+    field !== "enforced_by" &&
+    field !== "proven_by" &&
+    field !== "open_by"
+  ) {
+    return undefined;
+  }
+
+  const context: ReferenceContext = {
+    artifactKind: "spec",
+    artifactId: model.name,
+  };
+  const coverage = model.roots.find(
+    (node) => node.content.trim() === "coverage",
+  );
+  const row = coverage?.children.find((node) => node.line === line);
+  const fieldNode = row?.children.find((node) => {
+    const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(
+      node.content,
+    );
+    if (!match || match[1] !== field) return false;
+    const references =
+      field === "enforced_by"
+        ? (parseReferenceArrayPrefix(match[2] ?? "", context)?.references ?? [])
+        : (parseReferenceArray(match[2] ?? "", context) ?? []);
+    return references.some((reference) => reference.target === value);
+  });
+  return fieldNode?.line;
+}
+
 function specReferenceLines(model: SpecModel): AdmittedReference[] {
   const references: AdmittedReference[] = model.references.map(
-    ({ target: value, line, field }) => ({ value, line, field }),
+    ({ target: value, line, field }) => ({
+      value,
+      line:
+        field === undefined
+          ? line
+          : (coverageReferenceLine(model, line, field, value) ?? line),
+      field,
+    }),
   );
   const derivedTargets = new Set(model.header.derivesFrom);
   for (const root of model.roots) {
