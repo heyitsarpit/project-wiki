@@ -410,15 +410,23 @@ export async function createArtifact(
         };
       } else {
         const parsed = analyzeEpicArtifact(source, path);
-        if (parsed.model.id && parsed.model.id !== id) {
+        const identityMismatch = parsed.diagnostics.find(
+          ({ code }) => code === "EPIC_ID_PATH_MISMATCH",
+        );
+        if (identityMismatch) {
           throw new CreateRefusal(undefined, [
-            createIdentityMismatchDiagnostic(
-              "Epic",
-              path,
-              id,
-              parsed.model.id,
-              parsed.model.line,
-            ),
+            {
+              code: identityMismatch.code,
+              filePath: path,
+              line: identityMismatch.line,
+              message: identityMismatch.message,
+              ...(identityMismatch.start === undefined
+                ? {}
+                : { start: identityMismatch.start }),
+              ...(identityMismatch.end === undefined
+                ? {}
+                : { end: identityMismatch.end }),
+            },
           ]);
         }
         content = parsed.diagnostics.length === 0 ? parsed.formatted! : source;
