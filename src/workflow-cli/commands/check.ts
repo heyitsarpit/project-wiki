@@ -71,14 +71,7 @@ function checkHandler(
       onSuccess: (check) => {
         const response = validateWorkflowResult(check);
         if ("error" in response) {
-          if (options.json) {
-            writeWorkflowResult(response, {
-              json: true,
-              human: "",
-            });
-          } else {
-            process.stderr.write(`${response.error.message}\n`);
-          }
+          process.stderr.write(`${response.error.message}\n`);
           state.exitCode = 1;
           return;
         }
@@ -91,7 +84,15 @@ function checkHandler(
               )
               .join("\n")}\n`
           : "Repository is valid.\n";
-        writeWorkflowResult(response, { json: options.json, human });
+        writeWorkflowResult(
+          {
+            ok: response.ok,
+            command: "check",
+            root: response.root,
+            diagnostics,
+          },
+          { json: options.json, human },
+        );
         state.exitCode = response.ok ? 0 : 1;
       },
     }),

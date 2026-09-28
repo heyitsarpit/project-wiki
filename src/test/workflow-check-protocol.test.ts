@@ -8,7 +8,7 @@ import test from "node:test";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
-test("workflow check JSON emits the versioned check result envelope", async (t) => {
+test("workflow check --json preserves the legacy argv result shape", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "spec.index"), "", "utf8");
@@ -22,15 +22,14 @@ test("workflow check JSON emits the versioned check result envelope", async (t) 
   assert.equal(result.status, 0);
   assert.equal(result.stderr, "");
   assert.deepEqual(JSON.parse(result.stdout), {
-    version: 1,
-    op: "check",
-    root,
     ok: true,
-    data: { diagnostics: [] },
+    command: "check",
+    root,
+    diagnostics: [],
   });
 });
 
-test("explicit JSON stdin check matches the argv check result", async (t) => {
+test("explicit JSON stdin uses the versioned envelope for the same check", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, "spec.index"), "", "utf8");
@@ -49,7 +48,19 @@ test("explicit JSON stdin check matches the argv check result", async (t) => {
   assert.equal(argv.status, 0);
   assert.equal(stdin.status, 0);
   assert.equal(stdin.stderr, "");
-  assert.equal(stdin.stdout, argv.stdout);
+  assert.deepEqual(JSON.parse(argv.stdout), {
+    ok: true,
+    command: "check",
+    root,
+    diagnostics: [],
+  });
+  assert.deepEqual(JSON.parse(stdin.stdout), {
+    version: 1,
+    op: "check",
+    root,
+    ok: true,
+    data: { diagnostics: [] },
+  });
 });
 
 test("JSON check transports agree on invalid repositories and handled failures", async (t) => {
@@ -70,9 +81,44 @@ test("JSON check transports agree on invalid repositories and handled failures",
 
     assert.equal(argv.status, 1);
     assert.equal(stdin.status, 1);
-    assert.equal(stdin.stderr, "");
-    assert.equal(stdin.stdout, argv.stdout);
-    assert.equal(JSON.parse(stdin.stdout).root, checkRoot);
+    if (checkRoot === root) {
+      assert.equal(argv.stderr, "");
+      assert.equal(stdin.stderr, "");
+      const argvResult = JSON.parse(argv.stdout) as {
+        readonly ok: boolean;
+        readonly command: string;
+        readonly root: string;
+        readonly diagnostics: readonly { readonly code: string }[];
+      };
+      const stdinResult = JSON.parse(stdin.stdout) as {
+        readonly version: number;
+        readonly op: string;
+        readonly root: string;
+        readonly ok: boolean;
+        readonly data: {
+          readonly diagnostics: readonly { readonly code: string }[];
+        };
+      };
+      assert.equal(argvResult.command, "check");
+      assert.equal(argvResult.root, checkRoot);
+      assert.equal(stdinResult.root, checkRoot);
+      assert.equal(stdinResult.ok, argvResult.ok);
+      assert.deepEqual(stdinResult.data.diagnostics, argvResult.diagnostics);
+    } else {
+      assert.equal(argv.stdout, "");
+      assert.match(argv.stderr, new RegExp(checkRoot));
+      assert.equal(stdin.stderr, "");
+      assert.deepEqual(JSON.parse(stdin.stdout), {
+        version: 1,
+        op: "check",
+        root: checkRoot,
+        ok: false,
+        error: {
+          code: "CHECK_FAILED",
+          message: `Repository root does not exist: ${checkRoot}`,
+        },
+      });
+    }
   }
 });
 

@@ -54,7 +54,7 @@ export const migrateRepairUsage =
 
 /** Write one command result according to the shared human or JSON stdout contract. */
 export function writeWorkflowResult(
-  result: WorkflowCommandResult | { readonly ok: boolean },
+  result: WorkflowCommandResult,
   options: { readonly json: boolean; readonly human: string },
 ): void {
   process.stdout.write(

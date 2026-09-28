@@ -217,13 +217,7 @@ async function migrationOracle(
 function checkOutput(root: string): CliOutput {
   return {
     status: 0,
-    stdout: `${JSON.stringify({
-      version: 1,
-      op: "check",
-      root,
-      ok: true,
-      data: { diagnostics: [] },
-    })}\n`,
+    stdout: `${JSON.stringify({ ok: true, command: "check", root, diagnostics: [] })}\n`,
     stderr: "",
   };
 }

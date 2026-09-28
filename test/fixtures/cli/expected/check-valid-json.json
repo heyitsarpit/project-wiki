@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "{\"version\":1,\"op\":\"check\",\"root\":\"$ROOT\",\"ok\":true,\"data\":{\"diagnostics\":[]}}\n",
+  "stdout": "{\"ok\":true,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[]}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }
