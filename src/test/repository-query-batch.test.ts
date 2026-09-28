@@ -12,7 +12,12 @@ import {
   freezeCheckedRepositoryValue,
   readCheckedRepositorySnapshot,
 } from "../checked-repository.js";
-import { getTaskReadinessSummaries } from "../repository-graph.js";
+import {
+  getEpicProgressDetail,
+  getPhaseProgressDetail,
+  getTaskReadinessDetail,
+  getTaskReadinessSummaries,
+} from "../repository-graph.js";
 import type { CheckedRepositorySnapshot } from "../checked-repository.js";
 
 async function withRepository(t: test.TestContext): Promise<string> {
@@ -180,6 +185,54 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
       );
       return true;
     },
+  );
+});
+
+test("checked readiness and progress helpers share one query index per snapshot", async (t) => {
+  const root = await withRepository(t);
+  await writeFileAt(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  await writeFileAt(
+    root,
+    "workflow/tasks/Demo/P1.task",
+    "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
+  );
+  await writeFileAt(root, "spec.index", "");
+  const checked = await checkRepositoryWithDiscovery(root);
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
+  );
+
+  const instrumentation = instrumentGraphOperations();
+  try {
+    const summaries = getTaskReadinessSummaries(checked, "2026-09-27");
+    const detail = getTaskReadinessDetail(checked, "Demo", "T1", "2026-09-27");
+    const epicProgress = getEpicProgressDetail(checked, "Demo");
+    const phaseProgress = getPhaseProgressDetail(checked, "Demo", "P1");
+
+    assert.equal(summaries.length, 1);
+    assert.equal(detail?.ready, true);
+    assert.deepEqual(epicProgress, {
+      totalLeafTasks: 1,
+      unfinishedLeafTasks: 1,
+      finishedLeafTasks: 0,
+      tombstoneLeafTasks: 0,
+      statusCounts: { open: 1 },
+    });
+    assert.deepEqual(phaseProgress, epicProgress);
+  } finally {
+    instrumentation.restore();
+  }
+
+  assert.equal(
+    instrumentation.counts.flatMapCalls,
+    1,
+    "one checked snapshot builds one reusable graph/query index",
   );
 });
 
