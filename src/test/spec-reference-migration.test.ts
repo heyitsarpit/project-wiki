@@ -211,6 +211,32 @@ test("one-time migration uses bare local references and preserves existing mixed
   }
 });
 
+test("migration writes through the checked repository mutation lifecycle", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "spec-reference-migration-lifecycle-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const input = await readFile(inputFixture, "utf8");
+  await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+
+  const stages: string[] = [];
+  const result = await migrateSpecReferences(root, {
+    mutationObserver: { onStage: (stage) => stages.push(stage) },
+  });
+
+  assert.equal(result.written, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ]);
+});
+
 test("migration aborts if a new reference candidate appears at the staged snapshot boundary", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "spec-reference-migration-inventory-race-"),
