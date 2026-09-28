@@ -88,7 +88,7 @@ async function repository(t: test.TestContext) {
     "            title Task hover target.",
     "            status done",
     "            priority max",
-    "            description Preserve the full task target content.",
+    "            description Preserve the full task target content with a raw ``` marker.",
     "",
   ].join("\n");
   await Promise.all([
@@ -247,6 +247,8 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
       reference: "@R2",
       content: "R2 Local spec target.",
       additional: "Preserve the full local target content.",
+      targetPath: "specs/Origin.spec",
+      targetLine: 8,
     },
     {
       path: "specs/Origin.spec",
@@ -254,6 +256,8 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
       reference: "@spec.Target.R3",
       content: "R3 Qualified spec target.",
       additional: "Preserve the full qualified target content.",
+      targetPath: "specs/Target.spec",
+      targetLine: 6,
     },
     {
       path: "workflow/tasks/RebuildWorkflow/P1.task",
@@ -261,20 +265,26 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
       reference: "@plan.RebuildWorkflow.O1",
       content: "O1 Stable plan target.",
       additional: "Preserve the full plan target content.",
+      targetPath: "workflow/plans/RebuildWorkflow.plan",
+      targetLine: 7,
     },
     {
       path: "workflow/tasks/RebuildWorkflow/P1.task",
       source: phase,
       reference: "@T2",
       content: "title Task hover target.",
-      additional: "Preserve the full task target content.",
+      additional: "Preserve the full task target content",
+      targetPath: "workflow/tasks/RebuildWorkflow/P1.task",
+      targetLine: 11,
     },
     {
       path: "workflow/tasks/RebuildWorkflow/P1.task",
       source: phase,
       reference: "@task.RebuildWorkflow.T2",
       content: "title Task hover target.",
-      additional: "Preserve the full task target content.",
+      additional: "Preserve the full task target content",
+      targetPath: "workflow/tasks/RebuildWorkflow/P1.task",
+      targetLine: 11,
     },
   ];
 
@@ -283,8 +293,21 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
     const content = hoverText(result);
     assert.deepEqual(result?.range, rangeFor(item.source, item.reference));
     assert.ok(content);
+    assert.ok(
+      content.startsWith(`**${item.targetPath}:${item.targetLine}**\n\n`),
+      `${item.reference} hover: ${content}`,
+    );
+    assert.ok(
+      content.includes(
+        item.reference === "@T2" ? "````code-spec\n" : "```code-spec\n",
+      ),
+    );
     assert.ok(content.includes(item.content));
     assert.ok(content.includes(item.additional));
+    if (item.reference === "@T2") {
+      assert.ok(content.includes("raw ``` marker"));
+      assert.ok(content.endsWith("\n````"));
+    }
   }
 
   const missing = await hover("specs/Origin.spec", origin, "@R999");
@@ -332,5 +355,61 @@ test("enum hovers expose exact approved status and urgency help at value ranges"
     const result = await hover(item.path, item.source, item.value);
     assert.deepEqual(result?.range, rangeFor(item.source, item.value));
     assert.equal(hoverText(result), item.expected);
+  }
+});
+
+test("free-form plan and epic statuses explain their open-ended values", async (t) => {
+  const { root, shared, services } = await repository(t);
+  const cases = [
+    {
+      path: "workflow/plans/RebuildWorkflow.plan",
+      source: [
+        "plan RebuildWorkflow",
+        "    title Rebuild workflow",
+        "    status active",
+        "    goal",
+        "        Keep workflow artifacts readable.",
+        "",
+      ].join("\n"),
+      label: "Plan",
+    },
+    {
+      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      source: [
+        "epic RebuildWorkflow",
+        "    title Rebuild workflow",
+        "    status active",
+        "",
+      ].join("\n"),
+      label: "Epic",
+    },
+  ];
+  const expectedConstraint =
+    "Status is non-empty text. The model does not define a finite list of status values.";
+
+  for (const item of cases) {
+    const uri = pathToFileURL(join(root, item.path));
+    const document = shared.workspace.LangiumDocumentFactory.fromString(
+      item.source,
+      URI.parse(uri.toString()),
+    );
+    for (const token of ["status", "active"]) {
+      const result = await services.lsp.HoverProvider?.getHoverContent(
+        document,
+        {
+          textDocument: { uri: uri.toString() },
+          position: positionOf(item.source, token),
+        },
+      );
+      const content = hoverText(result);
+      assert.ok(content);
+      assert.ok(content.includes(`${item.label} status`));
+      assert.ok(content.includes(expectedConstraint));
+      assert.ok(content.includes("Current value: `active`."));
+      assert.deepEqual(result?.range, {
+        start: { line: 2, character: 4 },
+        end: { line: 2, character: 17 },
+      });
+    }
   }
 });

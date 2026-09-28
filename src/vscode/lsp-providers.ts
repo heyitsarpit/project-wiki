@@ -27,6 +27,11 @@ import {
   resolveWorkflowDefinitionFromAnalysis,
   resolveWorkflowHoverFromAnalysis,
 } from "./definition.js";
+import { formatDefinitionHover } from "./hover-format.js";
+import {
+  formatOpenEndedStatusHover,
+  openEndedStatusHoverFieldAt,
+} from "./hover-values.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
 import {
   workflowSpecIndexDocumentNotification,
@@ -88,15 +93,6 @@ async function analysisForDocument(
   return (await analysisContextForDocument(services, document))?.analysis;
 }
 
-function referenceContentMarkup(content: string): string {
-  const longestBacktickRun = Math.max(
-    0,
-    ...Array.from(content.matchAll(/`+/g), ([run]) => run.length),
-  );
-  const fence = "`".repeat(Math.max(3, longestBacktickRun + 1));
-  return `${fence}text\n${content}\n${fence}`;
-}
-
 export class WorkflowHoverProvider implements HoverProvider {
   constructor(private readonly services: LangiumServices) {}
 
@@ -107,7 +103,25 @@ export class WorkflowHoverProvider implements HoverProvider {
     const context = await analysisContextForDocument(this.services, document);
     if (!context) return undefined;
     const symbol = context.analysis.hoverAt(params.position);
-    if (!symbol) return undefined;
+    if (!symbol) {
+      const status = openEndedStatusHoverFieldAt(
+        context.analysis,
+        params.position,
+      );
+      if (!status) return undefined;
+      return {
+        contents: {
+          kind: MarkupKind.Markdown,
+          value: formatOpenEndedStatusHover(status.artifact, status.value),
+        },
+        range: Range.create(
+          status.range.start.line,
+          status.range.start.character,
+          status.range.end.line,
+          status.range.end.character,
+        ),
+      };
+    }
 
     let kind: MarkupKind = MarkupKind.PlainText;
     let value = symbol.value;
@@ -128,7 +142,11 @@ export class WorkflowHoverProvider implements HoverProvider {
         );
         if (!target) return undefined;
         kind = MarkupKind.Markdown;
-        value = referenceContentMarkup(target.content);
+        value = formatDefinitionHover(
+          target.definition.path,
+          target.definition.line,
+          target.content,
+        );
       } catch {
         return undefined;
       }
