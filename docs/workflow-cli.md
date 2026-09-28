@@ -54,6 +54,14 @@ generally exit 1, and a successful read or write exits 0.
 containers; they do not perform a default operation. The `repair format`
 command requires an explicit mode.
 
+Formatter continuations carry parser cues without a visible marker. Trailing separator
+whitespace before a same-indent continuation marks a soft word wrap and is preserved as
+parser data. An exactly 100-column line followed by a continuation indented one column
+deeper marks a hard token split; that one-column-deeper layout is reserved for token
+splits. Use a same-indent uncued continuation for an authored hard line break. Blank
+lines preserve paragraphs. Trailing spaces are intentional parser data and must survive
+whitespace cleanup.
+
 ## Output JSON and typed stdin protocol
 
 These are two separate interfaces:

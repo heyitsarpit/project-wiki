@@ -42,6 +42,14 @@ trailing backslash marker. Blank lines preserve paragraph breaks. Indentation de
 four spaces; `--indent-width` accepts `2` or `4`. Formatting does not repair semantic
 errors.
 
+Continuation cues distinguish wrapping from authored line breaks: trailing separator
+whitespace before a same-indent continuation marks a soft word wrap and is preserved as
+parser data. An exactly 100-column line followed by a continuation indented one column
+deeper marks a hard token split; that one-column-deeper layout is reserved for token
+splits. Use a same-indent uncued continuation for an authored hard line break. Blank lines
+preserve paragraphs. Trailing spaces are intentional parser data and must survive
+whitespace cleanup.
+
 ## Transaction recovery
 
 File transactions attempt best-effort rollback when a commit failure is caught. They
