@@ -689,6 +689,19 @@ suite("Workflow language support", () => {
     try {
       const grammar = await registry.loadGrammar("source.workflow-artifact");
       assert.ok(grammar);
+      const formattedLine = "source **Scope:** _scope_ `scope`";
+      const formattedTokens = grammar.tokenizeLine(formattedLine, null).tokens;
+      for (const [text, scope] of [
+        ["Scope:", "markup.bold.markdown"],
+        ["_scope_", "markup.italic.markdown"],
+        ["`scope`", "markup.inline.raw.string.markdown"],
+      ]) {
+        const start = formattedLine.indexOf(text);
+        const token = formattedTokens.find(
+          ({ startIndex, endIndex }) => start >= startIndex && start < endIndex,
+        );
+        assert.ok(token?.scopes.includes(scope), `${text} should use ${scope}`);
+      }
       const source = await readFile(
         path.join(repositoryRoot, "test/fixtures/vscode/input/textmate.spec"),
         "utf8",
@@ -813,15 +826,15 @@ suite("Workflow language support", () => {
         textMateRules: [
           {
             scope:
-              "entity.name.identifier.workflow, entity.name.section.workflow, markup.heading.title.workflow",
+              "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow, markup.bold.markdown",
             settings: { fontStyle: "bold" },
           },
           {
-            scope: "variable.other.reference.workflow",
-            settings: { fontStyle: "normal" },
+            scope: "markup.italic.markdown",
+            settings: { fontStyle: "italic" },
           },
           {
-            scope: "comment.other.attribute.workflow",
+            scope: "variable.other.reference.workflow",
             settings: { fontStyle: "normal" },
           },
         ],
@@ -860,8 +873,19 @@ suite("Workflow language support", () => {
     );
     assert.equal(
       repository.field.beginCaptures["2"].name,
-      "comment.other.attribute.workflow",
+      "string.unquoted.attribute.workflow",
     );
+    for (const rule of [
+      "status-field",
+      "priority-field",
+      "title-value",
+      "multiline-block",
+    ]) {
+      const capture =
+        repository[rule].captures?.["2"] ??
+        repository[rule].beginCaptures?.["2"];
+      assert.equal(capture.name, "string.unquoted.attribute.workflow");
+    }
     assert.equal(
       repository["status-field"].captures["4"].name,
       "constant.language.status.workflow",
@@ -872,7 +896,7 @@ suite("Workflow language support", () => {
     );
     assert.equal(
       repository["title-value"].captures["4"].name,
-      "markup.heading.title.workflow",
+      "entity.name.function.title.workflow",
     );
     assert.equal(
       repository.reference.name,

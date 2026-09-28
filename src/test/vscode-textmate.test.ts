@@ -96,7 +96,13 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
     grammarDefinition.repository?.["inline-prose"]?.patterns?.map(
       ({ include }) => include,
     ),
-    ["text.html.markdown#escape", "text.html.markdown#raw", "#reference"],
+    [
+      "text.html.markdown#escape",
+      "text.html.markdown#raw",
+      "text.html.markdown#bold",
+      "text.html.markdown#italic",
+      "#reference",
+    ],
   );
   const rawGrammar = parseRawGrammar(grammarText, grammarPath);
   const markdownGrammar = parseRawGrammar(
@@ -119,6 +125,32 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
 
   const grammar = await registry.loadGrammar("source.workflow-artifact");
   assert.ok(grammar);
+
+  const formatted = "source **Scope:** _scope_ `scope`";
+  const formattedTokens = grammar.tokenizeLine(formatted, null).tokens;
+  for (const [text, scope] of [
+    ["Scope:", "markup.bold.markdown"],
+    ["scope", "markup.italic.markdown"],
+    ["`scope`", "markup.inline.raw.string.markdown"],
+  ] as const) {
+    const start = formatted.indexOf(text);
+    const token = formattedTokens.find(
+      ({ startIndex, endIndex }) => start >= startIndex && start < endIndex,
+    );
+    assert.ok(token?.scopes.includes(scope), `${text} should include ${scope}`);
+  }
+  for (const key of ["satisfies", "derives_from"]) {
+    const line = `${key} [@plan.RebuildWorkflow.O1]`;
+    const keyToken: TokenSpan | undefined = grammar
+      .tokenizeLine(line, null)
+      .tokens.find(
+        ({ startIndex, endIndex }) => startIndex === 0 && endIndex > 0,
+      );
+    assert.ok(
+      keyToken?.scopes.includes("string.unquoted.attribute.workflow"),
+      `${key} should use the theme's default string foreground scope`,
+    );
+  }
 
   for (const priority of ["low", "medium", "high", "max", "P0"]) {
     const line = `            priority ${priority}`;

@@ -28,6 +28,7 @@ interface TextMateGrammar {
           Record<string, { readonly name?: string }>
         >;
         readonly contentName?: string;
+        readonly patterns?: readonly { readonly include?: string }[];
       }
     >
   >;
@@ -51,15 +52,15 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
       textMateRules: [
         {
           scope:
-            "entity.name.identifier.workflow, entity.name.section.workflow, markup.heading.title.workflow",
+            "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow, markup.bold.markdown",
           settings: { fontStyle: "bold" },
         },
         {
-          scope: "variable.other.reference.workflow",
-          settings: { fontStyle: "normal" },
+          scope: "markup.italic.markdown",
+          settings: { fontStyle: "italic" },
         },
         {
-          scope: "comment.other.attribute.workflow",
+          scope: "variable.other.reference.workflow",
           settings: { fontStyle: "normal" },
         },
       ],
@@ -103,7 +104,7 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
   ) as TextMateGrammar;
   assert.equal(
     grammar.repository?.["title-value"]?.captures?.["4"]?.name,
-    "markup.heading.title.workflow",
+    "entity.name.function.title.workflow",
   );
   assert.equal(
     grammar.repository?.declaration?.captures?.["3"]?.name,
@@ -117,6 +118,22 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
     grammar.repository?.section?.captures?.["2"]?.name,
     "entity.name.section.workflow",
   );
+  for (const rule of [
+    "status-field",
+    "priority-field",
+    "title-value",
+    "field",
+    "multiline-block",
+  ]) {
+    const keyScope: string | undefined =
+      grammar.repository?.[rule]?.captures?.["2"]?.name ??
+      grammar.repository?.[rule]?.beginCaptures?.["2"]?.name;
+    assert.equal(
+      keyScope,
+      "string.unquoted.attribute.workflow",
+      `${rule} keys use the theme's default string foreground`,
+    );
+  }
   for (const rule of ["field", "multiline-block", "comment-block"]) {
     assert.equal(
       grammar.repository?.[rule]?.contentName,
@@ -124,8 +141,17 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
       `${rule} prose inherits the editor foreground instead of a string theme color`,
     );
   }
-  assert.equal(
-    grammar.repository?.field?.beginCaptures?.["2"]?.name,
-    "comment.other.attribute.workflow",
+  assert.deepEqual(
+    grammar.repository?.["inline-prose"]?.patterns?.map(
+      ({ include }) => include,
+    ),
+    [
+      "text.html.markdown#escape",
+      "text.html.markdown#raw",
+      "text.html.markdown#bold",
+      "text.html.markdown#italic",
+      "#reference",
+    ],
+    "workflow prose preserves Markdown bold, italic, and code scopes",
   );
 });

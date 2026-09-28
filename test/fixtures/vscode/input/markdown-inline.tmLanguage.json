@@ -14,6 +14,14 @@
       },
       "match": "(`+)((?:[^`]|(?!(?<!`)\\1(?!`))`)*+)(\\1)",
       "name": "markup.inline.raw.string.markdown"
+    },
+    "bold": {
+      "match": "\\*\\*([^*]+)\\*\\*",
+      "name": "markup.bold.markdown"
+    },
+    "italic": {
+      "match": "(?<!\\*)_([^_]+)_(?!\\*)",
+      "name": "markup.italic.markdown"
     }
   }
 }

@@ -118,7 +118,7 @@ const extensionPackagePath = fileURLToPath(
 );
 
 test(
-  "workflow styles preserve legacy title/reference colors and readable prose across all installed themes",
+  "workflow styles keep theme-native title/reference colors and readable prose across installed themes",
   { skip: extensionsDirectory === undefined },
   async (t) => {
     const root = extensionsDirectory;
@@ -149,24 +149,8 @@ test(
     const styleRules = getWorkflowStyleRules(extensionManifest);
     const styleRuleFailures = validateStyleRules(styleRules);
 
-    const installedExtension = await find013Extension(root);
-    const oldGrammarPath = join(
-      installedExtension,
-      "syntaxes",
-      "workflow.tmLanguage.json",
-    );
-    const oldManifestPath = join(installedExtension, "package.json");
-    const oldManifest = parseJsonc<ExtensionManifest>(
-      await readFile(oldManifestPath, "utf8"),
-      oldManifestPath,
-    );
-    const oldStyleRules = getWorkflowStyleRules(oldManifest);
     const currentGrammarText = await readFile(grammarPath, "utf8");
     const currentGrammar = parseRawGrammar(currentGrammarText, grammarPath);
-    const oldGrammar = parseRawGrammar(
-      await readFile(oldGrammarPath, "utf8"),
-      oldGrammarPath,
-    );
     const markdownGrammar = parseRawGrammar(
       await readFile(markdownGrammarPath, "utf8"),
       markdownGrammarPath,
@@ -177,22 +161,14 @@ test(
       markdownGrammar,
       onigLib,
     );
-    const oldRegistry = createGrammarRegistry(
-      oldGrammar,
-      markdownGrammar,
-      onigLib,
-    );
     t.after(() => {
       currentRegistry.dispose();
-      oldRegistry.dispose();
     });
 
     const current = await currentRegistry.loadGrammar(
       "source.workflow-artifact",
     );
-    const legacy = await oldRegistry.loadGrammar("source.workflow-artifact");
     assert.ok(current);
-    assert.ok(legacy);
 
     const titleLine = "title Workflow colors";
     const titleValueStart = titleLine.indexOf("Workflow");
@@ -200,7 +176,7 @@ test(
     const referenceValueStart = 0;
     assert.ok(
       scopesAt(current, titleLine, titleValueStart).includes(
-        "markup.heading.title.workflow",
+        "entity.name.function.title.workflow",
       ),
       "title value must retain its workflow grammar scope before styling",
     );
@@ -220,11 +196,14 @@ test(
       "must",
       "enforced_by",
       "proven_by",
+      "satisfies",
+      "derives_from",
       "title",
       "status",
       "blocked_by",
       "description",
     ] as const;
+    const formattedLine = "source **Scope:** _scope_ `scope`";
     assert.ok(
       !scopesAt(current, proseLine, proseValueStart).some((scope) =>
         scope.startsWith("string"),
@@ -233,15 +212,28 @@ test(
     );
     assert.ok(
       scopesAt(current, proseLine, attributeKeyStart).includes(
-        "comment.other.attribute.workflow",
+        "string.unquoted.attribute.workflow",
       ),
-      "attribute keys must use the theme's muted comment foreground",
+      "attribute keys use the theme's default string foreground",
     );
     for (const key of attributeSamples) {
       const line = `${key} A concise workflow value`;
       assert.ok(
-        scopesAt(current, line, 0).includes("comment.other.attribute.workflow"),
-        `${key} must use the muted attribute-key scope`,
+        scopesAt(current, line, 0).includes(
+          "string.unquoted.attribute.workflow",
+        ),
+        `${key} must use the theme's default string scope`,
+      );
+    }
+    for (const [text, scope] of [
+      ["Scope:", "markup.bold.markdown"],
+      ["_scope_", "markup.italic.markdown"],
+      ["`scope`", "markup.inline.raw.string.markdown"],
+    ] as const) {
+      const start = formattedLine.indexOf(text);
+      assert.ok(
+        scopesAt(current, formattedLine, start).includes(scope),
+        `${text} must retain the Markdown ${scope} scope`,
       );
     }
 
@@ -280,22 +272,12 @@ test(
         { settings: { foreground: editorForeground } },
         ...loadedTheme.tokenColors,
       ];
-      oldRegistry.setTheme({
-        settings: [...nativeColors, ...oldStyleRules],
-      } as IRawTheme);
-
       currentRegistry.setTheme({
         settings: [...nativeColors, ...styleRules],
       } as IRawTheme);
       const styledTitle = metadataAt(current, titleLine, titleValueStart);
       const styledReference = metadataAt(
         current,
-        referenceLine,
-        referenceValueStart,
-      );
-      const legacyTitle = metadataAt(legacy, titleLine, titleValueStart);
-      const legacyReference = metadataAt(
-        legacy,
         referenceLine,
         referenceValueStart,
       );
@@ -307,27 +289,11 @@ test(
         currentRegistry,
         styledReference.foregroundId,
       );
-      const legacyTitleForeground = foregroundAt(
-        oldRegistry,
-        legacyTitle.foregroundId,
-      );
-      const legacyReferenceForeground = foregroundAt(
-        oldRegistry,
-        legacyReference.foregroundId,
-      );
-      if (!sameColor(styledTitleForeground, legacyTitleForeground)) {
+      if (sameColor(styledTitleForeground, styledReferenceForeground)) {
         failures.push({
           theme: theme.label,
-          contract: "title foreground matches the 0.1.3 resolved foreground",
-          detail: `current ${styledTitleForeground}; 0.1.3 ${legacyTitleForeground}`,
-        });
-      }
-      if (!sameColor(styledReferenceForeground, legacyReferenceForeground)) {
-        failures.push({
-          theme: theme.label,
-          contract:
-            "reference foreground matches the 0.1.3 resolved foreground",
-          detail: `current ${styledReferenceForeground}; 0.1.3 ${legacyReferenceForeground}`,
+          contract: "title color is distinct from reference color",
+          detail: `both resolve to ${styledTitleForeground}`,
         });
       }
       if ((styledTitle.fontStyle & 2) === 0) {
@@ -368,25 +334,52 @@ test(
       }
       for (const key of attributeSamples) {
         const line = `${key} A concise workflow value`;
-        const attribute = metadataAt(current, line, 0);
-        const attributeForeground = foregroundAt(
-          currentRegistry,
-          attribute.foregroundId,
+        assert.ok(
+          scopesAt(current, line, 0).includes(
+            "string.unquoted.attribute.workflow",
+          ),
+          `${theme.label}: ${key} keeps the theme-native string scope`,
         );
-        if (sameColor(attributeForeground, editorForeground)) {
-          failures.push({
-            theme: theme.label,
-            contract: `${key} attribute key is muted from the editor foreground`,
-            detail: `both resolve to ${attributeForeground}`,
-          });
-        }
-        if ((attribute.fontStyle & 1) !== 0) {
-          failures.push({
-            theme: theme.label,
-            contract: `${key} attribute key is not italic`,
-            detail: `effective font-style bits are ${attribute.fontStyle}`,
-          });
-        }
+      }
+      const boldMarkdown = metadataAt(
+        current,
+        formattedLine,
+        formattedLine.indexOf("Scope:"),
+      );
+      const italicMarkdown = metadataAt(
+        current,
+        formattedLine,
+        formattedLine.indexOf("scope", formattedLine.indexOf("_scope_")),
+      );
+      const inlineCode = metadataAt(
+        current,
+        formattedLine,
+        formattedLine.indexOf("scope", formattedLine.indexOf("`scope`")),
+      );
+      if ((boldMarkdown.fontStyle & 2) === 0) {
+        failures.push({
+          theme: theme.label,
+          contract: "Markdown **Scope:** is bold",
+          detail: `effective font-style bits are ${boldMarkdown.fontStyle}`,
+        });
+      }
+      if ((italicMarkdown.fontStyle & 1) === 0) {
+        failures.push({
+          theme: theme.label,
+          contract: "Markdown _scope_ is italic",
+          detail: `effective font-style bits are ${italicMarkdown.fontStyle}`,
+        });
+      }
+      const codeForeground = foregroundAt(
+        currentRegistry,
+        inlineCode.foregroundId,
+      );
+      if (sameColor(codeForeground, editorForeground)) {
+        failures.push({
+          theme: theme.label,
+          contract: "Markdown inline code has a theme-native code color",
+          detail: `code and editor text both resolve to ${codeForeground}`,
+        });
       }
 
       if (themeHasWorkflowSemanticColor(loadedTheme.semanticTokenColors)) {
@@ -441,32 +434,6 @@ async function listInstalledThemes(root: string): Promise<InstalledTheme[]> {
     `${left.label} (${left.extensionName})`.localeCompare(
       `${right.label} (${right.extensionName})`,
     ),
-  );
-}
-
-async function find013Extension(root: string): Promise<string> {
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const extensionPath = join(root, entry.name);
-    const manifestPath = join(extensionPath, "package.json");
-    try {
-      const manifest = parseJsonc<ExtensionManifest>(
-        await readFile(manifestPath, "utf8"),
-        manifestPath,
-      );
-      if (
-        manifest.publisher === "workflow-spec" &&
-        manifest.name === "workflow-language-support" &&
-        manifest.version === "0.1.3"
-      ) {
-        return extensionPath;
-      }
-    } catch (error) {
-      if (!isMissingFile(error)) throw error;
-    }
-  }
-  assert.fail(
-    `workflow-spec.workflow-language-support@0.1.3 was not found in ${root}`,
   );
 }
 
@@ -606,9 +573,10 @@ function validateStyleRules(rules: readonly ExtensionStyleRule[]): string[] {
   for (const [scope, fontStyle] of [
     ["entity.name.identifier.workflow", "bold"],
     ["entity.name.section.workflow", "bold"],
-    ["markup.heading.title.workflow", "bold"],
+    ["entity.name.function.title.workflow", "bold"],
+    ["markup.bold.markdown", "bold"],
+    ["markup.italic.markdown", "italic"],
     ["variable.other.reference.workflow", "normal"],
-    ["comment.other.attribute.workflow", "normal"],
   ] as const) {
     const matchingRule = rules.find((rule) =>
       scopeSelectors(rule).includes(scope),

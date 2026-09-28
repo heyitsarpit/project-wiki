@@ -12,7 +12,7 @@
   {
     "line": 2,
     "text": "status",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 2,
@@ -22,7 +22,7 @@
   {
     "line": 3,
     "text": "goal",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 3,
@@ -59,12 +59,12 @@
   {
     "line": 11,
     "text": "title",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 11,
     "text": "Rebuild workflow",
-    "scope": "markup.heading.title.workflow"
+    "scope": "entity.name.function.title.workflow"
   },
   {
     "line": 12,
@@ -74,7 +74,7 @@
   {
     "line": 13,
     "text": "DERIVES_FROM",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 13,
@@ -104,7 +104,7 @@
   {
     "line": 14,
     "text": "description",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 14,
@@ -130,12 +130,12 @@
   {
     "line": 19,
     "text": "title",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 19,
     "text": "Core model",
-    "scope": "markup.heading.title.workflow"
+    "scope": "entity.name.function.title.workflow"
   },
   {
     "line": 20,
@@ -150,12 +150,12 @@
   {
     "line": 22,
     "text": "title",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 22,
     "text": "Resolve qualified references",
-    "scope": "markup.heading.title.workflow"
+    "scope": "entity.name.function.title.workflow"
   },
   {
     "line": 23,
@@ -165,7 +165,7 @@
   {
     "line": 24,
     "text": "priority",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 24,
@@ -175,7 +175,7 @@
   {
     "line": 25,
     "text": "BLOCKED_BY",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 25,
@@ -251,12 +251,12 @@
   {
     "line": 35,
     "text": "source",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 36,
     "text": "must",
-    "scope": "comment.other.attribute.workflow"
+    "scope": "string.unquoted.attribute.workflow"
   },
   {
     "line": 37,

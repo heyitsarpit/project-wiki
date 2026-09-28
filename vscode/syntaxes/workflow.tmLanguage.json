@@ -151,7 +151,7 @@
       "begin": "^([ \\t]*)(goal|description|acceptance|deletion-reason)[ \\t]*$",
       "beginCaptures": {
         "2": {
-          "name": "comment.other.attribute.workflow"
+          "name": "string.unquoted.attribute.workflow"
         }
       },
       "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
@@ -201,7 +201,7 @@
       "match": "^([ \\t]*)(status)([ \\t]+)([A-Za-z][A-Za-z0-9_-]*)",
       "captures": {
         "2": {
-          "name": "comment.other.attribute.workflow"
+          "name": "string.unquoted.attribute.workflow"
         },
         "4": {
           "name": "constant.language.status.workflow"
@@ -212,7 +212,7 @@
       "match": "^([ \\t]*)(priority)([ \\t]+)(low|medium|high|max)(?=$|[ \\t])",
       "captures": {
         "2": {
-          "name": "comment.other.attribute.workflow"
+          "name": "string.unquoted.attribute.workflow"
         },
         "4": {
           "name": "constant.numeric.priority.workflow"
@@ -223,10 +223,10 @@
       "match": "^([ \\t]*)(title)([ \\t]+)(.+)$",
       "captures": {
         "2": {
-          "name": "comment.other.attribute.workflow"
+          "name": "string.unquoted.attribute.workflow"
         },
         "4": {
-          "name": "markup.heading.title.workflow"
+          "name": "entity.name.function.title.workflow"
         }
       }
     },
@@ -240,10 +240,10 @@
     },
     "field": {
       "name": "meta.attribute.workflow",
-      "begin": "^([ \\t]*)(BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t])",
+      "begin": "^([ \\t]*)(BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t])",
       "beginCaptures": {
         "2": {
-          "name": "comment.other.attribute.workflow"
+          "name": "string.unquoted.attribute.workflow"
         }
       },
       "end": "$",
@@ -277,6 +277,12 @@
         },
         {
           "include": "text.html.markdown#raw"
+        },
+        {
+          "include": "text.html.markdown#bold"
+        },
+        {
+          "include": "text.html.markdown#italic"
         },
         {
           "include": "#reference"
