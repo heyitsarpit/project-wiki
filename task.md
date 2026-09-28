@@ -151,7 +151,7 @@ These are ordered, independently reviewable follow-ups. The standard execution p
    - **Depends/contracts:** T1J–T1L, T2D, T2E, T5.2–T5.3, and BUILD_PLAN.md “Shared repository and application architecture”. Do not begin before the artifact formatting migration and full T1G formatter normalization pass.
 
 7. [ ] **T5.4 — Navigate bare same-file references in VS Code.** Extend the definition provider so a bare @<logical-id> opens its declaration in the current source file; retain existing qualified cross-file navigation.
-   - **TDD/acceptance:** In the Extension Development Host, test @T1, @D2, and @R1 from multiple cursor positions and assert the exact source URI, line, and identifier range. Test a missing local ID, a qualified same-file input, and a qualified cross-file target. Bare IDs must never trigger repository-wide lookup.
+   - **TDD/acceptance:** In the Extension Development Host, test bare @T1 and @R1 from multiple cursor positions and assert the exact source URI, line, and identifier range. Exercise @plan.RebuildWorkflow.D2 as a qualified cross-file target, plus a qualified same-file input and a missing local ID. Bare IDs must never trigger repository-wide lookup. Plan artifacts currently declare objects but have no reference-bearing fields, so do not invent bare references in plan prose.
    - **Depends/contracts:** T1D, T1E, T1F, T5.3, T5.8, and the local-reference contract in BUILD_PLAN.md.
 
 8. [ ] **T5.5 — Make semantic styling consistent across themes.** Titles remain bold. Syntax keywords and attribute names are muted. Semantic values are bold and use distinct colors adapted to the active theme. The exact non-title value-to-color mapping is a proposed map for review.
