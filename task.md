@@ -138,7 +138,7 @@ These are ordered, independently reviewable follow-ups. The standard execution p
    - **Depends/contracts:** T1D, T1E, T1B, T1C, and BUILD_PLAN.md “.spec upgrade”.
 
 4. [x] **T1G — Set code formatter print width.** Set `fmt.printWidth` to 80 in the Vite+ configuration at `vite.config.ts`. Vite+ formatting covers all non-ignored supported source, Markdown, and JSON files; it is separate from the workflow artifact formatter's text-preservation contract.
-   - **TDD/acceptance:** The effective configuration and 80/81-column boundary regression are committed. Current evidence: `nub run fmt:check` reports 94 files after the width change. Run a separate repository-wide normalization after T1J–T1L; mark T1G complete only when the full `nub run fmt:check` passes.
+   - **TDD/acceptance:** The effective configuration and 80/81-column boundary regression are committed. Repository-wide normalization after T1J–T1L is recorded in `8b59fde`; integrated `nub run fmt:check` passes on all 253 files.
    - **Depends/contracts:** T1F and the current Vite+ formatter setup; complete normalization after T1J–T1L.
 
 5. [x] **T1H — Parse and format task label arrays.** Require the one-line task syntax labels [value1, value2]; reject repeated label value fields and preserve label order and values.
