@@ -145,6 +145,42 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
   }
 });
 
+test("legacy CLI reuses one retained codec admission for check and format write", async (t) => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-codec-counts-"),
+  );
+  t.after(async () => rm(directory, { recursive: true, force: true }));
+  const target = join(directory, "Actor.spec");
+  const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
+  const expected = await readFile(
+    fixture("actor-lifecycle", "expected"),
+    "utf8",
+  );
+  await writeFile(target, expected, "utf8");
+
+  const checkCounts = { layout: 0, schema: 0 };
+  assert.equal(
+    await runCli(["check", target], undefined, {
+      onLayoutParse: () => (checkCounts.layout += 1),
+      onSchemaDecode: () => (checkCounts.schema += 1),
+    }),
+    0,
+  );
+  assert.deepEqual(checkCounts, { layout: 1, schema: 1 });
+
+  await writeFile(target, input, "utf8");
+  const writeCounts = { layout: 0, schema: 0 };
+  assert.equal(
+    await runCli(["format", "--write", target], undefined, {
+      onLayoutParse: () => (writeCounts.layout += 1),
+      onSchemaDecode: () => (writeCounts.schema += 1),
+    }),
+    0,
+  );
+  assert.deepEqual(writeCounts, { layout: 1, schema: 1 });
+  assert.equal(await readFile(target, "utf8"), expected);
+});
+
 test("bare local references and qualified cross-file references parse at the CLI boundary", async () => {
   const expectedPath = fixture("qualified-references", "expected");
   const expected = await readFile(expectedPath, "utf8");

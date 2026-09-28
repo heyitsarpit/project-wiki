@@ -12,17 +12,15 @@ import { fileURLToPath } from "node:url";
 
 import { applyFileTransaction } from "./file-transaction.js";
 import {
+  analyzeSpecDocument,
   formatDocument,
   SpecDocumentError,
   SpecSyntaxError,
   SpecValidationError,
+  type SpecArtifactCodecObserver,
 } from "./formatter.js";
-import {
-  parseDocument,
-  validateDocument,
-  type SpecDocumentKind,
-} from "./document.js";
-import { buildSpecModel, type SpecModel } from "./spec-model.js";
+import { parseDocument, type SpecDocumentKind } from "./document.js";
+import type { SpecModel } from "./spec-model.js";
 import { withRepositoryLock } from "./repository-lock.js";
 
 function usage(): string {
@@ -169,6 +167,7 @@ async function prepareWriteTarget(
 async function runCliUnlocked(
   args: readonly string[],
   preparedWriteTarget?: PreparedWriteTarget,
+  observer?: SpecArtifactCodecObserver,
 ): Promise<number> {
   const invocation = parseCliInvocation(args);
   const { command, formatMode, fileArgument } = invocation;
@@ -181,7 +180,11 @@ async function runCliUnlocked(
     preparedWriteTarget?.displayFile ?? resolve(fileArgument);
   const targetFile = preparedWriteTarget?.absoluteFile ?? absoluteFile;
   const source = await readFile(targetFile, "utf8");
-  const document = parseDocument(source, sourceKind(absoluteFile));
+  const document = parseDocument(
+    source,
+    sourceKind(absoluteFile),
+    observer?.onLayoutParse ? () => observer.onLayoutParse!("spec") : undefined,
+  );
   const documentIssues = document.documentIssues.map((issue) => ({
     code: issue.code,
     line: issue.line,
@@ -198,38 +201,38 @@ async function runCliUnlocked(
       writeDiagnostics(absoluteFile, [...documentIssues, ...syntaxIssues]);
       return 1;
     }
-    const readerDiagnostics = validateDocument(document).diagnostics.filter(
-      (diagnostic) =>
-        [
-          "UNKNOWN_TOP_LEVEL",
-          "UNQUALIFIED_REFERENCE",
-          "REFERENCE_SYNTAX",
-          "REFERENCE_TARGET",
-          "REFERENCE_SCOPE",
-        ].includes(diagnostic.code),
+    const analysis = analyzeSpecDocument(document, observer);
+    const readerDiagnostics = analysis.diagnostics.filter((diagnostic) =>
+      [
+        "UNKNOWN_TOP_LEVEL",
+        "UNQUALIFIED_REFERENCE",
+        "REFERENCE_SYNTAX",
+        "REFERENCE_TARGET",
+        "REFERENCE_SCOPE",
+      ].includes(diagnostic.code),
     );
     if (readerDiagnostics.length) {
       writeDiagnostics(absoluteFile, readerDiagnostics);
       return 1;
     }
     process.stdout.write(
-      `${JSON.stringify(modelJson(buildSpecModel(document.layout)), null, 2)}\n`,
+      `${JSON.stringify(modelJson(analysis.model), null, 2)}\n`,
     );
     return 0;
   }
 
   if (command === "check") {
-    const result = validateDocument(document);
-    if (result.diagnostics.length) {
-      writeDiagnostics(absoluteFile, result.diagnostics);
+    const analysis = analyzeSpecDocument(document, observer);
+    if (analysis.diagnostics.length) {
+      writeDiagnostics(absoluteFile, analysis.diagnostics);
       return 1;
     }
-    process.stdout.write(`${result.model.name}: valid\n`);
+    process.stdout.write(`${analysis.model.name}: valid\n`);
     return 0;
   }
 
   try {
-    const formatted = formatDocument(document);
+    const formatted = formatDocument(document, observer);
     if (formatMode === "--check") {
       const clean = formatted === source;
       process.stdout.write(
@@ -289,6 +292,7 @@ export type CliRepositoryLock = <A>(
 export function runCli(
   args: readonly string[],
   lockRepository: CliRepositoryLock = withRepositoryLock,
+  observer?: SpecArtifactCodecObserver,
 ): Promise<number> {
   const invocation = parseCliInvocation(args);
   if (
@@ -296,9 +300,10 @@ export function runCli(
     invocation.command !== "format" ||
     invocation.formatMode !== "--write"
   ) {
-    return runCliUnlocked(args);
+    return runCliUnlocked(args, undefined, observer);
   }
-  if (!invocation.fileArgument) return runCliUnlocked(args);
+  if (!invocation.fileArgument)
+    return runCliUnlocked(args, undefined, observer);
   return prepareWriteTarget(invocation.fileArgument).then((target) =>
     lockRepository(target.repositoryRoot, async () => {
       if ((await lstat(target.absoluteFile)).isSymbolicLink()) {
@@ -306,7 +311,7 @@ export function runCli(
           "Refusing to replace a symbolic link; write to a regular file instead.",
         );
       }
-      return runCliUnlocked(args, target);
+      return runCliUnlocked(args, target, observer);
     }),
   );
 }
