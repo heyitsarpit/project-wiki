@@ -160,7 +160,7 @@ test("legacy CLI reuses one retained codec admission for check and format write"
 
   const checkCounts = { layout: 0, schema: 0 };
   assert.equal(
-    await runCli(["check", target], undefined, {
+    await runCli(["check", target], {
       onLayoutParse: () => (checkCounts.layout += 1),
       onSchemaDecode: () => (checkCounts.schema += 1),
     }),
@@ -171,7 +171,7 @@ test("legacy CLI reuses one retained codec admission for check and format write"
   await writeFile(target, input, "utf8");
   const writeCounts = { layout: 0, schema: 0 };
   assert.equal(
-    await runCli(["format", "--write", target], undefined, {
+    await runCli(["format", "--write", target], {
       onLayoutParse: () => (writeCounts.layout += 1),
       onSchemaDecode: () => (writeCounts.schema += 1),
     }),
@@ -587,35 +587,18 @@ test("format --write waits for the canonical target repository lock across direc
       );
       const holderExited = once(holder, "exit");
 
-      let lockRoot: string | undefined;
-      let operationEntered = false;
-      let signalLockContended!: () => void;
-      const lockContended = new Promise<void>(
-        (resolve) => (signalLockContended = resolve),
-      );
+      const stages: string[] = [];
       let write: Promise<number> | undefined;
-      let heldLockAssertion: unknown;
       let writeSettled:
-        | Promise<
-            | { readonly kind: "contended" }
-            | {
-                readonly kind: "settled";
-                readonly result: PromiseSettledResult<number>;
-              }
-          >
+        | Promise<{
+            readonly kind: "settled";
+            readonly result: PromiseSettledResult<number>;
+          }>
         | undefined;
       try {
         assert.equal(await waitForLine(holder), "LOCKED");
-        write = runCli(["format", "--write", target], (root, operation) => {
-          lockRoot = root;
-          return withRepositoryLock(
-            root,
-            async () => {
-              operationEntered = true;
-              return operation();
-            },
-            { onContended: signalLockContended },
-          );
+        write = runCli(["format", "--write", target], undefined, {
+          onStage: (stage) => stages.push(stage),
         });
         writeSettled = write.then(
           (value) => ({
@@ -628,25 +611,18 @@ test("format --write waits for the canonical target repository lock across direc
           }),
         );
         const state = await Promise.race([
-          lockContended.then(() => ({ kind: "contended" as const })),
-          writeSettled,
+          writeSettled.then(() => "settled" as const),
+          new Promise<"waiting">((resolve) =>
+            setTimeout(() => resolve("waiting"), 80),
+          ),
         ]);
-        if (state.kind !== "contended") {
-          throw state.result.status === "rejected"
-            ? state.result.reason
-            : new Error(
-                `Writer settled before lock contention was observed (exit ${state.result.value}).`,
-              );
-        }
-        assert.equal(lockRoot, canonicalRoot);
-        assert.equal(
-          operationEntered,
-          false,
-          "the held target repository lock must block formatting",
+        assert.equal(state, "waiting");
+        assert.deepEqual(
+          stages,
+          [],
+          "the held repository lock blocks mutation",
         );
         assert.equal(await readFile(target, "utf8"), input);
-      } catch (error) {
-        heldLockAssertion = error;
       } finally {
         if (holder.exitCode === null) holder.stdin!.end("release\n");
         await holderExited;
@@ -663,9 +639,16 @@ test("format --write waits for the canonical target repository lock across direc
         throw writerOutcome.result.reason;
       const writeResult = writerOutcome.result.value;
       assert.equal(writeResult, 0);
-      assert.equal(operationEntered, true);
+      assert.deepEqual(stages, [
+        "lock-acquired",
+        "snapshot-captured",
+        "checked-admitted",
+        "proposal-built",
+        "validated",
+        "transaction-applied",
+        "postcondition-verified",
+      ]);
       assert.equal(await readFile(target, "utf8"), expected);
-      if (heldLockAssertion !== undefined) throw heldLockAssertion;
     });
   }
 });

@@ -10,7 +10,6 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { applyFileTransaction } from "./file-transaction.js";
 import {
   analyzeSpecDocument,
   formatDocument,
@@ -21,7 +20,19 @@ import {
 } from "./formatter.js";
 import { parseDocument, type SpecDocumentKind } from "./document.js";
 import type { SpecModel } from "./spec-model.js";
-import { withRepositoryLock } from "./repository-lock.js";
+import {
+  checkRepositoryWithSourceSnapshot,
+  readCheckedRepositorySnapshot,
+} from "./checked-repository.js";
+import {
+  overlayRepositorySourceSnapshot,
+  type RepositoryDiagnostic,
+  type RepositorySourceSnapshot,
+} from "./repository-discovery.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "./repository-mutation.js";
 
 function usage(): string {
   return [
@@ -164,9 +175,237 @@ async function prepareWriteTarget(
   };
 }
 
+type CliFormatDiagnostic = {
+  readonly code: string;
+  readonly line: number;
+  readonly message: string;
+};
+
+interface LegacyFormatWriteResult {
+  readonly exitCode: number;
+  readonly output?: string;
+  readonly diagnostics?: readonly CliFormatDiagnostic[];
+}
+
+function formatWriteDiagnostics(
+  error: unknown,
+): CliFormatDiagnostic[] | undefined {
+  if (error instanceof SpecSyntaxError) {
+    return error.issues.map((issue) => ({
+      code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      line: issue.line,
+      message: issue.message,
+    }));
+  }
+  if (error instanceof SpecDocumentError) {
+    return error.issues.map(({ code, line, message }) => ({
+      code,
+      line,
+      message,
+    }));
+  }
+  if (error instanceof SpecValidationError) {
+    return error.diagnostics.map(({ code, line, message }) => ({
+      code,
+      line,
+      message,
+    }));
+  }
+  return undefined;
+}
+
+async function assertCheckedIndexUnchanged(
+  root: string,
+  checkedSnapshot: ReturnType<typeof readCheckedRepositorySnapshot>,
+): Promise<void> {
+  const indexState = checkedSnapshot?.specIndex;
+  if (!indexState) {
+    throw new Error("Mutation coordinator received an unchecked index state.");
+  }
+  const indexPath = join(root, "spec.index");
+  let details;
+  try {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (indexState.entryType === "missing") return;
+      throw new Error("File changed after preflight: spec.index");
+    }
+    throw error;
+  }
+  if (
+    indexState.entryType !== "regular" ||
+    details.isSymbolicLink() ||
+    !details.isFile()
+  ) {
+    throw new Error("File changed after preflight: spec.index");
+  }
+  if ((await readFile(indexPath, "utf8")) !== indexState.actualContents) {
+    throw new Error("File changed after preflight: spec.index");
+  }
+}
+
+function repositoryDiagnosticKey(diagnostic: RepositoryDiagnostic): string {
+  return JSON.stringify([
+    diagnostic.code,
+    diagnostic.filePath,
+    diagnostic.line,
+    diagnostic.message,
+    diagnostic.start,
+    diagnostic.end,
+  ]);
+}
+
+async function validateProposedRepository(
+  root: string,
+  snapshot: RepositorySourceSnapshot,
+  changes: readonly {
+    readonly path: string;
+    readonly content: string | null;
+  }[],
+): Promise<readonly RepositoryDiagnostic[]> {
+  let proposed = snapshot;
+  for (const change of changes) {
+    if (change.content === null) continue;
+    proposed = await overlayRepositorySourceSnapshot(
+      root,
+      proposed,
+      change.path,
+      change.content,
+    );
+  }
+  const checked = await checkRepositoryWithSourceSnapshot(root, proposed);
+  return checked.result.diagnostics.filter(
+    ({ code }) => !code.startsWith("SPEC_INDEX_"),
+  );
+}
+
+async function runLegacyFormatWrite(
+  target: PreparedWriteTarget,
+  observer?: SpecArtifactCodecObserver,
+  mutationObserver?: RepositoryMutationObserver,
+): Promise<number> {
+  const relativePath = relative(target.repositoryRoot, target.absoluteFile)
+    .split(sep)
+    .join("/");
+  const result = await executeRepositoryMutation<LegacyFormatWriteResult>(
+    target.repositoryRoot,
+    async (context) => {
+      const details = await lstat(target.absoluteFile);
+      if (details.isSymbolicLink()) {
+        throw new Error(
+          "Refusing to replace a symbolic link; write to a regular file instead.",
+        );
+      }
+      if (!details.isFile()) {
+        throw new Error("Format target must be a regular file.");
+      }
+      const source = context.sourceSnapshot.contents.get(relativePath);
+      if (source === undefined) {
+        throw new Error(
+          `Format target is not a repository source artifact: ${relativePath}`,
+        );
+      }
+
+      const document = parseDocument(
+        source,
+        sourceKind(target.displayFile),
+        observer?.onLayoutParse
+          ? () => observer.onLayoutParse!("spec")
+          : undefined,
+      );
+      const diagnostics: CliFormatDiagnostic[] = [
+        ...document.documentIssues.map(({ code, line, message }) => ({
+          code,
+          line,
+          message,
+        })),
+        ...document.layout.syntaxIssues.map((issue) => ({
+          code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+          line: issue.line,
+          message: issue.message,
+        })),
+      ];
+      let formatted: string | undefined;
+      if (diagnostics.length === 0) {
+        try {
+          formatted = formatDocument(document, observer);
+        } catch (error) {
+          const formatDiagnostics = formatWriteDiagnostics(error);
+          if (!formatDiagnostics) throw error;
+          diagnostics.push(...formatDiagnostics);
+        }
+      }
+      const changes =
+        diagnostics.length === 0 &&
+        formatted !== undefined &&
+        formatted !== source
+          ? [{ path: relativePath, expected: source, content: formatted }]
+          : [];
+      const checkedData = readCheckedRepositorySnapshot(
+        context.checkedSnapshot,
+      );
+      if (!checkedData) {
+        throw new Error("Mutation coordinator received an unchecked snapshot.");
+      }
+
+      return {
+        changes,
+        assertReadSnapshot: () =>
+          assertCheckedIndexUnchanged(context.root, checkedData),
+        validate: async (_mutationContext, proposed) => {
+          if (diagnostics.length > 0) return;
+          const current = await validateProposedRepository(
+            context.root,
+            context.sourceSnapshot,
+            proposed,
+          );
+          const prior = new Set(
+            context.checkedSnapshot.result.diagnostics
+              .filter(({ code }) => !code.startsWith("SPEC_INDEX_"))
+              .map(repositoryDiagnosticKey),
+          );
+          const introduced = current.filter(
+            (issue) => !prior.has(repositoryDiagnosticKey(issue)),
+          );
+          if (introduced.length > 0) {
+            throw new Error(
+              introduced
+                .map(
+                  ({ filePath, line, code, message }) =>
+                    `${filePath}:${line}: ${code}: ${message}`,
+                )
+                .join("\n"),
+            );
+          }
+        },
+        postcondition: async (_mutationContext, transaction, committed) => {
+          if (transaction.written !== committed.length > 0) {
+            throw new Error("Format postcondition did not match its proposal.");
+          }
+          if (diagnostics.length > 0) {
+            return { exitCode: 1, diagnostics };
+          }
+          return {
+            exitCode: 0,
+            output: `${target.displayFile}: ${committed.length > 0 ? "formatted" : "already formatted"}\n`,
+          };
+        },
+      };
+    },
+    { observer: mutationObserver },
+  );
+
+  if (result.diagnostics) {
+    writeDiagnostics(target.displayFile, result.diagnostics);
+  } else if (result.output) {
+    process.stdout.write(result.output);
+  }
+  return result.exitCode;
+}
+
 async function runCliUnlocked(
   args: readonly string[],
-  preparedWriteTarget?: PreparedWriteTarget,
   observer?: SpecArtifactCodecObserver,
 ): Promise<number> {
   const invocation = parseCliInvocation(args);
@@ -176,9 +415,8 @@ async function runCliUnlocked(
     return 2;
   }
 
-  const absoluteFile =
-    preparedWriteTarget?.displayFile ?? resolve(fileArgument);
-  const targetFile = preparedWriteTarget?.absoluteFile ?? absoluteFile;
+  const absoluteFile = resolve(fileArgument);
+  const targetFile = absoluteFile;
   const source = await readFile(targetFile, "utf8");
   const document = parseDocument(
     source,
@@ -240,24 +478,6 @@ async function runCliUnlocked(
       );
       return clean ? 0 : 1;
     }
-    if (formatMode === "--write") {
-      if (formatted !== source) {
-        const root = preparedWriteTarget?.repositoryRoot;
-        if (root === undefined) {
-          throw new Error(
-            "A repository lock is required before formatting a file in place.",
-          );
-        }
-        const targetPath = relative(root, targetFile).split(sep).join("/");
-        await applyFileTransaction(root, [
-          { path: targetPath, expected: source, content: formatted },
-        ]);
-      }
-      process.stdout.write(
-        `${absoluteFile}: ${formatted === source ? "already formatted" : "formatted"}\n`,
-      );
-      return 0;
-    }
     process.stdout.write(formatted);
     return 0;
   } catch (error) {
@@ -284,15 +504,10 @@ async function runCliUnlocked(
   }
 }
 
-export type CliRepositoryLock = <A>(
-  rootDirectory: string,
-  operation: () => Promise<A>,
-) => Promise<A>;
-
 export function runCli(
   args: readonly string[],
-  lockRepository: CliRepositoryLock = withRepositoryLock,
   observer?: SpecArtifactCodecObserver,
+  mutationObserver?: RepositoryMutationObserver,
 ): Promise<number> {
   const invocation = parseCliInvocation(args);
   if (
@@ -300,19 +515,11 @@ export function runCli(
     invocation.command !== "format" ||
     invocation.formatMode !== "--write"
   ) {
-    return runCliUnlocked(args, undefined, observer);
+    return runCliUnlocked(args, observer);
   }
-  if (!invocation.fileArgument)
-    return runCliUnlocked(args, undefined, observer);
+  if (!invocation.fileArgument) return runCliUnlocked(args, observer);
   return prepareWriteTarget(invocation.fileArgument).then((target) =>
-    lockRepository(target.repositoryRoot, async () => {
-      if ((await lstat(target.absoluteFile)).isSymbolicLink()) {
-        throw new Error(
-          "Refusing to replace a symbolic link; write to a regular file instead.",
-        );
-      }
-      return runCliUnlocked(args, target, observer);
-    }),
+    runLegacyFormatWrite(target, observer, mutationObserver),
   );
 }
 
