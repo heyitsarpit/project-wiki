@@ -1,6 +1,6 @@
 {
   "status": 2,
   "stdout": "",
-  "stderr": "workflow write is not implemented in this release stage.\n",
+  "stderr": "Usage: workflow write <create|edit|link> [arguments] [--json] [--root <dir>]\n",
   "repositoryState": "unchanged"
 }

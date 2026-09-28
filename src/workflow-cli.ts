@@ -21,7 +21,9 @@ import {
 } from "./workflow-cli/commands/query.js";
 import { makeRepairCommand } from "./workflow-cli/commands/repair.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
-import { makeWriteCommand } from "./workflow-cli/commands/write.js";
+import { makeWriteCommand, writeUsage } from "./workflow-cli/commands/write.js";
+import { writeEditUsage } from "./workflow-cli/commands/write-edit.js";
+import { writeLinkUsage } from "./workflow-cli/commands/write-link.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import {
   checkUsage,
@@ -149,6 +151,11 @@ function usageForPath(path: readonly string[], error: unknown): string {
     if (path[2] === "import") return `${dataImportUsage}\n${helpText}`;
     return `${dataUsage}\n${helpText}`;
   }
+  if (family === "write") {
+    if (path[2] === "edit") return `${writeEditUsage}${helpText}`;
+    if (path[2] === "link") return `${writeLinkUsage}${helpText}`;
+    return `${writeUsage}${helpText}`;
+  }
   return helpText;
 }
 
@@ -156,14 +163,7 @@ function renderParseFailure(error: unknown, args: readonly string[]): number {
   const path = commandPath(error);
   const details = errorDetails(error);
   const first = details[0];
-  const family = path[1] as (typeof workflowFamilies)[number] | undefined;
   const message = parseErrorMessage(first);
-  if (family === "write") {
-    process.stderr.write(
-      `workflow ${family} is not implemented in this release stage.\n`,
-    );
-    return 2;
-  }
   if (details.length === 0 && args[0] === "repair") {
     return usageError(repairUsage, helpText);
   }
