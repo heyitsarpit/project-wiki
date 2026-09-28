@@ -12,7 +12,7 @@
   {
     "line": 2,
     "text": "status",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 2,
@@ -22,7 +22,7 @@
   {
     "line": 3,
     "text": "goal",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 3,
@@ -32,7 +32,7 @@
   {
     "line": 4,
     "text": "Keep plan text indented.",
-    "scope": "string.unquoted.block.workflow"
+    "notScope": "string.unquoted.block.workflow"
   },
   {
     "line": 7,
@@ -59,7 +59,7 @@
   {
     "line": 11,
     "text": "title",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 11,
@@ -74,7 +74,7 @@
   {
     "line": 13,
     "text": "DERIVES_FROM",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 13,
@@ -104,7 +104,7 @@
   {
     "line": 14,
     "text": "description",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 14,
@@ -114,7 +114,7 @@
   {
     "line": 15,
     "text": "Keep epic description text indented.",
-    "scope": "string.unquoted.block.workflow"
+    "notScope": "string.unquoted.block.workflow"
   },
   {
     "line": 18,
@@ -130,7 +130,7 @@
   {
     "line": 19,
     "text": "title",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 19,
@@ -150,7 +150,7 @@
   {
     "line": 22,
     "text": "title",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 22,
@@ -165,7 +165,7 @@
   {
     "line": 24,
     "text": "priority",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 24,
@@ -175,7 +175,7 @@
   {
     "line": 25,
     "text": "BLOCKED_BY",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 25,
@@ -220,7 +220,7 @@
   {
     "line": 27,
     "text": "Preserve the original comment text.",
-    "scope": "string.unquoted.comment.workflow"
+    "notScope": "string.unquoted.comment.workflow"
   },
   {
     "line": 31,
@@ -251,12 +251,12 @@
   {
     "line": 35,
     "text": "source",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 36,
     "text": "must",
-    "scope": "entity.name.field.workflow"
+    "scope": "comment.other.attribute.workflow"
   },
   {
     "line": 37,
@@ -373,7 +373,7 @@
   {
     "line": 16,
     "text": "Description code `@spec.StableReferences.R1` and live @spec.StableReferences.R1.",
-    "scope": "string.unquoted.block.workflow"
+    "notScope": "string.unquoted.block.workflow"
   },
   {
     "line": 16,

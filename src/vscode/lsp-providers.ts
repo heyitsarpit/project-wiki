@@ -221,6 +221,14 @@ export class WorkflowSemanticTokenProvider extends AbstractSemanticTokenProvider
     super(services);
   }
 
+  override get tokenTypes(): Record<string, number> {
+    const tokenTypes = super.tokenTypes;
+    return {
+      ...tokenTypes,
+      workflowReference: Math.max(...Object.values(tokenTypes)) + 1,
+    };
+  }
+
   protected override async computeHighlighting(
     document: LangiumDocument,
     acceptor: SemanticTokenAcceptor,

@@ -239,8 +239,8 @@ test("reference styling includes codec-admitted references but excludes prose me
         character,
         type,
       }))
-      .filter(({ type }) => type === "variable"),
-    [{ line: 8, character: 20, type: "variable" }],
+      .filter(({ type }) => type === "workflowReference"),
+    [{ line: 8, character: 20, type: "workflowReference" }],
   );
 });
 
@@ -283,13 +283,13 @@ test("Spec derives_from brace groups expand without styling continuation prose o
     ],
   );
   assert.deepEqual(
-    analysis.semanticTokens.filter(({ type }) => type === "variable"),
+    analysis.semanticTokens.filter(({ type }) => type === "workflowReference"),
     [
       {
         line: 4,
         character: groupStart,
         length: group.length,
-        type: "variable",
+        type: "workflowReference",
         modifier: "readonly",
       },
     ],
@@ -343,13 +343,13 @@ test("workflow brace groups keep member targets and source ranges distinct", () 
     ],
   );
   assert.deepEqual(
-    analysis.semanticTokens.filter(({ type }) => type === "variable"),
+    analysis.semanticTokens.filter(({ type }) => type === "workflowReference"),
     [
       {
         line: 12,
         character: groupStart,
         length: group.length,
-        type: "variable",
+        type: "workflowReference",
         modifier: "readonly",
       },
     ],

@@ -124,7 +124,7 @@ suite("Workflow semantic token theme support", () => {
     assert.deepEqual(scopeByToken.get("type.declaration"), [
       "entity.name.identifier.workflow",
     ]);
-    assert.deepEqual(scopeByToken.get("variable.readonly"), [
+    assert.deepEqual(scopeByToken.get("workflowReference.readonly"), [
       "variable.other.reference.workflow",
     ]);
 

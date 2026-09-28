@@ -31,17 +31,27 @@ interface ExtensionManifest {
 interface ThemeContribution {
   readonly label: string;
   readonly path: string;
+  readonly uiTheme?: string;
 }
 
 interface InstalledTheme {
   readonly extensionName: string;
   readonly label: string;
   readonly path: string;
+  readonly uiTheme?: string;
 }
 
 interface ThemeDocument {
   readonly include?: string | readonly string[];
   readonly tokenColors?: unknown;
+  readonly colors?: Readonly<Record<string, string>>;
+  readonly semanticTokenColors?: unknown;
+}
+
+interface LoadedTheme {
+  tokenColors: ThemeRule[];
+  colors: Record<string, string>;
+  semanticTokenColors: unknown;
 }
 
 interface ThemeRule {
@@ -74,6 +84,26 @@ interface ThemeFailure {
 }
 
 const extensionsDirectory = process.env.WORKFLOW_VSCODE_EXTENSIONS_DIR;
+const expectedInstalledThemes = [
+  ["Atom One Light", "vs"],
+  ["Houston", "vs-dark"],
+  ["Mermaid Dark", "vs-dark"],
+  ["Mermaid Light", "vs"],
+  ["Night Owl (No Italics)", "vs-dark"],
+  ["Night Owl", "vs-dark"],
+  ["Night Owl Light (No Italics)", "vs"],
+  ["Night Owl Light", "vs"],
+  ["Nord", "vs-dark"],
+  ["One Dark Pro", "vs-dark"],
+  ["One Dark Pro Darker", "vs-dark"],
+  ["One Dark Pro Flat", "vs-dark"],
+  ["One Dark Pro Mix", "vs-dark"],
+  ["One Dark Pro Night Flat", "vs-dark"],
+  ["slinkwave", "vs-dark"],
+  ["Tokyo Night", "vs-dark"],
+  ["Tokyo Night Light", "vs"],
+  ["Tokyo Night Storm", "vs-dark"],
+] as const;
 const grammarPath = fileURLToPath(
   new URL("../../vscode/syntaxes/workflow.tmLanguage.json", import.meta.url),
 );
@@ -88,13 +118,29 @@ const extensionPackagePath = fileURLToPath(
 );
 
 test(
-  "workflow styles preserve native colors and bold titles/references in every installed theme",
+  "workflow styles preserve legacy title/reference colors and readable prose across all installed themes",
   { skip: extensionsDirectory === undefined },
   async (t) => {
     const root = extensionsDirectory;
     assert.ok(root);
     const themes = await listInstalledThemes(root);
-    assert.ok(themes.length > 0, `no contributed themes found in ${root}`);
+    assert.deepEqual(
+      themes.map(({ label, uiTheme }) => [label, uiTheme]),
+      expectedInstalledThemes,
+      `expected the installed theme set from ${root}`,
+    );
+    assert.deepEqual(
+      themes.reduce(
+        (counts, { uiTheme }) => {
+          const key = uiTheme ?? "missing";
+          counts[key] = (counts[key] ?? 0) + 1;
+          return counts;
+        },
+        {} as Record<string, number>,
+      ),
+      { vs: 5, "vs-dark": 13 },
+      "the installed set contains five light and thirteen dark themes",
+    );
 
     const extensionManifest = parseJsonc<ExtensionManifest>(
       await readFile(extensionPackagePath, "utf8"),
@@ -165,93 +211,78 @@ test(
       "reference must retain its workflow grammar scope before styling",
     );
 
-    const fieldNames = [
-      "labels",
-      "blocked-by",
-      "blocked_by",
-      "defer-until",
-      "defer_until",
-      "deleted-at",
-      "deleted_at",
-      "deletion-reason",
-      "deletion_reason",
-      "cleanup-when-unreferenced",
-      "cleanup_when_unreferenced",
-      "derived",
-      "derived_from",
-      "enforced-by",
+    const proseLine = "source A concise workflow value";
+    const proseValue = "A concise workflow value";
+    const proseValueStart = proseLine.indexOf(proseValue);
+    const attributeKeyStart = proseLine.indexOf("source");
+    const attributeSamples = [
+      "source",
+      "must",
       "enforced_by",
-      "found-in",
-      "found_in",
-      "open-by",
-      "open_by",
-      "proven-by",
       "proven_by",
-      "realized-by",
-      "realized_by",
-      "work-type",
-      "work_type",
-    ];
-    const unscopedFieldNames = fieldNames.filter((fieldName) => {
-      const fieldLine = `${fieldName} A concise workflow value`;
-      const valueStart = fieldLine.indexOf("A concise workflow value");
-      return !scopesAt(current, fieldLine, valueStart).includes(
-        "string.unquoted.attribute.workflow",
-      );
-    });
-    assert.deepEqual(
-      unscopedFieldNames,
-      [],
-      "legacy and current field spellings must keep the native field-value scope",
-    );
-
-    const legacyFieldLine = "labels A concise workflow value";
-    const fieldValue = "A concise workflow value";
-    const legacyValueStart = legacyFieldLine.indexOf(fieldValue);
-    const legacyFieldScopes = scopesAt(
-      legacy,
-      legacyFieldLine,
-      legacyValueStart,
+      "title",
+      "status",
+      "blocked_by",
+      "description",
+    ] as const;
+    assert.ok(
+      !scopesAt(current, proseLine, proseValueStart).some((scope) =>
+        scope.startsWith("string"),
+      ),
+      "unquoted content must inherit the editor foreground instead of string colors",
     );
     assert.ok(
-      legacyFieldScopes.includes("string.unquoted.attribute.workflow"),
-      `0.1.3 field value must include its native scope: ${legacyFieldScopes.join(" ")}`,
+      scopesAt(current, proseLine, attributeKeyStart).includes(
+        "comment.other.attribute.workflow",
+      ),
+      "attribute keys must use the theme's muted comment foreground",
     );
+    for (const key of attributeSamples) {
+      const line = `${key} A concise workflow value`;
+      assert.ok(
+        scopesAt(current, line, 0).includes("comment.other.attribute.workflow"),
+        `${key} must use the muted attribute-key scope`,
+      );
+    }
+
+    const boldSamples = [
+      ["epic RebuildWorkflow", "RebuildWorkflow"],
+      ["        T1A", "T1A"],
+      ["        T0", "T0"],
+      ["        T1", "T1"],
+      ["        O1", "O1"],
+      ["        O2", "O2"],
+      ["        R1", "R1"],
+      ["        R2", "R2"],
+      ["tasks", "tasks"],
+      ["requirements", "requirements"],
+      ["model", "model"],
+      ["operations", "operations"],
+      ["outcomes", "outcomes"],
+      ["decisions", "decisions"],
+      [titleLine, "Workflow"],
+    ] as const;
 
     const failures: ThemeFailure[] = styleRuleFailures.map((detail) => ({
       theme: "extension style rules",
-      contract: "fontStyle-only title/reference rules",
+      contract: "fontStyle-only role rules",
       detail,
     }));
 
     for (const theme of themes) {
-      const nativeColors = await loadThemeTokenColors(theme.path);
-      const nativeTheme = { settings: nativeColors } as IRawTheme;
-      currentRegistry.setTheme(nativeTheme);
+      const loadedTheme = await loadTheme(theme.path);
+      const editorForeground = loadedTheme.colors["editor.foreground"];
+      assert.ok(
+        editorForeground,
+        `${theme.label} must define colors.editor.foreground`,
+      );
+      const nativeColors = [
+        { settings: { foreground: editorForeground } },
+        ...loadedTheme.tokenColors,
+      ];
       oldRegistry.setTheme({
         settings: [...nativeColors, ...oldStyleRules],
       } as IRawTheme);
-
-      const legacyField = metadataAt(legacy, legacyFieldLine, legacyValueStart);
-      const currentField = metadataAt(
-        current,
-        legacyFieldLine,
-        legacyValueStart,
-      );
-      if (currentField.foregroundId !== legacyField.foregroundId) {
-        failures.push({
-          theme: theme.label,
-          contract: "field value keeps its 0.1.3 theme color",
-          detail: `current foreground id ${currentField.foregroundId}; 0.1.3 foreground id ${legacyField.foregroundId}`,
-        });
-      }
-
-      const baseTitle = metadataAt(current, titleLine, titleValueStart);
-      const baseReference = metadataAt(
-        current,
-        referenceLine,
-        referenceValueStart,
-      );
 
       currentRegistry.setTheme({
         settings: [...nativeColors, ...styleRules],
@@ -262,7 +293,43 @@ test(
         referenceLine,
         referenceValueStart,
       );
-
+      const legacyTitle = metadataAt(legacy, titleLine, titleValueStart);
+      const legacyReference = metadataAt(
+        legacy,
+        referenceLine,
+        referenceValueStart,
+      );
+      const styledTitleForeground = foregroundAt(
+        currentRegistry,
+        styledTitle.foregroundId,
+      );
+      const styledReferenceForeground = foregroundAt(
+        currentRegistry,
+        styledReference.foregroundId,
+      );
+      const legacyTitleForeground = foregroundAt(
+        oldRegistry,
+        legacyTitle.foregroundId,
+      );
+      const legacyReferenceForeground = foregroundAt(
+        oldRegistry,
+        legacyReference.foregroundId,
+      );
+      if (!sameColor(styledTitleForeground, legacyTitleForeground)) {
+        failures.push({
+          theme: theme.label,
+          contract: "title foreground matches the 0.1.3 resolved foreground",
+          detail: `current ${styledTitleForeground}; 0.1.3 ${legacyTitleForeground}`,
+        });
+      }
+      if (!sameColor(styledReferenceForeground, legacyReferenceForeground)) {
+        failures.push({
+          theme: theme.label,
+          contract:
+            "reference foreground matches the 0.1.3 resolved foreground",
+          detail: `current ${styledReferenceForeground}; 0.1.3 ${legacyReferenceForeground}`,
+        });
+      }
       if ((styledTitle.fontStyle & 2) === 0) {
         failures.push({
           theme: theme.label,
@@ -270,25 +337,63 @@ test(
           detail: `effective font-style bits are ${styledTitle.fontStyle}`,
         });
       }
-      if ((styledReference.fontStyle & 2) === 0) {
+      if ((styledReference.fontStyle & 3) !== 0) {
         failures.push({
           theme: theme.label,
-          contract: "reference is bold",
+          contract: "reference is regular weight and not italic",
           detail: `effective font-style bits are ${styledReference.fontStyle}`,
         });
       }
-      if (styledTitle.foregroundId !== baseTitle.foregroundId) {
+
+      for (const [line, value] of boldSamples) {
+        const valueStart = line.indexOf(value);
+        const token = metadataAt(current, line, valueStart);
+        if ((token.fontStyle & 2) === 0) {
+          failures.push({
+            theme: theme.label,
+            contract: `heading/declaration ${value} is bold`,
+            detail: `effective font-style bits are ${token.fontStyle}`,
+          });
+        }
+      }
+
+      const prose = metadataAt(current, proseLine, proseValueStart);
+      const proseForeground = foregroundAt(currentRegistry, prose.foregroundId);
+      if (!sameColor(proseForeground, editorForeground)) {
         failures.push({
           theme: theme.label,
-          contract: "title foreground remains theme-owned",
-          detail: `native foreground id ${baseTitle.foregroundId}; styled foreground id ${styledTitle.foregroundId}`,
+          contract: "prose uses colors.editor.foreground",
+          detail: `resolved ${proseForeground}; editor foreground ${editorForeground}`,
         });
       }
-      if (styledReference.foregroundId !== baseReference.foregroundId) {
+      for (const key of attributeSamples) {
+        const line = `${key} A concise workflow value`;
+        const attribute = metadataAt(current, line, 0);
+        const attributeForeground = foregroundAt(
+          currentRegistry,
+          attribute.foregroundId,
+        );
+        if (sameColor(attributeForeground, editorForeground)) {
+          failures.push({
+            theme: theme.label,
+            contract: `${key} attribute key is muted from the editor foreground`,
+            detail: `both resolve to ${attributeForeground}`,
+          });
+        }
+        if ((attribute.fontStyle & 1) !== 0) {
+          failures.push({
+            theme: theme.label,
+            contract: `${key} attribute key is not italic`,
+            detail: `effective font-style bits are ${attribute.fontStyle}`,
+          });
+        }
+      }
+
+      if (themeHasWorkflowSemanticColor(loadedTheme.semanticTokenColors)) {
         failures.push({
           theme: theme.label,
-          contract: "reference foreground remains theme-owned",
-          detail: `native foreground id ${baseReference.foregroundId}; styled foreground id ${styledReference.foregroundId}`,
+          contract: "custom reference semantic type has no theme override",
+          detail: "theme declares a workflowReference semantic token color",
         });
       }
     }
@@ -328,6 +433,7 @@ async function listInstalledThemes(root: string): Promise<InstalledTheme[]> {
         extensionName: entry.name,
         label: contribution.label,
         path: resolve(extensionPath, contribution.path),
+        uiTheme: contribution.uiTheme,
       });
     }
   }
@@ -364,14 +470,14 @@ async function find013Extension(root: string): Promise<string> {
   );
 }
 
-async function loadThemeTokenColors(themePath: string): Promise<ThemeRule[]> {
+async function loadTheme(themePath: string): Promise<LoadedTheme> {
   return loadThemeDocument(themePath, new Set());
 }
 
 async function loadThemeDocument(
   themePath: string,
   visited: Set<string>,
-): Promise<ThemeRule[]> {
+): Promise<LoadedTheme> {
   const absolutePath = resolve(themePath);
   assert.ok(
     !visited.has(absolutePath),
@@ -383,38 +489,75 @@ async function loadThemeDocument(
       await readFile(absolutePath, "utf8"),
       absolutePath,
     );
-    if (Array.isArray(parsed)) return parsed as ThemeRule[];
+    if (Array.isArray(parsed)) {
+      return {
+        tokenColors: parsed as ThemeRule[],
+        colors: {},
+        semanticTokenColors: undefined,
+      };
+    }
     const document = parsed as ThemeDocument;
-    const included: ThemeRule[] = [];
+    const included: LoadedTheme = {
+      tokenColors: [],
+      colors: {},
+      semanticTokenColors: undefined,
+    };
     const includePaths =
       typeof document.include === "string"
         ? [document.include]
         : (document.include ?? []);
     for (const includePath of includePaths) {
-      included.push(
-        ...(await loadThemeDocument(
-          resolve(dirname(absolutePath), includePath),
-          visited,
-        )),
+      const includedTheme = await loadThemeDocument(
+        resolve(dirname(absolutePath), includePath),
+        visited,
       );
+      included.tokenColors.push(...includedTheme.tokenColors);
+      Object.assign(included.colors, includedTheme.colors);
+      if (includedTheme.semanticTokenColors !== undefined) {
+        included.semanticTokenColors = {
+          ...(included.semanticTokenColors as object | undefined),
+          ...(includedTheme.semanticTokenColors as object),
+        };
+      }
     }
 
     const tokenColors = document.tokenColors;
-    if (tokenColors === undefined) return included;
-    if (typeof tokenColors === "string") {
-      return [
+    if (tokenColors === undefined) {
+      return {
         ...included,
-        ...(await loadThemeDocument(
-          resolve(dirname(absolutePath), tokenColors),
-          visited,
-        )),
-      ];
+        colors: { ...included.colors, ...document.colors },
+        semanticTokenColors:
+          document.semanticTokenColors ?? included.semanticTokenColors,
+      };
+    }
+    if (typeof tokenColors === "string") {
+      const tokenTheme = await loadThemeDocument(
+        resolve(dirname(absolutePath), tokenColors),
+        visited,
+      );
+      return {
+        tokenColors: [...included.tokenColors, ...tokenTheme.tokenColors],
+        colors: {
+          ...included.colors,
+          ...tokenTheme.colors,
+          ...document.colors,
+        },
+        semanticTokenColors:
+          document.semanticTokenColors ??
+          tokenTheme.semanticTokenColors ??
+          included.semanticTokenColors,
+      };
     }
     assert.ok(
       Array.isArray(tokenColors),
       `invalid tokenColors in ${absolutePath}`,
     );
-    return [...included, ...(tokenColors as ThemeRule[])];
+    return {
+      tokenColors: [...included.tokenColors, ...(tokenColors as ThemeRule[])],
+      colors: { ...included.colors, ...document.colors },
+      semanticTokenColors:
+        document.semanticTokenColors ?? included.semanticTokenColors,
+    };
   } finally {
     visited.delete(absolutePath);
   }
@@ -460,10 +603,13 @@ function validateStyleRules(rules: readonly ExtensionStyleRule[]): string[] {
       );
     }
   }
-  for (const scope of [
-    "markup.heading.title.workflow",
-    "variable.other.reference.workflow",
-  ]) {
+  for (const [scope, fontStyle] of [
+    ["entity.name.identifier.workflow", "bold"],
+    ["entity.name.section.workflow", "bold"],
+    ["markup.heading.title.workflow", "bold"],
+    ["variable.other.reference.workflow", "normal"],
+    ["comment.other.attribute.workflow", "normal"],
+  ] as const) {
     const matchingRule = rules.find((rule) =>
       scopeSelectors(rule).includes(scope),
     );
@@ -471,9 +617,9 @@ function validateStyleRules(rules: readonly ExtensionStyleRule[]): string[] {
       failures.push(`missing style rule for ${scope}`);
       continue;
     }
-    if (matchingRule.settings?.fontStyle !== "bold") {
+    if (matchingRule.settings?.fontStyle !== fontStyle) {
       failures.push(
-        `rule for ${scope} must set fontStyle to bold, got ${String(matchingRule.settings?.fontStyle)}`,
+        `rule for ${scope} must set fontStyle to ${fontStyle}, got ${String(matchingRule.settings?.fontStyle)}`,
       );
     }
     if (matchingRule.settings?.foreground !== undefined) {
@@ -484,6 +630,32 @@ function validateStyleRules(rules: readonly ExtensionStyleRule[]): string[] {
     }
   }
   return failures;
+}
+
+function foregroundAt(
+  registry: InstanceType<typeof Registry>,
+  foregroundId: number,
+): string {
+  const foreground = registry.getColorMap()[foregroundId];
+  assert.ok(foreground, `no TextMate color for foreground id ${foregroundId}`);
+  return foreground;
+}
+
+function sameColor(left: string, right: string): boolean {
+  const normalize = (color: string) => {
+    const lower = color.toLowerCase();
+    return lower.length === 7 ? `${lower}ff` : lower;
+  };
+  return normalize(left) === normalize(right);
+}
+
+function themeHasWorkflowSemanticColor(semanticTokenColors: unknown): boolean {
+  if (typeof semanticTokenColors !== "object" || semanticTokenColors === null) {
+    return false;
+  }
+  return Object.keys(semanticTokenColors).some((token) =>
+    token.toLowerCase().startsWith("workflowreference"),
+  );
 }
 
 function scopeSelectors(rule: ExtensionStyleRule): string[] {

@@ -45,10 +45,20 @@
       "[code-spec]": {
         "editor.semanticHighlighting.enabled": true
       },
+      "editor.semanticTokenColorCustomizations": {
+        "rules": {
+          "type.declaration:code-spec": {
+            "fontStyle": "bold"
+          },
+          "workflowReference.readonly:code-spec": {
+            "fontStyle": "normal"
+          }
+        }
+      },
       "editor.tokenColorCustomizations": {
         "textMateRules": [
           {
-            "scope": "markup.heading.title.workflow",
+            "scope": "entity.name.identifier.workflow, entity.name.section.workflow, markup.heading.title.workflow",
             "settings": {
               "fontStyle": "bold"
             }
@@ -56,7 +66,13 @@
           {
             "scope": "variable.other.reference.workflow",
             "settings": {
-              "fontStyle": "bold"
+              "fontStyle": "normal"
+            }
+          },
+          {
+            "scope": "comment.other.attribute.workflow",
+            "settings": {
+              "fontStyle": "normal"
             }
           }
         ]
@@ -69,7 +85,7 @@
           "type.declaration": [
             "entity.name.identifier.workflow"
           ],
-          "variable.readonly": [
+          "workflowReference.readonly": [
             "variable.other.reference.workflow"
           ]
         }
@@ -81,6 +97,12 @@
             "markup.inline.raw.string.markdown"
           ]
         }
+      }
+    ],
+    "semanticTokenTypes": [
+      {
+        "id": "workflowReference",
+        "description": "A reference to a workflow or specification declaration."
       }
     ],
     "grammars": [

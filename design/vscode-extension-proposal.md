@@ -16,7 +16,7 @@ Make .spec, .plan, and .task files pleasant to read and edit in VS Code. Go to D
 
 ## Styling model
 
-VS Code editor text is styled through TextMate scopes and semantic tokens, not CSS. CSS belongs in a Webview if one is added later. Keep syntax-aware scopes and semantic declaration/reference tokens, but let the active theme supply foreground colors and font styles. Restore the 0.1.3 title treatment by scoping title values as `markup.heading.title.workflow`; do not force extension-owned palettes or font-style overrides.
+VS Code editor text is styled through TextMate scopes and semantic tokens, not CSS. CSS belongs in a Webview if one is added later. Keep syntax-aware scopes and semantic declaration/reference tokens. Bold declaration IDs, section labels, and title values; keep references regular; and mute attribute keys with the active theme's comment color. Leave prose values unscoped so they resolve to each theme's editor foreground. Preserve the 0.1.3 resolved foregrounds for titles and references, and do not define extension-owned foreground colors. Use an unparented `workflowReference` semantic type mapped to the existing TextMate reference scope so generic variable semantic colors cannot recolor references.
 
 Use TextMate for instant lexical coloring and LSP semantic tokens for parser/model-backed declarations and references. The generic LineContent grammar has little structural vocabulary for generated highlighting, so use a presentation-only TextMate grammar over the existing model rather than treating regex scopes as semantic parsing.
 
@@ -29,7 +29,7 @@ Use TextMate for instant lexical coloring and LSP semantic tokens for parser/mod
 
 ## Approved follow-up requirements
 
-- Keep syntax-aware TextMate scopes and semantic declaration/reference mappings across themes. Use `markup.heading.title.workflow` for title values so the active theme supplies the 0.1.3-style heading color and bold treatment. Do not force extension-owned foreground palettes or font-style overrides.
+- Keep syntax-aware TextMate scopes and semantic declaration/reference mappings across themes. Bold declaration IDs, section labels, and title values; keep references regular; mute attribute keys with the active theme's comment color; and leave prose values at the theme's editor foreground. Preserve 0.1.3 resolved foregrounds for titles and references without setting extension-owned foreground colors. Use an unparented `workflowReference` semantic type with TextMate reference-scope fallback.
 - Follow the built-in VS Code Markdown extension's inline-code tokenization and token scopes for backtick-delimited inline code in artifact prose. Code spans take precedence over reference coloring inside the span.
 - A bare same-file reference opens its declaration in the current document. Qualified references continue to navigate across files.
 - A reference hover uses VS Code's standard hover UI to show resolved target content.

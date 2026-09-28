@@ -56,7 +56,7 @@ export interface DocumentSemanticToken {
   readonly line: number;
   readonly character: number;
   readonly length: number;
-  readonly type: "type" | "variable";
+  readonly type: "type" | "workflowReference";
   readonly modifier: "declaration" | "readonly";
 }
 
@@ -808,7 +808,7 @@ function createDocumentAnalysis(
       line: range.start.line,
       character: range.start.character,
       length: range.end.character - range.start.character,
-      type: "variable" as const,
+      type: "workflowReference" as const,
       modifier: "readonly" as const,
     })),
   ].sort(

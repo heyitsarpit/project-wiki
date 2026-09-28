@@ -812,21 +812,31 @@ suite("Workflow language support", () => {
       {
         textMateRules: [
           {
-            scope: "markup.heading.title.workflow",
+            scope:
+              "entity.name.identifier.workflow, entity.name.section.workflow, markup.heading.title.workflow",
             settings: { fontStyle: "bold" },
           },
           {
             scope: "variable.other.reference.workflow",
-            settings: { fontStyle: "bold" },
+            settings: { fontStyle: "normal" },
+          },
+          {
+            scope: "comment.other.attribute.workflow",
+            settings: { fontStyle: "normal" },
           },
         ],
       },
-      "the extension may add bold emphasis without taking theme color ownership",
+      "the extension owns readable role font styles without taking theme color ownership",
     );
-    assert.equal(
+    assert.deepEqual(
       defaults["editor.semanticTokenColorCustomizations"],
-      undefined,
-      "the extension must not override theme semantic token colors",
+      {
+        rules: {
+          "type.declaration:code-spec": { fontStyle: "bold" },
+          "workflowReference.readonly:code-spec": { fontStyle: "normal" },
+        },
+      },
+      "semantic declarations and references must keep the same role font styles",
     );
     assert.equal(
       defaults["[code-spec]"]["editor.semanticHighlighting.enabled"],
@@ -850,7 +860,7 @@ suite("Workflow language support", () => {
     );
     assert.equal(
       repository.field.beginCaptures["2"].name,
-      "entity.name.field.workflow",
+      "comment.other.attribute.workflow",
     );
     assert.equal(
       repository["status-field"].captures["4"].name,
@@ -876,8 +886,15 @@ suite("Workflow language support", () => {
     assert.deepEqual(semanticScopes["type.declaration"], [
       "entity.name.identifier.workflow",
     ]);
-    assert.deepEqual(semanticScopes["variable.readonly"], [
+    assert.deepEqual(semanticScopes["workflowReference.readonly"], [
       "variable.other.reference.workflow",
     ]);
+    assert.ok(
+      extension.packageJSON.contributes.semanticTokenTypes.some(
+        ({ id, superType }) =>
+          id === "workflowReference" && superType === undefined,
+      ),
+      "reference tokens must not inherit generic variable theme colors",
+    );
   });
 });
