@@ -211,9 +211,7 @@ test("create validation refuses a target that appears before transaction preflig
         ),
       );
 
-      assert.deepEqual(stages, [
-        ...expectedStages.slice(0, 5),
-      ]);
+      assert.deepEqual(stages, [...expectedStages.slice(0, 5)]);
       assert.equal(
         await readFile(join(repository.root, route.path), "utf8"),
         external,
@@ -294,6 +292,53 @@ test("post-transaction source drift prevents create success postconditions", asy
         await readFile(join(repository.root, route.path), "utf8"),
         external,
         "postcondition detects and preserves the competing write",
+      );
+    });
+  }
+});
+
+test("plan and epic postconditions reject spec.index drift after commit", async (t) => {
+  for (const kind of ["plan", "epic"] as const) {
+    await t.test(kind, async (routeTest) => {
+      const repository = await makeRepository(
+        `workflow-create-index-postcondition-${kind}-`,
+      );
+      routeTest.after(repository.cleanup);
+      const stages: string[] = [];
+      const externalIndex = "external.spec\n";
+      const path =
+        kind === "plan"
+          ? "workflow/plans/IndexGuard.plan"
+          : "workflow/tasks/IndexGuard/epic.task";
+      const source =
+        kind === "plan"
+          ? "plan IndexGuard\n    title Index guard\n    goal\n        Keep the index stable.\n"
+          : "epic IndexGuard\n    title Index guard\n    status active\n";
+
+      await assert.rejects(
+        createArtifact(
+          kind,
+          "IndexGuard",
+          source,
+          repository.root,
+          stageObserver(stages, (stage) => {
+            if (stage === "transaction-applied") {
+              writeFileSync(join(repository.root, "spec.index"), externalIndex);
+            }
+          }),
+        ),
+        /Repository source changed after preflight: spec.index/,
+      );
+
+      assert.deepEqual(stages, expectedStages.slice(0, 6));
+      assert.equal(
+        await readFile(join(repository.root, "spec.index"), "utf8"),
+        externalIndex,
+        "postcondition preserves the competing index write",
+      );
+      assert.ok(
+        (await readFile(join(repository.root, path), "utf8")).length > 0,
+        "the committed artifact remains available for drift diagnosis",
       );
     });
   }
