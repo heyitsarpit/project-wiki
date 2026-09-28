@@ -114,6 +114,8 @@ export interface MutationDiagnostic {
   readonly filePath: string;
   readonly line: number;
   readonly message: string;
+  readonly start?: number;
+  readonly end?: number;
 }
 
 export interface MutationResult {
@@ -131,11 +133,13 @@ export interface CleanupMutationResult extends MutationResult {
 function mutationDiagnostics(
   diagnostics: readonly RepositoryDiagnostic[],
 ): MutationDiagnostic[] {
-  return diagnostics.map(({ code, filePath, line, message }) => ({
+  return diagnostics.map(({ code, filePath, line, message, start, end }) => ({
     code,
     filePath,
     line,
     message,
+    ...(start === undefined ? {} : { start }),
+    ...(end === undefined ? {} : { end }),
   }));
 }
 
@@ -367,13 +371,15 @@ async function markdownSpecModels(
       ({ severity }) => severity === "error",
     );
     if (diagnostics.length > 0) {
-      throw new Error(
-        diagnostics
-          .map(
-            ({ code, line, message }) =>
-              `${file.path}:${line} ${code}: ${message}`,
-          )
-          .join("\n"),
+      throw new MarkdownSpecDiagnosticsError(
+        diagnostics.map(({ code, filePath, line, message, start, end }) => ({
+          code,
+          filePath: filePath ?? file.path,
+          line,
+          message,
+          ...(start === undefined ? {} : { start }),
+          ...(end === undefined ? {} : { end }),
+        })),
       );
     }
     results.push({ path: file.path, source, model: parsed.model });
@@ -515,26 +521,25 @@ function removeTaskRecords(
   return applySourceEdits(source, edits);
 }
 
+class MarkdownSpecDiagnosticsError extends Error {
+  constructor(readonly diagnostics: readonly MutationDiagnostic[]) {
+    super(
+      diagnostics
+        .map(
+          ({ code, filePath, line, message }) =>
+            `${filePath}:${line} ${code}: ${message}`,
+        )
+        .join("\n"),
+    );
+    this.name = "MarkdownSpecDiagnosticsError";
+  }
+}
+
 function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
+  if (error instanceof MarkdownSpecDiagnosticsError)
+    return [...error.diagnostics];
   const message = error instanceof Error ? error.message : String(error);
-  const diagnostics = message
-    .split("\n")
-    .flatMap((line): MutationDiagnostic[] => {
-      const match = /^(.*):(\d+) ([A-Z][A-Z0-9_]*): (.*)$/.exec(line);
-      return match
-        ? [
-            {
-              filePath: match[1]!,
-              line: Number(match[2]),
-              code: match[3]!,
-              message: match[4]!,
-            },
-          ]
-        : [];
-    });
-  return diagnostics.length > 0
-    ? diagnostics
-    : [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
+  return [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
 }
 
 function repositorySnapshotDiagnostics(error: unknown): MutationDiagnostic[] {
@@ -564,13 +569,21 @@ function addFileChange(
 
 function diagnosticsFromWorkflowArtifact(
   filePath: string,
-  diagnostics: readonly { code: string; line: number; message: string }[],
+  diagnostics: readonly {
+    code: string;
+    line: number;
+    message: string;
+    start?: number;
+    end?: number;
+  }[],
 ): RepositoryDiagnostic[] {
-  return diagnostics.map(({ code, line, message }) => ({
+  return diagnostics.map(({ code, line, message, start, end }) => ({
     code,
     filePath,
     line,
     message,
+    ...(start === undefined ? {} : { start }),
+    ...(end === undefined ? {} : { end }),
   }));
 }
 
@@ -728,12 +741,16 @@ function replaceProposedArtifacts(
     specs.push({
       path: artifact.path,
       model: parsed.model,
-      diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
-        code,
-        filePath: artifact.path,
-        line,
-        message,
-      })),
+      diagnostics: parsed.diagnostics.map(
+        ({ code, line, message, start, end }) => ({
+          code,
+          filePath: artifact.path,
+          line,
+          message,
+          ...(start === undefined ? {} : { start }),
+          ...(end === undefined ? {} : { end }),
+        }),
+      ),
     });
   }
   for (const artifact of markdownSpecs) {
@@ -751,12 +768,16 @@ function replaceProposedArtifacts(
     specs.push({
       path: artifact.path,
       model: parsed.model,
-      diagnostics: parsed.diagnostics.map(({ code, line, message }) => ({
-        code,
-        filePath: artifact.path,
-        line,
-        message,
-      })),
+      diagnostics: parsed.diagnostics.map(
+        ({ code, line, message, start, end }) => ({
+          code,
+          filePath: artifact.path,
+          line,
+          message,
+          ...(start === undefined ? {} : { start }),
+          ...(end === undefined ? {} : { end }),
+        }),
+      ),
     });
   }
   return { ...discovery, plans, phases, epics, specs };

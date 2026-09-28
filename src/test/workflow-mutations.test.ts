@@ -13,7 +13,7 @@ import { join } from "node:path";
 import test, { after, before } from "node:test";
 
 import { checkRepository } from "../repository-check.js";
-import { renameLogicalId } from "../workflow-mutations.js";
+import { cleanupTombstones, renameLogicalId } from "../workflow-mutations.js";
 
 const previousStateHome = process.env.XDG_STATE_HOME;
 let isolatedStateHome: string | undefined;
@@ -41,6 +41,76 @@ async function writeFixture(
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
 }
+
+function sourceSpanAtLine(source: string, line: number) {
+  const lines = source.split(/\r?\n/);
+  const start = lines
+    .slice(0, line - 1)
+    .reduce((offset, content) => offset + content.length + 2, 0);
+  return { start, end: start + lines[line - 1]!.length };
+}
+
+test("mutation diagnostics retain source spans from admitted artifact analyses", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2d-diagnostic-spans-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const specSource = "spec Broken\r\nstatus proposed\r\n";
+  const planSource = "not a plan\r\n";
+  await writeFixture(root, "specs/Broken.spec", specSource);
+  await writeFixture(root, "workflow/plans/Broken.plan", planSource);
+
+  const result = await renameLogicalId(root, {
+    kind: "plan",
+    oldId: "Missing",
+    newId: "Replacement",
+  });
+
+  for (const [code, filePath, source] of [
+    ["METADATA_CARDINALITY", "specs/Broken.spec", specSource],
+    ["PLAN_HEADER", "workflow/plans/Broken.plan", planSource],
+  ] as const) {
+    const diagnostic = result.diagnostics.find(
+      (candidate) => candidate.code === code,
+    );
+    assert.ok(diagnostic, `expected ${code}`);
+    assert.equal(diagnostic.filePath, filePath);
+    assert.deepEqual(
+      {
+        start: Reflect.get(diagnostic, "start"),
+        end: Reflect.get(diagnostic, "end"),
+      },
+      sourceSpanAtLine(source, diagnostic.line),
+    );
+  }
+});
+
+test("Markdown cleanup diagnostics retain whole-document CRLF source spans", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2d-markdown-spans-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const source =
+    "# Notes\r\n\r\n```spec\r\nspec Broken\r\nstatus proposed\r\n```\r\n";
+  await writeFixture(root, "notes/trace.md", source);
+
+  const result = await cleanupTombstones(root);
+  const diagnostic = result.diagnostics.find(
+    ({ code }) => code === "METADATA_CARDINALITY",
+  );
+
+  assert.ok(diagnostic);
+  assert.equal(diagnostic.filePath, "notes/trace.md");
+  assert.ok(
+    diagnostic.line > 1,
+    "the source line includes the Markdown prefix",
+  );
+  assert.deepEqual(
+    {
+      start: Reflect.get(diagnostic, "start"),
+      end: Reflect.get(diagnostic, "end"),
+    },
+    sourceSpanAtLine(source, diagnostic.line),
+  );
+  const sourceLine = source.split(/\r?\n/)[diagnostic.line - 1];
+  assert.equal(source.slice(diagnostic.start!, diagnostic.end!), sourceLine);
+});
 
 test("task ID rename previews and atomically updates task and spec references", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2b-rename-"));
