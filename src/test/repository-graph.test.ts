@@ -168,6 +168,121 @@ test("repository validation accepts mixed spec provenance when both targets reso
   }
 });
 
+test("repository validation resolves repeated plan references across artifact kinds", async () => {
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-graph-plan-reference-index-"),
+  );
+  try {
+    const plan = [
+      "plan AlphaPlan",
+      "    title Example",
+      "    goal",
+      "        Example goal.",
+      "    outcomes",
+      "        O1 Example outcome.",
+      "    decisions",
+      "        D1 Example decision.",
+      "    constraints",
+      "        C1 Example constraint.",
+      "    questions",
+      "        Q1 Example question.",
+      "",
+    ].join("\n");
+    const validObjectIds = ["O1", "D1", "C1", "Q1"];
+    const unresolvedObjectIds = ["O99", "D99", "C99", "Q99"];
+    const repeated = (values: readonly string[]) =>
+      Array.from({ length: 4 }, () => values).flat();
+    const allReferences = repeated([...validObjectIds, ...unresolvedObjectIds]);
+    const outcomeReferences = repeated(["O1", "O99"]);
+    const referenceArray = (objectIds: readonly string[]) =>
+      `[@plan.AlphaPlan.{${objectIds.join(",")}}]`;
+    const epic = [
+      "epic Alpha",
+      "title Example",
+      "status active",
+      `derives_from @plan.AlphaPlan.{${allReferences.join(",")}}`,
+      "blocked_by []",
+      "",
+    ].join("\n");
+    const phase = [
+      "phase P1",
+      "    title Example",
+      "    tasks",
+      ...queryTaskSource("T1", "open", "high", [
+        `derives_from ${referenceArray(allReferences)}`,
+        `satisfies ${referenceArray(outcomeReferences)}`,
+      ]),
+      "",
+    ].join("\n");
+    const spec = (
+      await readFile(fixture("expected/qualified-references.spec"), "utf8")
+    ).replace(
+      /^derives_from\s+.*$/m,
+      `derives_from ${referenceArray(allReferences)}`,
+    );
+
+    await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", plan);
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epic);
+    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phase);
+    await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
+
+    const discovery = await discoverRepository(root);
+    const expectedDiagnosticsFor = (
+      filePath: string,
+      line: number,
+      objectIds: readonly string[],
+    ) =>
+      objectIds.map((objectId) => ({
+        code: "UNRESOLVED_PLAN_OBJECT_REFERENCE",
+        filePath,
+        line,
+        message: `Plan object reference @plan.AlphaPlan.${objectId} does not resolve.`,
+      }));
+    const expectedDiagnostics = [
+      ...expectedDiagnosticsFor(
+        "specs/QualifiedReferences.spec",
+        5,
+        repeated(unresolvedObjectIds),
+      ),
+      ...expectedDiagnosticsFor(
+        "workflow/tasks/Alpha/P1.task",
+        8,
+        repeated(unresolvedObjectIds),
+      ),
+      ...expectedDiagnosticsFor(
+        "workflow/tasks/Alpha/P1.task",
+        9,
+        repeated(["O99"]),
+      ),
+      ...expectedDiagnosticsFor(
+        "workflow/tasks/Alpha/epic.task",
+        4,
+        repeated(unresolvedObjectIds),
+      ),
+    ];
+
+    assert.deepEqual(validateRepository(discovery), expectedDiagnostics);
+
+    const planModel = discovery.plans[0]!.model;
+    Object.assign(planModel, {
+      outcomes: [
+        ...planModel.outcomes,
+        { id: "O99", title: "Added outcome", line: 20 },
+      ],
+    });
+    assert.deepEqual(
+      validateRepository(discovery),
+      expectedDiagnostics.filter(
+        ({ message }) =>
+          message !==
+          "Plan object reference @plan.AlphaPlan.O99 does not resolve.",
+      ),
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("bare task references resolve only inside their physical phase file", async () => {
   const root = await mkdtemp(
     join(tmpdir(), "code-spec-graph-local-task-reference-"),

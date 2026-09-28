@@ -66,14 +66,14 @@ function planObjects(plan: PlanModel): ReadonlySet<string> {
 function addPlanReferenceDiagnostics(
   reference: WorkflowPlanReference | QualifiedReference,
   source: SourceLocation,
-  plansById: ReadonlyMap<string, PlanModel>,
+  planObjectIdsById: ReadonlyMap<string, ReadonlySet<string>>,
   diagnostics: RepositoryDiagnostic[],
 ): void {
   const planId =
     "planId" in reference ? reference.planId : reference.artifactId;
   const objectId = reference.objectId;
-  const plan = plansById.get(planId);
-  if (!plan) {
+  const objectIds = planObjectIdsById.get(planId);
+  if (!objectIds) {
     diagnosed(
       diagnostics,
       source,
@@ -82,7 +82,7 @@ function addPlanReferenceDiagnostics(
     );
     return;
   }
-  if (objectId && !planObjects(plan).has(objectId)) {
+  if (objectId && !objectIds.has(objectId)) {
     diagnosed(
       diagnostics,
       source,
@@ -579,7 +579,10 @@ function validateReferences(
     ...validateIdentities(discovery),
     ...validateCycles(discovery),
   ];
-  const plansById = indexBy(discovery.plans, (model) => model.id);
+  const planObjectIdsById = new Map<string, ReadonlySet<string>>();
+  for (const [planId, plan] of indexBy(discovery.plans, (model) => model.id)) {
+    planObjectIdsById.set(planId, planObjects(plan));
+  }
   const tasksById = new Set<string>();
   const taskPathsById = new Map<string, string>();
   for (const phase of discovery.phases) {
@@ -595,7 +598,7 @@ function validateReferences(
       addPlanReferenceDiagnostics(
         reference,
         { filePath: path, line: reference.line },
-        plansById,
+        planObjectIdsById,
         diagnostics,
       );
     }
@@ -616,7 +619,7 @@ function validateReferences(
         addPlanReferenceDiagnostics(
           reference,
           { filePath: path, line: reference.line },
-          plansById,
+          planObjectIdsById,
           diagnostics,
         );
       }
@@ -624,7 +627,7 @@ function validateReferences(
         addPlanReferenceDiagnostics(
           reference,
           { filePath: path, line: reference.line },
-          plansById,
+          planObjectIdsById,
           diagnostics,
         );
       }
@@ -644,7 +647,12 @@ function validateReferences(
     for (const { reference, line } of specDerivesFrom(model)) {
       const source = { filePath: path, line };
       if (reference.artifactKind === "plan") {
-        addPlanReferenceDiagnostics(reference, source, plansById, diagnostics);
+        addPlanReferenceDiagnostics(
+          reference,
+          source,
+          planObjectIdsById,
+          diagnostics,
+        );
       } else if (reference.artifactKind === "task") {
         addTaskReferenceDiagnostics(
           reference,
