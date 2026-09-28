@@ -13,6 +13,7 @@ epic RebuildWorkflow
     DERIVES_FROM [@plan.RebuildWorkflow.O1, @plan.OtherWorkflow.D2]
     description
         Keep epic description text indented.
+        Description code `@spec.StableReferences.R1` and live @spec.StableReferences.R1.
 
 phase P1
     title Core model

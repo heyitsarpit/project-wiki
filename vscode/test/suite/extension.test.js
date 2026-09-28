@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import * as vscode from "vscode";
@@ -7,6 +9,37 @@ function definitionUriString(definition) {
   return (
     "targetUri" in definition ? definition.targetUri : definition.uri
   ).toString();
+}
+
+const { parseRawGrammar, Registry } = createRequire(import.meta.url)(
+  "vscode-textmate",
+);
+const oniguruma = createRequire(import.meta.url)("vscode-oniguruma");
+
+function grammarPathForScope(extension, scopeName) {
+  const grammar = extension.packageJSON.contributes.grammars.find(
+    (contribution) => contribution.scopeName === scopeName,
+  );
+  assert.ok(grammar, `extension contributes ${scopeName}`);
+  return path.join(extension.extensionPath, grammar.path);
+}
+
+async function createOnigLib(repositoryRoot) {
+  const wasm = await readFile(
+    path.join(
+      repositoryRoot,
+      "node_modules/vscode-oniguruma/release/onig.wasm",
+    ),
+  );
+  const wasmBytes = wasm.buffer.slice(
+    wasm.byteOffset,
+    wasm.byteOffset + wasm.byteLength,
+  );
+  await oniguruma.loadWASM(wasmBytes);
+  return {
+    createOnigScanner: oniguruma.createOnigScanner,
+    createOnigString: oniguruma.createOnigString,
+  };
 }
 
 suite("Workflow language support", () => {
@@ -379,6 +412,112 @@ suite("Workflow language support", () => {
         recursive: true,
         useTrash: false,
       });
+    }
+  });
+
+  test("uses VS Code's built-in Markdown grammar for inline code in description prose", async () => {
+    const workflowExtension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(workflowExtension);
+    const markdownExtension = vscode.extensions.all.find((extension) =>
+      extension.packageJSON.contributes?.grammars?.some(
+        ({ scopeName }) => scopeName === "text.html.markdown",
+      ),
+    );
+    assert.ok(markdownExtension, "the built-in Markdown grammar is installed");
+
+    const repositoryRoot = path.resolve(workflowExtension.extensionPath, "..");
+    const workflowGrammarPath = grammarPathForScope(
+      workflowExtension,
+      "source.workflow-artifact",
+    );
+    const markdownGrammarPath = grammarPathForScope(
+      markdownExtension,
+      "text.html.markdown",
+    );
+    const workflowGrammar = parseRawGrammar(
+      await readFile(workflowGrammarPath, "utf8"),
+      workflowGrammarPath,
+    );
+    const markdownGrammar = parseRawGrammar(
+      await readFile(markdownGrammarPath, "utf8"),
+      markdownGrammarPath,
+    );
+    const registry = new Registry({
+      onigLib: createOnigLib(repositoryRoot),
+      loadGrammar: async (scopeName) => {
+        if (scopeName === "source.workflow-artifact") return workflowGrammar;
+        if (scopeName === "text.html.markdown") return markdownGrammar;
+        return null;
+      },
+    });
+
+    try {
+      const grammar = await registry.loadGrammar("source.workflow-artifact");
+      assert.ok(grammar);
+      const source = await readFile(
+        path.join(repositoryRoot, "test/fixtures/vscode/input/textmate.spec"),
+        "utf8",
+      );
+      const lines = source.split(/\r?\n/);
+      const descriptionLine = lines.findIndex((line) =>
+        line.includes("Description code `@spec.StableReferences.R1`"),
+      );
+      assert.notEqual(
+        descriptionLine,
+        -1,
+        "description prose has an inline-code case",
+      );
+
+      let state = null;
+      let tokens = [];
+      for (let index = 0; index <= descriptionLine; index += 1) {
+        const tokenized = grammar.tokenizeLine(lines[index], state);
+        state = tokenized.ruleStack;
+        if (index === descriptionLine) tokens = tokenized.tokens;
+      }
+
+      const line = lines[descriptionLine];
+      const reference = "@spec.StableReferences.R1";
+      const codeSpan = `\`${reference}\``;
+      const codeStart = line.indexOf(codeSpan);
+      const codeEnd = codeStart + codeSpan.length;
+      const codeTokens = tokens.filter(
+        ({ startIndex, endIndex }) =>
+          endIndex > codeStart && startIndex < codeEnd,
+      );
+      assert.ok(codeTokens.length, "the inline-code span is tokenized");
+      for (const token of codeTokens) {
+        assert.ok(token.scopes.includes("markup.inline.raw.string.markdown"));
+        assert.ok(
+          !token.scopes.includes("variable.other.reference.workflow"),
+          "the reference inside inline code is not reference-colored",
+        );
+      }
+      for (const delimiter of [codeStart, codeEnd - 1]) {
+        const token = codeTokens.find(
+          ({ startIndex, endIndex }) =>
+            startIndex <= delimiter && delimiter < endIndex,
+        );
+        assert.ok(
+          token?.scopes.includes("punctuation.definition.raw.markdown"),
+        );
+      }
+
+      const liveReferenceStart = line.lastIndexOf(reference);
+      const liveReferenceToken = tokens.find(
+        ({ startIndex, endIndex }) =>
+          startIndex <= liveReferenceStart && liveReferenceStart < endIndex,
+      );
+      assert.ok(
+        liveReferenceToken?.scopes.includes(
+          "variable.other.reference.workflow",
+        ),
+        "the same reference outside inline code keeps its reference scope",
+      );
+    } finally {
+      registry.dispose();
     }
   });
 

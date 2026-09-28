@@ -117,154 +117,154 @@
     "scope": "string.unquoted.block.workflow"
   },
   {
-    "line": 17,
+    "line": 18,
     "text": "phase",
     "scope": "keyword.control.declaration.workflow",
     "notScope": "string.unquoted.block.workflow"
   },
   {
-    "line": 17,
+    "line": 18,
     "text": "P1",
     "scope": "entity.name.identifier.workflow"
   },
   {
-    "line": 18,
+    "line": 19,
     "text": "title",
     "scope": "entity.name.field.workflow"
   },
   {
-    "line": 18,
+    "line": 19,
     "text": "Core model",
     "scope": "entity.name.title.workflow"
   },
   {
-    "line": 19,
+    "line": 20,
     "text": "tasks",
     "scope": "entity.name.section.workflow"
   },
   {
-    "line": 20,
+    "line": 21,
     "text": "T1A",
     "scope": "entity.name.identifier.workflow"
   },
   {
-    "line": 21,
+    "line": 22,
     "text": "title",
     "scope": "entity.name.field.workflow"
   },
   {
-    "line": 21,
+    "line": 22,
     "text": "Resolve qualified references",
     "scope": "entity.name.title.workflow"
   },
   {
-    "line": 22,
+    "line": 23,
     "text": "open",
     "scope": "constant.language.status.workflow"
   },
   {
-    "line": 23,
+    "line": 24,
     "text": "priority",
     "scope": "entity.name.field.workflow"
   },
   {
-    "line": 23,
+    "line": 24,
     "text": "P1",
     "scope": "constant.numeric.priority.workflow"
   },
   {
-    "line": 24,
+    "line": 25,
     "text": "BLOCKED_BY",
     "scope": "entity.name.field.workflow"
   },
   {
-    "line": 24,
+    "line": 25,
     "text": "[",
     "scope": "punctuation.section.brackets.begin.workflow"
   },
   {
-    "line": 24,
+    "line": 25,
     "text": "@task.RebuildWorkflow.T2A",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 24,
+    "line": 25,
     "text": ",",
     "scope": "punctuation.separator.sequence.workflow"
   },
   {
-    "line": 24,
+    "line": 25,
     "text": "@task.OtherWorkflow.T2B",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 24,
+    "line": 25,
     "text": "]",
     "scope": "punctuation.section.brackets.end.workflow"
   },
   {
-    "line": 25,
+    "line": 26,
     "text": "comment",
     "scope": "keyword.other.comment.workflow"
   },
   {
-    "line": 25,
+    "line": 26,
     "text": "comment",
     "scope": "meta.comment.entry.workflow"
   },
   {
-    "line": 25,
+    "line": 26,
     "text": "2026-09-27T10:20:30Z",
     "scope": "constant.other.timestamp.workflow"
   },
   {
-    "line": 26,
+    "line": 27,
     "text": "Preserve the original comment text.",
     "scope": "string.unquoted.comment.workflow"
   },
   {
-    "line": 30,
+    "line": 31,
     "text": "spec",
     "scope": "keyword.control.declaration.workflow",
     "notScope": "string.unquoted.comment.workflow"
   },
   {
-    "line": 30,
+    "line": 31,
     "text": "StableReferences",
     "scope": "entity.name.identifier.workflow"
   },
   {
-    "line": 31,
+    "line": 32,
     "text": "proposed",
     "scope": "constant.language.status.workflow"
   },
   {
-    "line": 32,
+    "line": 33,
     "text": "requirements",
     "scope": "entity.name.section.workflow"
   },
   {
-    "line": 33,
+    "line": 34,
     "text": "R1",
     "scope": "entity.name.identifier.workflow"
   },
   {
-    "line": 34,
+    "line": 35,
     "text": "source",
     "scope": "entity.name.field.workflow"
   },
   {
-    "line": 35,
+    "line": 36,
     "text": "must",
     "scope": "entity.name.field.workflow"
   },
   {
-    "line": 36,
+    "line": 37,
     "text": "coverage",
     "scope": "entity.name.section.workflow"
   },
   {
-    "line": 37,
+    "line": 38,
     "text": "@spec.StableReferences.R1",
     "scope": "variable.other.reference.workflow"
   },
@@ -292,82 +292,110 @@
     "occurrence": "last"
   },
   {
-    "line": 28,
+    "line": 29,
     "text": "`@task.RebuildWorkflow.T2A`",
     "scope": "markup.inline.raw.string.markdown",
     "notScope": "variable.other.reference.workflow"
   },
   {
-    "line": 28,
+    "line": 29,
     "text": "`",
     "scope": "punctuation.definition.raw.markdown"
   },
   {
-    "line": 28,
+    "line": 29,
     "text": "`",
     "scope": "punctuation.definition.raw.markdown",
     "occurrence": "last"
   },
   {
-    "line": 28,
+    "line": 29,
     "text": "@task.RebuildWorkflow.T2A",
     "scope": "variable.other.reference.workflow",
     "occurrence": "last"
   },
   {
-    "line": 39,
+    "line": 40,
     "text": "`@spec.StableReferences.R1`",
     "scope": "markup.inline.raw.string.markdown",
     "notScope": "variable.other.reference.workflow"
   },
   {
-    "line": 39,
+    "line": 40,
     "text": "`",
     "scope": "punctuation.definition.raw.markdown"
   },
   {
-    "line": 39,
+    "line": 40,
     "text": "`",
     "scope": "punctuation.definition.raw.markdown",
     "occurrence": "last"
   },
   {
-    "line": 39,
+    "line": 40,
     "text": "@spec.StableReferences.R1",
     "scope": "variable.other.reference.workflow",
     "occurrence": "last"
   },
   {
-    "line": 40,
+    "line": 41,
     "text": "\\`",
     "scope": "constant.character.escape.markdown",
     "notScope": "markup.inline.raw.string.markdown"
   },
   {
-    "line": 41,
+    "line": 42,
     "text": "An unmatched ` opener stays plain @spec.StableReferences.R1.",
     "notScope": "markup.inline.raw.string.markdown"
   },
   {
-    "line": 41,
+    "line": 42,
     "text": "@spec.StableReferences.R1",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 42,
+    "line": 43,
     "text": "``code with ` inside``",
     "scope": "markup.inline.raw.string.markdown",
     "notScope": "variable.other.reference.workflow"
   },
   {
-    "line": 42,
+    "line": 43,
     "text": "``",
     "scope": "punctuation.definition.raw.markdown"
   },
   {
-    "line": 42,
+    "line": 43,
     "text": "``",
     "scope": "punctuation.definition.raw.markdown",
+    "occurrence": "last"
+  },
+  {
+    "line": 16,
+    "text": "Description code `@spec.StableReferences.R1` and live @spec.StableReferences.R1.",
+    "scope": "string.unquoted.block.workflow"
+  },
+  {
+    "line": 16,
+    "text": "`@spec.StableReferences.R1`",
+    "scope": "markup.inline.raw.string.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 16,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown"
+  },
+  {
+    "line": 16,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown",
+    "occurrence": "last"
+  },
+  {
+    "line": 16,
+    "text": "@spec.StableReferences.R1",
+    "scope": "variable.other.reference.workflow",
     "occurrence": "last"
   }
 ]
