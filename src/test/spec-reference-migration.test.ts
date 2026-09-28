@@ -286,10 +286,20 @@ test("dry-run previews fenced Markdown migration without changing CRLF surroundi
     await writeRepositoryFile(root, "docs/Spec.md", input);
     await writeRepositoryFile(root, "src/MigrationSlice.spec", specInput);
 
-    const result = await migrateSpecReferences(root, { dryRun: true });
+    const layoutParses: string[] = [];
+    const schemaAdmissions: string[] = [];
+    const result = await migrateSpecReferences(root, {
+      dryRun: true,
+      specArtifactCodecObserver: {
+        onLayoutParse: (kind) => layoutParses.push(kind),
+        onSchemaDecode: (kind) => schemaAdmissions.push(kind),
+      },
+    });
 
     assert.deepEqual(result.diagnostics, []);
     assert.equal(result.written, false);
+    assert.deepEqual(layoutParses, ["spec", "spec", "spec", "spec"]);
+    assert.deepEqual(schemaAdmissions, layoutParses);
     assert.deepEqual(
       result.preview.map(({ path }) => path),
       ["docs/Spec.md", "src/MigrationSlice.spec"],

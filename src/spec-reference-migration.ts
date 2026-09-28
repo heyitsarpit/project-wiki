@@ -1,10 +1,11 @@
 import { extname, resolve } from "node:path";
 
+import { parseDocument, type SpecDocumentKind } from "./document.js";
 import {
-  parseDocument,
-  validateDocument,
-  type SpecDocumentKind,
-} from "./document.js";
+  analyzeSpecDocument,
+  type SpecArtifactCodecObserver,
+  type SpecDocumentAnalysis,
+} from "./formatter.js";
 import {
   applyFileTransaction,
   type FileChange,
@@ -18,11 +19,7 @@ import {
 import { withRepositoryLock } from "./repository-lock.js";
 import { compareRepositoryText } from "./repository-order.js";
 import { applySourceEdits, type SourceEdit } from "./source-edits.js";
-import {
-  buildSpecModel,
-  type SpecLineNode,
-  type SpecModel,
-} from "./spec-model.js";
+import { type SpecLineNode, type SpecModel } from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
   parseReferenceArray,
@@ -32,6 +29,10 @@ import {
 
 export interface MigrateSpecReferencesOptions {
   readonly dryRun?: boolean;
+  readonly specArtifactCodecObserver?: Pick<
+    SpecArtifactCodecObserver,
+    "onLayoutParse" | "onSchemaDecode"
+  >;
   /** Additional caller-owned state check run at each transaction snapshot boundary. */
   readonly assertReadSnapshot?: () => Promise<void>;
 }
@@ -47,8 +48,7 @@ interface Candidate {
   readonly path: string;
   readonly source: string;
   readonly kind: SpecDocumentKind;
-  readonly document: ReturnType<typeof parseDocument>;
-  readonly model: SpecModel;
+  readonly analysis: SpecDocumentAnalysis;
 }
 
 interface FieldValueSpan {
@@ -65,6 +65,28 @@ function diagnostic(
   message: string,
 ): void {
   diagnostics.push({ code, filePath, line, message });
+}
+
+function analyzeMigrationDocument(
+  source: string,
+  filePath: string,
+  kind: SpecDocumentKind,
+  observer?: MigrateSpecReferencesOptions["specArtifactCodecObserver"],
+): SpecDocumentAnalysis {
+  const document = parseDocument(
+    source,
+    kind,
+    observer?.onLayoutParse
+      ? () => observer.onLayoutParse?.("spec")
+      : undefined,
+  );
+  const specObserver: SpecArtifactCodecObserver = {
+    filePath,
+    ...(observer?.onSchemaDecode
+      ? { onSchemaDecode: observer.onSchemaDecode }
+      : {}),
+  };
+  return analyzeSpecDocument(document, specObserver);
 }
 
 function compareDiagnostics(
@@ -418,7 +440,8 @@ function migrateLocalReferences(
   candidate: Candidate,
   diagnostics: RepositoryDiagnostic[],
 ): SourceEdit[] {
-  const { document, model, path: filePath, source } = candidate;
+  const { path: filePath, source } = candidate;
+  const { document, model } = candidate.analysis;
   const edits: SourceEdit[] = [];
   const requirements = model.sections.find(
     (section) => section.kind === "requirements",
@@ -667,20 +690,24 @@ async function migrateSpecReferencesUnlocked(
     const source = sourceSnapshot.contents.get(file.path)!;
     const kind: SpecDocumentKind = extension === ".spec" ? "spec" : "markdown";
     if (kind === "markdown" && !/^```spec[ \t]*$/m.test(source)) continue;
-    const document = parseDocument(source, kind);
+    const analysis = analyzeMigrationDocument(
+      source,
+      file.path,
+      kind,
+      options.specArtifactCodecObserver,
+    );
     candidates.push({
       path: file.path,
       source,
       kind,
-      document,
-      model: buildSpecModel(document.layout),
+      analysis,
     });
   }
 
   const diagnostics: RepositoryDiagnostic[] = [];
   const firstPathById = new Map<string, string>();
   for (const candidate of candidates) {
-    if (!candidate.model.name) {
+    if (!candidate.analysis.model.name) {
       diagnostic(
         diagnostics,
         "MIGRATION_MISSING_SPEC_ID",
@@ -690,17 +717,17 @@ async function migrateSpecReferencesUnlocked(
       );
       continue;
     }
-    const existingPath = firstPathById.get(candidate.model.name);
+    const existingPath = firstPathById.get(candidate.analysis.model.name);
     if (existingPath) {
       diagnostic(
         diagnostics,
         "MIGRATION_DUPLICATE_SPEC_ID",
         candidate.path,
         1,
-        `Spec ID ${candidate.model.name} is already declared in ${existingPath}.`,
+        `Spec ID ${candidate.analysis.model.name} is already declared in ${existingPath}.`,
       );
     } else {
-      firstPathById.set(candidate.model.name, candidate.path);
+      firstPathById.set(candidate.analysis.model.name, candidate.path);
     }
   }
 
@@ -711,8 +738,16 @@ async function migrateSpecReferencesUnlocked(
       edits.length > 0
         ? applySourceEdits(candidate.source, edits)
         : candidate.source;
-    const parsed = validateDocument(parseDocument(content, candidate.kind));
-    for (const issue of parsed.diagnostics) {
+    const analysis =
+      content === candidate.source
+        ? candidate.analysis
+        : analyzeMigrationDocument(
+            content,
+            candidate.path,
+            candidate.kind,
+            options.specArtifactCodecObserver,
+          );
+    for (const issue of analysis.diagnostics) {
       diagnostic(
         diagnostics,
         issue.code,
