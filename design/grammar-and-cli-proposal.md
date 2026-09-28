@@ -95,7 +95,7 @@ owner TaskClaims
     state     source file, local declaration index, resolved target
 
     invariants
-        I1  every task claim has one stable identity [@R1, @R2]
+        I1  every task claim has one stable identity [R1 R2]
 
 operations
     resolveClaim(reference) -> Claim

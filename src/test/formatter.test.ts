@@ -214,6 +214,25 @@ test("paired CLI Spec artifacts are canonical without losing authored content", 
   }
 });
 
+test("accepted design invariant citations remain prose rather than typed references", async () => {
+  for (const path of [
+    "../../design/examples/ExecutionRun.spec",
+    "../../design/examples/TaskClaims.spec",
+  ]) {
+    const source = await readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+    const model = buildSpecModel(parseLayout(source));
+
+    assert.ok(model.invariants.length > 0);
+    assert.ok(model.invariants.every(({ requirementRefs }) => requirementRefs.length === 0));
+  }
+
+  const proposal = await readFile(
+    fileURLToPath(new URL("../../design/grammar-and-cli-proposal.md", import.meta.url)),
+    "utf8",
+  );
+  assert.ok(proposal.includes("I1  every task claim has one stable identity [R1 R2]"));
+});
+
 test("standalone top-level invariants and arguments are rejected", async () => {
   const source = await readFile(fixture("workflow-formatting", "expected"), "utf8");
   for (const unsupported of ["invariants\n    I4 this invariant has no owner", "argument\n    this argument has no operation"]) {
