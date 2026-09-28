@@ -331,6 +331,43 @@ function parseShowSelector(value: string): ShowSelector | undefined {
   return undefined;
 }
 
+/** Reject CLI-incompatible query combinations before dispatching a request. */
+export function validateWorkflowQueryRequest(
+  request: WorkflowQueryRequest,
+): string | undefined {
+  if (request.op === "query.list") {
+    const input = request.input;
+    if (input.kind === "epic" && (input.ready || input.blocked)) {
+      return "--ready and --blocked require task listing.";
+    }
+    if (input.kind === "task" && input.ready && input.blocked) {
+      return "--ready and --blocked cannot be combined.";
+    }
+    if (
+      input.kind === "epic" &&
+      [input.phase, input.assignee, input.priority, input.label].some(
+        (value) => value !== undefined,
+      )
+    ) {
+      return "--phase, --assignee, --priority, and --label require task listing.";
+    }
+    return undefined;
+  }
+
+  if (request.op === "query.show") {
+    const input = request.input;
+    if (input.tree && input.why) {
+      return "--tree and --why cannot be combined.";
+    }
+    const selector = parseShowSelector(input.reference);
+    if (!selector) return `Invalid query reference: ${input.reference}`;
+    if (input.why && selector.kind !== "task") {
+      return "--why requires a task reference.";
+    }
+  }
+  return undefined;
+}
+
 function showQuery(
   checked: CheckedRepositorySnapshot,
   discovery: RepositoryDiscovery,
@@ -502,7 +539,7 @@ export async function executeWorkflowQuery(
   }
 }
 
-function record(value: Schema.Json): Schema.JsonObject | undefined {
+function record(value: unknown): Schema.JsonObject | undefined {
   const decoded = Schema.decodeUnknownResult(Schema.JsonObject)(value);
   return Result.isSuccess(decoded) ? decoded.success : undefined;
 }
@@ -576,7 +613,7 @@ function progressHumanLine(
   progress: Schema.JsonObject | undefined,
 ): string | undefined {
   if (!progress) return undefined;
-  const counts = record(progress.statusCounts as Schema.Json) ?? {};
+  const counts = record(progress.statusCounts) ?? {};
   const statuses = Object.entries(counts)
     .sort(([left], [right]) => compareRepositoryText(left, right))
     .map(([status, count]) => `${status}=${jsonScalar(count)}`)
@@ -602,8 +639,9 @@ function renderTaskTree(task: Schema.JsonObject, indent: number): string[] {
 /** Render the stable human argv view from the service's typed query data. */
 export function renderWorkflowQueryHuman(
   request: WorkflowQueryRequest,
-  data: Schema.JsonObject,
+  value: unknown,
 ): string {
+  const data = Schema.decodeUnknownSync(Schema.JsonObject)(value);
   if (request.op === "query.list") {
     const field = request.input.kind === "task" ? "tasks" : "epics";
     const rows = data[field];
@@ -623,20 +661,20 @@ export function renderWorkflowQueryHuman(
   }
 
   if (request.op === "query.next") {
-    const task = record(data.task as Schema.Json);
+    const task = record(data.task);
     return task ? `${humanTaskLine(task)}\n` : "No ready tasks.\n";
   }
 
   const lines: string[] = [];
-  const task = record(data.task as Schema.Json);
-  const taskTree = record(data.tree as Schema.Json);
-  const epic = record(data.epic as Schema.Json);
-  const phase = record(data.phase as Schema.Json);
+  const task = record(data.task);
+  const taskTree = record(data.tree);
+  const epic = record(data.epic);
+  const phase = record(data.phase);
   const tree = taskTree;
   if (task && request.input.why) {
     lines.push(humanTaskLine(task));
     lines.push(...humanReferenceLines(task, 2));
-    const readiness = record(task.readiness as Schema.Json);
+    const readiness = record(task.readiness);
     if (readiness) {
       lines.push(`  Ready: ${readiness.ready ? "yes" : "no"}`);
       const reasons = stringArray(readiness, "reasons");
@@ -656,7 +694,7 @@ export function renderWorkflowQueryHuman(
       lines.push(humanEpicLine(epicValue));
       lines.push(...humanReferenceLines(epicValue, 2));
     }
-    const progress = progressHumanLine(record(data.progress as Schema.Json));
+    const progress = progressHumanLine(record(data.progress));
     if (progress) lines.push(progress);
     if (tree && Array.isArray(tree.phases)) {
       for (const phaseValue of tree.phases) {
@@ -677,7 +715,7 @@ export function renderWorkflowQueryHuman(
   } else if (phase || (tree && "kind" in tree)) {
     const phaseValue = phase ?? tree;
     if (phaseValue) lines.push(humanPhaseLine(phaseValue));
-    const progress = progressHumanLine(record(data.progress as Schema.Json));
+    const progress = progressHumanLine(record(data.progress));
     if (progress) lines.push(progress);
     if (request.input.tree) {
       const tasks = tree?.tasks ?? data.tasks;

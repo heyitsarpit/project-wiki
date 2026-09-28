@@ -6,13 +6,15 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { Schema } from "effect";
+import { Result, Schema } from "effect";
 
 import {
   encodeWorkflowResult,
   runWorkflowJsonProtocol,
   WorkflowResultSchema,
+  workflowApplicationService,
 } from "../workflow-application.js";
+import type { WorkflowApplicationService } from "../workflow-application.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -244,4 +246,126 @@ test("query stdin rejects inputs that do not match the operation schema", async 
       message: "Request does not match the query.list operation schema.",
     },
   });
+});
+
+test("query stdin rejects incompatible flags before invoking the service", async (t) => {
+  const root = await queryRepository();
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const cases = [
+    {
+      op: "query.list",
+      input: { kind: "epic", ready: true },
+      message: "--ready and --blocked require task listing.",
+    },
+    {
+      op: "query.list",
+      input: { kind: "epic", blocked: true },
+      message: "--ready and --blocked require task listing.",
+    },
+    {
+      op: "query.list",
+      input: { kind: "epic", phase: "P1" },
+      message:
+        "--phase, --assignee, --priority, and --label require task listing.",
+    },
+    {
+      op: "query.list",
+      input: { kind: "epic", assignee: "Ada" },
+      message:
+        "--phase, --assignee, --priority, and --label require task listing.",
+    },
+    {
+      op: "query.list",
+      input: { kind: "epic", priority: "high" },
+      message:
+        "--phase, --assignee, --priority, and --label require task listing.",
+    },
+    {
+      op: "query.list",
+      input: { kind: "epic", label: "bug" },
+      message:
+        "--phase, --assignee, --priority, and --label require task listing.",
+    },
+    {
+      op: "query.list",
+      input: { kind: "task", ready: true, blocked: true },
+      message: "--ready and --blocked cannot be combined.",
+    },
+    {
+      op: "query.show",
+      input: { reference: "@task.Demo.T1", tree: true, why: true },
+      message: "--tree and --why cannot be combined.",
+    },
+    {
+      op: "query.show",
+      input: { reference: "@epic.Demo", why: true },
+      message: "--why requires a task reference.",
+    },
+    {
+      op: "query.show",
+      input: { reference: "@phase.Demo.P1", why: true },
+      message: "--why requires a task reference.",
+    },
+  ] as const;
+
+  let invocations = 0;
+  const service: WorkflowApplicationService = {
+    async execute(request) {
+      invocations += 1;
+      return workflowApplicationService.execute(request);
+    },
+  };
+
+  for (const [index, { op, input, message }] of cases.entries()) {
+    const requestId = `invalid-query-${index}`;
+    const outcome = await runWorkflowJsonProtocol(
+      JSON.stringify({ version: 1, op, root, requestId, input }),
+      service,
+    );
+    assert.equal(outcome.exitCode, 2);
+    assert.deepEqual(outcome.response, {
+      version: 1,
+      op,
+      root,
+      requestId,
+      ok: false,
+      error: { code: "INVALID_REQUEST", message },
+    });
+  }
+  assert.equal(invocations, 0);
+});
+
+test("query result schemas reject malformed operation payloads", () => {
+  const malformed = [
+    {
+      version: 1,
+      op: "query.list",
+      root: "/repo",
+      ok: true,
+      data: { tasks: [{ id: "T1" }] },
+    },
+    {
+      version: 1,
+      op: "query.show",
+      root: "/repo",
+      ok: true,
+      data: { task: { id: "T1" } },
+    },
+    {
+      version: 1,
+      op: "query.next",
+      root: "/repo",
+      ok: true,
+      data: { task: { id: "T1" } },
+    },
+  ];
+  for (const result of malformed) {
+    assert.ok(
+      Result.isFailure(
+        Schema.decodeUnknownResult(WorkflowResultSchema)(result),
+      ),
+      `${result.op} rejects an incomplete task projection`,
+    );
+  }
 });

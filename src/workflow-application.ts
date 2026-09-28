@@ -3,7 +3,10 @@ import { resolve } from "node:path";
 import { Result, Schema } from "effect";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
-import { executeWorkflowQuery } from "./workflow-query-service.js";
+import {
+  executeWorkflowQuery,
+  validateWorkflowQueryRequest,
+} from "./workflow-query-service.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -77,6 +80,137 @@ const CheckDataSchema = Schema.Struct({
   diagnostics: Schema.Array(RepositoryDiagnosticSchema),
 });
 
+const TaskReadinessSchema = Schema.Struct({
+  ready: Schema.Boolean,
+  reasons: Schema.Array(
+    Schema.Literals([
+      "ambiguous-task",
+      "task-not-open",
+      "not-leaf",
+      "epic-not-active",
+      "deferred",
+      "unresolved-blocker",
+    ]),
+  ),
+  unresolvedBlockers: Schema.optionalKey(Schema.Array(Schema.String)),
+});
+
+const WorkflowTaskProjectionFields = {
+  id: Schema.String,
+  epicId: Schema.String,
+  phaseId: Schema.String,
+  filePath: Schema.String,
+  title: Schema.String,
+  status: Schema.String,
+  priority: Schema.Literals(["low", "medium", "high", "max"]),
+  assignee: Schema.optionalKey(Schema.String),
+  workType: Schema.optionalKey(Schema.String),
+  labels: Schema.Array(Schema.String),
+  deferUntil: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
+  parent: Schema.Array(Schema.String),
+  blockedBy: Schema.Array(Schema.String),
+  derivesFrom: Schema.Array(Schema.String),
+  satisfies: Schema.Array(Schema.String),
+  readiness: Schema.optionalKey(TaskReadinessSchema),
+};
+
+const WorkflowTaskProjectionSchema = Schema.Struct(
+  WorkflowTaskProjectionFields,
+);
+type WorkflowTaskProjection = typeof WorkflowTaskProjectionSchema.Type;
+
+interface WorkflowTaskTreeProjection extends WorkflowTaskProjection {
+  readonly children: readonly WorkflowTaskTreeProjection[];
+}
+
+const WorkflowTaskTreeSchema: Schema.Codec<WorkflowTaskTreeProjection> =
+  Schema.suspend((): Schema.Codec<WorkflowTaskTreeProjection> =>
+    Schema.Struct({
+      ...WorkflowTaskProjectionFields,
+      children: Schema.Array(WorkflowTaskTreeSchema),
+    }),
+  );
+
+const WorkflowEpicProjectionSchema = Schema.Struct({
+  kind: Schema.Literal("epic"),
+  id: Schema.String,
+  title: Schema.String,
+  status: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  blockedBy: Schema.Array(Schema.String),
+  derivesFrom: Schema.Array(Schema.String),
+});
+
+const WorkflowPhaseProjectionSchema = Schema.Struct({
+  kind: Schema.Literal("phase-tasks"),
+  id: Schema.String,
+  epicId: Schema.String,
+  title: Schema.String,
+});
+
+const WorkflowProgressSchema = Schema.Struct({
+  totalLeafTasks: Schema.Number,
+  unfinishedLeafTasks: Schema.Number,
+  finishedLeafTasks: Schema.Number,
+  tombstoneLeafTasks: Schema.Number,
+  statusCounts: Schema.Record(Schema.String, Schema.Number),
+});
+
+const WorkflowTaskListDataSchema = Schema.Struct({
+  tasks: Schema.Array(WorkflowTaskProjectionSchema),
+});
+
+const WorkflowEpicListDataSchema = Schema.Struct({
+  epics: Schema.Array(WorkflowEpicProjectionSchema),
+});
+
+const WorkflowQueryListDataSchema = Schema.Union([
+  WorkflowTaskListDataSchema,
+  WorkflowEpicListDataSchema,
+]);
+
+const WorkflowEpicTreeSchema = Schema.Struct({
+  ...WorkflowEpicProjectionSchema.fields,
+  phases: Schema.Array(
+    Schema.Struct({
+      ...WorkflowPhaseProjectionSchema.fields,
+      tasks: Schema.Array(WorkflowTaskProjectionSchema),
+    }),
+  ),
+});
+
+const WorkflowPhaseTreeSchema = Schema.Struct({
+  ...WorkflowPhaseProjectionSchema.fields,
+  tasks: Schema.Array(WorkflowTaskProjectionSchema),
+});
+
+const WorkflowQueryShowDataSchema = Schema.Union([
+  Schema.Struct({ task: WorkflowTaskProjectionSchema }),
+  Schema.Struct({ tree: WorkflowTaskTreeSchema }),
+  Schema.Struct({
+    epic: WorkflowEpicProjectionSchema,
+    progress: WorkflowProgressSchema,
+  }),
+  Schema.Struct({
+    tree: WorkflowEpicTreeSchema,
+    progress: WorkflowProgressSchema,
+  }),
+  Schema.Struct({
+    phase: WorkflowPhaseProjectionSchema,
+    progress: WorkflowProgressSchema,
+    tasks: Schema.Array(WorkflowTaskProjectionSchema),
+  }),
+  Schema.Struct({
+    tree: WorkflowPhaseTreeSchema,
+    progress: WorkflowProgressSchema,
+  }),
+]);
+
+const WorkflowQueryNextDataSchema = Schema.Struct({
+  task: Schema.NullOr(WorkflowTaskProjectionSchema),
+});
+
 const WorkflowCheckSuccessSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("check"),
@@ -108,13 +242,31 @@ const WorkflowErrorSchema = Schema.Struct({
   message: Schema.String,
 });
 
-const WorkflowQuerySuccessSchema = Schema.Struct({
+const WorkflowQueryListSuccessSchema = Schema.Struct({
   version: Schema.Literal(1),
-  op: Schema.Literals(["query.list", "query.show", "query.next"]),
+  op: Schema.Literal("query.list"),
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(true),
-  data: Schema.JsonObject,
+  data: WorkflowQueryListDataSchema,
+});
+
+const WorkflowQueryShowSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.show"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowQueryShowDataSchema,
+});
+
+const WorkflowQueryNextSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.next"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowQueryNextDataSchema,
 });
 
 const WorkflowQueryInvalidSchema = Schema.Struct({
@@ -148,7 +300,9 @@ const WorkflowErrorResponseSchema = Schema.Struct({
 export const WorkflowResultSchema = Schema.Union([
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
-  WorkflowQuerySuccessSchema,
+  WorkflowQueryListSuccessSchema,
+  WorkflowQueryShowSuccessSchema,
+  WorkflowQueryNextSuccessSchema,
   WorkflowQueryInvalidSchema,
   WorkflowQueryErrorResponseSchema,
   WorkflowErrorResponseSchema,
@@ -169,7 +323,7 @@ function requestIdFields(requestId: string | undefined): {
   return requestId === undefined ? {} : { requestId };
 }
 
-function checkedWorkflowResult(value: WorkflowResult): WorkflowResult {
+function checkedWorkflowResult(value: unknown): WorkflowResult {
   const encoded = Schema.encodeUnknownSync(WorkflowResultSchema)(value);
   return Schema.decodeUnknownSync(WorkflowResultSchema)(encoded);
 }
@@ -188,6 +342,16 @@ export const workflowApplicationService: WorkflowApplicationService = {
       root,
     };
     if (request.op !== "check") {
+      const inputError = validateWorkflowQueryRequest(request);
+      if (inputError) {
+        return checkedWorkflowResult({
+          ...envelope,
+          op: request.op,
+          ...requestIdFields(request.requestId),
+          ok: false,
+          error: { code: "INVALID_REQUEST", message: inputError },
+        });
+      }
       try {
         const query = await executeWorkflowQuery({ ...request, root });
         if (query.kind === "invalid") {
@@ -384,6 +548,14 @@ export async function runWorkflowJsonProtocol(
       value,
     );
     return { response, exitCode: protocolFailureExitCode(response) };
+  }
+
+  if (decoded.success.op !== "check") {
+    const inputError = validateWorkflowQueryRequest(decoded.success);
+    if (inputError) {
+      const response = protocolFailure("INVALID_REQUEST", inputError, value);
+      return { response, exitCode: protocolFailureExitCode(response) };
+    }
   }
 
   try {
