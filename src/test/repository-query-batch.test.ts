@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import {
@@ -19,6 +21,8 @@ import {
   getTaskReadinessSummaries,
 } from "../repository-graph.js";
 import type { CheckedRepositorySnapshot } from "../checked-repository.js";
+
+const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
 async function withRepository(t: test.TestContext): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-query-batch-"));
@@ -859,7 +863,6 @@ test("batch readiness returns deterministic 1,024-task results with one index an
   let selectedReadiness: ReturnType<typeof getTaskReadinessDetail>;
   let epicProgress: ReturnType<typeof getEpicProgressDetail>;
   let phaseProgress: ReturnType<typeof getPhaseProgressDetail>;
-  let next: (typeof summaries)[number] | undefined;
   try {
     summaries = getTaskReadinessSummaries(checked, "2026-09-27");
     selectedReadiness = getTaskReadinessDetail(
@@ -868,25 +871,25 @@ test("batch readiness returns deterministic 1,024-task results with one index an
       "T512",
       "2026-09-27",
     );
-    const priorityRank = { max: 0, high: 1, medium: 2, low: 3 } as const;
-    next = summaries
-      .filter(({ ready }) => ready)
-      .sort(
-        (left, right) =>
-          priorityRank[left.task.priority] -
-            priorityRank[right.task.priority] ||
-          naturalIdCompare(left.task.id, right.task.id) ||
-          (left.epicId < right.epicId
-            ? -1
-            : left.epicId > right.epicId
-              ? 1
-              : 0),
-      )[0];
     epicProgress = getEpicProgressDetail(checked, "AChain");
     phaseProgress = getPhaseProgressDetail(checked, "AChain", "P512");
   } finally {
     instrumentation.restore();
   }
+
+  const nextResult = spawnSync(
+    process.execPath,
+    [cli, "query", "next", "--json"],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, XDG_STATE_HOME: join(root, "state") },
+      timeout: 10_000,
+    },
+  );
+  assert.equal(nextResult.error, undefined, "query next subprocess starts");
+  assert.equal(nextResult.status, 0, nextResult.stderr);
+  assert.equal(nextResult.stderr, "");
 
   assert.equal(summaries.length, 1_024);
   assert.deepEqual(
@@ -922,12 +925,23 @@ test("batch readiness returns deterministic 1,024-task results with one index an
     },
   );
   assert.deepEqual(
+    (JSON.parse(nextResult.stdout) as { readonly task: unknown }).task,
     {
-      epicId: next?.epicId,
-      phaseId: next?.phaseId,
-      taskId: next?.task.id,
+      id: "T1",
+      epicId: "E01",
+      phaseId: "P1",
+      filePath: "workflow/tasks/E01/P1.task",
+      title: "E01 T1",
+      status: "open",
+      priority: "high",
+      labels: [],
+      parent: [],
+      blockedBy: [],
+      derivesFrom: [],
+      satisfies: [],
+      readiness: { ready: true, reasons: [] },
     },
-    { epicId: "E01", phaseId: "P1", taskId: "T1" },
+    "query next uses the production priority/key selector and projection",
   );
   assert.deepEqual(epicProgress, {
     totalLeafTasks: 1,
