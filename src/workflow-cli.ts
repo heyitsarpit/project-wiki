@@ -8,7 +8,6 @@ import {
   createWorkflowApplicationService,
   encodeWorkflowResult,
   runWorkflowJsonProtocol,
-  workflowApplicationService,
 } from "./workflow-application.js";
 import type { WorkflowApplicationService } from "./workflow-application.js";
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
@@ -72,7 +71,6 @@ function rootHandler(
 
 function workflowCommand(
   state: CliExecutionState,
-  repairServices: RepairCommandServices,
   applicationService: WorkflowApplicationService,
   workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver,
 ) {
@@ -83,7 +81,7 @@ function workflowCommand(
       makeCheckCommand(state),
       makeWriteCommand(state, workflowArtifactCodecObserver),
       makeQueryCommand(state, applicationService),
-      makeRepairCommand(state, repairServices, applicationService),
+      makeRepairCommand(state, applicationService),
       makeDataCommand(state),
     ]),
   );
@@ -214,10 +212,6 @@ export async function runWorkflowCli(
   const state: CliExecutionState = { exitCode: 0 };
   const command = workflowCommand(
     state,
-    {
-      transactionOptions: options.repairTransactionOptions,
-      assertIndexReadSnapshot: options.repairIndexSnapshot,
-    },
     applicationService,
     options.workflowArtifactCodecObserver,
   );

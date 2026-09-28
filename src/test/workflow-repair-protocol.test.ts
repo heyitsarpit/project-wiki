@@ -288,3 +288,195 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
   assert.equal(requests.length, 2);
   await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
 });
+
+test("repair.cleanup JSON and argv share one typed dry-run result", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-cleanup-protocol-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "spec.index"), "");
+
+  const requests: WorkflowRequest[] = [];
+  const service: WorkflowApplicationService = {
+    async execute<Request extends WorkflowRequest>(request: Request) {
+      requests.push(request);
+      return workflowApplicationService.execute(request);
+    },
+  };
+  const protocolRequest = {
+    version: 1,
+    op: "repair.cleanup",
+    root,
+    requestId: "cleanup-one",
+    input: { dryRun: true },
+  } as const;
+  assert.ok(
+    Result.isSuccess(
+      Schema.decodeUnknownResult(WorkflowRequestSchema)(protocolRequest),
+    ),
+  );
+  const protocol = await runWorkflowJsonProtocol(
+    JSON.stringify(protocolRequest),
+    service,
+  );
+  assert.deepEqual(protocol, {
+    exitCode: 0,
+    response: {
+      version: 1,
+      op: "repair.cleanup",
+      root,
+      requestId: "cleanup-one",
+      ok: true,
+      data: {
+        preview: [],
+        diagnostics: [],
+        written: false,
+        removedTaskCount: 0,
+      },
+    },
+  });
+
+  const argv = await captureArgv(
+    ["repair", "cleanup", "--dry-run", "--json", "--root", root],
+    service,
+  );
+  assert.equal(argv.status, 0);
+  assert.equal(argv.stderr, "");
+  assert.deepEqual(requests, [
+    protocolRequest,
+    {
+      version: 1,
+      op: "repair.cleanup",
+      root,
+      input: { dryRun: true },
+    },
+  ]);
+  assert.deepEqual(JSON.parse(argv.stdout), {
+    ok: true,
+    command: "repair cleanup",
+    root,
+    preview: [],
+    diagnostics: [],
+    written: false,
+  });
+
+  const malformed = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      ...protocolRequest,
+      requestId: "cleanup-invalid",
+      input: { dryRun: "yes" },
+    }),
+    service,
+  );
+  assert.deepEqual(malformed, {
+    exitCode: 2,
+    response: {
+      version: 1,
+      op: "repair.cleanup",
+      root,
+      requestId: "cleanup-invalid",
+      ok: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message: "Request does not match the repair.cleanup operation schema.",
+      },
+    },
+  });
+  assert.equal(requests.length, 2);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+});
+
+test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-migrate-protocol-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "spec.index"), "");
+
+  const requests: WorkflowRequest[] = [];
+  const service: WorkflowApplicationService = {
+    async execute<Request extends WorkflowRequest>(request: Request) {
+      requests.push(request);
+      return workflowApplicationService.execute(request);
+    },
+  };
+  const protocolRequest = {
+    version: 1,
+    op: "repair.migrate.spec-refs",
+    root,
+    requestId: "migration-one",
+    input: { dryRun: true },
+  } as const;
+  assert.ok(
+    Result.isSuccess(
+      Schema.decodeUnknownResult(WorkflowRequestSchema)(protocolRequest),
+    ),
+  );
+  const protocol = await runWorkflowJsonProtocol(
+    JSON.stringify(protocolRequest),
+    service,
+  );
+  assert.deepEqual(protocol, {
+    exitCode: 0,
+    response: {
+      version: 1,
+      op: "repair.migrate.spec-refs",
+      root,
+      requestId: "migration-one",
+      ok: true,
+      data: {
+        preview: [],
+        diagnostics: [],
+        written: false,
+        cleanupWarnings: [],
+      },
+    },
+  });
+
+  const argv = await captureArgv(
+    ["repair", "migrate", "spec-refs", "--dry-run", "--json", "--root", root],
+    service,
+  );
+  assert.equal(argv.status, 0);
+  assert.equal(argv.stderr, "");
+  assert.deepEqual(requests, [
+    protocolRequest,
+    {
+      version: 1,
+      op: "repair.migrate.spec-refs",
+      root,
+      input: { dryRun: true },
+    },
+  ]);
+  assert.deepEqual(JSON.parse(argv.stdout), {
+    ok: true,
+    command: "repair migrate spec-refs",
+    root,
+    preview: [],
+    diagnostics: [],
+    written: false,
+    cleanupWarnings: [],
+  });
+
+  const malformed = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      ...protocolRequest,
+      requestId: "migration-invalid",
+      input: { dryRun: "yes" },
+    }),
+    service,
+  );
+  assert.deepEqual(malformed, {
+    exitCode: 2,
+    response: {
+      version: 1,
+      op: "repair.migrate.spec-refs",
+      root,
+      requestId: "migration-invalid",
+      ok: false,
+      error: {
+        code: "INVALID_REQUEST",
+        message:
+          "Request does not match the repair.migrate.spec-refs operation schema.",
+      },
+    },
+  });
+  assert.equal(requests.length, 2);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+});

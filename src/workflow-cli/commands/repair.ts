@@ -8,13 +8,7 @@ import type {
   WorkflowApplicationService,
   WorkflowRequest,
 } from "../../workflow-application.js";
-import { repairSpecIndex } from "../../repository.js";
-import { migrateSpecReferences } from "../../spec-reference-migration.js";
-import { cleanupTombstones } from "../../workflow-mutations.js";
-import {
-  formatWorkflowError,
-  formatWorkflowRepository,
-} from "../repair-format.js";
+import { formatWorkflowError } from "../repair-format.js";
 import {
   cleanupRepairUsage,
   formatRepairUsage,
@@ -154,6 +148,7 @@ function cleanupRepairHandler(
   input: { readonly dryRun: boolean },
   options: WorkflowOptions,
   state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => cleanupHelp(options, state)))
     return Effect.void;
@@ -165,8 +160,23 @@ function cleanupRepairHandler(
   }
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
+  const request: Extract<WorkflowRequest, { readonly op: "repair.cleanup" }> = {
+    version: 1,
+    op: "repair.cleanup",
+    root: rootDirectory,
+    input: { dryRun: input.dryRun },
+  };
   return Effect.tryPromise({
-    try: () => cleanupTombstones(rootDirectory, { dryRun: input.dryRun }),
+    try: async () => {
+      const result = await applicationService.execute(request);
+      if (result.op !== "repair.cleanup") {
+        throw new Error(
+          "Workflow repair service returned a mismatched result.",
+        );
+      }
+      if ("error" in result) throw new Error(result.error.message);
+      return { ...result.data, ok: result.ok };
+    },
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -175,10 +185,23 @@ function cleanupRepairHandler(
         state.exitCode = 1;
       },
       onSuccess: (result) => {
-        const ok = result.diagnostics.length === 0;
+        const ok = result.ok;
         const cleanupWarnings = result.cleanupWarnings ?? [];
         const warningFields = cleanupWarningFields(cleanupWarnings, options);
-        const { removedTaskCount: count = 0, ...resultOutput } = result;
+        const count = result.removedTaskCount ?? 0;
+        const resultFields =
+          result.cleanupWarnings === undefined
+            ? {
+                preview: result.preview,
+                diagnostics: stableDiagnosticFields(result.diagnostics),
+                written: result.written,
+              }
+            : {
+                preview: result.preview,
+                written: result.written,
+                cleanupWarnings: result.cleanupWarnings,
+                diagnostics: stableDiagnosticFields(result.diagnostics),
+              };
         const human = ok
           ? result.written
             ? `Cleanup removed ${count} tombstone${count === 1 ? "" : "s"}.\n`
@@ -191,8 +214,7 @@ function cleanupRepairHandler(
             ok,
             command: "repair cleanup",
             root: rootDirectory,
-            ...resultOutput,
-            diagnostics: stableDiagnosticFields(result.diagnostics),
+            ...resultFields,
             ...warningFields,
           },
           { json: options.json, human },
@@ -207,6 +229,7 @@ function migrateSpecRefsHandler(
   input: { readonly dryRun: boolean },
   options: WorkflowOptions,
   state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => migrateSpecRefsHelp(options, state)))
     return Effect.void;
@@ -218,8 +241,26 @@ function migrateSpecRefsHandler(
   }
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
+  const request: Extract<
+    WorkflowRequest,
+    { readonly op: "repair.migrate.spec-refs" }
+  > = {
+    version: 1,
+    op: "repair.migrate.spec-refs",
+    root: rootDirectory,
+    input: { dryRun: input.dryRun },
+  };
   return Effect.tryPromise({
-    try: () => migrateSpecReferences(rootDirectory, { dryRun: input.dryRun }),
+    try: async () => {
+      const result = await applicationService.execute(request);
+      if (result.op !== "repair.migrate.spec-refs") {
+        throw new Error(
+          "Workflow repair service returned a mismatched result.",
+        );
+      }
+      if ("error" in result) throw new Error(result.error.message);
+      return { ...result.data, ok: result.ok };
+    },
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -228,12 +269,13 @@ function migrateSpecRefsHandler(
         state.exitCode = 1;
       },
       onSuccess: (result) => {
-        const ok = result.diagnostics.length === 0;
+        const ok = result.ok;
+        const { ok: _ok, ...resultOutput } = result;
         const warningFields = cleanupWarningFields(
-          result.cleanupWarnings,
+          resultOutput.cleanupWarnings,
           options,
         );
-        const changedFiles = result.preview.length;
+        const changedFiles = resultOutput.preview.length;
         const human = ok
           ? result.written
             ? `Migrated spec references in ${changedFiles} ${changedFiles === 1 ? "file" : "files"}.\n`
@@ -246,8 +288,8 @@ function migrateSpecRefsHandler(
             ok,
             command: "repair migrate spec-refs",
             root: rootDirectory,
-            ...result,
-            diagnostics: stableDiagnosticFields(result.diagnostics),
+            ...resultOutput,
+            diagnostics: stableDiagnosticFields(resultOutput.diagnostics),
             ...warningFields,
           },
           { json: options.json, human },
@@ -266,7 +308,6 @@ function formatRepairHandler(
   },
   options: WorkflowOptions,
   state: CliExecutionState,
-  services: RepairCommandServices,
   applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => formatHelp(options, state)))
@@ -423,7 +464,6 @@ function indexRepairHandler(
 
 export function makeRepairCommand(
   state: CliExecutionState,
-  services: RepairCommandServices,
   applicationService: WorkflowApplicationService,
 ) {
   const repairFormat = Command.make(
@@ -436,13 +476,7 @@ export function makeRepairCommand(
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* formatRepairHandler(
-          input,
-          options,
-          state,
-          services,
-          applicationService,
-        );
+        yield* formatRepairHandler(input, options, state, applicationService);
       }),
   );
 
@@ -462,7 +496,7 @@ export function makeRepairCommand(
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* cleanupRepairHandler(input, options, state);
+        yield* cleanupRepairHandler(input, options, state, applicationService);
       }),
   );
 
@@ -472,7 +506,12 @@ export function makeRepairCommand(
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* migrateSpecRefsHandler(input, options, state);
+        yield* migrateSpecRefsHandler(
+          input,
+          options,
+          state,
+          applicationService,
+        );
       }),
   );
 
