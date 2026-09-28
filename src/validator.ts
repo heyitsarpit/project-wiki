@@ -4,6 +4,10 @@ import { compareRepositoryText } from "./repository-order.js";
 import {
   buildSpecModelWithDiagnostics,
   decodeSpecModelProjection,
+  fieldValueColumn,
+  foldArrayContinuations,
+  foldSoftWrapContinuations,
+  operationValueColumn,
 } from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
@@ -60,7 +64,22 @@ function validateRecordFields(
 ): void {
   const names = new Set(allowed);
   const seen = new Set<string>();
+  const recordId = /^(?:R\d+|A\d+)\s{2}/.exec(node.content.trim());
+  const titleWraps = recordId
+    ? foldSoftWrapContinuations(
+        node.content.trim(),
+        node.children,
+        node.indentation + recordId[0].trimEnd().length + 2,
+        node.line,
+      ).consumed
+    : new Set<number>();
   for (const child of node.children) {
+    if (titleWraps.has(child.line)) continue;
+    if (
+      context.startsWith("operation ") &&
+      child.indentation === operationValueColumn(node)
+    )
+      continue;
     const field = lineField(child);
     if (!field || !names.has(field)) {
       push(
@@ -94,6 +113,35 @@ function push(
 function fieldValue(node: SpecLineNode): string {
   const field = lineField(node);
   return field ? node.content.slice(field.length).trim() : "";
+}
+
+function fieldValues(node: SpecLineNode, parent: SpecLineNode): string[] {
+  const folded = foldArrayContinuations(
+    fieldValue(node),
+    node.children,
+    fieldValueColumn(parent),
+    node.line,
+  );
+  return [
+    folded.value,
+    ...node.children
+      .filter((child) => !folded.consumed.has(child.line))
+      .map((child) => child.content.trim()),
+  ].filter(Boolean);
+}
+
+function metadataValueColumn(model: SpecModel): number {
+  return (
+    Math.max(
+      0,
+      ...model.roots.flatMap((root) => {
+        const field = lineField(root);
+        return metadataNames.includes(field as (typeof metadataNames)[number])
+          ? [field!.length]
+          : [];
+      }),
+    ) + 2
+  );
 }
 
 function referenceSyntaxDiagnostic(
@@ -216,14 +264,15 @@ function validateReferenceSyntax(
   for (const node of model.roots.filter(
     (root) => lineField(root) === "derives_from",
   )) {
-    const references = parseReferenceArray(fieldValue(node));
+    const value = foldArrayContinuations(
+      fieldValue(node),
+      node.children,
+      metadataValueColumn(model),
+      node.line,
+    ).value;
+    const references = parseReferenceArray(value);
     if (!references) {
-      referenceSyntaxDiagnostic(
-        diagnostics,
-        node.line,
-        "derives_from",
-        fieldValue(node),
-      );
+      referenceSyntaxDiagnostic(diagnostics, node.line, "derives_from", value);
       continue;
     }
     for (const reference of references) {
@@ -249,7 +298,7 @@ function validateReferenceSyntax(
       (child) => lineField(child) === "supersedes",
     )) {
       validateLocalArray(
-        fieldValue(field),
+        fieldValues(field, requirement)[0]!,
         field.line,
         "supersedes",
         ["R"],
@@ -319,10 +368,7 @@ function validateReferenceSyntax(
     for (const field of entry.children) {
       const name = lineField(field);
       if (name === "enforced_by") {
-        for (const value of [
-          fieldValue(field),
-          ...field.children.map((child) => child.content.trim()),
-        ].filter(Boolean)) {
+        for (const value of fieldValues(field, entry)) {
           if (parseReferenceArrayPrefix(value)?.references.length === 0) {
             push(
               diagnostics,
@@ -343,10 +389,7 @@ function validateReferenceSyntax(
           );
         }
       } else if (name === "proven_by") {
-        for (const value of [
-          fieldValue(field),
-          ...field.children.map((child) => child.content.trim()),
-        ].filter(Boolean)) {
+        for (const value of fieldValues(field, entry)) {
           validateLocalArray(
             value,
             field.line,
@@ -365,10 +408,7 @@ function validateReferenceSyntax(
           }
         }
       } else if (name === "open_by") {
-        for (const value of [
-          fieldValue(field),
-          ...field.children.map((child) => child.content.trim()),
-        ].filter(Boolean)) {
+        for (const value of fieldValues(field, entry)) {
           validateLocalArray(
             value,
             field.line,

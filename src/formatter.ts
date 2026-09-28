@@ -1,5 +1,9 @@
 import { parseLayout, type ParsedLayout } from "./parser.js";
-import type { SpecLineNode, SpecModel } from "./spec-model.js";
+import {
+  foldSoftWrapContinuations,
+  type SpecLineNode,
+  type SpecModel,
+} from "./spec-model.js";
 import type { SpecDocument } from "./document.js";
 import type { Diagnostic } from "./validator.js";
 import { validateSpec } from "./validator.js";
@@ -132,9 +136,146 @@ function canonicalLocalReferences(
   return value;
 }
 
+const maximumSpecLineLength = 100;
+
+function wrapReferenceArray(
+  line: string,
+  valueColumn: number,
+): string[] | undefined {
+  if (line.length <= maximumSpecLineLength) return undefined;
+
+  const prefix = line.slice(0, valueColumn);
+  const match = /^(\[[^\]]*\])(.*)$/.exec(line.slice(valueColumn));
+  if (!match) return undefined;
+  const array = match[1]!;
+  const suffix = match[2]!;
+  const items = array.slice(1, -1).split(",").map((item) => item.trim());
+  if (items.length < 2 || items.some((item) => !item)) return undefined;
+
+  const continuation = " ".repeat(valueColumn);
+  if (items.some((item) => valueColumn + item.length + 1 > maximumSpecLineLength))
+    return undefined;
+  return [
+    `${prefix}[`,
+    ...items.map(
+      (item, index) =>
+        `${continuation}${item}${index === items.length - 1 ? "" : ","}`,
+    ),
+    `${continuation}]${suffix}`,
+  ];
+}
+
+function markSoftWrap(value: string, preserveTrailingSlash = false): string {
+  let content = value;
+  if (preserveTrailingSlash) {
+    const slashes = /(\\+)$/.exec(content)?.[1];
+    if (slashes)
+      content = `${content.slice(0, -slashes.length)}${"\\".repeat(slashes.length * 2)}`;
+  }
+  return `${content}\\`;
+}
+
+function wrapWords(
+  value: string,
+  firstPrefix: string,
+  continuationPrefix: string,
+): string[] {
+  const words = value.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [`${firstPrefix}${value}`];
+
+  const result: string[] = [];
+  let current = firstPrefix;
+  let hasWord = false;
+  for (const word of words) {
+    const next = `${current}${hasWord ? " " : ""}${word}`;
+    if (next.length <= maximumSpecLineLength - 2) {
+      current = next;
+      hasWord = true;
+      continue;
+    }
+    if (hasWord) {
+      result.push(markSoftWrap(`${current} `));
+      current = continuationPrefix;
+      hasWord = false;
+    }
+
+    const availableWithMarker = maximumSpecLineLength - current.length - 1;
+    if (availableWithMarker <= 0)
+      throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+    if (word.length > availableWithMarker) {
+      let remaining = word;
+      while (remaining.length > maximumSpecLineLength - current.length) {
+        const capacity = maximumSpecLineLength - current.length - 1;
+        if (capacity <= 0)
+          throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+        let chunk = remaining.slice(0, capacity);
+        if (chunk.length && /[\uD800-\uDBFF]$/.test(chunk))
+          chunk = chunk.slice(0, -1);
+        if (!chunk)
+          throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+        result.push(markSoftWrap(`${current}${chunk}`, true));
+        remaining = remaining.slice(chunk.length);
+        current = continuationPrefix;
+      }
+      current += remaining;
+      hasWord = true;
+    } else {
+      current += word;
+      hasWord = true;
+    }
+  }
+  if (current.length) result.push(current);
+  return result;
+}
+
+function wrapLongLine(
+  line: string,
+  valueColumn?: number,
+  continuationColumn?: number,
+): string[] {
+  if (line.length <= maximumSpecLineLength) return [line];
+
+  if (valueColumn !== undefined) {
+    const arrayLines = wrapReferenceArray(line, valueColumn);
+    if (arrayLines) return arrayLines;
+    return wrapWords(
+      line.slice(valueColumn),
+      line.slice(0, valueColumn),
+      " ".repeat(valueColumn),
+    );
+  }
+
+  const indentation = /^\s*/.exec(line)![0]!.length;
+  const body = line.slice(indentation);
+  if (
+    continuationColumn !== undefined &&
+    /^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(body)
+  )
+    return wrapWords(
+      body,
+      line.slice(0, indentation),
+      " ".repeat(continuationColumn),
+    );
+  if (/^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(body))
+    return wrapWords(body, line.slice(0, indentation), " ".repeat(indentation + 4));
+
+  const recordHeader =
+    /^(\s*(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2})(.*)$/.exec(
+      line,
+    );
+  const firstPrefix = recordHeader?.[1] ?? line.slice(0, indentation);
+  return wrapWords(
+    recordHeader ? recordHeader[2]! : body,
+    firstPrefix,
+    " ".repeat(recordHeader ? firstPrefix.length : indentation + 4),
+  );
+}
+
 function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   const indentation = new Map<number, number>();
   const content = new Map<number, string>();
+  const valueColumn = new Map<number, number>();
+  const continuationColumn = new Map<number, number>();
   const separators = new Set<number>();
   const compactBefore = new Set<number>();
 
@@ -162,9 +303,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
     parentIndent: number,
     names: readonly string[],
     unknownIndent?: number,
+    excludedLines: ReadonlySet<number> = new Set(),
   ) => {
     const allowed = new Set(names);
     const fields = parent.children.flatMap((node) => {
+      if (excludedLines.has(node.line)) return [];
       const field = parseField(node.content);
       return field && allowed.has(field.key) ? [{ node, field }] : [];
     });
@@ -177,10 +320,14 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         fieldIndent,
         `${field.key}${" ".repeat(width - field.key.length + 2)}${field.value}`.trimEnd(),
       );
-      for (const continuation of node.children)
+      valueColumn.set(node.line, valueIndent);
+      for (const continuation of node.children) {
         generic(continuation, valueIndent);
+        valueColumn.set(continuation.line, valueIndent);
+      }
     }
     for (const node of parent.children) {
+      if (excludedLines.has(node.line)) continue;
       const field = parseField(node.content);
       if (field && allowed.has(field.key)) continue;
       if (unknownIndent !== undefined) generic(node, unknownIndent);
@@ -218,6 +365,9 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${field.value}`.trimEnd(),
       );
       for (const child of root.children) generic(child, metadataValueIndent);
+      valueColumn.set(root.line, metadataValueIndent);
+      for (const child of root.children)
+        valueColumn.set(child.line, metadataValueIndent);
     }
   }
 
@@ -243,8 +393,25 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const records = matching(entries, /^R\d+(?:\s|$)/);
         separate(records);
         for (const record of records) {
+          const id = /^R\d+/.exec(record.content.trim())![0];
+          const titleColumn = 4 + id.length + 2;
+          const wrappedTitle = foldSoftWrapContinuations(
+            record.content.trim(),
+            record.children,
+            titleColumn,
+            record.line,
+          );
           setLine(record, 4, titledId(record.content, /^(R\d+)(?:\s+(.*))?$/));
-          alignFields(record, 4, ["source", "must", "supersedes", "reason"]);
+          alignFields(
+            record,
+            4,
+            ["source", "must", "supersedes", "reason"],
+            undefined,
+            wrappedTitle.consumed,
+          );
+          for (const child of record.children)
+            if (wrappedTitle.consumed.has(child.line))
+              generic(child, titleColumn);
         }
         break;
       }
@@ -258,12 +425,35 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           else compactBefore.add(current.line);
         }
         for (const record of records) {
+          const id = /^(?:Q|FB|RK)\d+/.exec(record.content.trim())![0];
+          const titleColumn = 4 + id.length + 2;
+          const wrappedTitle = foldSoftWrapContinuations(
+            record.content.trim(),
+            record.children,
+            titleColumn,
+            record.line,
+          );
           setLine(
             record,
             4,
             titledId(record.content, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/),
           );
-          alignFields(record, 4, ["assume", "outcome"], 8);
+          alignFields(
+            record,
+            4,
+            ["assume", "outcome"],
+            undefined,
+            wrappedTitle.consumed,
+          );
+          for (const child of record.children) {
+            if (wrappedTitle.consumed.has(child.line)) {
+              generic(child, titleColumn);
+              continue;
+            }
+            const field = parseField(child.content);
+            if (field && ["assume", "outcome"].includes(field.key)) continue;
+            generic(child, child.indentation === titleColumn ? titleColumn : 8);
+          }
         }
         break;
       }
@@ -342,7 +532,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         separate(declarations);
         for (const operation of declarations) {
           setLine(operation, 4);
-          alignFields(operation, 4, [
+          const fields = alignFields(operation, 4, [
             "fails",
             "requires",
             "ensures",
@@ -350,12 +540,35 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             "completes",
             "interruption",
           ]);
+          continuationColumn.set(operation.line, fields.valueIndent);
+          for (const child of operation.children) {
+            const field = parseField(child.content);
+            if (
+              field &&
+              [
+                "fails",
+                "requires",
+                "ensures",
+                "publishes",
+                "completes",
+                "interruption",
+                "argument",
+              ].includes(field.key)
+            )
+              continue;
+            generic(child, fields.valueIndent);
+            valueColumn.set(child.line, fields.valueIndent);
+          }
           for (const argument of operation.children.filter(
             (node) => parseField(node.content)?.key === "argument",
           )) {
             const value = parseField(argument.content)?.value;
             setLine(argument, 8, value ? `argument  ${value}` : "argument");
-            for (const child of argument.children) generic(child, 12);
+            valueColumn.set(argument.line, 18);
+            for (const child of argument.children) {
+              generic(child, 18);
+              valueColumn.set(child.line, 18);
+            }
           }
         }
         break;
@@ -411,15 +624,33 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             4,
             `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd(),
           );
-          for (const continuation of entry.children)
+          valueColumn.set(entry.line, valueIndent);
+          for (const continuation of entry.children) {
             generic(continuation, valueIndent);
+            valueColumn.set(continuation.line, valueIndent);
+          }
         }
         break;
       }
       case "realization": {
         const renderRows = (rows: readonly SpecLineNode[], spaces: number) => {
+          const onlySoftWraps = (node: SpecLineNode) => {
+            const folded = foldSoftWrapContinuations(
+              node.content.trim(),
+              node.children,
+              node.indentation + 4,
+              node.line,
+            );
+            return (
+              folded.consumed.size > 0 &&
+              folded.consumed.size === node.children.length
+            );
+          };
           const blockSiblings =
-            rows.length > 1 && rows.every((node) => node.children.length > 0);
+            rows.length > 1 &&
+            rows.every(
+              (node) => node.children.length > 0 && !onlySoftWraps(node),
+            );
           if (blockSiblings) separate(rows);
           for (const row of rows) {
             setLine(row, spaces);
@@ -445,8 +676,25 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const records = matching(entries, /^A\d+\s+/);
         separate(records);
         for (const attack of records) {
+          const id = /^A\d+/.exec(attack.content.trim())![0];
+          const titleColumn = 4 + id.length + 2;
+          const wrappedTitle = foldSoftWrapContinuations(
+            attack.content.trim(),
+            attack.children,
+            titleColumn,
+            attack.line,
+          );
           setLine(attack, 4, titledId(attack.content, /^(A\d+)(?:\s+(.*))?$/));
-          alignFields(attack, 4, ["blocked_by", "outcome"], 8);
+          alignFields(
+            attack,
+            4,
+            ["blocked_by", "outcome"],
+            8,
+            wrappedTitle.consumed,
+          );
+          for (const child of attack.children)
+            if (wrappedTitle.consumed.has(child.line))
+              generic(child, titleColumn);
         }
         break;
       }
@@ -454,12 +702,24 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const records = matching(entries, /^T\d+\s+/);
         compact(records);
         for (const specTest of records) {
+          const id = /^T\d+/.exec(specTest.content.trim())![0];
+          const titleColumn = 4 + id.length + 2;
+          const wrappedTitle = foldSoftWrapContinuations(
+            specTest.content.trim(),
+            specTest.children,
+            titleColumn,
+            specTest.line,
+          );
           setLine(
             specTest,
             4,
             titledId(specTest.content, /^(T\d+)(?:\s+(.*))?$/),
           );
-          for (const child of specTest.children) generic(child, 8);
+          for (const child of specTest.children)
+            generic(
+              child,
+              wrappedTitle.consumed.has(child.line) ? titleColumn : 8,
+            );
         }
         break;
       }
@@ -467,6 +727,7 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   }
 
   const rendered: string[] = [];
+  const renderedLineNumbers: number[] = [];
   const sourceLines = layout.source.replace(/\r\n?/g, "\n").split("\n");
   const lineOffset = (layout.lines[0]?.number ?? 1) - 1;
   for (let index = 0; index < sourceLines.length; index += 1) {
@@ -477,14 +738,26 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       lineNumber,
     );
     if (!original.trim()) {
-      if (rendered.length && rendered.at(-1) !== "") rendered.push("");
+      if (rendered.length && rendered.at(-1) !== "") {
+        rendered.push("");
+        renderedLineNumbers.push(0);
+      }
       continue;
     }
     if (compactBefore.has(lineNumber)) {
-      while (rendered.at(-1) === "") rendered.pop();
+      while (rendered.at(-1) === "") {
+        rendered.pop();
+        renderedLineNumbers.pop();
+      }
     }
-    if (separators.has(lineNumber) && rendered.length && rendered.at(-1) !== "")
+    if (
+      separators.has(lineNumber) &&
+      rendered.length &&
+      rendered.at(-1) !== ""
+    ) {
       rendered.push("");
+      renderedLineNumbers.push(0);
+    }
     const indent = indentation.get(lineNumber);
     const text = canonicalLocalReferences(
       content.get(lineNumber) ?? original.trimStart(),
@@ -492,10 +765,19 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
       lineNumber,
     );
     rendered.push(`${" ".repeat(indent ?? 0)}${text}`);
+    renderedLineNumbers.push(lineNumber);
   }
   while (rendered.length && rendered[0] === "") rendered.shift();
   while (rendered.length && rendered.at(-1) === "") rendered.pop();
-  return `${rendered.join("\n")}\n`;
+  return `${rendered
+    .flatMap((line, index) =>
+      wrapLongLine(
+        line,
+        valueColumn.get(renderedLineNumbers[index]!),
+        continuationColumn.get(renderedLineNumbers[index]!),
+      ),
+    )
+    .join("\n")}\n`;
 }
 
 function analyzeSpecLayout(

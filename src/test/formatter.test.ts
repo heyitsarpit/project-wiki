@@ -197,8 +197,89 @@ test("all canonical Specs validate and format idempotently", async (t) => {
       assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
       assert.equal(formatted, source);
       assert.equal(formatSpec(formatted), formatted);
+      assert.ok(formatted.split("\n").every((line) => line.length <= 100));
     });
   }
+});
+
+test("long prose fields and reference arrays wrap at 100 columns without changing meaning", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const longSource =
+    "the coverage ledger records proof and open obligations while preserving each authored observation " +
+    "across formatter passes without dropping any words or changing its meaning for later review " +
+    "x".repeat(115);
+  const references = Array.from(
+    { length: 10 },
+    (_, index) => `@plan.ExternalWorkflow${index}.O1`,
+  );
+  const source = canonical
+    .replace(
+      "derives_from  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A23]",
+      `derives_from  [${references.join(", ")}]`,
+    )
+    .replace(
+      "source      the coverage ledger records proof and open obligations",
+      `source      ${longSource}`,
+    )
+    .replace(
+      `source      ${longSource}\n        must`,
+      `source      ${longSource}\n\n        must`,
+    );
+  const formatted = formatSpec(source);
+  const lines = formatted.split("\n");
+  const overlong = lines
+    .map((line, index) => ({ line: index + 1, length: line.length, text: line }))
+    .filter(({ length }) => length > 100);
+
+  assert.deepEqual(overlong, []);
+  assert.match(formatted, /^ {8}source +[^\n]* \\\n {20}/m);
+  assert.match(formatted, /^derives_from  \[\n {14}@plan\.[^\n]*,\n {14}@plan\./m);
+  assert.match(formatted, /^ {14}\]$/m);
+  assert.match(formatted, /\n\n        must/m);
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+
+  const literalBackslash = canonical.replace(
+    "source  the requirements introduce stable local declaration IDs",
+    "source  the source contains a literal terminal backslash \\",
+  );
+  const literalBackslashFormatted = formatSpec(literalBackslash);
+  assert.match(literalBackslashFormatted, /^ {8}source +[^\n]*\\$/m);
+  assert.deepEqual(
+    semanticProjection(literalBackslashFormatted),
+    semanticProjection(literalBackslash),
+  );
+});
+
+test("long stable-ID headings wrap under the complete ID prefix", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const longTitle = "long heading text stays attached to its stable ID ".repeat(5);
+  const source = canonical
+    .replace("    R2\n", `    R12  ${longTitle.trim()}\n`)
+    .replaceAll("@R2", "@R12")
+    .replace(
+      "    Q1  further proof for R2 is not available in this fixture",
+      `    FB10  ${longTitle.trim()}`,
+    )
+    .replaceAll("@Q1", "@FB10");
+  const formatted = formatSpec(source);
+  const overlong = formatted
+    .split("\n")
+    .map((line, index) => ({ line: index + 1, length: line.length }))
+    .filter(({ length }) => length > 100);
+
+  assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
+  assert.deepEqual(overlong, []);
+  assert.match(formatted, /^ {9}[^\n]+\\\n {9}/m);
+  assert.match(formatted, /^ {10}[^\n]+\\\n {10}/m);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+  assert.equal(formatSpec(formatted), formatted);
 });
 
 test("multiple owners keep their invariants and operation arguments scoped", async () => {
@@ -237,7 +318,9 @@ test("the stress repository spec uses canonical formatting", async () => {
     "utf8",
   );
 
-  assert.equal(formatSpec(source), source);
+  const formatted = formatSpec(source);
+  assert.equal(formatted, source);
+  assert.equal(formatSpec(formatted), formatted);
 });
 
 test("formatting the stress repository spec preserves authored semantics", async () => {
@@ -518,11 +601,10 @@ test("formatting normalizes CRLF, outer blank lines, trailing spaces, and repeat
     fixture("transaction-execution", "expected"),
     "utf8",
   );
-  const canonical = formatSpec(source);
   const noisy = `\r\n${source.replace("spec TransactionExecution\n", "spec TransactionExecution  \n").replaceAll("\n\n", "\n   \n").replaceAll("\n", "\r\n")}\r\n\r\n`;
 
-  assert.equal(formatSpec(noisy), canonical);
-  assert.equal(formatSpec(canonical), canonical);
+  assert.equal(formatSpec(noisy), source);
+  assert.equal(formatSpec(source), source);
 });
 
 test("compact lists remain compact while block records receive one separator", async () => {

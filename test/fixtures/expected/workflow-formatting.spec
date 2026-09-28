@@ -31,7 +31,7 @@ owner ConfirmationPoller
 operations
     execute()
         argument  Plan and progress arrive at the call boundary.
-            The caller does not own executor state.
+                  The caller does not own executor state.
         ensures  one terminal result is returned [@R1]
 
 coverage

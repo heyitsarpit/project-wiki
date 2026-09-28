@@ -87,6 +87,45 @@ interface ParsedField {
   value: string;
 }
 
+const alignedOperationFieldNames = [
+  "fails",
+  "requires",
+  "ensures",
+  "publishes",
+  "completes",
+  "interruption",
+] as const;
+
+const canonicalFieldNames = new Set([
+  ...metadataNames,
+  "source",
+  "must",
+  "supersedes",
+  "reason",
+  "assume",
+  "outcome",
+  "blocked_by",
+  "enforced_by",
+  "proven_by",
+  "open_by",
+  "argument",
+  ...alignedOperationFieldNames,
+  "lifetime",
+  "state",
+  "derived",
+  "kind",
+  "found_in",
+  "role",
+  "reuse",
+  "input",
+  "returns",
+  "needs",
+  "policy",
+  "protocol",
+  "facts",
+  "hides",
+]);
+
 function lineTree(lines: readonly SourceLine[]): SpecLineNode[] {
   const roots: MutableLineNode[] = [];
   const stack: MutableLineNode[] = [];
@@ -121,15 +160,182 @@ function parseField(content: string): ParsedField | undefined {
   return { key: match[1]!, value: match[2] ?? "" };
 }
 
-function childFields(node: SpecLineNode): Map<string, string[]> {
+export function fieldValueColumn(parent: SpecLineNode): number {
+  const width = Math.max(
+    0,
+    ...parent.children.flatMap((child) => {
+      const field = parseField(child.content);
+      return field && canonicalFieldNames.has(field.key)
+        ? [field.key.length]
+        : [];
+    }),
+  );
+  return parent.indentation + 4 + width + 2;
+}
+
+export function foldArrayContinuations(
+  value: string,
+  children: readonly SpecLineNode[],
+  column: number,
+  startLine: number,
+): { readonly value: string; readonly consumed: ReadonlySet<number> } {
+  if (!value.trimStart().startsWith("[") || value.includes("]"))
+    return { value, consumed: new Set() };
+  const pieces = [value.trimEnd()];
+  const consumed = new Set<number>();
+  let previousLine = startLine;
+  for (const child of children) {
+    if (child.line !== previousLine + 1 || child.indentation !== column)
+      return { value, consumed: new Set() };
+    const part = child.content.trim();
+    pieces.push(part);
+    consumed.add(child.line);
+    previousLine = child.line;
+    if (part.includes("]"))
+      return { value: pieces.join(" "), consumed };
+  }
+  return { value, consumed: new Set() };
+}
+
+function softWrapChunk(value: string):
+  | { readonly marked: false; readonly value: string }
+  | { readonly marked: true; readonly value: string } {
+  const trailingSlashes = /(\\+)$/.exec(value)?.[1];
+  if (!trailingSlashes || trailingSlashes.length % 2 === 0)
+    return { marked: false, value };
+
+  const withoutMarker = value.slice(0, -1);
+  const escapedSlashes = /(\\+)$/.exec(withoutMarker)?.[1];
+  if (!escapedSlashes)
+    return { marked: true, value: withoutMarker };
+  return {
+    marked: true,
+    value: `${withoutMarker.slice(0, -escapedSlashes.length)}${"\\".repeat(escapedSlashes.length / 2)}`,
+  };
+}
+
+/** Fold only explicitly marked, value-column-aligned physical soft wraps. */
+export function foldSoftWrapContinuations(
+  value: string,
+  children: readonly SpecLineNode[],
+  column: number,
+  startLine: number,
+): { readonly value: string; readonly consumed: ReadonlySet<number> } {
+  const first = softWrapChunk(value);
+  if (!first.marked)
+    return { value, consumed: new Set() };
+
+  const nextAt = (line: number) =>
+    children.find(
+      (child) => child.line === line + 1 && child.indentation === column,
+    );
+  if (!nextAt(startLine)) return { value, consumed: new Set() };
+
+  let folded = first.value;
+  let previousLine = startLine;
+  const consumed = new Set<number>();
+  while (true) {
+    const child = nextAt(previousLine);
+    if (!child) break;
+    const chunk = softWrapChunk(child.content);
+    consumed.add(child.line);
+    if (!chunk.marked) {
+      folded += child.content;
+      break;
+    }
+
+    if (!nextAt(child.line)) {
+      folded += child.content;
+      break;
+    }
+    folded += chunk.value;
+    previousLine = child.line;
+  }
+  return { value: folded, consumed };
+}
+
+export function foldSoftWrapValues(
+  value: string,
+  children: readonly SpecLineNode[],
+  column: number,
+  startLine: number,
+): { readonly values: readonly string[]; readonly consumed: ReadonlySet<number> } {
+  const consumed = new Set<number>();
+  const initial = foldSoftWrapContinuations(
+    value,
+    children,
+    column,
+    startLine,
+  );
+  const values: string[] = [];
+  if (value.trim() || initial.consumed.size) values.push(initial.value);
+  for (const line of initial.consumed) consumed.add(line);
+
+  for (const child of children) {
+    if (consumed.has(child.line)) continue;
+    const folded =
+      child.indentation === column
+        ? foldSoftWrapContinuations(
+            child.content,
+            children,
+            column,
+            child.line,
+          )
+        : { value: child.content, consumed: new Set<number>() };
+    values.push(folded.value);
+    for (const line of folded.consumed) consumed.add(line);
+  }
+  return { values, consumed };
+}
+
+/** Canonical value column used by operation fields and wrapped signatures. */
+export function operationValueColumn(node: SpecLineNode): number {
+  const fields = node.children.flatMap((child) => {
+    const field = parseField(child.content);
+    return field && alignedOperationFieldNames.includes(
+      field.key as (typeof alignedOperationFieldNames)[number],
+    )
+      ? [field]
+      : [];
+  });
+  const width = Math.max(0, ...fields.map(({ key }) => key.length));
+  return node.indentation + 4 + width + 2;
+}
+
+function isOperationSignatureContinuation(
+  node: SpecLineNode,
+  child: SpecLineNode,
+): boolean {
+  return (
+    /^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(node.content.trim()) &&
+    child.indentation === operationValueColumn(node)
+  );
+}
+
+function childFields(
+  node: SpecLineNode,
+  excludeOperationSignatureContinuations = false,
+): Map<string, string[]> {
   const fields = new Map<string, string[]>();
   for (const child of node.children) {
+    if (
+      excludeOperationSignatureContinuations &&
+      isOperationSignatureContinuation(node, child)
+    )
+      continue;
     const field = parseField(child.content);
     if (!field) continue;
-    const values = [
+    const valueColumn =
+      field.key === "argument"
+        ? child.indentation + field.key.length + 2
+        : fieldValueColumn(node);
+    const folded = foldSoftWrapValues(
       field.value,
-      ...child.children.map((continuation) => continuation.content.trim()),
-    ].filter(Boolean);
+      child.children,
+      valueColumn,
+      child.line,
+    );
+    const values = folded.values.map((value) => value.trim()).filter(Boolean);
     fields.set(field.key, [...(fields.get(field.key) ?? []), ...values]);
   }
   return fields;
@@ -142,14 +348,38 @@ function topFieldNodes(
   return roots.filter((node) => parseField(node.content)?.key === name);
 }
 
-function valuesFor(nodes: readonly SpecLineNode[]): string[] {
+function valuesFor(
+  nodes: readonly SpecLineNode[],
+  valueColumn?: number,
+): string[] {
   return nodes.flatMap((node) => {
     const field = parseField(node.content);
     if (!field) return [];
-    return [
+    if (field.value.trimStart().startsWith("[")) {
+      const array = foldArrayContinuations(
+        field.value,
+        node.children,
+        valueColumn ?? field.key.length + 2,
+        node.line,
+      );
+      if (array.consumed.size)
+        return [
+          array.value,
+          ...foldSoftWrapValues(
+            "",
+            node.children.filter((child) => !array.consumed.has(child.line)),
+            valueColumn ?? field.key.length + 2,
+            node.line,
+          ).values,
+        ].filter(Boolean);
+    }
+    const folded = foldSoftWrapValues(
       field.value,
-      ...node.children.map((child) => child.content.trim()),
-    ].filter(Boolean);
+      node.children,
+      valueColumn ?? field.key.length + 2,
+      node.line,
+    );
+    return folded.values.map((value) => value.trim()).filter(Boolean);
   });
 }
 
@@ -233,12 +463,35 @@ function sectionFor(node: SpecLineNode): SpecSection | undefined {
 
 function fieldText(node: SpecLineNode, fieldName: string): string[] {
   const result: string[] = [];
+  const column = fieldValueColumn(node);
   for (const child of node.children) {
     const field = parseField(child.content);
     if (field?.key !== fieldName) continue;
+    if (field.value.trimStart().startsWith("[")) {
+      const array = foldArrayContinuations(
+        field.value,
+        child.children,
+        column,
+        child.line,
+      );
+      if (array.consumed.size) {
+        result.push(array.value);
+        result.push(
+          ...foldSoftWrapValues(
+            "",
+            child.children.filter(
+              (continuation) => !array.consumed.has(continuation.line),
+            ),
+            column,
+            child.line,
+          ).values,
+        );
+        continue;
+      }
+    }
     result.push(
-      field.value,
-      ...child.children.map((continuation) => continuation.content.trim()),
+      ...foldSoftWrapValues(field.value, child.children, column, child.line)
+        .values,
     );
   }
   return result.map((value) => value.trim()).filter(Boolean);
@@ -252,7 +505,24 @@ function matches(nodes: readonly SpecLineNode[], pattern: RegExp) {
 }
 
 function flattenNode(node: SpecLineNode): string[] {
-  return [node.content.trim(), ...node.children.flatMap(flattenNode)];
+  const content = node.content.trim();
+  const recordHeader =
+    /^(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2}/.exec(content);
+  const continuationColumn = recordHeader
+    ? node.indentation + recordHeader[0].length
+    : node.indentation + 4;
+  const folded = foldSoftWrapContinuations(
+    content,
+    node.children,
+    continuationColumn,
+    node.line,
+  );
+  return [
+    folded.value.trim(),
+    ...node.children
+      .filter((child) => !folded.consumed.has(child.line))
+      .flatMap(flattenNode),
+  ];
 }
 
 function projectSpecModel(layout: ParsedLayout): unknown {
@@ -266,14 +536,26 @@ function projectSpecModel(layout: ParsedLayout): unknown {
   });
   const section = (kind: SpecSection["kind"]) =>
     sections.find((entry) => entry.kind === kind);
+  const metadataWidth = Math.max(
+    0,
+    ...roots.flatMap((node) => {
+      const field = parseField(node.content);
+      return field && metadataNames.includes(field.key as MetadataName)
+        ? [field.key.length]
+        : [];
+    }),
+  );
   const headerValues = (name: MetadataName) =>
-    valuesFor(topFieldNodes(roots, name));
+    valuesFor(topFieldNodes(roots, name), metadataWidth + 2);
   const header: SpecHeader = {
     status: headerValues("status"),
     basis: headerValues("basis"),
     location: headerValues("location"),
     realizedBy: headerValues("realized_by"),
-    derivesFrom: headerValues("derives_from").flatMap(
+    derivesFrom: valuesFor(
+      topFieldNodes(roots, "derives_from"),
+      metadataWidth + 2,
+    ).flatMap(
       (value) =>
         parseReferenceArray(value)?.map((reference) => reference.target) ?? [],
     ),
@@ -310,7 +592,13 @@ function projectSpecModel(layout: ParsedLayout): unknown {
   const openItems: OpenItem[] = openEntries.map(({ node, match }) => {
     const kind = match[1] as OpenItem["kind"];
     const id = /^(?:Q|FB|RK)\d+/.exec(node.content.trim())![0];
-    const description = node.content.trim().slice(id.length).trim();
+    const folded = foldSoftWrapContinuations(
+      node.content.trim(),
+      node.children,
+      node.indentation + id.length + 2,
+      node.line,
+    );
+    const description = folded.value.trim().slice(id.length).trim();
     return {
       kind,
       id,
@@ -319,6 +607,7 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       descriptionContinuations: node.children
         .filter(
           (child) =>
+            !folded.consumed.has(child.line) &&
             !["assume", "outcome"].includes(
               parseField(child.content)?.key ?? "",
             ),
@@ -365,8 +654,14 @@ function projectSpecModel(layout: ParsedLayout): unknown {
   });
   const invariantEntries = matches(invariantNodes, /^I\d+\b/);
   const invariants: Invariant[] = invariantEntries.map(({ node }) => {
-    const text = node.content.trim();
-    const id = /^I\d+/.exec(text)![0];
+    const id = /^I\d+/.exec(node.content.trim())![0];
+    const folded = foldSoftWrapContinuations(
+      node.content.trim(),
+      node.children,
+      node.indentation + id.length + 2,
+      node.line,
+    );
+    const text = folded.value.trim();
     const citation = /\[[^\]]*\]\s*$/.exec(text);
     const citationReferences = citation
       ? (parseReferenceArray(citation[0], referenceContext) ?? [])
@@ -389,12 +684,28 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       return match ? [{ node, match }] : [];
     },
   );
-  const operations: Operation[] = operationEntries.map(({ node, match }) => ({
-    name: match[1]!,
-    signature: node.content.trim(),
-    line: node.line,
-    fields: childFields(node),
-  }));
+  const operations: Operation[] = operationEntries.map(({ node, match }) => {
+    const continuations = node.children.filter((child) =>
+      isOperationSignatureContinuation(node, child),
+    );
+    const folded = foldSoftWrapContinuations(
+      node.content.trim(),
+      continuations,
+      operationValueColumn(node),
+      node.line,
+    );
+    return {
+      name: match[1]!,
+      signature: [
+        folded.value.trim(),
+        ...continuations
+          .filter((child) => !folded.consumed.has(child.line))
+          .map((child) => child.content.trim()),
+      ].join(" "),
+      line: node.line,
+      fields: childFields(node, true),
+    };
+  });
 
   const coverageNodes = section("coverage")?.entries ?? [];
   const coverage: CoverageRow[] = matches(
@@ -431,38 +742,60 @@ function projectSpecModel(layout: ParsedLayout): unknown {
     section("attacks")?.entries ?? [],
     /^A\d+\s+(.+)$/,
   );
-  const attacks: Attack[] = attackEntries.map(({ node, match }) => ({
-    id: /^A\d+/.exec(node.content.trim())![0],
-    line: node.line,
-    scenario: match[1]!.trim(),
-    dispositions: node.children.flatMap((child) => {
-      const field = parseField(child.content);
-      return field?.key === "blocked_by" || field?.key === "outcome"
-        ? [field.key]
-        : [];
-    }),
-    dispositionText: node.children.flatMap((child) => {
-      const field = parseField(child.content);
-      return field?.key === "blocked_by" || field?.key === "outcome"
-        ? [
-            {
-              kind: field.key,
-              text: [
-                field.value,
-                ...child.children.map((line) => line.content.trim()),
-              ].filter(Boolean),
-            },
-          ]
-        : [];
-    }),
-  }));
+  const attacks: Attack[] = attackEntries.map(({ node }) => {
+    const id = /^A\d+/.exec(node.content.trim())![0];
+    const folded = foldSoftWrapContinuations(
+      node.content.trim(),
+      node.children,
+      node.indentation + id.length + 2,
+      node.line,
+    );
+    return {
+      id,
+      line: node.line,
+      scenario: folded.value.trim().slice(id.length).trim(),
+      dispositions: node.children.flatMap((child) => {
+        const field = parseField(child.content);
+        return field?.key === "blocked_by" || field?.key === "outcome"
+          ? [field.key]
+          : [];
+      }),
+      dispositionText: node.children.flatMap((child) => {
+        const field = parseField(child.content);
+        return field?.key === "blocked_by" || field?.key === "outcome"
+          ? [
+              {
+                kind: field.key,
+                text: foldSoftWrapValues(
+                  field.value,
+                  child.children,
+                  fieldValueColumn(node),
+                  child.line,
+                ).values
+                  .map((value) => value.trim())
+                  .filter(Boolean),
+              },
+            ]
+          : [];
+      }),
+    };
+  });
 
   const testEntries = matches(section("tests")?.entries ?? [], /^T\d+\s+(.+)$/);
-  const tests: SpecTest[] = testEntries.map(({ node, match }) => ({
-    id: /^T\d+/.exec(node.content.trim())![0],
-    line: node.line,
-    description: match[1]!.trim(),
-  }));
+  const tests: SpecTest[] = testEntries.map(({ node }) => {
+    const id = /^T\d+/.exec(node.content.trim())![0];
+    const folded = foldSoftWrapContinuations(
+      node.content.trim(),
+      node.children,
+      node.indentation + id.length + 2,
+      node.line,
+    );
+    return {
+      id,
+      line: node.line,
+      description: folded.value.trim().slice(id.length).trim(),
+    };
+  });
 
   const declarations: StableDeclaration[] = [
     ...requirements.map((entry) => ({
