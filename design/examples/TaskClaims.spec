@@ -1,6 +1,6 @@
 spec TaskClaims
 status       proposed
-derives_from [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A]
+derives_from  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A]
 
 requirements
     R1  Stable claim identity
@@ -19,15 +19,15 @@ owner TaskClaims
     state     source file, local declaration index, resolved target
 
     invariants
-        I1  every task claim has one stable identity [R1 R2]
+        I1  every task claim has one stable identity [@R1, @R2]
 
 operations
     resolveClaim(reference) -> Claim
         argument
             Logical references remain stable when a file moves.
             Repository discovery supplies the physical path without storing it in the reference.
-        ensures   returns the claim identified by its logical reference
-        fails     UnknownReference
+        ensures  returns the claim identified by its logical reference
+        fails    UnknownReference
 
 algorithm
     resolve-reference
@@ -43,11 +43,11 @@ algorithm
 
 coverage
     @R1
-        enforced_by [@I1]
-        proven_by   [@T1]
+        enforced_by  [@I1]
+        proven_by    [@T1]
     @R2
-        enforced_by [@I1]
-        proven_by   [@T1]
+        enforced_by  [@I1]
+        proven_by    [@T1]
 
 tests
     T1  Resolves the local claim identity and rejects unknown local declarations.

@@ -137,6 +137,11 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
       assert.equal(normalize(result.stderr), golden.stderr, "stderr");
 
       const after = await snapshot(root);
+      if (scenario.name === "create-spec-json-mixed-derives-multiline-same-basename") {
+        const created = await readFile(join(root, "specs/team/Feature.spec"), "utf8");
+        assert.match(created, /derives_from  \[@plan\.SourcePlan\.O1, @task\.SourceEpic\.T1\]/);
+        assert.match(created, /T1  a test links both repository artifact kinds/);
+      }
       if (golden.repositoryState === "unchanged") {
         assert.deepEqual(
           after,

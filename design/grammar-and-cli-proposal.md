@@ -62,7 +62,7 @@ tasks
         status       in_progress
         priority     high
         labels       [grammar, references]
-        derives_from @plan.RebuildWorkflow.{D1,C1}
+        derives_from  @plan.RebuildWorkflow.{D1,C1}
         satisfies    [@plan.RebuildWorkflow.O1]
         description
             Define stable artifact IDs and the allowed reference directions.
@@ -78,7 +78,7 @@ epic         RebuildWorkflow
 title        Rebuild the workflow and spec system
 status       active
 blocked_by   [@task.Foundation.T1]
-derives_from [@plan.RebuildWorkflow.O1]
+derives_from  [@plan.RebuildWorkflow.O1]
 ```
 
 Each Epic's title, status, and relationship fields begin at column zero. A phase file keeps `phase`, `title`, and `tasks` at column zero; task IDs indent four spaces and their fields indent eight spaces.
@@ -95,7 +95,7 @@ owner TaskClaims
     state     source file, local declaration index, resolved target
 
     invariants
-        I1  every task claim has one stable identity [R1 R2]
+        I1  every task claim has one stable identity [@R1, @R2]
 
 operations
     resolveClaim(reference) -> Claim

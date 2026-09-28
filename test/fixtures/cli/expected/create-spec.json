@@ -27,7 +27,7 @@
       "repositoryState": "changed-files",
       "changedFiles": {
         "spec.index": "docs/Feature.spec\nspecs/team/Feature.spec\n",
-        "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nderives_from  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1 a test links both repository artifact kinds\n"
+        "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nderives_from  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1  a test links both repository artifact kinds\n"
       },
       "createdDirectories": ["specs/team"]
     },

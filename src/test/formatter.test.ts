@@ -158,6 +158,62 @@ test("multiple owners keep their invariants and operation arguments scoped", asy
   ]);
 });
 
+test("the stress repository spec uses canonical formatting", async () => {
+  const source = await readFile(
+    fileURLToPath(
+      new URL(
+        "../../examples/stress-repository/specs/StressContracts.spec",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+
+  assert.equal(formatSpec(source), source);
+});
+
+test("formatting the stress repository spec preserves authored semantics", async () => {
+  const source = await readFile(
+    fileURLToPath(
+      new URL(
+        "../../examples/stress-repository/specs/StressContracts.spec",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+  const formatted = formatSpec(source);
+
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+});
+
+test("paired CLI Spec artifacts are canonical without losing authored content", async (t) => {
+  const paths = [
+    "../../test/fixtures/cli/expected/repair-cleanup-repository/specs/cleanup.spec",
+    "../../test/fixtures/cli/expected/repair-migrate-repository/specs/MigrationSlice.spec",
+  ];
+  for (const path of paths) {
+    await t.test(path, async () => {
+      const source = await readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+      const formatted = formatSpec(source);
+
+      assert.equal(formatted, source);
+      assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+      if (path.endsWith("MigrationSlice.spec")) {
+        assert.deepEqual(semanticProjection(source).requirements.map(({ must }) => must), [
+          ["preserve existing behavior"],
+          ["retain provenance"],
+          ["retain prose enforcement"],
+        ]);
+        assert.deepEqual(semanticProjection(source).tests, [
+          { id: "T1", description: "migration preserves local references" },
+          { id: "T2", description: "migration retains existing arrays" },
+        ]);
+      }
+    });
+  }
+});
+
 test("standalone top-level invariants and arguments are rejected", async () => {
   const source = await readFile(fixture("workflow-formatting", "expected"), "utf8");
   for (const unsupported of ["invariants\n    I4 this invariant has no owner", "argument\n    this argument has no operation"]) {
