@@ -440,7 +440,7 @@ function migrateLocalReferences(
   candidate: Candidate,
   diagnostics: RepositoryDiagnostic[],
 ): SourceEdit[] {
-  const { path: filePath, source } = candidate;
+  const { path: filePath } = candidate;
   const { document, model } = candidate.analysis;
   const edits: SourceEdit[] = [];
   const requirements = model.sections.find(

@@ -23,7 +23,6 @@ import {
   analyzePhaseTasksArtifact,
   analyzePlanArtifact,
   decodeWorkflowModelProjection,
-  formatPlan,
   formatPhaseTasks,
   parseEpicTask,
   parsePhaseTasks,
@@ -1706,7 +1705,7 @@ export function artifactCodecScenarioForCase(
     ]!;
   const prose = [
     ...boundedParagraphs(random),
-    `Literal Unicode café λ 🧭; escaped \\\\ path; [brackets], commas, and \"quotes\".`,
+    `Literal Unicode café λ 🧭; escaped \\\\ path; [brackets], commas, and "quotes".`,
   ].join("\n\n");
   const arrayMembers = variant === "arrays" ? artifactArrayMembers(kind) : [];
   return makeArtifactCodecScenario({
@@ -2105,18 +2104,6 @@ function shrinkArtifactCodecScenario(
     );
   }
   return candidates;
-}
-
-function syntaxScenarioStillFails(candidate: string): boolean {
-  let scenario: Record<string, unknown>;
-  try {
-    scenario = JSON.parse(candidate) as Record<string, unknown>;
-  } catch {
-    return false;
-  }
-  if (scenario.kind === "artifact-codec")
-    return artifactCodecScenarioStillFails(candidate);
-  return false;
 }
 
 function syntaxMultilineCase(context: FuzzCaseContext): void {
