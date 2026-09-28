@@ -77,6 +77,8 @@ interface MutableLineNode {
   content: string;
   line: number;
   indentation: number;
+  span: SourceLine["span"];
+  contentSpan: SourceLine["contentSpan"];
   children: MutableLineNode[];
 }
 
@@ -97,6 +99,8 @@ function lineTree(lines: readonly SourceLine[]): SpecLineNode[] {
       content,
       line: sourceLine.number,
       indentation: sourceLine.indentation.length,
+      span: sourceLine.span,
+      contentSpan: sourceLine.contentSpan,
       children: [],
     };
     while (stack.at(-1) && stack.at(-1)!.indentation >= node.indentation) {

@@ -96,3 +96,15 @@ test("Langium source layout retains exact CRLF offsets for every line", () => {
     expected,
   );
 });
+
+test("Spec line nodes retain the Langium source ranges used by codecs", () => {
+  const source =
+    "spec Ranges\nrequirements\n    R1  title\n      source prose\n";
+  const layout = parseLayout(source);
+  const model = buildSpecModel(layout);
+  const root = model.roots[1]!;
+  const entry = root.children[0]!;
+
+  assert.deepEqual(root.span, layout.lines[1]!.span);
+  assert.deepEqual(entry.contentSpan, layout.lines[2]!.contentSpan);
+});

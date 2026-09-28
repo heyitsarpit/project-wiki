@@ -17,11 +17,7 @@ import {
 } from "./repository.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import { compareRepositoryText } from "./repository-order.js";
-import {
-  applySourceEdits,
-  sourceLineSpan,
-  type SourceEdit,
-} from "./source-edits.js";
+import { applySourceEdits, type SourceEdit } from "./source-edits.js";
 import {
   buildSpecModel,
   type SpecLineNode,
@@ -83,59 +79,48 @@ function compareDiagnostics(
 }
 
 function lineBody(
-  source: string,
-  line: number,
+  node: SpecLineNode,
 ): { span: { start: number; end: number }; body: string } | undefined {
-  const span = sourceLineSpan(source, line);
-  if (!span) return undefined;
-  const raw = source.slice(span.start, span.end);
-  const indentation = /^[ \t]*/.exec(raw)?.[0] ?? "";
-  return { span, body: raw.slice(indentation.length) };
+  return node.contentSpan
+    ? { span: node.contentSpan, body: node.content }
+    : undefined;
 }
 
 function fieldValueSpan(
-  source: string,
   node: SpecLineNode,
   fieldName: string,
 ): FieldValueSpan | undefined {
-  const line = lineBody(source, node.line);
-  if (!line) return undefined;
+  const span = node.contentSpan;
+  if (!span) return undefined;
   const match = new RegExp(`^(${fieldName}[ \\t]+)(.*?)([ \\t]*)$`).exec(
-    line.body,
+    node.content,
   );
   if (!match) return undefined;
-  const indentation = line.span.end - line.span.start - line.body.length;
-  const start = line.span.start + indentation + match[1]!.length;
+  const start = span.start + match[1]!.length;
   return { value: match[2]!, start, end: start + match[2]!.length };
 }
 
-function wholeLineValueSpan(
-  source: string,
-  node: SpecLineNode,
-): FieldValueSpan | undefined {
-  const line = lineBody(source, node.line);
-  if (!line) return undefined;
-  const value = line.body.trim();
+function wholeLineValueSpan(node: SpecLineNode): FieldValueSpan | undefined {
+  const span = node.contentSpan;
+  if (!span) return undefined;
+  const value = node.content.trim();
   if (!value) return undefined;
-  const offset = line.body.indexOf(value);
-  const indentation = line.span.end - line.span.start - line.body.length;
-  const start = line.span.start + indentation + offset;
+  const offset = node.content.indexOf(value);
+  const start = span.start + offset;
   return { value, start, end: start + value.length };
 }
 
 function replaceLinePart(
-  source: string,
   node: SpecLineNode,
   startInBody: number,
   endInBody: number,
   replacement: string,
 ): SourceEdit | undefined {
-  const line = lineBody(source, node.line);
-  if (!line) return undefined;
-  const indentation = line.span.end - line.span.start - line.body.length;
+  const span = node.contentSpan;
+  if (!span) return undefined;
   return {
-    start: line.span.start + indentation + startInBody,
-    end: line.span.start + indentation + endInBody,
+    start: span.start + startInBody,
+    end: span.start + endInBody,
     replacement,
   };
 }
@@ -284,7 +269,6 @@ function referenceArray(
 }
 
 function migrateField(
-  source: string,
   node: SpecLineNode,
   model: SpecModel,
   filePath: string,
@@ -295,14 +279,14 @@ function migrateField(
   allowSuffix = false,
 ): void {
   if (allowSuffix) {
-    migrateEnforcedBy(source, node, model, filePath, edits, diagnostics);
+    migrateEnforcedBy(node, model, filePath, edits, diagnostics);
     return;
   }
   const spans: { readonly span: FieldValueSpan; readonly line: number }[] = [];
-  const fieldSpan = fieldValueSpan(source, node, field);
+  const fieldSpan = fieldValueSpan(node, field);
   if (fieldSpan?.value) spans.push({ span: fieldSpan, line: node.line });
   for (const child of node.children) {
-    const childSpan = wholeLineValueSpan(source, child);
+    const childSpan = wholeLineValueSpan(child);
     if (childSpan) spans.push({ span: childSpan, line: child.line });
   }
   for (const { span, line } of spans) {
@@ -322,7 +306,6 @@ function migrateField(
 }
 
 function migrateEnforcedBy(
-  source: string,
   node: SpecLineNode,
   model: SpecModel,
   filePath: string,
@@ -330,10 +313,10 @@ function migrateEnforcedBy(
   diagnostics: RepositoryDiagnostic[],
 ): void {
   const values: { readonly span: FieldValueSpan; readonly line: number }[] = [];
-  const fieldSpan = fieldValueSpan(source, node, "enforced_by");
+  const fieldSpan = fieldValueSpan(node, "enforced_by");
   if (fieldSpan?.value) values.push({ span: fieldSpan, line: node.line });
   for (const child of node.children) {
-    const childSpan = wholeLineValueSpan(source, child);
+    const childSpan = wholeLineValueSpan(child);
     if (childSpan) values.push({ span: childSpan, line: child.line });
   }
   if (!values.length) {
@@ -445,7 +428,6 @@ function migrateLocalReferences(
       /^supersedes(?:\s|$)/.test(child.content),
     )) {
       migrateField(
-        source,
         field,
         model,
         filePath,
@@ -464,7 +446,7 @@ function migrateLocalReferences(
       (child) => child.content.trim() === "invariants",
     )) {
       for (const invariant of group.children) {
-        const line = lineBody(source, invariant.line);
+        const line = lineBody(invariant);
         const declaration = line && /^I\d+\b[ \t]*/.exec(line.body);
         if (!line || !declaration) continue;
         const invariantText = line.body.slice(declaration[0].length);
@@ -558,7 +540,6 @@ function migrateLocalReferences(
         if (replacement && replacement !== rawArray) {
           const start = line.body.indexOf(citation[0]);
           const edit = replaceLinePart(
-            source,
             invariant,
             start,
             start + rawArray.length,
@@ -574,7 +555,7 @@ function migrateLocalReferences(
     (section) => section.kind === "coverage",
   );
   for (const row of coverage?.entries ?? []) {
-    const line = lineBody(source, row.line);
+    const line = lineBody(row);
     if (!line) continue;
     const heading = /^(R\d+)(?=$|[ \t])/.exec(line.body);
     if (heading) {
@@ -588,20 +569,13 @@ function migrateLocalReferences(
         diagnostics,
       );
       if (replacement) {
-        const edit = replaceLinePart(
-          source,
-          row,
-          0,
-          heading[1]!.length,
-          replacement,
-        );
+        const edit = replaceLinePart(row, 0, heading[1]!.length, replacement);
         if (edit) edits.push(edit);
       }
     }
     for (const field of row.children) {
       if (/^enforced_by(?:\s|$)/.test(field.content)) {
         migrateField(
-          source,
           field,
           model,
           filePath,
@@ -613,7 +587,6 @@ function migrateLocalReferences(
         );
       } else if (/^proven_by(?:\s|$)/.test(field.content)) {
         migrateField(
-          source,
           field,
           model,
           filePath,
@@ -624,7 +597,6 @@ function migrateLocalReferences(
         );
       } else if (/^open_by(?:\s|$)/.test(field.content)) {
         migrateField(
-          source,
           field,
           model,
           filePath,

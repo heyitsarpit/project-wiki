@@ -1,6 +1,11 @@
 import { Schema } from "effect";
 
-import type { SourceLine } from "./parser.js";
+import type { SourceLine, SourceSpan } from "./parser.js";
+
+export const SourceSpanSchema = Schema.Struct({
+  start: Schema.Number,
+  end: Schema.Number,
+});
 
 export const StableKindSchema = Schema.Literals([
   "R",
@@ -36,6 +41,8 @@ interface RecursiveSpecLineNode {
   readonly content: string;
   readonly line: number;
   readonly indentation: number;
+  readonly span?: SourceSpan;
+  readonly contentSpan?: SourceSpan;
   readonly children: readonly RecursiveSpecLineNode[];
 }
 
@@ -45,6 +52,8 @@ export const SpecLineNodeSchema: Schema.Codec<RecursiveSpecLineNode> =
       content: Schema.String,
       line: Schema.Number,
       indentation: Schema.Number,
+      span: Schema.optionalKey(SourceSpanSchema),
+      contentSpan: Schema.optionalKey(SourceSpanSchema),
       children: Schema.Array(SpecLineNodeSchema),
     }),
   );
@@ -193,6 +202,8 @@ const SourceLineSchema = Schema.Struct({
   number: Schema.Number,
   indentation: Schema.String,
   content: Schema.String,
+  span: Schema.optionalKey(SourceSpanSchema),
+  contentSpan: Schema.optionalKey(SourceSpanSchema),
 });
 
 export const SpecModelSchema = Schema.Struct({
