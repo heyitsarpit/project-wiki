@@ -15,6 +15,7 @@ import {
 import {
   assertRepositorySourceChanges,
   captureRepositorySourceSnapshot,
+  type RepositoryArtifactCodecObserver,
   type RepositorySourceSnapshot,
 } from "./repository-discovery.js";
 import {
@@ -65,6 +66,7 @@ export interface RepositoryMutationProposal<Result> {
 
 export interface ExecuteRepositoryMutationOptions {
   readonly observer?: RepositoryMutationObserver;
+  readonly artifactObserver?: RepositoryArtifactCodecObserver;
   readonly lockOptions?: RepositoryLockOptions;
 }
 
@@ -123,6 +125,7 @@ export function executeRepositoryMutation<Result>(
       const checkedSnapshot = await checkRepositoryWithSourceSnapshot(
         root,
         captured,
+        options.artifactObserver,
       );
       const checkedData = readCheckedRepositorySnapshot(checkedSnapshot);
       if (!checkedData) {
@@ -157,7 +160,11 @@ export function executeRepositoryMutation<Result>(
         assertReadSnapshot,
       });
       observe("transaction-applied");
-      await assertReadSnapshot();
+      await assertRepositorySourceChanges(
+        root,
+        context.sourceSnapshot,
+        changes,
+      );
       await assertMutationTargets(root, changes, transaction);
       const result = await proposal.postcondition(
         context,

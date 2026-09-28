@@ -537,3 +537,37 @@ test("idempotent index repair detects an index edit after its snapshot", async (
   );
   assert.equal(await readFile(indexPath, "utf8"), concurrentIndex);
 });
+
+test("index repair uses one checked admission and the shared mutation lifecycle", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "code-spec-index-mutation-coordinator-"),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const spec = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
+  await writeRepositoryFile(root, "src/Actor.spec", spec);
+  await writeRepositoryFile(root, "spec.index", "stale/Entry.spec\n");
+
+  const stages: string[] = [];
+  const layouts: string[] = [];
+  const decodes: string[] = [];
+  const result = await repairSpecIndex(root, {
+    mutationObserver: { onStage: (stage) => stages.push(stage) },
+    artifactObserver: {
+      onLayoutParse: (kind) => layouts.push(kind),
+      onSchemaDecode: (kind) => decodes.push(kind),
+    },
+  });
+
+  assert.equal(result.written, true);
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ]);
+  assert.deepEqual(layouts, ["spec"]);
+  assert.deepEqual(decodes, ["spec"]);
+});
