@@ -97,7 +97,8 @@ CLI scenario tests assert argv, exit code, stdout, stderr, and exact repository 
 - [ ] T3C — Expose tombstone cleanup, spec-reference migration, and one-time JSON portability.
   - **Scope:** Add `repair cleanup [--dry-run]`, `repair migrate spec-refs [--dry-run]`, and `data import [--dry-run] | export`. Cleanup removes only cleanup-marked tombstones with no incoming references. Migration exposes T2B’s all-or-nothing .spec migration.
   - **Revisable JSON defaults:** `{format, version, files:[{path, content}]}`; omit `spec.index`; export to stdout unless `--output` is set; import from stdin. Import adds files, treats identical paths as no-ops, refuses path/content or duplicate-ID conflicts before writing, then validates and regenerates the index.
-  - **Slices:** [x] T3C.1 cleanup route; [x] T3C.2 spec migration route; [ ] T3C.3 JSON import/export.
+  - **Slices:** [x] T3C.1 cleanup route; [x] T3C.2 spec migration route; [ ] T3C.3 JSON import/export (data core integrated; CLI/protocol routes and argv parity remain).
+  - **Verification receipt (data core):** Commit `e8adcb3` adds cross-repository export/import core and explicit nested-parent transaction support. Integrated build passed; `nub run test` passed 548/548; `nub run check` found no formatting, lint, or type errors across 258 files/104 files; `nub run fmt:check` and `git diff --check` passed. Independent review found no blocker; it noted no direct multi-ancestor dry-run case and a raw `ENOENT` for an omitted ancestor above a requested directory, both rejected before writes. T3C.3 stays open until CLI/protocol routes are implemented.
   - **TDD cases:** Input/expected fixtures cover cleanup and migration previews/results and import/export round trips. Temporary repositories cover incoming-reference retention, ambiguous migration, conflicts, duplicate IDs, dry-run no-change, and transaction refusal; operational/conflict failures return `1` and usage errors return `2`.
   - **Depends/contracts:** T2B, T2C, T2C.6, T2D, T2F, T3, and T3D. BUILD_PLAN.md “Task model”, “.spec upgrade”, “CLI construction”, and “Repository consistency and write guarantees”; design/grammar-and-cli-proposal.md “Compact workflow CLI”.
 - [ ] T4 — Package the `workflow` CLI with Vite+ after the core and all CLI routes are stable.
@@ -151,17 +152,23 @@ These are ordered, independently reviewable follow-ups. The standard execution p
    - **Verification receipt:** Integrated `nub run test` passed 519/519; `nub run check` found no formatting, lint, or type errors across 251/98 files; `nub run fmt:check`, `nub run vscode:bundle`, and `git diff --check` passed. Independent review approved the stale-definition-origin repair. The Extension Development Host suite remains blocked by the cached `fs-ext` addon ABI mismatch (ABI 137 versus host ABI 148).
    - **Depends/contracts:** T1J–T1L, T2D, T2E, T5.2–T5.3, and BUILD_PLAN.md “Shared repository and application architecture”. Do not begin before the artifact formatting migration and full T1G formatter normalization pass.
 
-7. [ ] **T5.4 — Navigate bare same-file references in VS Code.** Extend the definition provider so a bare @<logical-id> opens its declaration in the current source file; retain existing qualified cross-file navigation.
+7. [x] **T5.4 — Navigate bare same-file references in VS Code.** Extend the definition provider so a bare @<logical-id> opens its declaration in the current source file; retain existing qualified cross-file navigation.
    - **TDD/acceptance:** In the Extension Development Host, test bare @T1 and @R1 from multiple cursor positions and assert the exact source URI, line, and identifier range. Exercise @plan.RebuildWorkflow.D2 as a qualified cross-file target, plus a qualified same-file input and a missing local ID. Bare IDs must never trigger repository-wide lookup. Plan artifacts currently declare objects but have no reference-bearing fields, so do not invent bare references in plan prose.
-   - **Depends/contracts:** T1D, T1E, T1F, T5.3, T5.8, and the local-reference contract in BUILD_PLAN.md.
 
-8. [ ] **T5.5 — Make semantic styling consistent across themes.** Titles remain bold. Syntax keywords and attribute names are muted. Semantic values are bold and use distinct colors adapted to the active theme. The exact non-title value-to-color mapping is a proposed map for review.
+- **Depends/contracts:** T1D, T1E, T1F, T5.3, T5.8, and the local-reference contract in BUILD_PLAN.md.
+- **Verification receipt:** Integrated commits `ea77251` and `6bfae6a`; the Extension Development Host navigation test passed 1/1 using an isolated Electron 43.6.0 ABI-compatible `fs-ext` build. No shared Nub package was modified.
+
+8. [x] **T5.5 — Make semantic styling consistent across themes.** Titles remain bold. Syntax keywords and attribute names are muted. Semantic values are bold and use distinct colors adapted to the active theme. The exact non-title value-to-color mapping is a proposed map for review.
    - **TDD/acceptance:** Verify token roles and rendered styling for the same fixtures in VS Code Light+, Dark+, and High Contrast themes. Assert bold titles and values, muted syntax keywords and attribute names, distinct semantic value colors, and readable contrast in every theme. Keep palette values adapted to the active theme rather than fixed to one theme.
-   - **Depends/contracts:** T1D–T1G, T1J–T1L, T5.2, T5.8, and design/vscode-extension-proposal.md “Styling model”.
 
-9. [ ] **T5.6 — Highlight inline code like Markdown.** Apply the built-in VS Code Markdown extension's inline-code tokenization and TextMate scopes to backtick-delimited code within artifact prose.
+- **Depends/contracts:** T1D–T1G, T1J–T1L, T5.2, T5.8, and design/vscode-extension-proposal.md “Styling model”.
+- **Verification receipt:** Integrated commits `565331a` and `fceab52`; independent grouped review approved the title scopes, theme palettes, and contrast checks (at least 4.59:1). Focused tests and the filtered Extension Development Host styling test passed. The full Extension Development Host suite still has activation failures because the cached `fs-ext` addon uses Node ABI 137 while VS Code 1.139.1 requires ABI 148.
+
+9. [x] **T5.6 — Highlight inline code like Markdown.** Apply the built-in VS Code Markdown extension's inline-code tokenization and TextMate scopes to backtick-delimited code within artifact prose.
    - **TDD/acceptance:** Verify inline-code spans in description and algorithm prose use the Markdown extension's inline-code scope behavior; delimiters and code content remain intact; an @ID inside an inline-code span is styled as code, while the same reference outside a span retains its reference role. Cover LF/CRLF and unmatched delimiters.
-   - **Depends/contracts:** T5.5, T5.8, and design/vscode-extension-proposal.md “Styling model”.
+
+- **Depends/contracts:** T5.5, T5.8, and design/vscode-extension-proposal.md “Styling model”.
+- **Verification receipt:** Commits `092a39b` and `bb2a918`; the merged Extension Development Host test loads VS Code's installed Markdown grammar and passed 1/1. Integrated `nub run test` passed 548/548; `nub run check` found no formatting, lint, or type errors across 259 files/104 files; `nub run fmt:check`, `nub run vscode:bundle`, and `git diff --check` passed. TextMate cases cover LF/CRLF, escaped/unmatched/double backticks, and references inside/outside code spans.
 
 10. [ ] **T5.7 — Add standard VS Code hovers.** A reference hover shows the resolved target's content in VS Code's standard hover surface. Hovering an enum-valued attribute documents its allowed values and their meanings.
 
