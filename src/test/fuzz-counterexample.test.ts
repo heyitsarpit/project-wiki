@@ -10,7 +10,11 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
   const root = await mkdtemp(join(tmpdir(), "workflow-fuzz-counterexample-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
-  const identity = { seed: 24301, boundary: "cli-argv-path" as const, caseIndex: 17 };
+  const identity = {
+    seed: 24301,
+    boundary: "cli-argv-path" as const,
+    caseIndex: 17,
+  };
   const input = JSON.stringify(
     {
       args: ["check", "--root", "$ROOT/a long path Ω", "--json"],
@@ -24,7 +28,9 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
   assert.ok(firstShrinks.length > 0);
   assert.deepEqual(shrinkFuzzInput(identity.boundary, input), firstShrinks);
   assert.ok(
-    firstShrinks.every((candidate) => Buffer.byteLength(candidate) < Buffer.byteLength(input)),
+    firstShrinks.every(
+      (candidate) => Buffer.byteLength(candidate) < Buffer.byteLength(input),
+    ),
   );
 
   const verificationAttempts: string[] = [];
@@ -42,14 +48,20 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
   assert.equal(first.created, true);
   assert.ok(verificationAttempts.length > 0);
   assert.ok(Buffer.byteLength(first.minimizedInput) < Buffer.byteLength(input));
-  assert.deepEqual((JSON.parse(first.minimizedInput) as { args: readonly string[] }).args, [
-    "check",
-    "--root",
-  ]);
+  assert.deepEqual(
+    (JSON.parse(first.minimizedInput) as { args: readonly string[] }).args,
+    ["check", "--root"],
+  );
   assert.ok(first.verifiedShrinkCandidates.includes(first.minimizedInput));
   assert.equal(first.error.cause, cause);
-  assert.match(first.error.message, /seed=24301, boundary=cli-argv-path, case=17/);
-  assert.match(first.error.message, /nub run fuzz --seed=24301 --boundary=cli-argv-path --case=17/);
+  assert.match(
+    first.error.message,
+    /seed=24301, boundary=cli-argv-path, case=17/,
+  );
+  assert.match(
+    first.error.message,
+    /nub run fuzz --seed=24301 --boundary=cli-argv-path --case=17/,
+  );
   assert.match(first.error.message, /Full generated input:/);
   assert.ok(first.error.message.includes(input));
   assert.match(first.error.message, /Verified minimized failing input:/);
@@ -66,10 +78,19 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
   };
   assert.deepEqual(fixture.identity, identity);
   assert.equal(fixture.input, input);
-  assert.equal(fixture.replay, "nub run fuzz --seed=24301 --boundary=cli-argv-path --case=17");
+  assert.equal(
+    fixture.replay,
+    "nub run fuzz --seed=24301 --boundary=cli-argv-path --case=17",
+  );
   assert.equal(fixture.minimizedInput, first.minimizedInput);
-  assert.deepEqual(fixture.verifiedShrinkCandidates, first.verifiedShrinkCandidates);
-  assert.deepEqual(fixture.cause, { name: "Error", message: "forced property failure" });
+  assert.deepEqual(
+    fixture.verifiedShrinkCandidates,
+    first.verifiedShrinkCandidates,
+  );
+  assert.deepEqual(fixture.cause, {
+    name: "Error",
+    message: "forced property failure",
+  });
 
   const second = await captureFuzzFailure({
     identity,

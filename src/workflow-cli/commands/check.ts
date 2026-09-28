@@ -15,7 +15,10 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
-function checkHelp(options: { readonly json: boolean }, state: CliExecutionState): void {
+function checkHelp(
+  options: { readonly json: boolean },
+  state: CliExecutionState,
+): void {
   const usage = checkUsage.slice("Usage: ".length);
   state.exitCode = writeHelpResult(
     { ok: true, command: "check help", usage },
@@ -29,7 +32,8 @@ function checkHandler(
   options: WorkflowOptions,
   state: CliExecutionState,
 ): Effect.Effect<void, never> {
-  if (versionOrHelp(options, state, () => checkHelp(options, state))) return Effect.void;
+  if (versionOrHelp(options, state, () => checkHelp(options, state)))
+    return Effect.void;
 
   const rootFlag = Option.getOrUndefined(options.root);
   const positionalPath = Option.getOrUndefined(input.path);
@@ -51,7 +55,9 @@ function checkHandler(
   }).pipe(
     Effect.match({
       onFailure: (error) => {
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
         state.exitCode = 1;
       },
       onSuccess: (check) => {
@@ -64,7 +70,8 @@ function checkHandler(
         const human = check.diagnostics.length
           ? `Repository check found ${check.diagnostics.length} ${check.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${check.diagnostics
               .map(
-                ({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`,
+                ({ filePath, line, code, message }) =>
+                  `${filePath}:${line}: ${code}: ${message}`,
               )
               .join("\n")}\n`
           : "Repository is valid.\n";
@@ -76,10 +83,17 @@ function checkHandler(
 }
 
 export function makeCheckCommand(state: CliExecutionState) {
-  return Command.make("check", { path: Argument.optional(Argument.string("path")) }, (input) =>
-    Effect.gen(function* () {
-      const options = yield* workflow;
-      yield* checkHandler(input, options, state);
-    }),
-  ).pipe(Command.withDescription("Check repository artifacts and graph consistency."));
+  return Command.make(
+    "check",
+    { path: Argument.optional(Argument.string("path")) },
+    (input) =>
+      Effect.gen(function* () {
+        const options = yield* workflow;
+        yield* checkHandler(input, options, state);
+      }),
+  ).pipe(
+    Command.withDescription(
+      "Check repository artifacts and graph consistency.",
+    ),
+  );
 }

@@ -71,14 +71,18 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
     await t.test(scenario.name, async (scenarioTest) => {
       const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-spec-"));
       const root = join(sandbox, "repository");
-      const stateHome = join(sandbox, scenario.lockStateHome ? "state home" : "state");
+      const stateHome = join(
+        sandbox,
+        scenario.lockStateHome ? "state home" : "state",
+      );
       const preload = join(sandbox, "fail-target-install.mjs");
       await mkdir(root);
       await mkdir(join(root, "specs"));
       await mkdir(join(root, "workflow", "plans"), { recursive: true });
       await mkdir(join(root, "workflow", "tasks"), { recursive: true });
       await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
-      if (!scenario.missingIndex) await writeFile(join(root, "spec.index"), "", "utf8");
+      if (!scenario.missingIndex)
+        await writeFile(join(root, "spec.index"), "", "utf8");
       for (const [path, content] of Object.entries(scenario.files ?? {})) {
         const target = join(root, ...path.split("/"));
         await mkdir(join(target, ".."), { recursive: true });
@@ -92,7 +96,8 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
         await writeFile(externalSentinel, "outside repository\n", "utf8");
         await symlink(external, join(root, "linked"));
       }
-      if (scenario.lockStateHome) await writeFile(stateHome, "state home is a file\n", "utf8");
+      if (scenario.lockStateHome)
+        await writeFile(stateHome, "state home is a file\n", "utf8");
       if (scenario.transactionFailure) {
         await writeFile(
           preload,
@@ -110,11 +115,15 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
           "utf8",
         );
       }
-      scenarioTest.after(async () => rm(sandbox, { recursive: true, force: true }));
+      scenarioTest.after(async () =>
+        rm(sandbox, { recursive: true, force: true }),
+      );
 
       const before = await snapshot(root);
       const canonicalRoot = await realpath(root);
-      const args = scenario.args.map((argument) => argument.replaceAll("$ROOT", canonicalRoot));
+      const args = scenario.args.map((argument) =>
+        argument.replaceAll("$ROOT", canonicalRoot),
+      );
       const result = spawnSync(process.execPath, [cli, ...args], {
         cwd: root,
         encoding: "utf8",
@@ -122,7 +131,10 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
           ...process.env,
           XDG_STATE_HOME: stateHome,
           ...(scenario.transactionFailure
-            ? { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim() }
+            ? {
+                NODE_OPTIONS:
+                  `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
+              }
             : {}),
         },
         ...(scenario.stdin !== undefined ? { input: scenario.stdin } : {}),
@@ -131,16 +143,32 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
       const golden = expected.scenarios[index]!;
       const normalize = (value: string) =>
         value.replaceAll(sandbox, "$TMP").replaceAll(canonicalRoot, "$ROOT");
-      assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
+      assert.equal(
+        result.error,
+        undefined,
+        result.error?.message ?? "CLI process should spawn",
+      );
       assert.equal(result.status, golden.status, "CLI exit status");
       assert.equal(normalize(result.stdout), golden.stdout, "stdout");
       assert.equal(normalize(result.stderr), golden.stderr, "stderr");
 
       const after = await snapshot(root);
-      if (scenario.name === "create-spec-json-mixed-derives-multiline-same-basename") {
-        const created = await readFile(join(root, "specs/team/Feature.spec"), "utf8");
-        assert.match(created, /derives_from  \[@plan\.SourcePlan\.O1, @task\.SourceEpic\.T1\]/);
-        assert.match(created, /T1  a test links both repository artifact kinds/);
+      if (
+        scenario.name ===
+        "create-spec-json-mixed-derives-multiline-same-basename"
+      ) {
+        const created = await readFile(
+          join(root, "specs/team/Feature.spec"),
+          "utf8",
+        );
+        assert.match(
+          created,
+          /derives_from  \[@plan\.SourcePlan\.O1, @task\.SourceEpic\.T1\]/,
+        );
+        assert.match(
+          created,
+          /T1  a test links both repository artifact kinds/,
+        );
       }
       if (golden.repositoryState === "unchanged") {
         assert.deepEqual(
@@ -153,11 +181,16 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
         const directoryMode = 0o777 & ~process.umask();
         for (const path of golden.createdDirectories ?? [])
           expectedAfter[path] = { kind: "directory", mode: directoryMode };
-        for (const [path, content] of Object.entries(golden.changedFiles ?? {})) {
+        for (const [path, content] of Object.entries(
+          golden.changedFiles ?? {},
+        )) {
           const current = before[path];
           expectedAfter[path] = {
             kind: "file",
-            mode: current?.kind === "file" ? current.mode : 0o666 & ~process.umask(),
+            mode:
+              current?.kind === "file"
+                ? current.mode
+                : 0o666 & ~process.umask(),
             bytes: Buffer.from(content, "utf8").toString("base64"),
           };
         }
@@ -168,13 +201,18 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
         );
       }
       if (externalSentinel)
-        assert.equal(await readFile(externalSentinel, "utf8"), "outside repository\n");
+        assert.equal(
+          await readFile(externalSentinel, "utf8"),
+          "outside repository\n",
+        );
     });
   }
 });
 
 test("workflow write create spec reports committed stage-cleanup warnings in JSON", async (t) => {
-  const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-spec-cleanup-"));
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-create-spec-cleanup-"),
+  );
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
   const preload = join(sandbox, "fail-stage-cleanup.mjs");
@@ -226,13 +264,18 @@ test("workflow write create spec reports committed stage-cleanup warnings in JSO
       encoding: "utf8",
       env: {
         ...process.env,
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
+        NODE_OPTIONS:
+          `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
         XDG_STATE_HOME: stateHome,
       },
       timeout: 10_000,
     },
   );
-  assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
+  assert.equal(
+    result.error,
+    undefined,
+    result.error?.message ?? "CLI process should spawn",
+  );
   assert.equal(result.status, 0, "committed creation remains successful");
   assert.equal(result.stderr, "");
   const output = JSON.parse(result.stdout) as {
@@ -241,8 +284,15 @@ test("workflow write create spec reports committed stage-cleanup warnings in JSO
   };
   assert.equal(output.ok, true);
   assert.equal(output.warnings?.length, 2);
-  assert.ok(output.warnings?.every((warning) => warning.includes("fixture refused stage cleanup")));
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "specs/CleanupWarning.spec\n");
+  assert.ok(
+    output.warnings?.every((warning) =>
+      warning.includes("fixture refused stage cleanup"),
+    ),
+  );
+  assert.equal(
+    await readFile(join(root, "spec.index"), "utf8"),
+    "specs/CleanupWarning.spec\n",
+  );
   assert.equal(
     await readFile(join(root, "specs", "CleanupWarning.spec"), "utf8"),
     "spec CleanupWarning\nstatus    proposed\nbasis     cleanup test\nlocation  src/cleanup.ts\n",
@@ -255,7 +305,9 @@ async function snapshot(root: string): Promise<RepositorySnapshot> {
   };
   async function visit(directory: string, prefix = ""): Promise<void> {
     const children = await readdir(directory, { withFileTypes: true });
-    children.sort((left, right) => compareRepositoryText(left.name, right.name));
+    children.sort((left, right) =>
+      compareRepositoryText(left.name, right.name),
+    );
     for (const child of children) {
       const path = prefix ? `${prefix}/${child.name}` : child.name;
       const absolute = join(directory, child.name);
@@ -265,7 +317,11 @@ async function snapshot(root: string): Promise<RepositorySnapshot> {
         entries[path] = { kind: "directory", mode };
         await visit(absolute, path);
       } else if (details.isSymbolicLink()) {
-        entries[path] = { kind: "symlink", mode, target: await readlink(absolute) };
+        entries[path] = {
+          kind: "symlink",
+          mode,
+          target: await readlink(absolute),
+        };
       } else if (details.isFile()) {
         entries[path] = {
           kind: "file",

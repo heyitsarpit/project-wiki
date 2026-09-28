@@ -19,7 +19,9 @@ export interface WorkflowRepositorySnapshot {
 }
 
 export interface WorkflowRepositoryIndexOptions {
-  readonly captureSnapshot?: (root: string) => Promise<RepositorySourceSnapshot>;
+  readonly captureSnapshot?: (
+    root: string,
+  ) => Promise<RepositorySourceSnapshot>;
   readonly discover?: (
     root: string,
     source: RepositorySourceSnapshot,
@@ -28,7 +30,10 @@ export interface WorkflowRepositoryIndexOptions {
 
 function isWithin(parent: string, child: string): boolean {
   const path = relative(parent, child);
-  return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));
+  return (
+    path === "" ||
+    (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`))
+  );
 }
 
 function pathFromUri(uri: string | URI): string {
@@ -37,8 +42,13 @@ function pathFromUri(uri: string | URI): string {
 
 /** Caches parsed repository state until Langium reports a document or watched-file update. */
 export class WorkflowRepositoryIndex {
-  private readonly cache: SimpleCache<string, Promise<WorkflowRepositorySnapshot>>;
-  private readonly captureSnapshot: (root: string) => Promise<RepositorySourceSnapshot>;
+  private readonly cache: SimpleCache<
+    string,
+    Promise<WorkflowRepositorySnapshot>
+  >;
+  private readonly captureSnapshot: (
+    root: string,
+  ) => Promise<RepositorySourceSnapshot>;
   private readonly discover: (
     root: string,
     source: RepositorySourceSnapshot,
@@ -58,8 +68,8 @@ export class WorkflowRepositoryIndex {
       ),
     );
     this.cache.onDispose(
-      services.shared.lsp.DocumentUpdateHandler.onWatchedFilesChange(({ changes }) =>
-        this.invalidateUris(changes.map(({ uri }) => uri)),
+      services.shared.lsp.DocumentUpdateHandler.onWatchedFilesChange(
+        ({ changes }) => this.invalidateUris(changes.map(({ uri }) => uri)),
       ),
     );
     this.cache.onDispose(
@@ -68,8 +78,8 @@ export class WorkflowRepositoryIndex {
       ),
     );
     this.cache.onDispose(
-      services.shared.workspace.TextDocuments.onDidChangeContent(({ document }) =>
-        this.invalidateUris([document.uri]),
+      services.shared.workspace.TextDocuments.onDidChangeContent(
+        ({ document }) => this.invalidateUris([document.uri]),
       ),
     );
     this.cache.onDispose(
@@ -82,7 +92,8 @@ export class WorkflowRepositoryIndex {
         this.invalidateUris([document.uri]),
       ),
     );
-    this.captureSnapshot = options.captureSnapshot ?? captureRepositorySourceSnapshot;
+    this.captureSnapshot =
+      options.captureSnapshot ?? captureRepositorySourceSnapshot;
     this.discover = options.discover ?? discoverRepository;
   }
 
@@ -105,10 +116,13 @@ export class WorkflowRepositoryIndex {
     this.cache.set(root, pending);
     try {
       const snapshot = await pending;
-      return generation === (this.generations.get(root) ?? 0) ? snapshot : this.get(root);
+      return generation === (this.generations.get(root) ?? 0)
+        ? snapshot
+        : this.get(root);
     } catch (error) {
       if (this.cache.get(root) === pending) this.cache.delete(root);
-      if (generation !== (this.generations.get(root) ?? 0)) return this.get(root);
+      if (generation !== (this.generations.get(root) ?? 0))
+        return this.get(root);
       throw error;
     }
   }
@@ -125,7 +139,8 @@ export class WorkflowRepositoryIndex {
     for (const uri of uris) {
       const changedPath = pathFromUri(uri);
       for (const root of this.roots) {
-        if (!isWithin(root, changedPath) && !isWithin(changedPath, root)) continue;
+        if (!isWithin(root, changedPath) && !isWithin(changedPath, root))
+          continue;
         this.generations.set(root, (this.generations.get(root) ?? 0) + 1);
         this.cache.delete(root);
       }

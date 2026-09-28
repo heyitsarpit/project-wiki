@@ -5,7 +5,10 @@ import { validateSpec } from "./validator.js";
 export type SpecDocumentKind = "spec" | "markdown";
 
 export interface DocumentIssue {
-  readonly code: "SPEC_FENCE_MISSING" | "SPEC_FENCE_MULTIPLE" | "SPEC_FENCE_UNCLOSED";
+  readonly code:
+    | "SPEC_FENCE_MISSING"
+    | "SPEC_FENCE_MULTIPLE"
+    | "SPEC_FENCE_UNCLOSED";
   readonly line: number;
   readonly message: string;
 }
@@ -67,7 +70,10 @@ function makeDocument(
   };
 }
 
-export function parseDocument(source: string, kind: SpecDocumentKind): SpecDocument {
+export function parseDocument(
+  source: string,
+  kind: SpecDocumentKind,
+): SpecDocument {
   if (kind === "spec") return makeDocument(source, kind, source, "", "", 0);
 
   const lines = physicalLines(source);
@@ -92,7 +98,9 @@ export function parseDocument(source: string, kind: SpecDocumentKind): SpecDocum
   }
 
   const start = starts[0]!;
-  const close = lines.find((line) => line.start >= start.next && /^```[ \t]*$/.test(line.text));
+  const close = lines.find(
+    (line) => line.start >= start.next && /^```[ \t]*$/.test(line.text),
+  );
   if (!close) {
     return makeDocument(source, kind, "", "", source, start.number, [
       {
@@ -114,11 +122,16 @@ export function validateDocument(document: SpecDocument): {
   diagnostics: Diagnostic[];
 } {
   const result = validateSpec(document.layout);
-  const documentDiagnostics: Diagnostic[] = document.documentIssues.map((issue) => ({
-    code: issue.code,
-    severity: "error",
-    line: issue.line,
-    message: issue.message,
-  }));
-  return { model: result.model, diagnostics: [...documentDiagnostics, ...result.diagnostics] };
+  const documentDiagnostics: Diagnostic[] = document.documentIssues.map(
+    (issue) => ({
+      code: issue.code,
+      severity: "error",
+      line: issue.line,
+      message: issue.message,
+    }),
+  );
+  return {
+    model: result.model,
+    diagnostics: [...documentDiagnostics, ...result.diagnostics],
+  };
 }

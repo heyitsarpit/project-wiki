@@ -6,14 +6,24 @@ import test from "node:test";
 import { parseDocument, validateDocument } from "../document.js";
 import { formatDocument, SpecDocumentError } from "../formatter.js";
 
-function fixture(name: string, area: "input" | "expected", extension: string): string {
+function fixture(
+  name: string,
+  area: "input" | "expected",
+  extension: string,
+): string {
   return fileURLToPath(
-    new URL(`../../test/fixtures/${area}/${name}.${extension}`, import.meta.url),
+    new URL(
+      `../../test/fixtures/${area}/${name}.${extension}`,
+      import.meta.url,
+    ),
   );
 }
 
 test("Markdown preserves surrounding CRLF bytes and formats only its Spec fence", async () => {
-  const input = await readFile(fixture("markdown-preservation", "input", "md"), "utf8");
+  const input = await readFile(
+    fixture("markdown-preservation", "input", "md"),
+    "utf8",
+  );
   const expectedMarkdown = await readFile(
     fixture("markdown-preservation", "expected", "md"),
     "utf8",
@@ -37,7 +47,9 @@ test("Markdown preserves surrounding CRLF bytes and formats only its Spec fence"
     ),
   );
   assert.equal(formatted, expected);
-  assert.ok(formatted.includes("RK1  retry behavior remains explicitly unresolved\n"));
+  assert.ok(
+    formatted.includes("RK1  retry behavior remains explicitly unresolved\n"),
+  );
   assert.equal(document.prefix, expectedDocument.prefix.replace(/\n/g, "\r\n"));
   assert.equal(document.suffix, expectedDocument.suffix.replace(/\n/g, "\r\n"));
   assert.ok(formatted.includes("before fence punctuation: a:b -> c?\r\n\r\n"));
@@ -51,8 +63,8 @@ test("Markdown parser reports missing, multiple, and unclosed Spec fences", () =
     "SPEC_FENCE_MISSING",
   );
   assert.equal(
-    parseDocument("```spec\nspec A\n```\n```spec\nspec B\n```\n", "markdown").documentIssues[0]
-      ?.code,
+    parseDocument("```spec\nspec A\n```\n```spec\nspec B\n```\n", "markdown")
+      .documentIssues[0]?.code,
     "SPEC_FENCE_MULTIPLE",
   );
   const unclosed = parseDocument("# Title\n```spec\nspec A\n", "markdown");
@@ -67,7 +79,10 @@ test("Markdown formatter fails closed on missing, multiple, and unclosed fences"
     "# Title\n```spec\nspec A\n",
   ];
   for (const source of malformed) {
-    assert.throws(() => formatDocument(parseDocument(source, "markdown")), SpecDocumentError);
+    assert.throws(
+      () => formatDocument(parseDocument(source, "markdown")),
+      SpecDocumentError,
+    );
   }
 });
 
@@ -85,7 +100,8 @@ test("Markdown diagnostics use original document line numbers", () => {
   const result = validateDocument(semantic);
   assert.ok(
     result.diagnostics.some(
-      (diagnostic) => diagnostic.code === "REQUIREMENT_FIELDS" && diagnostic.line === 9,
+      (diagnostic) =>
+        diagnostic.code === "REQUIREMENT_FIELDS" && diagnostic.line === 9,
     ),
   );
 });

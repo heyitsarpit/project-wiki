@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { FUZZ_BOUNDARIES, FuzzUsageError, createCaseRandom, parseFuzzArguments } from "../fuzz.js";
+import {
+  FUZZ_BOUNDARIES,
+  FuzzUsageError,
+  createCaseRandom,
+  parseFuzzArguments,
+} from "../fuzz.js";
 
 test("fuzz CLI defaults to the bounded routine profile and exposes only implemented boundaries", () => {
-  assert.deepEqual(parseFuzzArguments([]), { mode: "profile", profile: "routine" });
+  assert.deepEqual(parseFuzzArguments([]), {
+    mode: "profile",
+    profile: "routine",
+  });
   assert.deepEqual(parseFuzzArguments(["--extended"]), {
     mode: "profile",
     profile: "extended",
@@ -24,7 +32,11 @@ test("fuzz CLI defaults to the bounded routine profile and exposes only implemen
 
 test("fuzz CLI parses an exact replay tuple and rejects incomplete, duplicate, and future boundaries", () => {
   assert.deepEqual(
-    parseFuzzArguments(["--seed=24301", "--boundary=syntax-multiline", "--case=17"]),
+    parseFuzzArguments([
+      "--seed=24301",
+      "--boundary=syntax-multiline",
+      "--case=17",
+    ]),
     {
       mode: "case",
       seed: 24301,
@@ -33,8 +45,17 @@ test("fuzz CLI parses an exact replay tuple and rejects incomplete, duplicate, a
     },
   );
   assert.deepEqual(
-    parseFuzzArguments(["--seed=24301", "--boundary=schema-diagnostics", "--case=17"]),
-    { mode: "case", seed: 24301, boundary: "schema-diagnostics", caseIndex: 17 },
+    parseFuzzArguments([
+      "--seed=24301",
+      "--boundary=schema-diagnostics",
+      "--case=17",
+    ]),
+    {
+      mode: "case",
+      seed: 24301,
+      boundary: "schema-diagnostics",
+      caseIndex: 17,
+    },
   );
 
   for (const args of [
@@ -57,7 +78,11 @@ test("fuzz CLI parses an exact replay tuple and rejects incomplete, duplicate, a
     ["--seed", "24301", "--boundary=syntax-multiline", "--case=0"],
     ["--mystery"],
   ]) {
-    assert.throws(() => parseFuzzArguments(args), FuzzUsageError, args.join(" "));
+    assert.throws(
+      () => parseFuzzArguments(args),
+      FuzzUsageError,
+      args.join(" "),
+    );
   }
 });
 
@@ -74,8 +99,16 @@ test("fuzz case random streams are stable for the full seed-boundary-index ident
     Array.from({ length: 32 }, () => first.nextUint()),
     Array.from({ length: 32 }, () => replay.nextUint()),
   );
-  assert.notDeepEqual(stream(17), stream(18), "case index must affect the random stream");
-  assert.notDeepEqual(stream(17), stream(19), "different case indices must stay distinct");
+  assert.notDeepEqual(
+    stream(17),
+    stream(18),
+    "case index must affect the random stream",
+  );
+  assert.notDeepEqual(
+    stream(17),
+    stream(19),
+    "different case indices must stay distinct",
+  );
   assert.notDeepEqual(
     Array.from({ length: 8 }, () => otherBoundary.nextUint()),
     stream(17),

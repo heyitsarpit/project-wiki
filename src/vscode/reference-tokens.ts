@@ -1,5 +1,8 @@
 import type { ParsedLayout } from "../parser.js";
-import { parseQualifiedReference, type QualifiedReference } from "../spec-references.js";
+import {
+  parseQualifiedReference,
+  type QualifiedReference,
+} from "../spec-references.js";
 
 export interface QualifiedReferenceToken {
   readonly reference: QualifiedReference;
@@ -10,7 +13,9 @@ export interface QualifiedReferenceToken {
 }
 
 /** Find validated @references within the existing parser's physical-line model. */
-export function qualifiedReferenceTokens(layout: ParsedLayout): QualifiedReferenceToken[] {
+export function qualifiedReferenceTokens(
+  layout: ParsedLayout,
+): QualifiedReferenceToken[] {
   const result: QualifiedReferenceToken[] = [];
   const pattern = /@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*/g;
 

@@ -238,7 +238,9 @@
         "--root",
         "$ROOT"
       ],
-      "files": { "workflow/tasks/Occupied/keep.txt": "Preserve the existing path.\n" }
+      "files": {
+        "workflow/tasks/Occupied/keep.txt": "Preserve the existing path.\n"
+      }
     },
     {
       "name": "epic-unresolved-derives-from",

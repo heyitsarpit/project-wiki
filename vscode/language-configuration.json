@@ -3,7 +3,9 @@
     "lineComment": "#"
   },
   "brackets": [["[", "]"]],
-  "autoClosingPairs": [{ "open": "[", "close": "]", "notIn": ["string", "comment"] }],
+  "autoClosingPairs": [
+    { "open": "[", "close": "]", "notIn": ["string", "comment"] }
+  ],
   "surroundingPairs": [["[", "]"]],
   "indentationRules": {
     "increaseIndentPattern": "^(?:spec|plan|epic|phase|requirements|open|model|owner|operations|algorithm|composition|rules|coverage|attacks|tests|outcomes|decisions|constraints|questions|tasks|goal|description|acceptance)\\b.*$",

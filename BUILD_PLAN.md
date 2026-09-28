@@ -47,6 +47,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
               must Every claim ...
 
   Workflow task IDs remain followed by the separate `title` field unless the user broadens that rule.
+
 - Indent multiline content only as needed to preserve field ownership and distinguish sibling or section boundaries. Preserve authored line breaks and blank lines, including algorithm steps.
 - Relationship fields carry ordered arrays semantically. A shared-prefix brace group expands to the same ordered references; for example, `derives_from @plan.RebuildWorkflow.{D1,C1}` is equivalent to `[@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]`. Parentage has a maximum of one parent; blocker, provenance, satisfaction, and spec trace collections may have multiple references.
 - A regular task has exactly one title, status, and priority. Optional scalar fields occur at most once. Labels use one array-valued field, `labels [value1, value2]`, and repeated singular label fields are invalid. Dated comments may repeat. Each relationship collection is one semantic array-valued field, even when it contains one target.
@@ -105,6 +106,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
               must Every claim ...
 
   Workflow task IDs continue to use their separate `title` field.
+
 - References to objects declared in the same .spec use bare @<logical-id> references, such as @R1; qualified same-file references are accepted on input and canonicalized to that form. References targeting other files retain the existing qualified @plan... and @task... notation.
 - Reference collections are ordered arrays semantically. Shared-prefix brace groups expand to ordered arrays, for example `derives_from @plan.RebuildWorkflow.{D1,C1}`.
 - A .spec has one optional top-level `derives_from` array. Its entries may mix fully qualified plan and task references, for example [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A].
@@ -144,6 +146,7 @@ The user reviewed and approved before/after examples for .plan, .task, and .spec
               must Every claim ...
 
   Workflow task IDs continue to use the separate `title` field.
+
 - Align key/value attributes in the gofmt-style layout shown in the approved examples.
 
 ### Repository consistency and write guarantees
@@ -243,6 +246,7 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 10. Lowercase every serialized syntax keyword and field key; migrate only repository-owned fixtures/examples from historical task priority values using P0=max, P1=high, P2=medium, and P3/P4=low, without changing phase IDs.
 11. Parse shared-prefix brace groups as the ordered semantic arrays they represent and migrate approved fixture, documentation, and stress-repository examples.
 12. Apply the approved disambiguating indentation, singleton root-field flattening, ID/title spacing, child-content alignment, and gofmt-style key/value alignment; test and migrate paired fixtures, documentation, and stress-repository examples.
+
 ## Remaining implementation-level choices
 
 These do not change the settled product direction and can be finalized while writing the detailed grammar and CLI specifications:

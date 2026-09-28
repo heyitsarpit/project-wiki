@@ -8,7 +8,10 @@ import { repairSpecIndex } from "../../repository.js";
 import { migrateSpecReferences } from "../../spec-reference-migration.js";
 import { parsePhaseTasks } from "../../workflow-artifacts.js";
 import { cleanupTombstones } from "../../workflow-mutations.js";
-import { formatWorkflowError, formatWorkflowRepository } from "../repair-format.js";
+import {
+  formatWorkflowError,
+  formatWorkflowRepository,
+} from "../repair-format.js";
 import {
   cleanupRepairUsage,
   formatRepairUsage,
@@ -38,7 +41,10 @@ function cleanupWarningFields(
   return {};
 }
 
-function repairHelp(options: { readonly json: boolean }, state: CliExecutionState): void {
+function repairHelp(
+  options: { readonly json: boolean },
+  state: CliExecutionState,
+): void {
   state.exitCode = writeHelpResult(
     {
       ok: true,
@@ -96,7 +102,10 @@ function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
   );
 }
 
-function migrateSpecRefsHelp(options: WorkflowOptions, state: CliExecutionState): void {
+function migrateSpecRefsHelp(
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): void {
   const usage = migrateRepairUsage.slice("Usage: ".length);
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair migrate spec-refs help", usage },
@@ -125,7 +134,9 @@ function removedTaskCount(
     const remainingIds = new Set(
       change.after === null
         ? []
-        : parsePhaseTasks(change.after, change.path).model.tasks.map(({ id }) => id),
+        : parsePhaseTasks(change.after, change.path).model.tasks.map(
+            ({ id }) => id,
+          ),
     );
     count += before.tasks.filter(({ id }) => !remainingIds.has(id)).length;
   }
@@ -142,7 +153,10 @@ function diagnosticHuman(
   }[],
 ): string {
   return `${label} found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
-    .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+    .map(
+      ({ filePath, line, code, message }) =>
+        `${filePath}:${line}: ${code}: ${message}`,
+    )
     .join("\n")}\n`;
 }
 
@@ -151,7 +165,8 @@ function cleanupRepairHandler(
   options: WorkflowOptions,
   state: CliExecutionState,
 ): Effect.Effect<void> {
-  if (versionOrHelp(options, state, () => cleanupHelp(options, state))) return Effect.void;
+  if (versionOrHelp(options, state, () => cleanupHelp(options, state)))
+    return Effect.void;
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "") {
     return Effect.sync(() => {
@@ -202,7 +217,8 @@ function migrateSpecRefsHandler(
   options: WorkflowOptions,
   state: CliExecutionState,
 ): Effect.Effect<void> {
-  if (versionOrHelp(options, state, () => migrateSpecRefsHelp(options, state))) return Effect.void;
+  if (versionOrHelp(options, state, () => migrateSpecRefsHelp(options, state)))
+    return Effect.void;
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "") {
     return Effect.sync(() => {
@@ -222,7 +238,10 @@ function migrateSpecRefsHandler(
       },
       onSuccess: (result) => {
         const ok = result.diagnostics.length === 0;
-        const warningFields = cleanupWarningFields(result.cleanupWarnings, options);
+        const warningFields = cleanupWarningFields(
+          result.cleanupWarnings,
+          options,
+        );
         const changedFiles = result.preview.length;
         const human = ok
           ? result.written
@@ -257,7 +276,8 @@ function formatRepairHandler(
   state: CliExecutionState,
   services: RepairCommandServices,
 ): Effect.Effect<void> {
-  if (versionOrHelp(options, state, () => formatHelp(options, state))) return Effect.void;
+  if (versionOrHelp(options, state, () => formatHelp(options, state)))
+    return Effect.void;
 
   if (input.check === input.write) {
     return Effect.sync(() => {
@@ -292,7 +312,10 @@ function formatRepairHandler(
       onSuccess: (result) => {
         const clean = result.files.length === 0;
         const ok = input.write || clean;
-        const warningFields = cleanupWarningFields(result.cleanupWarnings, options);
+        const warningFields = cleanupWarningFields(
+          result.cleanupWarnings,
+          options,
+        );
         const human = input.check
           ? clean
             ? "Selected workflow artifacts are formatted.\n"
@@ -322,7 +345,8 @@ function indexRepairHandler(
   state: CliExecutionState,
   services: RepairCommandServices,
 ): Effect.Effect<void> {
-  if (versionOrHelp(options, state, () => indexHelp(options, state))) return Effect.void;
+  if (versionOrHelp(options, state, () => indexHelp(options, state)))
+    return Effect.void;
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "") {
     return Effect.sync(() => {
@@ -351,7 +375,10 @@ function indexRepairHandler(
       },
       onSuccess: (result) => {
         const ok = result.diagnostics.length === 0;
-        const warningFields = cleanupWarningFields(result.cleanupWarnings, options);
+        const warningFields = cleanupWarningFields(
+          result.cleanupWarnings,
+          options,
+        );
         const human = ok
           ? result.written
             ? `Updated spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
@@ -360,7 +387,8 @@ function indexRepairHandler(
               : "spec.index is up to date.\n"
           : `Index repair found ${result.diagnostics.length} ${result.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${result.diagnostics
               .map(
-                ({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`,
+                ({ filePath, line, code, message }) =>
+                  `${filePath}:${line}: ${code}: ${message}`,
               )
               .join("\n")}\n`;
         writeWorkflowResult(
@@ -370,7 +398,9 @@ function indexRepairHandler(
             paths: result.paths,
             written: result.written,
             ...(input.dryRun ? { preview: result.preview } : {}),
-            ...(result.diagnostics.length > 0 ? { diagnostics: result.diagnostics } : {}),
+            ...(result.diagnostics.length > 0
+              ? { diagnostics: result.diagnostics }
+              : {}),
             ...warningFields,
           },
           { json: options.json, human },
@@ -381,7 +411,10 @@ function indexRepairHandler(
   );
 }
 
-export function makeRepairCommand(state: CliExecutionState, services: RepairCommandServices = {}) {
+export function makeRepairCommand(
+  state: CliExecutionState,
+  services: RepairCommandServices = {},
+) {
   const repairFormat = Command.make(
     "format",
     {
@@ -429,8 +462,11 @@ export function makeRepairCommand(state: CliExecutionState, services: RepairComm
   const repairMigrate = Command.make("migrate", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      if (versionOrHelp(options, state, () => migrateHelp(options, state))) return;
-      state.exitCode = usageError("Usage: workflow repair migrate <spec-refs> ...");
+      if (versionOrHelp(options, state, () => migrateHelp(options, state)))
+        return;
+      state.exitCode = usageError(
+        "Usage: workflow repair migrate <spec-refs> ...",
+      );
     }),
   ).pipe(Command.withSubcommands([repairMigrateSpecRefs]));
 
@@ -441,6 +477,11 @@ export function makeRepairCommand(state: CliExecutionState, services: RepairComm
     }),
   ).pipe(
     Command.withDescription("Repair derived repository files."),
-    Command.withSubcommands([repairFormat, repairIndex, repairCleanup, repairMigrate]),
+    Command.withSubcommands([
+      repairFormat,
+      repairIndex,
+      repairCleanup,
+      repairMigrate,
+    ]),
   );
 }

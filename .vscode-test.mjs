@@ -9,7 +9,10 @@ export default defineConfig({
   version: "1.139.1",
   files: "vscode/test/**/*.test.js",
   extensionDevelopmentPath: path.join(repositoryRoot, "vscode"),
-  workspaceFolder: path.join(repositoryRoot, "test/fixtures/vscode/input/repository"),
+  workspaceFolder: path.join(
+    repositoryRoot,
+    "test/fixtures/vscode/input/repository",
+  ),
   mocha: {
     timeout: 30000,
   },

@@ -36,7 +36,9 @@ function referenceSource(reference: string): string {
 
 test("definition resolution follows spec.index paths and exact model declaration ranges", async (t) => {
   const root = await fixtureRepository(t);
-  const expected = JSON.parse(await readFile(expectedFile, "utf8")) as ExpectedDefinition[];
+  const expected = JSON.parse(
+    await readFile(expectedFile, "utf8"),
+  ) as ExpectedDefinition[];
 
   for (const item of expected) {
     const source = referenceSource(item.reference);
@@ -47,14 +49,20 @@ test("definition resolution follows spec.index paths and exact model declaration
         line: 0,
         character: referenceStart + offset,
       });
-      assert.ok(result, `expected ${item.reference} at offset ${offset} to resolve`);
+      assert.ok(
+        result,
+        `expected ${item.reference} at offset ${offset} to resolve`,
+      );
       assert.equal(result.path, item.path);
       assert.equal(result.line, item.line);
       assert.equal(result.startCharacter, item.startCharacter);
       assert.equal(result.endCharacter, item.endCharacter);
       assert.equal(result.originLine, 1);
       assert.equal(result.originStartCharacter, referenceStart);
-      assert.equal(result.originEndCharacter, referenceStart + item.reference.length);
+      assert.equal(
+        result.originEndCharacter,
+        referenceStart + item.reference.length,
+      );
     }
   }
 });
@@ -70,19 +78,27 @@ test("definition resolution rejects unknown, out-of-range, and unindexed referen
     undefined,
   );
   assert.equal(
-    await resolveWorkflowDefinition(root, referenceSource("@spec.AlphaSpec.R1"), {
-      line: 5,
-      character: 20,
-    }),
+    await resolveWorkflowDefinition(
+      root,
+      referenceSource("@spec.AlphaSpec.R1"),
+      {
+        line: 5,
+        character: 20,
+      },
+    ),
     undefined,
   );
 
   await writeFile(join(root, "spec.index"), "specs/a/Shared.spec\n", "utf8");
   assert.equal(
-    await resolveWorkflowDefinition(root, referenceSource("@spec.AlphaSpec.R1"), {
-      line: 0,
-      character: 20,
-    }),
+    await resolveWorkflowDefinition(
+      root,
+      referenceSource("@spec.AlphaSpec.R1"),
+      {
+        line: 0,
+        character: 20,
+      },
+    ),
     undefined,
   );
 });
@@ -95,7 +111,10 @@ test("definition reference ranges exclude the character before and after the tok
   const end = start + reference.length;
 
   assert.equal(
-    await resolveWorkflowDefinition(root, source, { line: 0, character: start - 1 }),
+    await resolveWorkflowDefinition(root, source, {
+      line: 0,
+      character: start - 1,
+    }),
     undefined,
   );
   assert.equal(

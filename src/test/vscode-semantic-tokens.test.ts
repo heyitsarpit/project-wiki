@@ -20,7 +20,9 @@ const expectedPath = new URL(
 );
 
 test("semantic token fixtures match exact declaration and reference spans", async () => {
-  const expected = JSON.parse(await readFile(expectedPath, "utf8")) as ExpectedSemanticTokenCase[];
+  const expected = JSON.parse(
+    await readFile(expectedPath, "utf8"),
+  ) as ExpectedSemanticTokenCase[];
 
   for (const item of expected) {
     const source = await readFile(`${fixtureRoot}/${item.source}`, "utf8");

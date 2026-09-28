@@ -37,7 +37,11 @@
     },
     {
       "status": 0,
-      "stdoutContains": ["\"id\":\"T9\"", "\"id\":\"T1\"", "unresolved-blocker"],
+      "stdoutContains": [
+        "\"id\":\"T9\"",
+        "\"id\":\"T1\"",
+        "unresolved-blocker"
+      ],
       "stderr": ""
     },
     {
@@ -102,7 +106,11 @@
     },
     {
       "status": 0,
-      "stdoutContains": ["\"id\":\"P2\"", "\"totalLeafTasks\":2", "\"id\":\"T1\""],
+      "stdoutContains": [
+        "\"id\":\"P2\"",
+        "\"totalLeafTasks\":2",
+        "\"id\":\"T1\""
+      ],
       "stderr": ""
     },
     {

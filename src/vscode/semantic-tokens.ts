@@ -26,7 +26,10 @@ interface Declaration {
   readonly line: number;
 }
 
-function workflowDeclarations(source: string, artifactPath: string): Declaration[] {
+function workflowDeclarations(
+  source: string,
+  artifactPath: string,
+): Declaration[] {
   const extension = extname(artifactPath);
   if (extension === ".spec") {
     const model = validateDocument(parseDocument(source, "spec")).model;
@@ -68,7 +71,10 @@ function epicDeclarations(model: EpicModel): Declaration[] {
 }
 
 function phaseDeclarations(model: PhaseTasksModel): Declaration[] {
-  return [{ id: model.id, line: model.line }, ...model.tasks.map(({ id, line }) => ({ id, line }))];
+  return [
+    { id: model.id, line: model.line },
+    ...model.tasks.map(({ id, line }) => ({ id, line })),
+  ];
 }
 
 /**
@@ -105,5 +111,7 @@ export function workflowSemanticTokenSpans(
     });
   }
 
-  return spans.sort((left, right) => left.line - right.line || left.character - right.character);
+  return spans.sort(
+    (left, right) => left.line - right.line || left.character - right.character,
+  );
 }

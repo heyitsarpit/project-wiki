@@ -5,8 +5,13 @@ import * as vscode from "vscode";
 
 suite("Workflow language support", () => {
   test("activates and navigates an indexed @spec reference to its declaration", async () => {
-    const extension = vscode.extensions.getExtension("workflow-spec.workflow-language-support");
-    assert.ok(extension, "extension is installed in the Extension Development Host");
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(
+      extension,
+      "extension is installed in the Extension Development Host",
+    );
     await extension.activate();
 
     const workspace = vscode.workspace.workspaceFolders?.[0];
@@ -22,7 +27,8 @@ suite("Workflow language support", () => {
         .split(/\r?\n/)
         .findIndex((line) => line.includes("@spec.AlphaSpec.R1")),
     );
-    const referenceCharacter = referenceLine.text.indexOf("@spec.AlphaSpec.R1") + 10;
+    const referenceCharacter =
+      referenceLine.text.indexOf("@spec.AlphaSpec.R1") + 10;
     const definitions = await vscode.commands.executeCommand(
       "vscode.executeDefinitionProvider",
       document.uri,
@@ -31,9 +37,12 @@ suite("Workflow language support", () => {
 
     assert.ok(Array.isArray(definitions) && definitions.length === 1);
     const definition = definitions[0];
-    const targetUri = "targetUri" in definition ? definition.targetUri : definition.uri;
+    const targetUri =
+      "targetUri" in definition ? definition.targetUri : definition.uri;
     const targetRange =
-      "targetSelectionRange" in definition ? definition.targetSelectionRange : definition.range;
+      "targetSelectionRange" in definition
+        ? definition.targetSelectionRange
+        : definition.range;
     assert.equal(
       vscode.Uri.parse(targetUri).fsPath,
       path.join(workspace.uri.fsPath, "specs/a/Shared.spec"),
@@ -44,8 +53,13 @@ suite("Workflow language support", () => {
   });
 
   test("sends unsaved spec.index edits to the server without parsing the index as an artifact", async () => {
-    const extension = vscode.extensions.getExtension("workflow-spec.workflow-language-support");
-    assert.ok(extension, "extension is installed in the Extension Development Host");
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(
+      extension,
+      "extension is installed in the Extension Development Host",
+    );
     const extensionApi = await extension.activate();
 
     const workspace = vscode.workspace.workspaceFolders?.[0];
@@ -72,12 +86,17 @@ suite("Workflow language support", () => {
       source.uri,
       position,
     );
-    assert.ok(Array.isArray(initialDefinitions) && initialDefinitions.length === 1);
+    assert.ok(
+      Array.isArray(initialDefinitions) && initialDefinitions.length === 1,
+    );
 
     const indexDocument = await vscode.workspace.openTextDocument(indexUri);
     assert.equal(indexDocument.languageId, "workflow-index");
     const edit = new vscode.WorkspaceEdit();
-    edit.delete(indexUri, new vscode.Range(new vscode.Position(0, 0), new vscode.Position(1, 0)));
+    edit.delete(
+      indexUri,
+      new vscode.Range(new vscode.Position(0, 0), new vscode.Position(1, 0)),
+    );
     assert.equal(await vscode.workspace.applyEdit(edit), true);
 
     let definitions;

@@ -70,7 +70,10 @@ interface SpecIndexInspection {
   readonly assertUnchanged: () => Promise<void>;
 }
 
-function parseFieldEntries(values: readonly string[], argument: string): ParsedFields {
+function parseFieldEntries(
+  values: readonly string[],
+  argument: string,
+): ParsedFields {
   const entries = new Map<string, string>();
   const errors: string[] = [];
   for (const value of values) {
@@ -93,11 +96,19 @@ function usage(kind: Kind): string {
   return kind === "phase" ? phaseUsage : taskUsage;
 }
 
-function failUsage(state: CliExecutionState, message: string, kind: Kind): void {
+function failUsage(
+  state: CliExecutionState,
+  message: string,
+  kind: Kind,
+): void {
   state.exitCode = usageError(message, `${usage(kind)}\n`);
 }
 
-function createHelp(kind: Kind, options: WorkflowOptions, state: CliExecutionState): void {
+function createHelp(
+  kind: Kind,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): void {
   state.exitCode = writeHelpResult(
     {
       ok: true,
@@ -127,7 +138,8 @@ function artifactDiagnostics(
   discovery: RepositoryDiscovery,
   repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
 ): readonly RepositoryDiagnostic[] {
-  return buildRepositoryCheckResult(discovery, repositoryDiagnostics).diagnostics;
+  return buildRepositoryCheckResult(discovery, repositoryDiagnostics)
+    .diagnostics;
 }
 
 async function indexPathSnapshot(path: string): Promise<IndexSnapshot> {
@@ -147,7 +159,10 @@ async function indexPathSnapshot(path: string): Promise<IndexSnapshot> {
   }
 }
 
-function sameIndexSnapshot(actual: IndexSnapshot, expected: IndexSnapshot): boolean {
+function sameIndexSnapshot(
+  actual: IndexSnapshot,
+  expected: IndexSnapshot,
+): boolean {
   if (actual.kind !== expected.kind) return false;
   if (actual.kind !== "file" || expected.kind !== "file") return true;
   return (
@@ -164,7 +179,9 @@ async function inspectSpecIndex(
 ): Promise<SpecIndexInspection> {
   const path = `${root}/spec.index`;
   const expected = Buffer.from(
-    discovery.specs.length ? `${discovery.specs.map(({ path }) => path).join("\n")}\n` : "",
+    discovery.specs.length
+      ? `${discovery.specs.map(({ path }) => path).join("\n")}\n`
+      : "",
     "utf8",
   );
   const snapshot = await indexPathSnapshot(path);
@@ -188,14 +205,17 @@ async function inspectSpecIndex(
       filePath: "spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
-      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+      message:
+        "spec.index does not match discovered .spec paths; run workflow repair index.",
     };
   }
   return {
     diagnostics: diagnostic ? [diagnostic] : [],
     assertUnchanged: async () => {
       if (!sameIndexSnapshot(await indexPathSnapshot(path), snapshot)) {
-        throw new Error("Repository source changed after preflight: spec.index");
+        throw new Error(
+          "Repository source changed after preflight: spec.index",
+        );
       }
     },
   };
@@ -212,7 +232,10 @@ function reportDiagnostics(
   const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
   process.stderr.write(
     `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
-      .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+      .map(
+        ({ filePath, line, code, message }) =>
+          `${filePath}:${line}: ${code}: ${message}`,
+      )
       .join("\n")}\n`,
   );
 }
@@ -274,10 +297,14 @@ function sourceSnapshotAssertion(
       targetPresent &&
       current.contents.get(targetPath) !== targetContent
     ) {
-      throw new Error(`Repository source changed after preflight: ${targetPath}`);
+      throw new Error(
+        `Repository source changed after preflight: ${targetPath}`,
+      );
     }
     if (operation === "update" && previousTarget === undefined) {
-      throw new Error(`Repository source changed after preflight: ${targetPath}`);
+      throw new Error(
+        `Repository source changed after preflight: ${targetPath}`,
+      );
     }
     await assertAuxiliaryUnchanged();
   };
@@ -295,7 +322,11 @@ function compareIntegerSegments(left: string, right: string): number {
   const normalizedRight = right.replace(/^0+(?=\d)/, "");
   return (
     normalizedLeft.length - normalizedRight.length ||
-    (normalizedLeft < normalizedRight ? -1 : normalizedLeft > normalizedRight ? 1 : 0)
+    (normalizedLeft < normalizedRight
+      ? -1
+      : normalizedLeft > normalizedRight
+        ? 1
+        : 0)
   );
 }
 
@@ -318,12 +349,17 @@ function compareTaskIds(left: string, right: string): number {
             : 0;
     if (comparison !== 0) return comparison;
   }
-  return leftSegments.length - rightSegments.length || compareRepositoryText(left, right);
+  return (
+    leftSegments.length - rightSegments.length ||
+    compareRepositoryText(left, right)
+  );
 }
 
 function sourceBlock(name: string, value: string): string {
   const normalized = value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
-  const lines = normalized.split("\n").map((line) => (line ? `                ${line}` : ""));
+  const lines = normalized
+    .split("\n")
+    .map((line) => (line ? `                ${line}` : ""));
   return `            ${name}\n${lines.join("\n")}\n`;
 }
 
@@ -340,7 +376,13 @@ function buildTaskSource(
   for (const name of ["title", "status", "priority"]) {
     if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
   }
-  for (const name of ["labels", "parent", "blocked_by", "derives_from", "satisfies"]) {
+  for (const name of [
+    "labels",
+    "parent",
+    "blocked_by",
+    "derives_from",
+    "satisfies",
+  ]) {
     if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
   }
   for (const name of ["work_type", "assignee", "defer_until"]) {
@@ -355,7 +397,9 @@ function buildTaskSource(
 }
 
 async function readFieldFile(value: string): Promise<string> {
-  return value === "-" ? readFileSync(0, "utf8") : readFile(resolve(value), "utf8");
+  return value === "-"
+    ? readFileSync(0, "utf8")
+    : readFile(resolve(value), "utf8");
 }
 
 class CreateRefusal extends Error {
@@ -365,7 +409,9 @@ class CreateRefusal extends Error {
   }
 }
 
-function refuseWithDiagnostics(diagnostics: readonly RepositoryDiagnostic[]): never {
+function refuseWithDiagnostics(
+  diagnostics: readonly RepositoryDiagnostic[],
+): never {
   reportDiagnostics(diagnostics);
   throw new CreateRefusal();
 }
@@ -402,7 +448,9 @@ async function createPhase(
       ({ model }) => model.epicId === epicId && model.id === id,
     );
     if (existing) {
-      process.stderr.write(`Conflict: phase ID ${id} already exists at ${existing.path}.\n`);
+      process.stderr.write(
+        `Conflict: phase ID ${id} already exists at ${existing.path}.\n`,
+      );
       throw new CreateRefusal();
     }
 
@@ -411,7 +459,9 @@ async function createPhase(
     const parent = dirname(target);
     const parentDetails = await lstat(parent);
     if (parentDetails.isSymbolicLink() || !parentDetails.isDirectory()) {
-      throw new Error(`Mutation parent must be a real directory: workflow/tasks/${epicId}`);
+      throw new Error(
+        `Mutation parent must be a real directory: workflow/tasks/${epicId}`,
+      );
     }
     if (await pathExists(target)) {
       process.stderr.write(`Conflict: phase path already exists at ${path}.\n`);
@@ -428,16 +478,20 @@ async function createPhase(
     const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
     if (diagnostics.length) refuseWithDiagnostics(diagnostics);
 
-    const transaction = await applyFileTransaction(root, [{ path, expected: null, content }], {
-      assertReadSnapshot: sourceSnapshotAssertion(
-        root,
-        snapshot,
-        path,
-        content,
-        "create",
-        index.assertUnchanged,
-      ),
-    });
+    const transaction = await applyFileTransaction(
+      root,
+      [{ path, expected: null, content }],
+      {
+        assertReadSnapshot: sourceSnapshotAssertion(
+          root,
+          snapshot,
+          path,
+          content,
+          "create",
+          index.assertUnchanged,
+        ),
+      },
+    );
     return { id, path, cleanupWarnings: transaction.cleanupWarnings };
   });
 }
@@ -464,7 +518,9 @@ async function createTask(
       ({ model }) => model.epicId === epicId && model.id === phaseId,
     );
     if (!phase) {
-      process.stderr.write(`Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.\n`);
+      process.stderr.write(
+        `Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.\n`,
+      );
       throw new CreateRefusal();
     }
     const taskIds = discovery.phases
@@ -493,7 +549,9 @@ async function createTask(
     }
 
     const taskSource = buildTaskSource(id, fields, files).trimEnd();
-    const nextTask = phase.model.tasks.find((task) => compareTaskIds(id, task.id) < 0);
+    const nextTask = phase.model.tasks.find(
+      (task) => compareTaskIds(id, task.id) < 0,
+    );
     let rawContent: string;
     if (nextTask) {
       const lines = originalContent.split("\n");
@@ -502,7 +560,11 @@ async function createTask(
       const afterLines = lines.slice(insertionLine);
       while (afterLines[0]?.trim() === "") afterLines.shift();
       const after = afterLines.join("\n");
-      const separator = phase.model.tasks.some((task) => task.line < nextTask.line) ? "\n\n" : "\n";
+      const separator = phase.model.tasks.some(
+        (task) => task.line < nextTask.line,
+      )
+        ? "\n\n"
+        : "\n";
       rawContent = `${before}${separator}${taskSource}\n\n${after}`;
     } else {
       const separator = phase.model.tasks.length === 0 ? "\n" : "\n\n";
@@ -513,7 +575,9 @@ async function createTask(
     const content = formatPhaseTasks(rawContent, path);
     const proposed = {
       ...discovery,
-      phases: discovery.phases.map((candidate) => (candidate.path === path ? entry : candidate)),
+      phases: discovery.phases.map((candidate) =>
+        candidate.path === path ? entry : candidate,
+      ),
     };
     const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
     if (diagnostics.length) refuseWithDiagnostics(diagnostics);
@@ -561,26 +625,36 @@ function handleCreate(
   options: WorkflowOptions,
   state: CliExecutionState,
 ): Effect.Effect<void> {
-  if (versionOrHelp(options, state, () => createHelp(kind, options, state))) return Effect.void;
+  if (versionOrHelp(options, state, () => createHelp(kind, options, state)))
+    return Effect.void;
   const epicId = Option.getOrUndefined(input.epic);
   const phaseId = Option.getOrUndefined(input.phase);
   const requestedId = Option.getOrUndefined(input.id);
-  if (epicId === undefined) return Effect.sync(() => failUsage(state, "--epic is required.", kind));
+  if (epicId === undefined)
+    return Effect.sync(() => failUsage(state, "--epic is required.", kind));
   if (!epicIdPattern.test(epicId)) {
-    return Effect.sync(() => failUsage(state, `Invalid Epic ID "${epicId}".`, kind));
+    return Effect.sync(() =>
+      failUsage(state, `Invalid Epic ID "${epicId}".`, kind),
+    );
   }
   if (kind === "task" && phaseId === undefined) {
     return Effect.sync(() => failUsage(state, "--phase is required.", kind));
   }
   if (phaseId !== undefined && !phaseIdPattern.test(phaseId)) {
-    return Effect.sync(() => failUsage(state, `Invalid phase ID "${phaseId}".`, kind));
+    return Effect.sync(() =>
+      failUsage(state, `Invalid phase ID "${phaseId}".`, kind),
+    );
   }
   if (kind === "phase" && phaseId !== undefined) {
-    return Effect.sync(() => failUsage(state, "--phase is only valid for task creation.", kind));
+    return Effect.sync(() =>
+      failUsage(state, "--phase is only valid for task creation.", kind),
+    );
   }
   const idPattern = kind === "phase" ? phaseIdPattern : taskIdPattern;
   if (requestedId !== undefined && !idPattern.test(requestedId)) {
-    return Effect.sync(() => failUsage(state, `Invalid ${kind} ID "${requestedId}".`, kind));
+    return Effect.sync(() =>
+      failUsage(state, `Invalid ${kind} ID "${requestedId}".`, kind),
+    );
   }
 
   const setters = parseFieldEntries(input.set, "set");
@@ -588,7 +662,9 @@ function handleCreate(
   const fields = setters.values;
   const files = fileFlags.values;
   if (setters.errors.length || fileFlags.errors.length) {
-    return Effect.sync(() => failUsage(state, [...setters.errors, ...fileFlags.errors][0]!, kind));
+    return Effect.sync(() =>
+      failUsage(state, [...setters.errors, ...fileFlags.errors][0]!, kind),
+    );
   }
   const allowedSet =
     kind === "phase"
@@ -609,18 +685,36 @@ function handleCreate(
   const invalidSet = [...fields.keys()].find((field) => !allowedSet.has(field));
   if (invalidSet) {
     return Effect.sync(() =>
-      failUsage(state, `Field ${invalidSet} is not valid for ${kind} creation.`, kind),
+      failUsage(
+        state,
+        `Field ${invalidSet} is not valid for ${kind} creation.`,
+        kind,
+      ),
     );
   }
-  const allowedFile = kind === "task" ? new Set(["description", "acceptance"]) : new Set<string>();
-  const invalidFile = [...files.keys()].find((field) => !allowedFile.has(field));
+  const allowedFile =
+    kind === "task"
+      ? new Set(["description", "acceptance"])
+      : new Set<string>();
+  const invalidFile = [...files.keys()].find(
+    (field) => !allowedFile.has(field),
+  );
   if (invalidFile) {
     return Effect.sync(() =>
-      failUsage(state, `File field ${invalidFile} is not valid for ${kind} creation.`, kind),
+      failUsage(
+        state,
+        `File field ${invalidFile} is not valid for ${kind} creation.`,
+        kind,
+      ),
     );
   }
-  if (files.size > 1 && [...files.values()].filter((value) => value === "-").length > 1) {
-    return Effect.sync(() => failUsage(state, "stdin can be used by only one --file field.", kind));
+  if (
+    files.size > 1 &&
+    [...files.values()].filter((value) => value === "-").length > 1
+  ) {
+    return Effect.sync(() =>
+      failUsage(state, "stdin can be used by only one --file field.", kind),
+    );
   }
   const missing =
     kind === "phase"
@@ -632,18 +726,23 @@ function handleCreate(
         ];
   if (missing.length) {
     const message =
-      missing.length === 1 ? `${missing[0]} is required.` : `${missing.join(", ")} are required.`;
+      missing.length === 1
+        ? `${missing[0]} is required.`
+        : `${missing.join(", ")} are required.`;
     return Effect.sync(() => failUsage(state, message, kind));
   }
 
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "")
-    return Effect.sync(() => failUsage(state, "--root requires a directory path.", kind));
+    return Effect.sync(() =>
+      failUsage(state, "--root requires a directory path.", kind),
+    );
   const root = resolve(rootFlag ?? process.cwd());
   return Effect.tryPromise({
     try: async () => {
       const fileContents = new Map<string, string>();
-      for (const [field, value] of files) fileContents.set(field, await readFieldFile(value));
+      for (const [field, value] of files)
+        fileContents.set(field, await readFieldFile(value));
       return kind === "phase"
         ? createPhase(epicId, requestedId, fields.get("title")!, root)
         : createTask(epicId, phaseId!, requestedId, fields, fileContents, root);
@@ -656,19 +755,36 @@ function handleCreate(
           state.exitCode = 1;
           return;
         }
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
         state.exitCode = 1;
       },
       onSuccess: ({ id, path, cleanupWarnings }) => {
         const warningFields =
-          cleanupWarnings.length === 0 ? {} : options.json ? { warnings: cleanupWarnings } : {};
+          cleanupWarnings.length === 0
+            ? {}
+            : options.json
+              ? { warnings: cleanupWarnings }
+              : {};
         if (!options.json) {
-          for (const warning of cleanupWarnings) process.stderr.write(`Warning: ${warning}\n`);
+          for (const warning of cleanupWarnings)
+            process.stderr.write(`Warning: ${warning}\n`);
         }
-        const resultId = kind === "phase" ? `@phase.${epicId}.${id}` : `@task.${epicId}.${id}`;
+        const resultId =
+          kind === "phase" ? `@phase.${epicId}.${id}` : `@task.${epicId}.${id}`;
         writeWorkflowResult(
-          { ok: true, command: `write create ${kind}`, id: resultId, path, ...warningFields },
-          { json: options.json, human: `Created ${kind} ${resultId} at ${path}.\n` },
+          {
+            ok: true,
+            command: `write create ${kind}`,
+            id: resultId,
+            path,
+            ...warningFields,
+          },
+          {
+            json: options.json,
+            human: `Created ${kind} ${resultId} at ${path}.\n`,
+          },
         );
         state.exitCode = 0;
       },

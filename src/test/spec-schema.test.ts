@@ -65,7 +65,11 @@ function generatedSource(
     expectedLine = 10;
   }
 
-  return { source: `${lines.join(newline)}${newline}`, expectedCode, expectedLine };
+  return {
+    source: `${lines.join(newline)}${newline}`,
+    expectedCode,
+    expectedLine,
+  };
 }
 
 test("Spec models decode through the runtime schema and map nested failures to source lines", () => {
@@ -85,7 +89,9 @@ test("Spec models decode through the runtime schema and map nested failures to s
 
   assert.equal(Schema.is(SpecModelSchema)(model), true);
 
-  const requirements = model.roots.find((root) => root.content === "requirements")!;
+  const requirements = model.roots.find(
+    (root) => root.content === "requirements",
+  )!;
   const record = requirements.children[0]!;
   const sourceField = record.children[0]!;
   const malformed = {
@@ -112,14 +118,25 @@ test("Spec models decode through the runtime schema and map nested failures to s
     validation.diagnostics.map(({ code, line }) => ({ code, line })),
     [{ code: "SPEC_MODEL_SCHEMA", line: sourceField.line }],
   );
-  assert.match(validation.diagnostics[0]?.message ?? "", /roots\[\d+\].children/);
+  assert.match(
+    validation.diagnostics[0]?.message ?? "",
+    /roots\[\d+\].children/,
+  );
 
   const multipleMalformed = {
     ...malformed,
-    lines: model.lines.map((line, index) => (index === 9 ? { ...line, content: 42 } : line)),
+    lines: model.lines.map((line, index) =>
+      index === 9 ? { ...line, content: 42 } : line,
+    ),
   };
-  const multipleValidation = validateSpecProjection(parseLayout(source), multipleMalformed);
-  const repeatedMultipleValidation = validateSpecProjection(parseLayout(source), multipleMalformed);
+  const multipleValidation = validateSpecProjection(
+    parseLayout(source),
+    multipleMalformed,
+  );
+  const repeatedMultipleValidation = validateSpecProjection(
+    parseLayout(source),
+    multipleMalformed,
+  );
   assert.deepEqual(
     multipleValidation.diagnostics.map(({ code, line }) => ({ code, line })),
     [
@@ -127,7 +144,10 @@ test("Spec models decode through the runtime schema and map nested failures to s
       { code: "SPEC_MODEL_SCHEMA", line: model.lines[9]!.number },
     ],
   );
-  assert.deepEqual(repeatedMultipleValidation.diagnostics, multipleValidation.diagnostics);
+  assert.deepEqual(
+    repeatedMultipleValidation.diagnostics,
+    multipleValidation.diagnostics,
+  );
 });
 
 test("same-line diagnostics use locale-independent code ordering", () => {
@@ -145,9 +165,13 @@ test("same-line diagnostics use locale-independent code ordering", () => {
   ].join("\n");
   const layout = parseLayout(source);
   const model = buildSpecModel(layout);
-  const requirementSection = model.roots.find((root) => root.content === "requirements")!;
+  const requirementSection = model.roots.find(
+    (root) => root.content === "requirements",
+  )!;
   const requirement = requirementSection.children[0]!;
-  const declaration = model.declarations.find((item) => item.kind === "R" && item.id === "R1")!;
+  const declaration = model.declarations.find(
+    (item) => item.kind === "R" && item.id === "R1",
+  )!;
   const projection = {
     ...model,
     roots: model.roots.map((root) =>
@@ -160,7 +184,12 @@ test("same-line diagnostics use locale-independent code ordering", () => {
                     ...entry,
                     children: [
                       ...entry.children,
-                      { content: "surprise unknown field", line: 7, indentation: 8, children: [] },
+                      {
+                        content: "surprise unknown field",
+                        line: 7,
+                        indentation: 8,
+                        children: [],
+                      },
                     ],
                   }
                 : entry,
@@ -179,22 +208,33 @@ test("same-line diagnostics use locale-independent code ordering", () => {
     Object.defineProperty(String.prototype, "localeCompare", {
       ...localeCompareDescriptor,
       value: () => {
-        throw new Error("diagnostic ordering must not consult the runtime locale");
+        throw new Error(
+          "diagnostic ordering must not consult the runtime locale",
+        );
       },
     });
     const diagnostics = validateSpecProjection(layout, projection).diagnostics;
     assert.deepEqual(
-      diagnostics.filter((diagnostic) => diagnostic.line === 7).map(({ code }) => code),
+      diagnostics
+        .filter((diagnostic) => diagnostic.line === 7)
+        .map(({ code }) => code),
       ["DUPLICATE_ID", "UNKNOWN_RECORD_FIELD"],
     );
   } finally {
-    Object.defineProperty(String.prototype, "localeCompare", localeCompareDescriptor);
+    Object.defineProperty(
+      String.prototype,
+      "localeCompare",
+      localeCompareDescriptor,
+    );
   }
 });
 
 test("CRLF Markdown fixture retains the unresolved reference source path and line", async () => {
-  const relativePath = "test/fixtures/fuzz/schema-diagnostics/input/unresolved-supersedes.md";
-  const inputPath = fileURLToPath(new URL(`../../${relativePath}`, import.meta.url));
+  const relativePath =
+    "test/fixtures/fuzz/schema-diagnostics/input/unresolved-supersedes.md";
+  const inputPath = fileURLToPath(
+    new URL(`../../${relativePath}`, import.meta.url),
+  );
   const expectedPath = fileURLToPath(
     new URL(
       "../../test/fixtures/fuzz/schema-diagnostics/expected/unresolved-supersedes.json",
@@ -204,8 +244,14 @@ test("CRLF Markdown fixture retains the unresolved reference source path and lin
   const source = (await readFile(inputPath, "utf8")).replace(/\n/g, "\r\n");
   const expected = JSON.parse(await readFile(expectedPath, "utf8"));
 
-  assert.ok(source.includes("\r\n"), `${relativePath} must remain a CRLF Markdown fixture`);
-  assert.ok(!/(?<!\r)\n/.test(source), `${relativePath} must not contain bare LF bytes`);
+  assert.ok(
+    source.includes("\r\n"),
+    `${relativePath} must remain a CRLF Markdown fixture`,
+  );
+  assert.ok(
+    !/(?<!\r)\n/.test(source),
+    `${relativePath} must not contain bare LF bytes`,
+  );
   assert.deepEqual(
     validateDocument(parseDocument(source, "markdown")).diagnostics,
     expected,
@@ -217,14 +263,25 @@ test("seeded schema-diagnostics preserve public validation and exact source line
   for (const seed of [1, 24301, 12648430]) {
     for (let caseIndex = 0; caseIndex < 64; caseIndex += 1) {
       const generated = generatedSource(seed, caseIndex);
-      const prefix = caseIndex % 2 === 0 ? "# Seeded\n\n```spec\n" : "# Seeded\r\n\r\n```spec\r\n";
+      const prefix =
+        caseIndex % 2 === 0
+          ? "# Seeded\n\n```spec\n"
+          : "# Seeded\r\n\r\n```spec\r\n";
       const suffix = caseIndex % 2 === 0 ? "```\n" : "```\r\n";
       const source = `${prefix}${generated.source}${suffix}`;
-      const actual = validateDocument(parseDocument(source, "markdown")).diagnostics;
-      const repeated = validateDocument(parseDocument(source, "markdown")).diagnostics;
+      const actual = validateDocument(
+        parseDocument(source, "markdown"),
+      ).diagnostics;
+      const repeated = validateDocument(
+        parseDocument(source, "markdown"),
+      ).diagnostics;
       const context = `seed=${seed} boundary=schema-diagnostics case=${caseIndex}`;
 
-      assert.deepEqual(actual, repeated, `${context}: diagnostics must be repeatable`);
+      assert.deepEqual(
+        actual,
+        repeated,
+        `${context}: diagnostics must be repeatable`,
+      );
       assert.ok(
         actual.some(
           (diagnostic) =>

@@ -81,7 +81,11 @@ function blockText(
   }[],
   start: number,
   minimumIndent: number,
-): { readonly text: string; readonly next: number; readonly lineNumbers: readonly number[] } {
+): {
+  readonly text: string;
+  readonly next: number;
+  readonly lineNumbers: readonly number[];
+} {
   const collected: string[] = [];
   const lineNumbers: number[] = [];
   let index = start;
@@ -89,8 +93,12 @@ function blockText(
     const line = lines[index]!;
     if (isBlank(line)) {
       let nextContent = index + 1;
-      while (nextContent < lines.length && isBlank(lines[nextContent]!)) nextContent += 1;
-      if (nextContent >= lines.length || lines[nextContent]!.indentation.length < minimumIndent)
+      while (nextContent < lines.length && isBlank(lines[nextContent]!))
+        nextContent += 1;
+      if (
+        nextContent >= lines.length ||
+        lines[nextContent]!.indentation.length < minimumIndent
+      )
         break;
       collected.push("");
       index += 1;
@@ -114,15 +122,20 @@ interface InternalPlanResult {
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
 }
 
-function parsePlanInternal(source: string, filePath: string): InternalPlanResult {
+function parsePlanInternal(
+  source: string,
+  filePath: string,
+): InternalPlanResult {
   const layout = parseLayout(source);
-  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map((issue) => ({
-    code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
-    severity: "error",
-    filePath,
-    line: issue.line,
-    message: issue.message,
-  }));
+  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
+    (issue) => ({
+      code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      severity: "error",
+      filePath,
+      line: issue.line,
+      message: issue.message,
+    }),
+  );
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
   const expectedPath = /^workflow\/plans\/([A-Za-z][A-Za-z0-9_-]*)\.plan$/;
@@ -153,7 +166,10 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
   }
   const id = header?.[1] ?? pathId ?? "";
   if (headerLine && header)
-    formatRoles.set(headerLine.number, { indentation: 0, content: `plan ${id}` });
+    formatRoles.set(headerLine.number, {
+      indentation: 0,
+      content: `plan ${id}`,
+    });
   if (pathId && header && pathId !== id) {
     diagnostic(
       diagnostics,
@@ -179,7 +195,12 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
   let index = headerLine ? firstIndex + 1 : 0;
 
   const fields = new Set(["title", "status", "goal"]);
-  const sections = new Set<PlanSection>(["outcomes", "decisions", "constraints", "questions"]);
+  const sections = new Set<PlanSection>([
+    "outcomes",
+    "decisions",
+    "constraints",
+    "questions",
+  ]);
   while (index < lines.length) {
     const line = lines[index]!;
     if (isBlank(line)) {
@@ -214,7 +235,10 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
       const value = fieldMatch?.[2] ?? "";
       if (name === "title") {
         title = value;
-        formatRoles.set(line.number, { indentation: 0, content: `title   ${value}`.trimEnd() });
+        formatRoles.set(line.number, {
+          indentation: 0,
+          content: `title   ${value}`.trimEnd(),
+        });
         if (!value)
           diagnostic(
             diagnostics,
@@ -226,7 +250,10 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         index += 1;
       } else if (name === "status") {
         status = value;
-        formatRoles.set(line.number, { indentation: 0, content: `status  ${value}`.trimEnd() });
+        formatRoles.set(line.number, {
+          indentation: 0,
+          content: `status  ${value}`.trimEnd(),
+        });
         if (!value)
           diagnostic(
             diagnostics,
@@ -250,7 +277,10 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         goal = block.text;
         for (const number of block.lineNumbers) {
           const blockLine = lines[number - 1]!;
-          formatRoles.set(number, { indentation: 4, content: lineContent(blockLine) });
+          formatRoles.set(number, {
+            indentation: 4,
+            content: lineContent(blockLine),
+          });
         }
         if (!goal)
           diagnostic(
@@ -285,7 +315,9 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
           continue;
         }
         if (entry.indentation.length < line.indentation.length + 4) break;
-        const match = /^(O\d+|D\d+|C\d+|Q\d+)\s+(.+)$/.exec(entry.content.trim());
+        const match = /^(O\d+|D\d+|C\d+|Q\d+)\s+(.+)$/.exec(
+          entry.content.trim(),
+        );
         if (!match) {
           diagnostic(
             diagnostics,
@@ -299,10 +331,18 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         }
         const objectId = match[1]!;
         const objectTitle = match[2]!;
-        formatRoles.set(entry.number, { indentation: 4, content: `${objectId}  ${objectTitle}` });
+        formatRoles.set(entry.number, {
+          indentation: 4,
+          content: `${objectId}  ${objectTitle}`,
+        });
         const objectKind = objectId[0]!;
         const expectedKind = (
-          { outcomes: "O", decisions: "D", constraints: "C", questions: "Q" } as const
+          {
+            outcomes: "O",
+            decisions: "D",
+            constraints: "C",
+            questions: "Q",
+          } as const
         )[section];
         if (!planObjectId.test(objectId) || objectKind !== expectedKind) {
           diagnostic(
@@ -323,10 +363,17 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
             `Plan object ID ${objectId} appears more than once.`,
           );
         else seenObjectIds.set(objectId, entry.number);
-        const details = blockText(lines, index + 1, entry.indentation.length + 4);
+        const details = blockText(
+          lines,
+          index + 1,
+          entry.indentation.length + 4,
+        );
         for (const number of details.lineNumbers) {
           const detailLine = lines[number - 1]!;
-          formatRoles.set(number, { indentation: 8, content: lineContent(detailLine) });
+          formatRoles.set(number, {
+            indentation: 8,
+            content: lineContent(detailLine),
+          });
         }
         collections[section].push({
           id: objectId,
@@ -409,11 +456,17 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
   return { result: { model, diagnostics }, formatRoles };
 }
 
-export function parsePlan(source: string, filePath: string): WorkflowArtifactResult<PlanModel> {
+export function parsePlan(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<PlanModel> {
   return parsePlanInternal(source, filePath).result;
 }
 
-export function validatePlan(source: string, filePath: string): WorkflowArtifactResult<PlanModel> {
+export function validatePlan(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<PlanModel> {
   return parsePlan(source, filePath);
 }
 
@@ -426,7 +479,8 @@ export class WorkflowArtifactFormatError extends Error {
 
 export function formatPlan(source: string, filePath: string): string {
   const { result, formatRoles } = parsePlanInternal(source, filePath);
-  if (result.diagnostics.length) throw new WorkflowArtifactFormatError(result.diagnostics);
+  if (result.diagnostics.length)
+    throw new WorkflowArtifactFormatError(result.diagnostics);
   const lines = parseLayout(source).lines;
   const canonical = lines.map((line) => {
     if (isBlank(line)) return "";
@@ -438,8 +492,20 @@ export function formatPlan(source: string, filePath: string): string {
   return `${output}\n`;
 }
 
-const taskStatuses = new Set(["draft", "open", "in_progress", "review", "done", "tombstone"]);
-const priorities = new Set<TaskModel["priority"]>(["low", "medium", "high", "max"]);
+const taskStatuses = new Set([
+  "draft",
+  "open",
+  "in_progress",
+  "review",
+  "done",
+  "tombstone",
+]);
+const priorities = new Set<TaskModel["priority"]>([
+  "low",
+  "medium",
+  "high",
+  "max",
+]);
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
 
@@ -478,7 +544,13 @@ function parseLabelArray(
   }
   for (const label of values.filter(Boolean)) {
     if (!identifierPattern.test(label)) {
-      diagnostic(diagnostics, filePath, "TASK_LABEL", line, "Each label must be an identifier.");
+      diagnostic(
+        diagnostics,
+        filePath,
+        "TASK_LABEL",
+        line,
+        "Each label must be an identifier.",
+      );
     }
   }
   return values.filter(Boolean);
@@ -491,10 +563,19 @@ function parseTaskAddress(
   diagnostics: WorkflowArtifactDiagnostic[],
   localEpicId?: string,
 ): WorkflowTaskReference | undefined {
-  const match = /^@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)$/.exec(value);
-  const localMatch = localEpicId ? /^@(T\d+(?:[A-Za-z]\d*)*)$/.exec(value) : undefined;
+  const match =
+    /^@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)$/.exec(value);
+  const localMatch = localEpicId
+    ? /^@(T\d+(?:[A-Za-z]\d*)*)$/.exec(value)
+    : undefined;
   if (localMatch) {
-    return { kind: "task", epicId: localEpicId!, taskId: localMatch[1]!, value, line };
+    return {
+      kind: "task",
+      epicId: localEpicId!,
+      taskId: localMatch[1]!,
+      value,
+      line,
+    };
   }
   if (!match) {
     diagnostic(
@@ -516,7 +597,9 @@ function parsePlanAddress(
   diagnostics: WorkflowArtifactDiagnostic[],
   outcomeOnly = false,
 ): WorkflowPlanReference | undefined {
-  const match = /^@plan\.([A-Za-z][A-Za-z0-9_-]*)(?:\.([ODCQ]\d+))?$/.exec(value);
+  const match = /^@plan\.([A-Za-z][A-Za-z0-9_-]*)(?:\.([ODCQ]\d+))?$/.exec(
+    value,
+  );
   if (!match || (outcomeOnly && !/^O\d+$/.test(match[2] ?? ""))) {
     diagnostic(
       diagnostics,
@@ -575,7 +658,9 @@ function referenceArray<T extends WorkflowReference>(
 function canonicalReferenceArray(value: string): string {
   const trimmed = value.trim();
   const group =
-    /^(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}$/.exec(trimmed);
+    /^(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}$/.exec(
+      trimmed,
+    );
   if (group) {
     const members = group[2]!.split(",").map((member) => member.trim());
     if (members.every(Boolean)) return `${group[1]}.{${members.join(",")}}`;
@@ -615,7 +700,9 @@ function typedReferenceArray(
 function scalarField(
   line: SourceLine,
 ): { readonly name: string; readonly value: string } | undefined {
-  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(line.content.trim());
+  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(
+    line.content.trim(),
+  );
   return match ? { name: match[1]!, value: match[2] ?? "" } : undefined;
 }
 
@@ -640,18 +727,24 @@ interface InternalArtifactResult<T> {
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
 }
 
-function internalEpicTask(source: string, filePath: string): InternalArtifactResult<EpicModel> {
+function internalEpicTask(
+  source: string,
+  filePath: string,
+): InternalArtifactResult<EpicModel> {
   const layout = parseLayout(source);
-  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map((issue) => ({
-    code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
-    severity: "error",
-    filePath,
-    line: issue.line,
-    message: issue.message,
-  }));
+  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
+    (issue) => ({
+      code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      severity: "error",
+      filePath,
+      line: issue.line,
+      message: issue.message,
+    }),
+  );
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
-  const pathMatch = /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/epic\.task$/.exec(filePath);
+  const pathMatch =
+    /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/epic\.task$/.exec(filePath);
   const pathId = pathMatch?.[1];
   if (!pathId)
     diagnostic(
@@ -718,7 +811,13 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       continue;
     }
     if (
-      !new Set(["title", "status", "description", "blocked_by", "derives_from"]).has(field.name)
+      !new Set([
+        "title",
+        "status",
+        "description",
+        "blocked_by",
+        "derives_from",
+      ]).has(field.name)
     ) {
       diagnostic(
         diagnostics,
@@ -786,7 +885,9 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
       description = field.value || block!.text;
       formatRoles.set(line.number, {
         indentation: 0,
-        content: field.value ? alignedWorkflowField("description", field.value) : "description",
+        content: field.value
+          ? alignedWorkflowField("description", field.value)
+          : "description",
       });
       markBlockRoles(formatRoles, lines, block!, 4);
       index = block!.next;
@@ -794,7 +895,10 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     } else if (field.name === "blocked_by") {
       formatRoles.set(line.number, {
         indentation: 0,
-        content: alignedWorkflowField("blocked_by", canonicalReferenceArray(field.value)),
+        content: alignedWorkflowField(
+          "blocked_by",
+          canonicalReferenceArray(field.value),
+        ),
       });
       blockedBy = typedReferenceArray(
         field.name,
@@ -806,7 +910,10 @@ function internalEpicTask(source: string, filePath: string): InternalArtifactRes
     } else {
       formatRoles.set(line.number, {
         indentation: 0,
-        content: alignedWorkflowField("derives_from", canonicalReferenceArray(field.value)),
+        content: alignedWorkflowField(
+          "derives_from",
+          canonicalReferenceArray(field.value),
+        ),
       });
       derivesFrom = typedReferenceArray(
         field.name,
@@ -867,13 +974,16 @@ function dateIsValid(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
 }
 
 function timestampIsValid(value: string): boolean {
   return (
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
-    Number.isFinite(Date.parse(value))
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+      value,
+    ) && Number.isFinite(Date.parse(value))
   );
 }
 
@@ -937,7 +1047,11 @@ function parseTaskRecord(
       index += 1;
       continue;
     }
-    if (!scalarNames.has(field.name) && field.name !== "label" && field.name !== "comment") {
+    if (
+      !scalarNames.has(field.name) &&
+      field.name !== "label" &&
+      field.name !== "comment"
+    ) {
       diagnostic(
         diagnostics,
         filePath,
@@ -948,9 +1062,13 @@ function parseTaskRecord(
       index += 1;
       continue;
     }
-    taskFieldNames.set(line.number, field.name === "label" ? "labels" : field.name);
+    taskFieldNames.set(
+      line.number,
+      field.name === "label" ? "labels" : field.name,
+    );
     const repeatable = field.name === "comment";
-    const fieldKey = field.name === "label" || field.name === "labels" ? "labels" : field.name;
+    const fieldKey =
+      field.name === "label" || field.name === "labels" ? "labels" : field.name;
     if (!repeatable && values.has(fieldKey))
       diagnostic(
         diagnostics,
@@ -977,8 +1095,15 @@ function parseTaskRecord(
             line.number,
             "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
           );
-        comments.push({ timestamp: field.value, text: block.text, line: line.number });
-        formatRoles.set(line.number, { indentation: 12, content: `comment ${field.value}` });
+        comments.push({
+          timestamp: field.value,
+          text: block.text,
+          line: line.number,
+        });
+        formatRoles.set(line.number, {
+          indentation: 12,
+          content: `comment ${field.value}`,
+        });
       } else if (field.name === "description") {
         if (field.value && block.text.trim()) {
           diagnostic(
@@ -1036,7 +1161,9 @@ function parseTaskRecord(
             "A task may have at most one parent.",
           );
         if (
-          (references as WorkflowTaskReference[]).some((reference) => reference.epicId !== epicId)
+          (references as WorkflowTaskReference[]).some(
+            (reference) => reference.epicId !== epicId,
+          )
         ) {
           diagnostic(
             diagnostics,
@@ -1046,8 +1173,10 @@ function parseTaskRecord(
             "A task parent must belong to the same Epic.",
           );
         }
-      } else if (field.name === "blocked_by") blockedBy = references as WorkflowTaskReference[];
-      else if (field.name === "derives_from") derivesFrom = references as WorkflowPlanReference[];
+      } else if (field.name === "blocked_by")
+        blockedBy = references as WorkflowTaskReference[];
+      else if (field.name === "derives_from")
+        derivesFrom = references as WorkflowPlanReference[];
       else satisfies = references as WorkflowPlanReference[];
       formatRoles.set(line.number, {
         indentation: 12,
@@ -1057,7 +1186,12 @@ function parseTaskRecord(
       continue;
     }
     if (field.name === "labels") {
-      const parsedLabels = parseLabelArray(field.value, line.number, filePath, diagnostics);
+      const parsedLabels = parseLabelArray(
+        field.value,
+        line.number,
+        filePath,
+        diagnostics,
+      );
       labels.push(...parsedLabels);
       formatRoles.set(line.number, {
         indentation: 12,
@@ -1078,7 +1212,10 @@ function parseTaskRecord(
           "label must be an identifier.",
         );
     } else if (field.name === "title") {
-      formatRoles.set(line.number, { indentation: 12, content: `title ${field.value}`.trimEnd() });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `title ${field.value}`.trimEnd(),
+      });
       if (!field.value)
         diagnostic(
           diagnostics,
@@ -1088,7 +1225,10 @@ function parseTaskRecord(
           "Task title must not be empty.",
         );
     } else if (field.name === "status") {
-      formatRoles.set(line.number, { indentation: 12, content: `status ${field.value}` });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `status ${field.value}`,
+      });
       if (!taskStatuses.has(field.value))
         diagnostic(
           diagnostics,
@@ -1098,7 +1238,10 @@ function parseTaskRecord(
           "Task status must be draft, open, in_progress, review, done, or tombstone.",
         );
     } else if (field.name === "priority") {
-      formatRoles.set(line.number, { indentation: 12, content: `priority ${field.value}` });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `priority ${field.value}`,
+      });
       if (!isTaskPriority(field.value))
         diagnostic(
           diagnostics,
@@ -1121,7 +1264,10 @@ function parseTaskRecord(
           `${field.name} must be a non-empty identifier.`,
         );
     } else if (field.name === "defer_until") {
-      formatRoles.set(line.number, { indentation: 12, content: `defer_until ${field.value}` });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `defer_until ${field.value}`,
+      });
       if (!dateIsValid(field.value))
         diagnostic(
           diagnostics,
@@ -1131,7 +1277,10 @@ function parseTaskRecord(
           "defer_until must be an ISO-8601 date.",
         );
     } else if (field.name === "deleted_at") {
-      formatRoles.set(line.number, { indentation: 12, content: `deleted_at ${field.value}` });
+      formatRoles.set(line.number, {
+        indentation: 12,
+        content: `deleted_at ${field.value}`,
+      });
       if (!timestampIsValid(field.value))
         diagnostic(
           diagnostics,
@@ -1157,14 +1306,19 @@ function parseTaskRecord(
     index += 1;
   }
 
-  const taskFieldWidth = Math.max(0, ...[...taskFieldNames.values()].map((name) => name.length));
+  const taskFieldWidth = Math.max(
+    0,
+    ...[...taskFieldNames.values()].map((name) => name.length),
+  );
   for (const [line, name] of taskFieldNames) {
     const role = formatRoles.get(line);
     if (!role) continue;
     const value = role.content.slice(name.length).trimStart();
     formatRoles.set(line, {
       indentation: 8,
-      content: value ? `${name}${" ".repeat(taskFieldWidth - name.length + 1)}${value}` : name,
+      content: value
+        ? `${name}${" ".repeat(taskFieldWidth - name.length + 1)}${value}`
+        : name,
     });
   }
 
@@ -1200,14 +1354,21 @@ function parseTaskRecord(
     ...(values.has("work_type") ? { workType: values.get("work_type") } : {}),
     ...(values.has("assignee") ? { assignee: values.get("assignee") } : {}),
     labels,
-    ...(values.has("defer_until") ? { deferUntil: values.get("defer_until") } : {}),
+    ...(values.has("defer_until")
+      ? { deferUntil: values.get("defer_until") }
+      : {}),
     ...(description !== undefined ? { description } : {}),
     ...(acceptance !== undefined ? { acceptance } : {}),
     comments,
-    ...(values.has("deleted_at") ? { deletedAt: values.get("deleted_at") } : {}),
+    ...(values.has("deleted_at")
+      ? { deletedAt: values.get("deleted_at") }
+      : {}),
     ...(deletionReason !== undefined ? { deletionReason } : {}),
     ...(values.has("cleanup_when_unreferenced")
-      ? { cleanupWhenUnreferenced: values.get("cleanup_when_unreferenced") === "true" }
+      ? {
+          cleanupWhenUnreferenced:
+            values.get("cleanup_when_unreferenced") === "true",
+        }
       : {}),
     line: heading.number,
   };
@@ -1219,17 +1380,21 @@ function internalPhaseTasks(
   filePath: string,
 ): InternalArtifactResult<PhaseTasksModel> {
   const layout = parseLayout(source);
-  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map((issue) => ({
-    code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
-    severity: "error",
-    filePath,
-    line: issue.line,
-    message: issue.message,
-  }));
+  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
+    (issue) => ({
+      code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      severity: "error",
+      filePath,
+      line: issue.line,
+      message: issue.message,
+    }),
+  );
   const lines = layout.lines;
   const formatRoles = new Map<number, FormatRole>();
   const pathMatch =
-    /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(filePath);
+    /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(
+      filePath,
+    );
   const epicId = pathMatch?.[1] ?? "";
   const phaseId = pathMatch?.[2] ?? "";
   if (!pathMatch || !phaseIdPattern.test(phaseId))
@@ -1254,7 +1419,10 @@ function internalPhaseTasks(
       "Expected `phase <phase-id>` as the first non-blank line.",
     );
   if (headerLine && header) {
-    formatRoles.set(headerLine.number, { indentation: 0, content: `phase ${header[1]}` });
+    formatRoles.set(headerLine.number, {
+      indentation: 0,
+      content: `phase ${header[1]}`,
+    });
     if (phaseId && header[1] !== phaseId)
       diagnostic(
         diagnostics,
@@ -1293,7 +1461,10 @@ function internalPhaseTasks(
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
-      formatRoles.set(line.number, { indentation: 0, content: `title ${field.value}`.trimEnd() });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: `title ${field.value}`.trimEnd(),
+      });
       if (!field.value)
         diagnostic(
           diagnostics,
@@ -1369,7 +1540,14 @@ function internalPhaseTasks(
         index += 1;
         continue;
       }
-      const parsed = parseTaskRecord(lines, index, epicId, filePath, diagnostics, formatRoles);
+      const parsed = parseTaskRecord(
+        lines,
+        index,
+        epicId,
+        filePath,
+        diagnostics,
+        formatRoles,
+      );
       if (seenIds.has(parsed.task.id))
         diagnostic(
           diagnostics,
@@ -1392,7 +1570,11 @@ function internalPhaseTasks(
     title,
     tasks,
   };
-  const admitted = decodeWorkflowModelProjection("phase-tasks", projection, filePath);
+  const admitted = decodeWorkflowModelProjection(
+    "phase-tasks",
+    projection,
+    filePath,
+  );
   diagnostics.push(...admitted.diagnostics);
   const model = admitted.admitted
     ? admitted.model
@@ -1420,13 +1602,18 @@ function formatArtifact(
     .map((line) => {
       if (isBlank(line)) return "";
       const role = parsed.formatRoles.get(line.number);
-      return role ? `${" ".repeat(role.indentation)}${role.content}`.trimEnd() : lineContent(line);
+      return role
+        ? `${" ".repeat(role.indentation)}${role.content}`.trimEnd()
+        : lineContent(line);
     })
     .join("\n");
   return `${output}\n`;
 }
 
-export function parseEpicTask(source: string, filePath: string): WorkflowArtifactResult<EpicModel> {
+export function parseEpicTask(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<EpicModel> {
   return internalEpicTask(source, filePath).result;
 }
 
@@ -1459,7 +1646,8 @@ export function formatPhaseTasks(source: string, filePath: string): string {
   const parsed = internalPhaseTasks(source, filePath);
   const model = parsed.result.model;
   const localTaskIds = new Set(model.tasks.map(({ id }) => id));
-  const qualifiedLocalTask = /@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)/g;
+  const qualifiedLocalTask =
+    /@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)/g;
   const formatRoles = new Map(
     [...parsed.formatRoles].map(([line, role]) => [
       line,
@@ -1472,10 +1660,13 @@ export function formatPhaseTasks(source: string, filePath: string): string {
             );
           if (group && group[4] === model.epicId) {
             const members = group[5]!.split(",").map((member) => member.trim());
-            if (!members.some((member) => localTaskIds.has(member))) return role.content;
+            if (!members.some((member) => localTaskIds.has(member)))
+              return role.content;
             return `${group[1]}${group[2]}[${members
               .map((member) =>
-                localTaskIds.has(member) ? `@${member}` : `@task.${model.epicId}.${member}`,
+                localTaskIds.has(member)
+                  ? `@${member}`
+                  : `@task.${model.epicId}.${member}`,
               )
               .join(", ")}]`;
           }

@@ -25,15 +25,23 @@ import { repairSpecIndex } from "../repository.js";
 import { migrateSpecReferences } from "../spec-reference-migration.js";
 import { cleanupTombstones, renameLogicalId } from "../workflow-mutations.js";
 
-const repositoryLockModule = fileURLToPath(new URL("../repository-lock.js", import.meta.url));
+const repositoryLockModule = fileURLToPath(
+  new URL("../repository-lock.js", import.meta.url),
+);
 
-async function writeRepositoryFile(root: string, path: string, contents: string): Promise<void> {
+async function writeRepositoryFile(
+  root: string,
+  path: string,
+  contents: string,
+): Promise<void> {
   const absolutePath = join(root, path);
   await mkdir(dirname(absolutePath), { recursive: true });
   await writeFile(absolutePath, contents, "utf8");
 }
 
-async function createLockSandbox(t: { after(callback: () => void | Promise<void>): void }) {
+async function createLockSandbox(t: {
+  after(callback: () => void | Promise<void>): void;
+}) {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-repository-lock-"));
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = join(sandbox, "state");
@@ -72,9 +80,16 @@ function waitForLine(
       child.off("exit", exitedEarly);
       child.off("error", failed);
     };
-    const exitedEarly = (code: number | null, signal: NodeJS.Signals | null) => {
+    const exitedEarly = (
+      code: number | null,
+      signal: NodeJS.Signals | null,
+    ) => {
       cleanup();
-      reject(new Error(`Lock-holder exited before ready (code ${code}, signal ${signal}).`));
+      reject(
+        new Error(
+          `Lock-holder exited before ready (code ${code}, signal ${signal}).`,
+        ),
+      );
     };
     const failed = (error: Error) => {
       cleanup();
@@ -121,7 +136,11 @@ test("repository locks serialize aliases, release after handled failures, and le
   });
 
   await new Promise((resolve) => setTimeout(resolve, 60));
-  assert.equal(secondEntered, false, "a real-path alias must wait for the same OS lock");
+  assert.equal(
+    secondEntered,
+    false,
+    "a real-path alias must wait for the same OS lock",
+  );
   releaseFirst();
   await Promise.all([first, second]);
   assert.equal(secondEntered, true);
@@ -139,9 +158,17 @@ test("repository locks serialize aliases, release after handled failures, and le
   );
   await withRepositoryLock(root, async () => undefined);
   const after = await lstat(lockPath);
-  assert.equal(after.ino, before.ino, "the coordination inode must not be unlinked or replaced");
+  assert.equal(
+    after.ino,
+    before.ino,
+    "the coordination inode must not be unlinked or replaced",
+  );
   if (process.platform !== "win32") {
-    assert.equal(after.mode & 0o077, 0, "the lock file must not be accessible to other users");
+    assert.equal(
+      after.mode & 0o077,
+      0,
+      "the lock file must not be accessible to other users",
+    );
   }
 });
 
@@ -224,10 +251,14 @@ test("processes contend on one lock inode and the OS releases it after SIGKILL",
     `  await new Promise((resolve) => process.stdin.once("data", resolve));`,
     `});`,
   ].join("\n");
-  const child = spawn(process.execPath, ["--input-type=module", "-e", childCode, root], {
-    env: process.env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
+  const child = spawn(
+    process.execPath,
+    ["--input-type=module", "-e", childCode, root],
+    {
+      env: process.env,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
   const stderr: Buffer[] = [];
   child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
   assert.equal(await waitForLine(child.stdout, child), "LOCKED");
@@ -242,18 +273,25 @@ test("processes contend on one lock inode and the OS releases it after SIGKILL",
   // nonblocking flock attempt is the synchronization barrier; no timing delay is involved.
   const contender = await open(lockPath, constants.O_RDWR);
   try {
-    await assert.rejects(tryNonblockingExclusiveLock(contender.fd), (error: unknown) => {
-      return (
-        typeof error === "object" &&
-        error !== null &&
-        "code" in error &&
-        (error.code === "EAGAIN" || error.code === "EWOULDBLOCK")
-      );
-    });
+    await assert.rejects(
+      tryNonblockingExclusiveLock(contender.fd),
+      (error: unknown) => {
+        return (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          (error.code === "EAGAIN" || error.code === "EWOULDBLOCK")
+        );
+      },
+    );
   } finally {
     await contender.close();
   }
-  assert.equal(child.exitCode, null, "the lock holder must still be alive after the probe");
+  assert.equal(
+    child.exitCode,
+    null,
+    "the lock holder must still be alive after the probe",
+  );
 
   assert.equal(child.kill("SIGKILL"), true);
   const [exitCode, exitSignal] = (await once(child, "exit")) as [
@@ -274,7 +312,9 @@ test("processes contend on one lock inode and the OS releases it after SIGKILL",
         timeout = setTimeout(
           () =>
             reject(
-              new Error(`OS lock was not released: ${Buffer.concat(stderr).toString("utf8")}`),
+              new Error(
+                `OS lock was not released: ${Buffer.concat(stderr).toString("utf8")}`,
+              ),
             ),
           2_000,
         );
@@ -313,12 +353,19 @@ test("queued rename validates the repository only after acquiring the lock", asy
     newId: "T1A",
   });
   await new Promise((resolve) => setTimeout(resolve, 60));
-  await writeRepositoryFile(root, "broken.spec", "spec Broken\nstatus unknown\n");
+  await writeRepositoryFile(
+    root,
+    "broken.spec",
+    "spec Broken\nstatus unknown\n",
+  );
   releaseLock();
   await holder;
 
   const result = await rename;
-  assert.ok(result.diagnostics.length > 0, "the queued rename must validate the post-queue state");
+  assert.ok(
+    result.diagnostics.length > 0,
+    "the queued rename must validate the post-queue state",
+  );
   assert.equal(await readFile(phasePath, "utf8"), originalPhase);
 });
 
@@ -327,7 +374,10 @@ test("every public mutation acquires the repository lock before reading reposito
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  const before = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+  const before = await readFile(
+    join(root, "workflow/tasks/Demo/P1.task"),
+    "utf8",
+  );
 
   const blockedStateHome = join(sandbox, "state-is-a-file");
   await writeFile(blockedStateHome, "cannot create lock subdirectory");
@@ -349,8 +399,14 @@ test("every public mutation acquires the repository lock before reading reposito
   for (const mutate of publicMutations) {
     await assert.rejects(mutate(), /ENOTDIR|not a directory/i);
   }
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), before);
-  assert.deepEqual(await readdir(join(root, "workflow/tasks/Demo")), ["P1.task", "epic.task"]);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    before,
+  );
+  assert.deepEqual(await readdir(join(root, "workflow/tasks/Demo")), [
+    "P1.task",
+    "epic.task",
+  ]);
 });
 
 test("queued spec-index repair discovers new files after lock acquisition", async (t) => {
@@ -380,7 +436,10 @@ test("queued spec-index repair discovers new files after lock acquisition", asyn
 
   const result = await repair;
   assert.deepEqual(result.paths, ["specs/New.spec"]);
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "specs/New.spec\n");
+  assert.equal(
+    await readFile(join(root, "spec.index"), "utf8"),
+    "specs/New.spec\n",
+  );
 });
 
 test("concurrent ID renames validate and commit in lock order", async (t) => {
@@ -406,7 +465,10 @@ test("concurrent ID renames validate and commit in lock order", async (t) => {
   const [firstResult, secondResult] = await Promise.all([first, second]);
   assert.equal(firstResult.written, true);
   assert.equal(secondResult.written, true);
-  const phase = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+  const phase = await readFile(
+    join(root, "workflow/tasks/Demo/P1.task"),
+    "utf8",
+  );
   assert.match(phase, /\n        T1B\n/);
   assert.doesNotMatch(phase, /\n        T1A\n/);
 });
@@ -416,7 +478,10 @@ test("lock acquisition failure leaves each mutator's repository unchanged", asyn
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  const before = await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8");
+  const before = await readFile(
+    join(root, "workflow/tasks/Demo/P1.task"),
+    "utf8",
+  );
   const blockedStateHome = join(sandbox, "state-is-a-file");
   await writeFile(blockedStateHome, "cannot create lock subdirectory");
   process.env.XDG_STATE_HOME = blockedStateHome;
@@ -432,6 +497,11 @@ test("lock acquisition failure leaves each mutator's repository unchanged", asyn
   await assert.rejects(cleanupTombstones(root));
   await assert.rejects(migrateSpecReferences(root));
   await assert.rejects(repairSpecIndex(root));
-  assert.equal(await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"), before);
-  await assert.rejects(readFile(join(root, "spec.index"), "utf8"), { code: "ENOENT" });
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    before,
+  );
+  await assert.rejects(readFile(join(root, "spec.index"), "utf8"), {
+    code: "ENOENT",
+  });
 });

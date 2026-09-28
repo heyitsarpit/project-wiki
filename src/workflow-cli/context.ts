@@ -9,7 +9,13 @@ const packageJson = JSON.parse(
 
 export const workflowVersion = packageJson.version;
 
-export const workflowFamilies = ["check", "write", "query", "repair", "data"] as const;
+export const workflowFamilies = [
+  "check",
+  "write",
+  "query",
+  "repair",
+  "data",
+] as const;
 export type WorkflowFamily = (typeof workflowFamilies)[number];
 
 export interface WorkflowCommandResult {
@@ -33,11 +39,14 @@ export const helpText =
   "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
   "Families: check, write, query, repair, data\n";
 
-export const checkUsage = "Usage: workflow check [path] [--json] [--root <dir>]";
-export const repairUsage = "Usage: workflow repair <format|index|cleanup|migrate> ...";
+export const checkUsage =
+  "Usage: workflow check [path] [--json] [--root <dir>]";
+export const repairUsage =
+  "Usage: workflow repair <format|index|cleanup|migrate> ...";
 export const formatRepairUsage =
   "Usage: workflow repair format [path] [--check|--write] [--json] [--root <dir>]";
-export const indexRepairUsage = "Usage: workflow repair index [--dry-run] [--json] [--root <dir>]";
+export const indexRepairUsage =
+  "Usage: workflow repair index [--dry-run] [--json] [--root <dir>]";
 export const cleanupRepairUsage =
   "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]";
 export const migrateRepairUsage =
@@ -48,7 +57,9 @@ export function writeWorkflowResult(
   result: WorkflowCommandResult,
   options: { readonly json: boolean; readonly human: string },
 ): void {
-  process.stdout.write(options.json ? `${JSON.stringify(result)}\n` : options.human);
+  process.stdout.write(
+    options.json ? `${JSON.stringify(result)}\n` : options.human,
+  );
 }
 
 export function usageError(message?: string, usage = helpText): number {
@@ -107,7 +118,9 @@ const sharedFlags = {
 };
 
 /** Root command reused to read its shared flags from each family handler. */
-export const workflow = Command.make("workflow").pipe(Command.withSharedFlags(sharedFlags));
+export const workflow = Command.make("workflow").pipe(
+  Command.withSharedFlags(sharedFlags),
+);
 
 export function unimplementedHandler(
   family: Exclude<WorkflowFamily, "check" | "repair">,
@@ -116,7 +129,9 @@ export function unimplementedHandler(
 ): Effect.Effect<void> {
   return Effect.sync(() => {
     if (versionOrHelp(options, state, undefined)) return;
-    process.stderr.write(`workflow ${family} is not implemented in this release stage.\n`);
+    process.stderr.write(
+      `workflow ${family} is not implemented in this release stage.\n`,
+    );
     state.exitCode = 2;
   });
 }

@@ -58,12 +58,15 @@ interface SpecIndexSnapshot {
   readonly isReplaceable: boolean;
 }
 
-async function captureSpecIndexSnapshot(indexPath: string): Promise<SpecIndexSnapshot> {
+async function captureSpecIndexSnapshot(
+  indexPath: string,
+): Promise<SpecIndexSnapshot> {
   let details;
   try {
     details = await lstat(indexPath);
   } catch (error) {
-    if (isNodeError(error, "ENOENT")) return { expected: null, isReplaceable: true };
+    if (isNodeError(error, "ENOENT"))
+      return { expected: null, isReplaceable: true };
     throw error;
   }
   if (details.isSymbolicLink() || !details.isFile()) {
@@ -72,7 +75,10 @@ async function captureSpecIndexSnapshot(indexPath: string): Promise<SpecIndexSna
   return { expected: await readFile(indexPath, "utf8"), isReplaceable: true };
 }
 
-async function assertIndexSnapshot(indexPath: string, expected: string | null): Promise<void> {
+async function assertIndexSnapshot(
+  indexPath: string,
+  expected: string | null,
+): Promise<void> {
   let actual: string | null = null;
   try {
     const details = await lstat(indexPath);
@@ -83,7 +89,8 @@ async function assertIndexSnapshot(indexPath: string, expected: string | null): 
   } catch (error) {
     if (!isNodeError(error, "ENOENT")) throw error;
   }
-  if (actual !== expected) throw new Error("File changed after preflight: spec.index");
+  if (actual !== expected)
+    throw new Error("File changed after preflight: spec.index");
 }
 
 async function repairSpecIndexUnlocked(
@@ -123,7 +130,13 @@ async function repairSpecIndexUnlocked(
   // Discovery sorts specs by path, and every local error is collected before any write.
   if (diagnostics.length > 0) {
     await assertReadSnapshot();
-    return { paths, diagnostics, written: false, preview: [], cleanupWarnings: [] };
+    return {
+      paths,
+      diagnostics,
+      written: false,
+      preview: [],
+      cleanupWarnings: [],
+    };
   }
 
   if (!indexSnapshot.isReplaceable) {
@@ -138,7 +151,13 @@ async function repairSpecIndexUnlocked(
   if (change.length === 0) {
     await assertReadSnapshot();
     await assertIndexSnapshot(indexPath, expectedIndex);
-    return { paths, diagnostics: [], written: false, preview: [], cleanupWarnings: [] };
+    return {
+      paths,
+      diagnostics: [],
+      written: false,
+      preview: [],
+      cleanupWarnings: [],
+    };
   }
   const transaction = await applyFileTransaction(root, change, {
     ...options.transactionOptions,
@@ -158,5 +177,7 @@ export function repairSpecIndex(
   rootDirectory: string,
   options: SpecIndexRepairOptions = {},
 ): Promise<SpecIndexRepairResult> {
-  return withRepositoryLock(rootDirectory, () => repairSpecIndexUnlocked(rootDirectory, options));
+  return withRepositoryLock(rootDirectory, () =>
+    repairSpecIndexUnlocked(rootDirectory, options),
+  );
 }

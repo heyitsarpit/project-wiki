@@ -7,7 +7,10 @@ import { parseLayout } from "../parser.js";
 import { buildSpecModel } from "../spec-model.js";
 
 const fixture = fileURLToPath(
-  new URL("../../test/fixtures/expected/transaction-execution.spec", import.meta.url),
+  new URL(
+    "../../test/fixtures/expected/transaction-execution.spec",
+    import.meta.url,
+  ),
 );
 const canonicalFixtures = [
   "transaction-execution",
@@ -45,7 +48,9 @@ test("all four canonical Specs parse and retain their high-value structures", as
   for (const name of canonicalFixtures) {
     await t.test(name, async () => {
       const source = await readFile(
-        fileURLToPath(new URL(`../../test/fixtures/expected/${name}.spec`, import.meta.url)),
+        fileURLToPath(
+          new URL(`../../test/fixtures/expected/${name}.spec`, import.meta.url),
+        ),
         "utf8",
       );
       const layout = parseLayout(source);
@@ -57,7 +62,9 @@ test("all four canonical Specs parse and retain their high-value structures", as
       assert.ok(model.composition);
       assert.ok(model.composition.uses.length > 0);
       assert.ok(model.composition.boundaries.length > 0);
-      assert.ok(model.attacks.every((attack) => attack.dispositionText[0]?.text.length));
+      assert.ok(
+        model.attacks.every((attack) => attack.dispositionText[0]?.text.length),
+      );
     });
   }
 });

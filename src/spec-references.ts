@@ -29,13 +29,18 @@ const planObjectId = "(?:O|D|C|Q)\\d+";
 const orderedKey = "\\d+(?:[A-Za-z]\\d*)*";
 const taskObjectId = new RegExp(`^T${orderedKey}$`);
 
-function localReferenceSyntax(target: string): LocalReferenceSyntax | undefined {
-  const match = /^@((?:FB|RK|ST|R|Q|I|A)\d+|T\d+(?:[A-Za-z]\d*)*|[ODC]\d+)$/.exec(target);
+function localReferenceSyntax(
+  target: string,
+): LocalReferenceSyntax | undefined {
+  const match =
+    /^@((?:FB|RK|ST|R|Q|I|A)\d+|T\d+(?:[A-Za-z]\d*)*|[ODC]\d+)$/.exec(target);
   if (!match) return undefined;
   const objectId = match[1]!;
   const candidateArtifacts: ArtifactKind[] = [];
-  if (new RegExp(`^(?:${specObjectId})$`).test(objectId)) candidateArtifacts.push("spec");
-  if (new RegExp(`^(?:${planObjectId})$`).test(objectId)) candidateArtifacts.push("plan");
+  if (new RegExp(`^(?:${specObjectId})$`).test(objectId))
+    candidateArtifacts.push("spec");
+  if (new RegExp(`^(?:${planObjectId})$`).test(objectId))
+    candidateArtifacts.push("plan");
   if (taskObjectId.test(objectId)) candidateArtifacts.push("task");
   return { target, scope: "local", objectId, candidateArtifacts };
 }
@@ -44,11 +49,12 @@ function bindLocalReference(
   reference: LocalReferenceSyntax,
   context: ReferenceContext,
 ): QualifiedReference | undefined {
-  if (!reference.candidateArtifacts.includes(context.artifactKind)) return undefined;
+  if (!reference.candidateArtifacts.includes(context.artifactKind))
+    return undefined;
   if (context.artifactKind === "spec") {
-    const specKind = /^(FB|RK|ST|R|Q|I|A|T)\d+$/.exec(reference.objectId)?.[1] as
-      | SpecObjectKind
-      | undefined;
+    const specKind = /^(FB|RK|ST|R|Q|I|A|T)\d+$/.exec(
+      reference.objectId,
+    )?.[1] as SpecObjectKind | undefined;
     return specKind
       ? {
           target: reference.target,
@@ -70,7 +76,10 @@ function bindLocalReference(
       objectId: reference.objectId,
     };
   }
-  if (context.artifactKind === "task" && taskObjectId.test(reference.objectId)) {
+  if (
+    context.artifactKind === "task" &&
+    taskObjectId.test(reference.objectId)
+  ) {
     return {
       target: reference.target,
       artifactKind: "task",
@@ -98,18 +107,32 @@ export function parseReference(
   return context ? bindLocalReference(local, context) : local;
 }
 
-export function parseQualifiedReference(value: string): QualifiedReference | undefined {
+export function parseQualifiedReference(
+  value: string,
+): QualifiedReference | undefined {
   const target = value.trim();
-  const spec = new RegExp(`^@spec\\.(${identifier})\\.(${specObjectId})$`).exec(target);
+  const spec = new RegExp(`^@spec\\.(${identifier})\\.(${specObjectId})$`).exec(
+    target,
+  );
   if (spec) {
     const objectId = spec[2]!;
-    const kind = /^(FB|RK|ST|R|Q|I|A|T)/.exec(objectId)?.[1] as SpecObjectKind | undefined;
+    const kind = /^(FB|RK|ST|R|Q|I|A|T)/.exec(objectId)?.[1] as
+      | SpecObjectKind
+      | undefined;
     return kind
-      ? { target, artifactKind: "spec", artifactId: spec[1]!, objectId, specObjectKind: kind }
+      ? {
+          target,
+          artifactKind: "spec",
+          artifactId: spec[1]!,
+          objectId,
+          specObjectKind: kind,
+        }
       : undefined;
   }
 
-  const plan = new RegExp(`^@plan\\.(${identifier})(?:\\.(${planObjectId}))?$`).exec(target);
+  const plan = new RegExp(
+    `^@plan\\.(${identifier})(?:\\.(${planObjectId}))?$`,
+  ).exec(target);
   if (plan) {
     return {
       target,
@@ -119,14 +142,23 @@ export function parseQualifiedReference(value: string): QualifiedReference | und
     };
   }
 
-  const task = new RegExp(`^@task\\.(${identifier})\\.T(${orderedKey})$`).exec(target);
+  const task = new RegExp(`^@task\\.(${identifier})\\.T(${orderedKey})$`).exec(
+    target,
+  );
   if (task) {
-    return { target, artifactKind: "task", artifactId: task[1]!, objectId: `T${task[2]}` };
+    return {
+      target,
+      artifactKind: "task",
+      artifactId: task[1]!,
+      objectId: `T${task[2]}`,
+    };
   }
   return undefined;
 }
 
-export function parseReferenceArray(value: string): QualifiedReference[] | undefined;
+export function parseReferenceArray(
+  value: string,
+): QualifiedReference[] | undefined;
 export function parseReferenceArray(
   value: string,
   context: ReferenceContext,
@@ -176,13 +208,17 @@ function expandReferenceTarget(value: string): string[] | undefined {
   const members = group[2]!.split(",").map((member) => member.trim());
   if (!members.length || members.some((member) => !member)) return undefined;
   const targets = members.map((member) => `${group[1]}.${member}`);
-  return targets.every((target) => parseQualifiedReference(target) !== undefined)
+  return targets.every(
+    (target) => parseQualifiedReference(target) !== undefined,
+  )
     ? targets
     : undefined;
 }
 
 /** Expand an array spelling or qualified shared-prefix group without resolving its targets. */
-export function expandReferenceArraySyntax(value: string): string[] | undefined {
+export function expandReferenceArraySyntax(
+  value: string,
+): string[] | undefined {
   const trimmed = value.trim();
   const array = /^\[\s*(.*?)\s*\]$/.exec(trimmed);
   let items: string[] | undefined;
@@ -250,5 +286,7 @@ export function containsUnqualifiedStableId(value: string): boolean {
       /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?/g,
       " ",
     );
-  return /\b(?:FB|RK|ST|R|Q|I|A|T)\d+(?:[A-Z]\d?)*\b/.test(withoutQualifiedTargets);
+  return /\b(?:FB|RK|ST|R|Q|I|A|T)\d+(?:[A-Z]\d?)*\b/.test(
+    withoutQualifiedTargets,
+  );
 }

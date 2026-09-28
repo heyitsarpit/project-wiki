@@ -1,4 +1,5 @@
-export const workflowSpecIndexDocumentNotification = "workflow/specIndexDocument";
+export const workflowSpecIndexDocumentNotification =
+  "workflow/specIndexDocument";
 
 export interface WorkflowSpecIndexDocumentUpdate {
   readonly uri: string;

@@ -11,10 +11,15 @@ const retryDelayMs = 25;
 
 function stateHome(): string {
   const configured = process.env.XDG_STATE_HOME;
-  return configured && isAbsolute(configured) ? configured : join(homedir(), ".local", "state");
+  return configured && isAbsolute(configured)
+    ? configured
+    : join(homedir(), ".local", "state");
 }
 
-function flockAsync(fileDescriptor: number, operation: "exnb" | "un"): Promise<void> {
+function flockAsync(
+  fileDescriptor: number,
+  operation: "exnb" | "un",
+): Promise<void> {
   return new Promise((resolve, reject) => {
     flock(fileDescriptor, operation, (error) => {
       if (error) reject(error);
@@ -24,7 +29,8 @@ function flockAsync(fileDescriptor: number, operation: "exnb" | "un"): Promise<v
 }
 
 function isContended(error: unknown): boolean {
-  if (typeof error !== "object" || error === null || !("code" in error)) return false;
+  if (typeof error !== "object" || error === null || !("code" in error))
+    return false;
   const code = error.code;
   return code === "EAGAIN" || code === "EWOULDBLOCK";
 }
@@ -61,7 +67,8 @@ function waitForLock(
           catch: asUnknown,
         }),
         {
-          onFailure: (error) => Effect.succeed({ acquired: false as const, error }),
+          onFailure: (error) =>
+            Effect.succeed({ acquired: false as const, error }),
           onSuccess: () => Effect.succeed({ acquired: true as const }),
         },
       );
@@ -96,12 +103,16 @@ export function withRepositoryLock<A>(
         catch: asUnknown,
       });
       const path = lockFilePath(canonicalRoot);
-      yield* Effect.tryPromise({ try: () => prepareLockPath(path), catch: asUnknown });
+      yield* Effect.tryPromise({
+        try: () => prepareLockPath(path),
+        catch: asUnknown,
+      });
 
       const noFollow = constants.O_NOFOLLOW ?? 0;
       const handle = yield* Effect.acquireRelease(
         Effect.tryPromise({
-          try: () => open(path, constants.O_CREAT | constants.O_RDWR | noFollow, 0o600),
+          try: () =>
+            open(path, constants.O_CREAT | constants.O_RDWR | noFollow, 0o600),
           catch: asUnknown,
         }),
         (file) =>
@@ -120,7 +131,9 @@ export function withRepositoryLock<A>(
         catch: asUnknown,
       });
       if (fileDetails.isSymbolicLink() || !fileDetails.isFile()) {
-        return yield* Effect.fail(new Error("Workflow lock path must be a regular file."));
+        return yield* Effect.fail(
+          new Error("Workflow lock path must be a regular file."),
+        );
       }
 
       yield* Effect.acquireRelease(
@@ -139,7 +152,9 @@ export function withRepositoryLock<A>(
       // Cancellation applies while waiting for the lock. Once admitted, finish the mutation
       // before unlocking; otherwise a non-cancellable filesystem promise could keep writing
       // after another writer enters the repository.
-      return yield* Effect.uninterruptible(Effect.tryPromise({ try: operation, catch: asUnknown }));
+      return yield* Effect.uninterruptible(
+        Effect.tryPromise({ try: operation, catch: asUnknown }),
+      );
     }),
   );
   return Effect.runPromise(program, { signal: options.signal });

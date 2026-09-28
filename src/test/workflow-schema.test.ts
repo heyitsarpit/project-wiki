@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { Schema } from "effect";
 
-import { parseEpicTask, parsePhaseTasks, parsePlan } from "../workflow-artifacts.js";
+import {
+  parseEpicTask,
+  parsePhaseTasks,
+  parsePlan,
+} from "../workflow-artifacts.js";
 
 interface ExpectedDiagnostic {
   readonly code: string;
@@ -36,7 +40,10 @@ function schemaPath(message: string): string {
 
 async function fixtureJson<T>(relativePath: string): Promise<T> {
   const path = fileURLToPath(
-    new URL(`../../test/fixtures/workflow/schema-diagnostics/${relativePath}`, import.meta.url),
+    new URL(
+      `../../test/fixtures/workflow/schema-diagnostics/${relativePath}`,
+      import.meta.url,
+    ),
   );
   return JSON.parse(await readFile(path, "utf8")) as T;
 }
@@ -51,7 +58,9 @@ test("workflow schema diagnostics map nested arrays to exact artifact paths and 
   ) => ProjectionDecoderResult;
   for (const name of ["plan-nested.json", "phase-nested.json"]) {
     const input = await fixtureJson<ProjectionInput>(`input/${name}`);
-    const expected = await fixtureJson<ExpectedDiagnostic[]>(`expected/${name}`);
+    const expected = await fixtureJson<ExpectedDiagnostic[]>(
+      `expected/${name}`,
+    );
     const result =
       typeof decoder === "function"
         ? decode(input.kind, input.projection, input.filePath)
@@ -89,7 +98,10 @@ test("runtime workflow schemas admit Plan, Epic, phase, task, comment, and typed
   };
 
   const planPath = fileURLToPath(
-    new URL("../../test/fixtures/workflow/expected/plans/RebuildWorkflow.plan", import.meta.url),
+    new URL(
+      "../../test/fixtures/workflow/expected/plans/RebuildWorkflow.plan",
+      import.meta.url,
+    ),
   );
   const epicPath = fileURLToPath(
     new URL(
@@ -128,9 +140,14 @@ test("runtime workflow schemas admit Plan, Epic, phase, task, comment, and typed
   check("WorkflowReferenceSchema", task.blockedBy[0]!);
 
   const invalidStatus = parsePlan(
-    (await files.readFile(planPath, "utf8")).replace("status  active", "status"),
+    (await files.readFile(planPath, "utf8")).replace(
+      "status  active",
+      "status",
+    ),
     "workflow/plans/RebuildWorkflow.plan",
   );
-  assert.ok(invalidStatus.diagnostics.some(({ code }) => code === "PLAN_STATUS"));
+  assert.ok(
+    invalidStatus.diagnostics.some(({ code }) => code === "PLAN_STATUS"),
+  );
   check("PlanModelSchema", invalidStatus.model);
 });

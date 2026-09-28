@@ -16,7 +16,10 @@ function toFilePath(uri: URI | string): string {
 
 function isWithin(parent: string, child: string): boolean {
   const path = relative(parent, child);
-  return path === "" || (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`));
+  return (
+    path === "" ||
+    (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`))
+  );
 }
 
 async function hasRegularSpecIndex(directory: string): Promise<boolean> {
@@ -51,7 +54,8 @@ export async function repositoryDocumentContext(
   const pathSegments = documentPath.split(sep);
   const workflowIndex = pathSegments.findIndex(
     (segment, index) =>
-      segment === "workflow" && ["plans", "tasks"].includes(pathSegments[index + 1] ?? ""),
+      segment === "workflow" &&
+      ["plans", "tasks"].includes(pathSegments[index + 1] ?? ""),
   );
   if (workflowIndex > 0) {
     const root = pathSegments.slice(0, workflowIndex).join(sep) || sep;
@@ -59,7 +63,8 @@ export async function repositoryDocumentContext(
     return { root, path };
   }
 
-  const folders = services.shared.workspace.WorkspaceManager.workspaceFolders ?? [];
+  const folders =
+    services.shared.workspace.WorkspaceManager.workspaceFolders ?? [];
   const folderRoots = folders
     .map((folder) => toFilePath(folder.uri))
     .filter((folder) => isWithin(folder, documentPath))

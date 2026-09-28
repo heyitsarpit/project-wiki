@@ -143,15 +143,24 @@ test("all canonical Specs validate and format idempotently", async (t) => {
 });
 
 test("multiple owners keep their invariants and operation arguments scoped", async () => {
-  const expected = await readFile(fixture("workflow-formatting", "expected"), "utf8");
+  const expected = await readFile(
+    fixture("workflow-formatting", "expected"),
+    "utf8",
+  );
   const formatted = formatSpec(
     await readFile(fixture("workflow-formatting", "input"), "utf8"),
   );
   const model = buildSpecModel(parseLayout(formatted));
 
   assert.equal(formatted, expected);
-  assert.deepEqual(model.owners.map(({ name }) => name), ["ExecutionRun", "ConfirmationPoller"]);
-  assert.deepEqual(model.invariants.map(({ id }) => id), ["I1", "I2", "I3"]);
+  assert.deepEqual(
+    model.owners.map(({ name }) => name),
+    ["ExecutionRun", "ConfirmationPoller"],
+  );
+  assert.deepEqual(
+    model.invariants.map(({ id }) => id),
+    ["I1", "I2", "I3"],
+  );
   assert.deepEqual(model.operations[0]?.fields.get("argument"), [
     "Plan and progress arrive at the call boundary.",
     "The caller does not own executor state.",
@@ -194,17 +203,26 @@ test("paired CLI Spec artifacts are canonical without losing authored content", 
   ];
   for (const path of paths) {
     await t.test(path, async () => {
-      const source = await readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+      const source = await readFile(
+        fileURLToPath(new URL(path, import.meta.url)),
+        "utf8",
+      );
       const formatted = formatSpec(source);
 
       assert.equal(formatted, source);
-      assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+      assert.deepEqual(
+        semanticProjection(formatted),
+        semanticProjection(source),
+      );
       if (path.endsWith("MigrationSlice.spec")) {
-        assert.deepEqual(semanticProjection(source).requirements.map(({ must }) => must), [
-          ["preserve existing behavior"],
-          ["retain provenance"],
-          ["retain prose enforcement"],
-        ]);
+        assert.deepEqual(
+          semanticProjection(source).requirements.map(({ must }) => must),
+          [
+            ["preserve existing behavior"],
+            ["retain provenance"],
+            ["retain prose enforcement"],
+          ],
+        );
         assert.deepEqual(semanticProjection(source).tests, [
           { id: "T1", description: "migration preserves local references" },
           { id: "T2", description: "migration retains existing arrays" },
@@ -219,26 +237,45 @@ test("accepted design invariant citations remain prose rather than typed referen
     "../../design/examples/ExecutionRun.spec",
     "../../design/examples/TaskClaims.spec",
   ]) {
-    const source = await readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+    const source = await readFile(
+      fileURLToPath(new URL(path, import.meta.url)),
+      "utf8",
+    );
     const model = buildSpecModel(parseLayout(source));
 
     assert.ok(model.invariants.length > 0);
-    assert.ok(model.invariants.every(({ requirementRefs }) => requirementRefs.length === 0));
+    assert.ok(
+      model.invariants.every(
+        ({ requirementRefs }) => requirementRefs.length === 0,
+      ),
+    );
   }
 
   const proposal = await readFile(
-    fileURLToPath(new URL("../../design/grammar-and-cli-proposal.md", import.meta.url)),
+    fileURLToPath(
+      new URL("../../design/grammar-and-cli-proposal.md", import.meta.url),
+    ),
     "utf8",
   );
-  assert.ok(proposal.includes("I1  every task claim has one stable identity [R1 R2]"));
+  assert.ok(
+    proposal.includes("I1  every task claim has one stable identity [R1 R2]"),
+  );
 });
 
 test("standalone top-level invariants and arguments are rejected", async () => {
-  const source = await readFile(fixture("workflow-formatting", "expected"), "utf8");
-  for (const unsupported of ["invariants\n    I4 this invariant has no owner", "argument\n    this argument has no operation"]) {
+  const source = await readFile(
+    fixture("workflow-formatting", "expected"),
+    "utf8",
+  );
+  for (const unsupported of [
+    "invariants\n    I4 this invariant has no owner",
+    "argument\n    this argument has no operation",
+  ]) {
     const invalid = `${source}\n${unsupported}\n`;
     const result = validateSpec(parseLayout(invalid));
-    assert.ok(result.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"));
+    assert.ok(
+      result.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"),
+    );
     assert.throws(
       () => formatSpec(invalid),
       (error: unknown) =>

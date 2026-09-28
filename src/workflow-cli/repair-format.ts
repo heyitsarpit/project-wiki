@@ -1,5 +1,12 @@
 import { lstat } from "node:fs/promises";
-import { basename, extname, isAbsolute, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  extname,
+  isAbsolute,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 
 import {
   formatDocument,
@@ -13,7 +20,10 @@ import {
   type FileChange,
   type FileTransactionOptions,
 } from "../file-transaction.js";
-import { assertRepositorySourceSnapshot, captureRepositorySourceSnapshot } from "../repository.js";
+import {
+  assertRepositorySourceSnapshot,
+  captureRepositorySourceSnapshot,
+} from "../repository.js";
 import { withRepositoryLock } from "../repository-lock.js";
 import {
   formatEpicTask,
@@ -42,7 +52,10 @@ interface FormattedCandidate {
   readonly diagnostics: readonly WorkflowFormatDiagnostic[];
 }
 
-function formatDiagnostics(filePath: string, error: unknown): WorkflowFormatDiagnostic[] {
+function formatDiagnostics(
+  filePath: string,
+  error: unknown,
+): WorkflowFormatDiagnostic[] {
   if (error instanceof SpecSyntaxError) {
     return error.issues.map((issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
@@ -52,13 +65,28 @@ function formatDiagnostics(filePath: string, error: unknown): WorkflowFormatDiag
     }));
   }
   if (error instanceof SpecDocumentError) {
-    return error.issues.map(({ code, line, message }) => ({ code, filePath, line, message }));
+    return error.issues.map(({ code, line, message }) => ({
+      code,
+      filePath,
+      line,
+      message,
+    }));
   }
   if (error instanceof SpecValidationError) {
-    return error.diagnostics.map(({ code, line, message }) => ({ code, filePath, line, message }));
+    return error.diagnostics.map(({ code, line, message }) => ({
+      code,
+      filePath,
+      line,
+      message,
+    }));
   }
   if (error instanceof WorkflowArtifactFormatError) {
-    return error.diagnostics.map(({ code, line, message }) => ({ code, filePath, line, message }));
+    return error.diagnostics.map(({ code, line, message }) => ({
+      code,
+      filePath,
+      line,
+      message,
+    }));
   }
   return [
     {
@@ -100,14 +128,21 @@ function normalizedRelativePath(root: string, requestedPath: string): string {
   const path = relative(root, target);
   if (path === "") return "";
   if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
-    throw new Error(`Format path must stay inside the repository: ${requestedPath}`);
+    throw new Error(
+      `Format path must stay inside the repository: ${requestedPath}`,
+    );
   }
   return path.split(sep).join("/");
 }
 
-function diagnosticText(diagnostics: readonly WorkflowFormatDiagnostic[]): string {
+function diagnosticText(
+  diagnostics: readonly WorkflowFormatDiagnostic[],
+): string {
   return diagnostics
-    .map(({ filePath, line, code, message }) => `${filePath}:${line}: ${code}: ${message}`)
+    .map(
+      ({ filePath, line, code, message }) =>
+        `${filePath}:${line}: ${code}: ${message}`,
+    )
     .join("\n");
 }
 
@@ -130,18 +165,29 @@ async function formatRepositoryUnlocked(
   }
 
   const selectedPath =
-    options.path === undefined ? undefined : normalizedRelativePath(root, options.path);
+    options.path === undefined
+      ? undefined
+      : normalizedRelativePath(root, options.path);
   const selected =
     selectedPath === undefined || selectedPath === ""
       ? candidates
       : candidates.filter(({ path }) => path === selectedPath);
   if (selectedPath && selected.length === 0) {
-    throw new Error(`No workflow artifact can be formatted at ${selectedPath}.`);
+    throw new Error(
+      `No workflow artifact can be formatted at ${selectedPath}.`,
+    );
   }
 
   const changes: FileChange[] = selected.flatMap((candidate) =>
-    candidate.formatted !== undefined && candidate.formatted !== candidate.source
-      ? [{ path: candidate.path, expected: candidate.source, content: candidate.formatted }]
+    candidate.formatted !== undefined &&
+    candidate.formatted !== candidate.source
+      ? [
+          {
+            path: candidate.path,
+            expected: candidate.source,
+            content: candidate.formatted,
+          },
+        ]
       : [],
   );
   const files = changes.map(({ path }) => path);
@@ -161,7 +207,8 @@ async function formatRepositoryUnlocked(
   const mutablePaths = new Set(changes.map(({ path }) => path));
   const transaction = await applyFileTransaction(root, changes, {
     ...options.transactionOptions,
-    assertReadSnapshot: () => assertRepositorySourceSnapshot(root, snapshot, mutablePaths),
+    assertReadSnapshot: () =>
+      assertRepositorySourceSnapshot(root, snapshot, mutablePaths),
   });
   return {
     files,
@@ -179,7 +226,9 @@ export function formatWorkflowRepository(
     readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
   },
 ): Promise<WorkflowFormatResult> {
-  return withRepositoryLock(rootDirectory, () => formatRepositoryUnlocked(rootDirectory, options));
+  return withRepositoryLock(rootDirectory, () =>
+    formatRepositoryUnlocked(rootDirectory, options),
+  );
 }
 
 /** Report formatter diagnostics with stable paths for the CLI error stream. */

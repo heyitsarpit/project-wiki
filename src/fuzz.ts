@@ -60,12 +60,42 @@ export interface FuzzBoundaryDefinition {
 }
 
 export const FUZZ_BOUNDARIES: readonly FuzzBoundaryDefinition[] = [
-  { id: "syntax-multiline", kind: "memory", routineCases: 64, extendedCases: 1_000 },
-  { id: "schema-diagnostics", kind: "memory", routineCases: 64, extendedCases: 1_000 },
-  { id: "reference-graph", kind: "memory", routineCases: 64, extendedCases: 1_000 },
-  { id: "cli-argv-path", kind: "temporary", routineCases: 4, extendedCases: 128 },
-  { id: "repository-lock", kind: "temporary", routineCases: 4, extendedCases: 128 },
-  { id: "transaction-fault", kind: "temporary", routineCases: 4, extendedCases: 128 },
+  {
+    id: "syntax-multiline",
+    kind: "memory",
+    routineCases: 64,
+    extendedCases: 1_000,
+  },
+  {
+    id: "schema-diagnostics",
+    kind: "memory",
+    routineCases: 64,
+    extendedCases: 1_000,
+  },
+  {
+    id: "reference-graph",
+    kind: "memory",
+    routineCases: 64,
+    extendedCases: 1_000,
+  },
+  {
+    id: "cli-argv-path",
+    kind: "temporary",
+    routineCases: 4,
+    extendedCases: 128,
+  },
+  {
+    id: "repository-lock",
+    kind: "temporary",
+    routineCases: 4,
+    extendedCases: 128,
+  },
+  {
+    id: "transaction-fault",
+    kind: "temporary",
+    routineCases: 4,
+    extendedCases: 128,
+  },
 ];
 
 export const ROUTINE_SEEDS = [1, 24_301, 12_648_430] as const;
@@ -110,7 +140,11 @@ export function createCaseRandom(
   return {
     nextUint,
     int(maxExclusive) {
-      if (!Number.isInteger(maxExclusive) || maxExclusive < 1 || maxExclusive > 0x1_0000_0000) {
+      if (
+        !Number.isInteger(maxExclusive) ||
+        maxExclusive < 1 ||
+        maxExclusive > 0x1_0000_0000
+      ) {
         throw new RangeError(`Invalid fuzz random bound: ${maxExclusive}`);
       }
       return nextUint() % maxExclusive;
@@ -119,7 +153,8 @@ export function createCaseRandom(
       return (nextUint() & 1) === 1;
     },
     pick<T>(items: readonly T[]): T {
-      if (!items.length) throw new RangeError("Cannot choose from an empty fuzz collection.");
+      if (!items.length)
+        throw new RangeError("Cannot choose from an empty fuzz collection.");
       return items[nextUint() % items.length]!;
     },
   };
@@ -155,31 +190,42 @@ export function parseFuzzArguments(args: readonly string[]): FuzzCommand {
   const values = new Map<string, string>();
   for (const argument of args) {
     if (argument === "--extended") {
-      if (extended) throw new FuzzUsageError("--extended may be specified once.");
+      if (extended)
+        throw new FuzzUsageError("--extended may be specified once.");
       extended = true;
       continue;
     }
     const match = /^--(seed|boundary|case)=([^=]+)$/.exec(argument);
-    if (!match) throw new FuzzUsageError(`Unknown or malformed fuzz argument: ${argument}`);
+    if (!match)
+      throw new FuzzUsageError(
+        `Unknown or malformed fuzz argument: ${argument}`,
+      );
     const [, key, value] = match;
-    if (seen.has(key!)) throw new FuzzUsageError(`--${key} may be specified once.`);
+    if (seen.has(key!))
+      throw new FuzzUsageError(`--${key} may be specified once.`);
     seen.add(key!);
     values.set(key!, value!);
   }
 
   if (extended) {
     if (values.size)
-      throw new FuzzUsageError("--extended cannot be combined with single-case replay.");
+      throw new FuzzUsageError(
+        "--extended cannot be combined with single-case replay.",
+      );
     return { mode: "profile", profile: "extended" };
   }
   if (values.size !== 3) {
-    throw new FuzzUsageError("Single-case replay requires --seed, --boundary, and --case.");
+    throw new FuzzUsageError(
+      "Single-case replay requires --seed, --boundary, and --case.",
+    );
   }
 
   const seedText = values.get("seed")!;
   const caseText = values.get("case")!;
   if (!/^[1-9]\d*$/.test(seedText) || !/^(?:0|[1-9]\d*)$/.test(caseText)) {
-    throw new FuzzUsageError("Seed and case index must be unsigned decimal integers.");
+    throw new FuzzUsageError(
+      "Seed and case index must be unsigned decimal integers.",
+    );
   }
   const seed = Number(seedText);
   const caseIndex = Number(caseText);
@@ -192,7 +238,9 @@ export function parseFuzzArguments(args: readonly string[]): FuzzCommand {
 
   const boundary = boundaryById(values.get("boundary")!);
   if (!boundary) {
-    throw new FuzzUsageError(`Boundary is not implemented: ${values.get("boundary")}`);
+    throw new FuzzUsageError(
+      `Boundary is not implemented: ${values.get("boundary")}`,
+    );
   }
   if (caseIndex >= boundary.extendedCases) {
     throw new FuzzUsageError(
@@ -213,7 +261,9 @@ interface FuzzCaseContext {
     stillFails?: (candidate: string) => boolean | Promise<boolean>,
   ): void;
   getInput(): string | undefined;
-  getShrinkVerifier(): ((candidate: string) => boolean | Promise<boolean>) | undefined;
+  getShrinkVerifier():
+    | ((candidate: string) => boolean | Promise<boolean>)
+    | undefined;
 }
 
 function makeContext(
@@ -223,7 +273,9 @@ function makeContext(
   sandboxRoot?: string,
 ): FuzzCaseContext {
   let input: string | undefined;
-  let shrinkVerifier: ((candidate: string) => boolean | Promise<boolean>) | undefined;
+  let shrinkVerifier:
+    | ((candidate: string) => boolean | Promise<boolean>)
+    | undefined;
   return {
     seed,
     boundary,
@@ -231,8 +283,10 @@ function makeContext(
     random: createCaseRandom(seed, boundary, caseIndex),
     ...(sandboxRoot !== undefined ? { sandboxRoot } : {}),
     captureInput(value, stillFails) {
-      const encoded = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-      if (encoded === undefined) throw new TypeError("Fuzz input must serialize to text.");
+      const encoded =
+        typeof value === "string" ? value : JSON.stringify(value, null, 2);
+      if (encoded === undefined)
+        throw new TypeError("Fuzz input must serialize to text.");
       const bytes = Buffer.byteLength(encoded, "utf8");
       if (bytes > MAX_CASE_INPUT_BYTES) {
         throw new RangeError(
@@ -256,7 +310,8 @@ function encodedCandidate(value: unknown): string {
 }
 
 function recordValue(input: unknown): Record<string, unknown> | undefined {
-  if (typeof input !== "object" || input === null || Array.isArray(input)) return undefined;
+  if (typeof input !== "object" || input === null || Array.isArray(input))
+    return undefined;
   return input as Record<string, unknown>;
 }
 
@@ -265,17 +320,28 @@ function transactionScenarioWithChanges(
   changes: readonly FileChange[],
 ): Record<string, unknown> {
   const expectedBefore = Object.fromEntries(
-    changes.flatMap((change) => (change.expected === null ? [] : [[change.path, change.expected]])),
+    changes.flatMap((change) =>
+      change.expected === null ? [] : [[change.path, change.expected]],
+    ),
   );
   const expectedAfter = Object.fromEntries(
-    changes.flatMap((change) => (change.content === null ? [] : [[change.path, change.content]])),
+    changes.flatMap((change) =>
+      change.content === null ? [] : [[change.path, change.content]],
+    ),
   );
   const expectedActions = changes
     .map((change) => ({
       path: change.path,
-      action: change.content === null ? "delete" : change.expected === null ? "create" : "update",
+      action:
+        change.content === null
+          ? "delete"
+          : change.expected === null
+            ? "create"
+            : "update",
     }))
-    .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+    .sort((left, right) =>
+      left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+    );
   return { ...record, changes, expectedBefore, expectedAfter, expectedActions };
 }
 
@@ -303,7 +369,10 @@ function schemaDiagnosticPath(message: string): string {
   return match?.[1] ?? "<missing-schema-path>";
 }
 
-function schemaScenarioForCase(random: CaseRandom, caseIndex: number): WorkflowSchemaScenario {
+function schemaScenarioForCase(
+  random: CaseRandom,
+  caseIndex: number,
+): WorkflowSchemaScenario {
   const mode = caseIndex % 6;
   const id = `${mode < 2 ? "Plan" : mode < 4 ? "Epic" : "Task"}${random.int(100_000)}`;
   const invalid = mode % 2 === 1;
@@ -323,9 +392,18 @@ function schemaScenarioForCase(random: CaseRandom, caseIndex: number): WorkflowS
         title,
         status: "active",
         goal: `First paragraph ${randomWord(random)}.\n\nSecond paragraph ${randomWord(random)}.`,
-        outcomes: [{ id: "O1", title: `Outcome ${randomWord(random)}`, line: 11 }],
+        outcomes: [
+          { id: "O1", title: `Outcome ${randomWord(random)}`, line: 11 },
+        ],
         decisions: invalid
-          ? [{ id: "D1", title: "Decision", description: 42, line: invalidLine }]
+          ? [
+              {
+                id: "D1",
+                title: "Decision",
+                description: 42,
+                line: invalidLine,
+              },
+            ]
           : [{ id: "D1", title: `Decision ${randomWord(random)}`, line: 13 }],
         constraints: [],
         questions: [],
@@ -423,7 +501,9 @@ function schemaScenarioForCase(random: CaseRandom, caseIndex: number): WorkflowS
           comments: [
             {
               timestamp: "2026-09-27",
-              text: invalid ? 0 : `Progress ${randomWord(random)}.\n\nNext paragraph.`,
+              text: invalid
+                ? 0
+                : `Progress ${randomWord(random)}.\n\nNext paragraph.`,
               line: commentLine,
             },
           ],
@@ -447,7 +527,9 @@ function schemaScenarioForCase(random: CaseRandom, caseIndex: number): WorkflowS
   };
 }
 
-function minimalSchemaScenario(scenario: WorkflowSchemaScenario): WorkflowSchemaScenario {
+function minimalSchemaScenario(
+  scenario: WorkflowSchemaScenario,
+): WorkflowSchemaScenario {
   const invalid = !scenario.expected.admitted;
   const line = scenario.expected.diagnostics[0]?.line ?? 2;
   const path = scenario.expected.diagnostics[0]?.path;
@@ -488,7 +570,15 @@ function minimalSchemaScenario(scenario: WorkflowSchemaScenario): WorkflowSchema
         status: "active",
         blockedBy:
           invalid && path === "model.blockedBy[0].taskId"
-            ? [{ kind: "task", epicId: "E", taskId: 0, value: "@task.E.T1", line }]
+            ? [
+                {
+                  kind: "task",
+                  epicId: "E",
+                  taskId: 0,
+                  value: "@task.E.T1",
+                  line,
+                },
+              ]
             : [],
         derivesFrom: [],
       },
@@ -531,11 +621,23 @@ function assertWorkflowSchemaScenario(scenario: WorkflowSchemaScenario): void {
   const decode = () => {
     switch (scenario.kind) {
       case "plan":
-        return decodeWorkflowModelProjection("plan", scenario.projection, scenario.filePath);
+        return decodeWorkflowModelProjection(
+          "plan",
+          scenario.projection,
+          scenario.filePath,
+        );
       case "epic":
-        return decodeWorkflowModelProjection("epic", scenario.projection, scenario.filePath);
+        return decodeWorkflowModelProjection(
+          "epic",
+          scenario.projection,
+          scenario.filePath,
+        );
       case "phase-tasks":
-        return decodeWorkflowModelProjection("phase-tasks", scenario.projection, scenario.filePath);
+        return decodeWorkflowModelProjection(
+          "phase-tasks",
+          scenario.projection,
+          scenario.filePath,
+        );
     }
   };
   const result = decode();
@@ -569,7 +671,9 @@ function workflowSchemaScenarioStillFails(candidate: string): boolean {
     return false;
   }
   if (
-    (value.kind !== "plan" && value.kind !== "epic" && value.kind !== "phase-tasks") ||
+    (value.kind !== "plan" &&
+      value.kind !== "epic" &&
+      value.kind !== "phase-tasks") ||
     typeof value.filePath !== "string" ||
     !value.expected ||
     typeof value.expected !== "object" ||
@@ -592,19 +696,28 @@ interface RepositoryLockScenario {
   readonly useAlias: boolean;
 }
 
-function deferred<T>(): { readonly promise: Promise<T>; resolve(value: T): void } {
+function deferred<T>(): {
+  readonly promise: Promise<T>;
+  resolve(value: T): void;
+} {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => (resolve = done));
   return { promise, resolve };
 }
 
-async function awaitLockBarrier<T>(promise: Promise<T>, label: string): Promise<T> {
+async function awaitLockBarrier<T>(
+  promise: Promise<T>,
+  label: string,
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       promise,
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`Lock barrier did not fire: ${label}`)), 2_000);
+        timer = setTimeout(
+          () => reject(new Error(`Lock barrier did not fire: ${label}`)),
+          2_000,
+        );
       }),
     ]);
   } finally {
@@ -616,7 +729,11 @@ async function assertRepositoryLockScenario(
   scenario: RepositoryLockScenario,
   sandboxRoot: string,
 ): Promise<void> {
-  if (!Number.isInteger(scenario.mode) || scenario.mode < 0 || scenario.mode > 3) {
+  if (
+    !Number.isInteger(scenario.mode) ||
+    scenario.mode < 0 ||
+    scenario.mode > 3
+  ) {
     throw new TypeError("Invalid repository-lock fuzz mode.");
   }
   const caseRoot = join(sandboxRoot, "repository-lock-case");
@@ -671,7 +788,11 @@ async function assertRepositoryLockScenario(
       ]),
       "queued writer contention or unexpected entry",
     );
-    assert.equal(observed, "contended", "the second writer must encounter the held OS lock");
+    assert.equal(
+      observed,
+      "contended",
+      "the second writer must encounter the held OS lock",
+    );
     assert.equal(events.includes("second:start"), false);
 
     if (scenario.mode !== 0) {
@@ -692,7 +813,10 @@ async function assertRepositoryLockScenario(
         assert.equal(firstOutcome.ok, false);
         if (!firstOutcome.ok) {
           assert.ok(firstOutcome.error instanceof Error);
-          assert.match(firstOutcome.error.message, /fuzz injected protected-operation failure/);
+          assert.match(
+            firstOutcome.error.message,
+            /fuzz injected protected-operation failure/,
+          );
         }
       } else {
         assert.deepEqual(firstOutcome, { ok: true });
@@ -702,20 +826,38 @@ async function assertRepositoryLockScenario(
         events.push("third:end");
       });
       const firstTerminal = scenario.mode === 2 ? "first:throw" : "first:end";
-      assert.deepEqual(events, ["first:start", firstTerminal, "third:start", "third:end"]);
+      assert.deepEqual(events, [
+        "first:start",
+        firstTerminal,
+        "third:start",
+        "third:end",
+      ]);
     } else {
       releaseFirst.resolve(undefined);
       assert.deepEqual(await firstResult, { ok: true });
       await second;
-      assert.deepEqual(events, ["first:start", "first:end", "second:start", "second:end"]);
+      assert.deepEqual(events, [
+        "first:start",
+        "first:end",
+        "second:start",
+        "second:end",
+      ]);
     }
 
     const stateHome = process.env.XDG_STATE_HOME;
     assert.ok(stateHome);
     const lockDirectory = join(stateHome, "workflow", "locks");
     const lockFiles = await readdir(lockDirectory);
-    assert.equal(lockFiles.length, 1, "a symlink alias must resolve to the same lock identity");
-    assert.deepEqual(await readdir(root), [], "lock files stay outside the repository");
+    assert.equal(
+      lockFiles.length,
+      1,
+      "a symlink alias must resolve to the same lock identity",
+    );
+    assert.deepEqual(
+      await readdir(root),
+      [],
+      "lock files stay outside the repository",
+    );
   } finally {
     releaseFirst.resolve(undefined);
     if (second) await Promise.allSettled([second]);
@@ -749,7 +891,10 @@ function repositoryLockScenarioStillFails(
 }
 
 /** Return stable, smaller boundary-shaped inputs to make a failing case easier to inspect. */
-export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readonly string[] {
+export function shrinkFuzzInput(
+  boundary: FuzzBoundaryId,
+  input: string,
+): readonly string[] {
   const candidates: string[] = [];
   const add = (value: unknown): void => {
     const encoded = encodedCandidate(value);
@@ -766,9 +911,14 @@ export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readon
   }
   const record = recordValue(parsed);
   if (boundary === "syntax-multiline") {
-    const source = record && typeof record.source === "string" ? record.source : input;
+    const source =
+      record && typeof record.source === "string" ? record.source : input;
     const lines = source.split(/\r?\n/);
-    if (record && typeof record.goal === "string" && Number.isInteger(record.mode)) {
+    if (
+      record &&
+      typeof record.goal === "string" &&
+      Number.isInteger(record.mode)
+    ) {
       const goalStart = lines.findIndex((line) => line === "    goal");
       const goalEnd =
         goalStart < 0
@@ -782,12 +932,18 @@ export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readon
             );
       if (goalStart >= 0 && goalEnd > goalStart + 2) {
         const originalGoalLines = lines.slice(goalStart + 1, goalEnd);
-        const paragraphEnd = originalGoalLines.findIndex((line) => line.trim() === "");
+        const paragraphEnd = originalGoalLines.findIndex(
+          (line) => line.trim() === "",
+        );
         const keepCount =
-          paragraphEnd > 0 ? paragraphEnd : Math.max(2, Math.ceil(originalGoalLines.length / 2));
+          paragraphEnd > 0
+            ? paragraphEnd
+            : Math.max(2, Math.ceil(originalGoalLines.length / 2));
         const reducedLines = originalGoalLines.slice(0, keepCount);
         const reducedGoal = reducedLines
-          .map((line) => (line.trim() === "" ? "" : line.slice("        ".length)))
+          .map((line) =>
+            line.trim() === "" ? "" : line.slice("        ".length),
+          )
           .join("\n");
         const reducedSource = [
           ...lines.slice(0, goalStart + 1),
@@ -799,7 +955,9 @@ export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readon
     } else if (lines.length > 2) {
       for (const reducedSource of [
         lines.slice(0, Math.max(2, Math.ceil(lines.length / 2))).join("\n"),
-        lines.filter((line, index) => index < 4 || line.trim() === "").join("\n"),
+        lines
+          .filter((line, index) => index < 4 || line.trim() === "")
+          .join("\n"),
       ]) {
         if (record) add({ ...record, source: reducedSource });
         else add(reducedSource);
@@ -818,13 +976,20 @@ export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readon
         typeof record.useAlias === "boolean" &&
         typeof record.kind === "string"
       ) {
-        add({ kind: "repository-lock", mode: record.mode, useAlias: record.useAlias });
+        add({
+          kind: "repository-lock",
+          mode: record.mode,
+          useAlias: record.useAlias,
+        });
       }
     } else if (boundary === "reference-graph") {
       if (record.kind === "valid-random" && Array.isArray(record.tasks)) {
         const tasks = record.tasks as GeneratedTask[];
         if (tasks.length > 1) {
-          const reducedTasks = tasks.slice(0, Math.max(1, Math.ceil(tasks.length / 2)));
+          const reducedTasks = tasks.slice(
+            0,
+            Math.max(1, Math.ceil(tasks.length / 2)),
+          );
           const taskLines = reducedTasks.flatMap(taskStatusLines);
           const phaseSource = [
             "phase P1",
@@ -846,40 +1011,48 @@ export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readon
           source
             .replace(/^    title .*$/gm, "    title X")
             .replace(/^            title .*$/gm, "            title X");
-        if (record.kind === "invalid-phase" && typeof record.phase === "string") {
+        if (
+          record.kind === "invalid-phase" &&
+          typeof record.phase === "string"
+        ) {
           add({ ...record, phase: shortenTitle(record.phase) });
         }
         if (Array.isArray(record.epics)) {
           add({
             ...record,
-            epics: (record.epics as readonly Record<string, unknown>[]).map((epic) =>
-              typeof epic.source === "string"
-                ? { ...epic, source: shortenTitle(epic.source) }
-                : epic,
+            epics: (record.epics as readonly Record<string, unknown>[]).map(
+              (epic) =>
+                typeof epic.source === "string"
+                  ? { ...epic, source: shortenTitle(epic.source) }
+                  : epic,
             ),
           });
         }
         if (Array.isArray(record.phases)) {
           add({
             ...record,
-            phases: (record.phases as readonly Record<string, unknown>[]).map((phase) =>
-              typeof phase.source === "string"
-                ? { ...phase, source: shortenTitle(phase.source) }
-                : phase,
+            phases: (record.phases as readonly Record<string, unknown>[]).map(
+              (phase) =>
+                typeof phase.source === "string"
+                  ? { ...phase, source: shortenTitle(phase.source) }
+                  : phase,
             ),
           });
         }
         if (Array.isArray(record.phases)) {
           for (let index = 0; index < record.phases.length; index += 1) {
             const phaseRecord = recordValue(record.phases[index]);
-            if (!phaseRecord || typeof phaseRecord.source !== "string") continue;
+            if (!phaseRecord || typeof phaseRecord.source !== "string")
+              continue;
             if (record.kind === "valid-random") continue;
             const shortened = shortenTitle(phaseRecord.source);
             if (shortened !== phaseRecord.source) {
               add({
                 ...record,
                 phases: record.phases.map((item, phaseIndex) =>
-                  phaseIndex === index ? { ...phaseRecord, source: shortened } : item,
+                  phaseIndex === index
+                    ? { ...phaseRecord, source: shortened }
+                    : item,
                 ),
               });
             }
@@ -890,14 +1063,21 @@ export function shrinkFuzzInput(boundary: FuzzBoundaryId, input: string): readon
       const args = record.args;
       if (Array.isArray(args)) {
         if (args.length > 2) {
-          add({ ...record, args: args.slice(0, Math.max(2, Math.ceil(args.length / 2))) });
+          add({
+            ...record,
+            args: args.slice(0, Math.max(2, Math.ceil(args.length / 2))),
+          });
         }
-        if (args.length > 1) add({ ...record, args: args.slice(0, args.length - 1) });
+        if (args.length > 1)
+          add({ ...record, args: args.slice(0, args.length - 1) });
       }
     } else {
       const changes = record.changes;
       if (Array.isArray(changes) && changes.length > 1) {
-        if (record.failure === null && [1, 2, 3].includes(Number(record.mode))) {
+        if (
+          record.failure === null &&
+          [1, 2, 3].includes(Number(record.mode))
+        ) {
           const reduced = changes.slice(
             0,
             Math.max(1, Math.ceil(changes.length / 2)),
@@ -1008,7 +1188,12 @@ export async function captureFuzzFailure(
     }
   } catch (error) {
     if (
-      !(typeof error === "object" && error !== null && "code" in error && error.code === "EEXIST")
+      !(
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "EEXIST"
+      )
     ) {
       captureError = error instanceof Error ? error.message : String(error);
     }
@@ -1026,10 +1211,15 @@ export async function captureFuzzFailure(
       "Full generated input:",
       input,
       `Cause: ${causeMessage}`,
-      ...(minimized.input !== input ? ["Verified minimized failing input:", minimized.input] : []),
+      ...(minimized.input !== input
+        ? ["Verified minimized failing input:", minimized.input]
+        : []),
       status,
       ...(fixture.verifiedShrinkCandidates.length
-        ? ["Verified deterministic shrink reductions:", ...fixture.verifiedShrinkCandidates]
+        ? [
+            "Verified deterministic shrink reductions:",
+            ...fixture.verifiedShrinkCandidates,
+          ]
         : []),
       ...(originalStack ? [originalStack] : []),
     ].join("\n"),
@@ -1044,13 +1234,24 @@ export async function captureFuzzFailure(
   };
 }
 
-async function wrapCaseFailure(context: FuzzCaseContext, cause: unknown): Promise<Error> {
+async function wrapCaseFailure(
+  context: FuzzCaseContext,
+  cause: unknown,
+): Promise<Error> {
   const result = await captureFuzzFailure({
     identity: context,
     input: context.getInput() ?? "(input generation failed before capture)",
     cause,
-    fixtureDirectory: join(process.cwd(), "test", "fixtures", "fuzz", context.boundary),
-    ...(context.getShrinkVerifier() ? { stillFails: context.getShrinkVerifier() } : {}),
+    fixtureDirectory: join(
+      process.cwd(),
+      "test",
+      "fixtures",
+      "fuzz",
+      context.boundary,
+    ),
+    ...(context.getShrinkVerifier()
+      ? { stillFails: context.getShrinkVerifier() }
+      : {}),
   });
   return result.error;
 }
@@ -1083,11 +1284,15 @@ function boundedParagraphs(random: CaseRandom): readonly string[] {
       paragraph === 0
         ? 2 + random.int(MAX_GENERATED_COLLECTION - 1)
         : 1 + random.int(MAX_GENERATED_COLLECTION);
-    paragraphs.push(Array.from({ length: lines }, () => randomWord(random)).join("\n"));
+    paragraphs.push(
+      Array.from({ length: lines }, () => randomWord(random)).join("\n"),
+    );
   }
   const byteLength = Buffer.byteLength(paragraphs.join("\n\n"), "utf8");
   if (byteLength > MAX_GENERATED_TEXT_BYTES) {
-    throw new RangeError(`Generated multiline text exceeded ${MAX_GENERATED_TEXT_BYTES} bytes.`);
+    throw new RangeError(
+      `Generated multiline text exceeded ${MAX_GENERATED_TEXT_BYTES} bytes.`,
+    );
   }
   return paragraphs;
 }
@@ -1104,13 +1309,19 @@ function assertSyntaxScenario(scenario: SyntaxMultilineScenario): void {
   const path = "workflow/plans/FuzzPlan.plan";
   const parsed = parsePlan(source, path);
   const expectedCodes =
-    mode === 2 ? ["UNKNOWN_PLAN_FIELD"] : mode === 3 ? ["DUPLICATE_PLAN_FIELD"] : [];
+    mode === 2
+      ? ["UNKNOWN_PLAN_FIELD"]
+      : mode === 3
+        ? ["DUPLICATE_PLAN_FIELD"]
+        : [];
   assert.deepEqual(
     parsed.diagnostics.map(({ code }) => code),
     expectedCodes,
   );
   if (expectedCodes.length) {
-    assert.throws(() => formatPlan(source, path), { name: "WorkflowArtifactFormatError" });
+    assert.throws(() => formatPlan(source, path), {
+      name: "WorkflowArtifactFormatError",
+    });
   } else {
     assert.equal(parsed.model.goal, goal);
     assert.equal(
@@ -1176,7 +1387,9 @@ function syntaxMultilineCase(context: FuzzCaseContext): void {
     "        Q1 A generated question",
     "            Record the answer in a later decision.",
     ...(mode === 2
-      ? [`    unknown_${randomWord(context.random).replaceAll(/[^A-Za-z0-9_-]/g, "_")} value`]
+      ? [
+          `    unknown_${randomWord(context.random).replaceAll(/[^A-Za-z0-9_-]/g, "_")} value`,
+        ]
       : []),
     ...(mode === 3 ? ["    title Duplicate title field"] : []),
     "",
@@ -1191,7 +1404,9 @@ function syntaxMultilineCase(context: FuzzCaseContext): void {
 function schemaDiagnosticsCase(context: FuzzCaseContext): void {
   const scenario = schemaScenarioForCase(context.random, context.caseIndex);
   context.captureInput(scenario, workflowSchemaScenarioStillFails);
-  assert.ok(Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES);
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES,
+  );
   assertWorkflowSchemaScenario(scenario);
 }
 
@@ -1205,14 +1420,29 @@ export interface GeneratedTask {
 }
 
 const ORDERED_TASK_IDS = ["T1", "T1A", "T1A1A2B", "T2", "T10", "T11"] as const;
-const STATUSES = ["open", "in_progress", "review", "done", "tombstone"] as const;
+const STATUSES = [
+  "open",
+  "in_progress",
+  "review",
+  "done",
+  "tombstone",
+] as const;
 const PRIORITIES = ["max", "high", "medium", "low"] as const;
-const DEFER_DATES = [undefined, "2026-09-25", "2026-09-26", "2026-09-27"] as const;
+const DEFER_DATES = [
+  undefined,
+  "2026-09-25",
+  "2026-09-26",
+  "2026-09-27",
+] as const;
 
 function compareNaturalTaskIds(left: string, right: string): number {
   const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
   const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
-  for (let index = 0; index < Math.min(leftSegments.length, rightSegments.length); index += 1) {
+  for (
+    let index = 0;
+    index < Math.min(leftSegments.length, rightSegments.length);
+    index += 1
+  ) {
     const leftSegment = leftSegments[index]!;
     const rightSegment = rightSegments[index]!;
     const leftNumeric = /^\d+$/.test(leftSegment);
@@ -1223,16 +1453,24 @@ function compareNaturalTaskIds(left: string, right: string): number {
       const normalizedRight = rightSegment.replace(/^0+(?=\d)/, "");
       comparison =
         normalizedLeft.length - normalizedRight.length ||
-        (normalizedLeft < normalizedRight ? -1 : normalizedLeft > normalizedRight ? 1 : 0);
+        (normalizedLeft < normalizedRight
+          ? -1
+          : normalizedLeft > normalizedRight
+            ? 1
+            : 0);
     } else {
-      comparison = leftSegment < rightSegment ? -1 : leftSegment > rightSegment ? 1 : 0;
+      comparison =
+        leftSegment < rightSegment ? -1 : leftSegment > rightSegment ? 1 : 0;
     }
     if (comparison !== 0) return comparison;
   }
   return leftSegments.length - rightSegments.length;
 }
 
-function shuffledTasks(random: CaseRandom, tasks: readonly GeneratedTask[]): GeneratedTask[] {
+function shuffledTasks(
+  random: CaseRandom,
+  tasks: readonly GeneratedTask[],
+): GeneratedTask[] {
   const result = tasks.slice();
   for (let index = result.length - 1; index > 0; index -= 1) {
     const swapIndex = random.int(index + 1);
@@ -1245,9 +1483,13 @@ function generateTasks(random: CaseRandom): GeneratedTask[] {
   const count = 1 + random.int(ORDERED_TASK_IDS.length);
   const tasks: GeneratedTask[] = [];
   for (let index = 0; index < count; index += 1) {
-    const parentIndex = index > 0 && random.int(4) !== 0 ? random.int(index) : undefined;
+    const parentIndex =
+      index > 0 && random.int(4) !== 0 ? random.int(index) : undefined;
     const blockerCount = index === 0 ? 0 : random.int(Math.min(index, 2) + 1);
-    const candidates = Array.from({ length: index }, (_, candidate) => candidate);
+    const candidates = Array.from(
+      { length: index },
+      (_, candidate) => candidate,
+    );
     const blockers: number[] = [];
     while (blockers.length < blockerCount) {
       const candidate = random.pick(candidates);
@@ -1285,14 +1527,21 @@ function taskStatusLines(task: GeneratedTask, index: number): string[] {
       : []),
     ...(task.deferUntil ? [`            defer_until ${task.deferUntil}`] : []),
     ...(task.status === "tombstone"
-      ? ["            deletion_reason", "                Deterministic fuzz tombstone"]
+      ? [
+          "            deletion_reason",
+          "                Deterministic fuzz tombstone",
+        ]
       : []),
   ];
 }
 
 function parseGraphSources(
   epicSources: readonly { readonly id: string; readonly source: string }[],
-  phaseSources: readonly { readonly epic: string; readonly id: string; readonly source: string }[],
+  phaseSources: readonly {
+    readonly epic: string;
+    readonly id: string;
+    readonly source: string;
+  }[],
 ): RepositoryDiscovery {
   const epics = epicSources.map(({ id, source }) => {
     const path = `workflow/tasks/${id}/epic.task`;
@@ -1312,7 +1561,10 @@ function parseGraphSources(
 function assertGraphScenario(scenario: Record<string, unknown>): void {
   if (scenario.kind === "invalid-phase") {
     assert.equal(typeof scenario.phase, "string");
-    const parsed = parsePhaseTasks(scenario.phase as string, "workflow/tasks/FuzzEpic/P1.task");
+    const parsed = parsePhaseTasks(
+      scenario.phase as string,
+      "workflow/tasks/FuzzEpic/P1.task",
+    );
     assert.deepEqual(
       parsed.diagnostics.map(({ code }) => code).sort(),
       (scenario.expectedDiagnosticCodes as string[]).slice().sort(),
@@ -1321,11 +1573,17 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
   }
 
   if (scenario.kind === "shared-prefix-references") {
-    const plan = scenario.plan as { readonly id: string; readonly source: string };
+    const plan = scenario.plan as {
+      readonly id: string;
+      readonly source: string;
+    };
     const planPath = `workflow/plans/${plan.id}.plan`;
     const parsedPlan = parsePlan(plan.source, planPath);
     assert.deepEqual(parsedPlan.diagnostics, []);
-    const epicSources = scenario.epics as { readonly id: string; readonly source: string }[];
+    const epicSources = scenario.epics as {
+      readonly id: string;
+      readonly source: string;
+    }[];
     const phaseSources = scenario.phases as {
       readonly epic: string;
       readonly id: string;
@@ -1367,7 +1625,10 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
     return;
   }
 
-  const epicSources = scenario.epics as { readonly id: string; readonly source: string }[];
+  const epicSources = scenario.epics as {
+    readonly id: string;
+    readonly source: string;
+  }[];
   const phaseSources = scenario.phases as {
     readonly epic: string;
     readonly id: string;
@@ -1388,7 +1649,10 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
     const tasks = scenario.tasks as GeneratedTask[];
     const expected = graphOracle(tasks);
     assert.deepEqual(scenario.expected, expected);
-    assert.equal(getNextTask(discovery, "2026-09-26")?.task.id, expected.nextTaskId);
+    assert.equal(
+      getNextTask(discovery, "2026-09-26")?.task.id,
+      expected.nextTaskId,
+    );
     assert.deepEqual(getEpicProgress(discovery, "FuzzEpic"), expected.progress);
     for (const expectedReadiness of expected.readinessByTask) {
       const actual = getTaskReadiness(
@@ -1397,7 +1661,10 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
         expectedReadiness.taskId,
         "2026-09-26",
       );
-      assert.ok(actual, `generated task ${expectedReadiness.taskId} should resolve`);
+      assert.ok(
+        actual,
+        `generated task ${expectedReadiness.taskId} should resolve`,
+      );
       assert.deepEqual(
         {
           ready: actual.ready,
@@ -1422,16 +1689,30 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
       readonly nextTaskId?: string;
       readonly progress: unknown;
     };
-    const readiness = getTaskReadiness(discovery, "FuzzEpic", "T2", "2026-09-26");
+    const readiness = getTaskReadiness(
+      discovery,
+      "FuzzEpic",
+      "T2",
+      "2026-09-26",
+    );
     assert.equal(readiness?.ready, expected.ready);
-    assert.deepEqual(readiness?.unresolvedBlockers, expected.unresolvedBlockers);
-    assert.equal(getNextTask(discovery, "2026-09-26")?.task.id, expected.nextTaskId);
+    assert.deepEqual(
+      readiness?.unresolvedBlockers,
+      expected.unresolvedBlockers,
+    );
+    assert.equal(
+      getNextTask(discovery, "2026-09-26")?.task.id,
+      expected.nextTaskId,
+    );
     assert.deepEqual(getEpicProgress(discovery, "FuzzEpic"), expected.progress);
     return;
   }
 
   if (scenario.kind === "valid-cross-epic-blocker") {
-    assert.equal(getTaskReadiness(discovery, "FuzzEpic", "T1", "2026-09-26")?.ready, true);
+    assert.equal(
+      getTaskReadiness(discovery, "FuzzEpic", "T1", "2026-09-26")?.ready,
+      true,
+    );
     assert.equal(getNextTask(discovery, "2026-09-26")?.task.id, "T1");
     return;
   }
@@ -1450,16 +1731,23 @@ function graphScenarioStillFails(candidate: string): boolean {
     if (
       typeof scenario.phase !== "string" ||
       !Array.isArray(scenario.expectedDiagnosticCodes) ||
-      !scenario.expectedDiagnosticCodes.every((code) => typeof code === "string")
+      !scenario.expectedDiagnosticCodes.every(
+        (code) => typeof code === "string",
+      )
     ) {
       return false;
     }
   } else {
-    if (!Array.isArray(scenario.epics) || !Array.isArray(scenario.phases)) return false;
+    if (!Array.isArray(scenario.epics) || !Array.isArray(scenario.phases))
+      return false;
     if (
       !scenario.epics.every((item) => {
         const epic = recordValue(item);
-        return epic !== undefined && typeof epic.id === "string" && typeof epic.source === "string";
+        return (
+          epic !== undefined &&
+          typeof epic.id === "string" &&
+          typeof epic.source === "string"
+        );
       }) ||
       !scenario.phases.every((item) => {
         const phase = recordValue(item);
@@ -1479,11 +1767,14 @@ function graphScenarioStillFails(candidate: string): boolean {
     ) {
       return false;
     }
-    if (scenario.kind === "valid-readiness" && !recordValue(scenario.expected)) return false;
+    if (scenario.kind === "valid-readiness" && !recordValue(scenario.expected))
+      return false;
     if (
       scenario.kind === "invalid-repository" &&
       (!Array.isArray(scenario.expectedDiagnosticCodes) ||
-        !scenario.expectedDiagnosticCodes.every((code) => typeof code === "string"))
+        !scenario.expectedDiagnosticCodes.every(
+          (code) => typeof code === "string",
+        ))
     ) {
       return false;
     }
@@ -1505,7 +1796,10 @@ function graphScenarioStillFails(candidate: string): boolean {
     scenario.kind !== "shared-prefix-references"
   ) {
     try {
-      const epicSources = scenario.epics as { readonly id: string; readonly source: string }[];
+      const epicSources = scenario.epics as {
+        readonly id: string;
+        readonly source: string;
+      }[];
       const phaseSources = scenario.phases as {
         readonly epic: string;
         readonly id: string;
@@ -1514,11 +1808,13 @@ function graphScenarioStillFails(candidate: string): boolean {
       if (
         epicSources.some(
           ({ id, source }) =>
-            parseEpicTask(source, `workflow/tasks/${id}/epic.task`).diagnostics.length > 0,
+            parseEpicTask(source, `workflow/tasks/${id}/epic.task`).diagnostics
+              .length > 0,
         ) ||
         phaseSources.some(
           ({ epic, id, source }) =>
-            parsePhaseTasks(source, `workflow/tasks/${epic}/${id}.task`).diagnostics.length > 0,
+            parsePhaseTasks(source, `workflow/tasks/${epic}/${id}.task`)
+              .diagnostics.length > 0,
         )
       ) {
         return false;
@@ -1552,9 +1848,13 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
   }[];
 } {
   const children = new Set(
-    tasks.flatMap((task) => (task.parentIndex === undefined ? [] : [task.parentIndex])),
+    tasks.flatMap((task) =>
+      task.parentIndex === undefined ? [] : [task.parentIndex],
+    ),
   );
-  const leafIndices = tasks.flatMap((_, index) => (children.has(index) ? [] : [index]));
+  const leafIndices = tasks.flatMap((_, index) =>
+    children.has(index) ? [] : [index],
+  );
   const statusCounts: Record<string, number> = {};
   for (const index of leafIndices) {
     const task = tasks[index]!;
@@ -1565,12 +1865,15 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
   const tombstoneLeafTasks = leafIndices.filter(
     (index) => tasks[index]!.status === "tombstone",
   ).length;
-  const nonTombstoneLeaves = leafIndices.filter((index) => tasks[index]!.status !== "tombstone");
+  const nonTombstoneLeaves = leafIndices.filter(
+    (index) => tasks[index]!.status !== "tombstone",
+  );
   const readinessByTask = tasks.map((task, index) => {
     const reasons: string[] = [];
     if (task.status !== "open") reasons.push("task-not-open");
     if (children.has(index)) reasons.push("not-leaf");
-    if (task.deferUntil && task.deferUntil > "2026-09-26") reasons.push("deferred");
+    if (task.deferUntil && task.deferUntil > "2026-09-26")
+      reasons.push("deferred");
     const effectiveBlockers = new Set<number>();
     let cursor: number | undefined = index;
     while (cursor !== undefined) {
@@ -1596,8 +1899,8 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
     .filter((_, index) => readinessByTask[index]!.ready)
     .sort(
       (left, right) =>
-        ({ max: 0, high: 1, medium: 2, low: 3 }[left.priority] ?? 4) -
-        ({ max: 0, high: 1, medium: 2, low: 3 }[right.priority] ?? 4) ||
+        (({ max: 0, high: 1, medium: 2, low: 3 })[left.priority] ?? 4) -
+          ({ max: 0, high: 1, medium: 2, low: 3 }[right.priority] ?? 4) ||
         compareNaturalTaskIds(left.id, right.id),
     );
 
@@ -1605,10 +1908,12 @@ export function graphOracle(tasks: readonly GeneratedTask[]): {
     ...(ready[0] ? { nextTaskId: ready[0].id } : {}),
     progress: {
       totalLeafTasks: nonTombstoneLeaves.length,
-      unfinishedLeafTasks: nonTombstoneLeaves.filter((index) => tasks[index]!.status !== "done")
-        .length,
-      finishedLeafTasks: nonTombstoneLeaves.filter((index) => tasks[index]!.status === "done")
-        .length,
+      unfinishedLeafTasks: nonTombstoneLeaves.filter(
+        (index) => tasks[index]!.status !== "done",
+      ).length,
+      finishedLeafTasks: nonTombstoneLeaves.filter(
+        (index) => tasks[index]!.status === "done",
+      ).length,
       tombstoneLeafTasks,
       statusCounts,
     },
@@ -1625,12 +1930,19 @@ function referenceGraphCase(context: FuzzCaseContext): void {
     "",
   ].join("\n");
   const phase = (id: string, taskLines: readonly string[]) =>
-    [`phase ${id}`, `    title Generated ${id} phase`, "    tasks", ...taskLines, ""].join("\n");
+    [
+      `phase ${id}`,
+      `    title Generated ${id} phase`,
+      "    tasks",
+      ...taskLines,
+      "",
+    ].join("\n");
   if (context.caseIndex % 64 === 63) {
     const candidates = ["D1", "C1", "D2", "O1"] as const;
     const selected = new Set<string>();
     const targetCount = 2 + context.random.int(3);
-    while (selected.size < targetCount) selected.add(context.random.pick(candidates));
+    while (selected.size < targetCount)
+      selected.add(context.random.pick(candidates));
     const targetIds = [...selected];
     const targets = targetIds.map((id) => `@plan.FuzzPlan.${id}`);
     const planSource = [
@@ -1664,7 +1976,11 @@ function referenceGraphCase(context: FuzzCaseContext): void {
         {
           epic: "FuzzEpic",
           id: "P1",
-          source: taskPhase("P1", "T1", `@plan.FuzzPlan.{${targetIds.join(",")}}`),
+          source: taskPhase(
+            "P1",
+            "T1",
+            `@plan.FuzzPlan.{${targetIds.join(",")}}`,
+          ),
         },
         {
           epic: "FuzzEpic",
@@ -1680,8 +1996,14 @@ function referenceGraphCase(context: FuzzCaseContext): void {
   }
   if (mode <= 1) {
     if (mode === 1) {
-      const parentBlockerStatus = context.random.pick(["done", "in_progress"] as const);
-      const epicBlockerStatus = context.random.pick(["done", "in_progress"] as const);
+      const parentBlockerStatus = context.random.pick([
+        "done",
+        "in_progress",
+      ] as const);
+      const epicBlockerStatus = context.random.pick([
+        "done",
+        "in_progress",
+      ] as const);
       const blockedEpicSource = [
         "epic FuzzEpic",
         "    title Generated graph Epic",
@@ -1724,12 +2046,16 @@ function referenceGraphCase(context: FuzzCaseContext): void {
         `            priority ${tiePriority}`,
         "            parent [@task.FuzzEpic.T1]",
       ]);
-      const expectedReady = parentBlockerStatus === "done" && epicBlockerStatus === "done";
+      const expectedReady =
+        parentBlockerStatus === "done" && epicBlockerStatus === "done";
       const unresolvedBlockers = [
         ...(parentBlockerStatus === "done" ? [] : ["@task.FuzzEpic.T3"]),
         ...(epicBlockerStatus === "done" ? [] : ["@task.Blockers.T4"]),
       ];
-      const statusCounts: Record<string, number> = { open: 2, [parentBlockerStatus]: 1 };
+      const statusCounts: Record<string, number> = {
+        open: 2,
+        [parentBlockerStatus]: 1,
+      };
       const finishedCount = parentBlockerStatus === "done" ? 1 : 0;
       const readyCandidates = [
         ...(epicBlockerStatus === "done" ? ["T10"] : []),
@@ -1762,13 +2088,19 @@ function referenceGraphCase(context: FuzzCaseContext): void {
         },
       };
       context.captureInput(scenario, graphScenarioStillFails);
-      assert.ok(Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES);
+      assert.ok(
+        Buffer.byteLength(JSON.stringify(scenario), "utf8") <=
+          MAX_CASE_INPUT_BYTES,
+      );
       assertGraphScenario(scenario);
       return;
     }
 
     const tasks = generateTasks(context.random);
-    const phaseSource = phase("P1", shuffledTasks(context.random, tasks).flatMap(taskStatusLines));
+    const phaseSource = phase(
+      "P1",
+      shuffledTasks(context.random, tasks).flatMap(taskStatusLines),
+    );
     const oracle = graphOracle(tasks);
     const scenario = {
       kind: "valid-random",
@@ -1778,7 +2110,10 @@ function referenceGraphCase(context: FuzzCaseContext): void {
       expected: oracle,
     };
     context.captureInput(scenario, graphScenarioStillFails);
-    assert.ok(Buffer.byteLength(epicSource + phaseSource, "utf8") <= MAX_GENERATED_TEXT_BYTES);
+    assert.ok(
+      Buffer.byteLength(epicSource + phaseSource, "utf8") <=
+        MAX_GENERATED_TEXT_BYTES,
+    );
     assert.ok(tasks.length <= MAX_GENERATED_COLLECTION);
     for (let index = 0; index < tasks.length; index += 1) {
       let depth = 0;
@@ -1836,9 +2171,12 @@ function referenceGraphCase(context: FuzzCaseContext): void {
     ];
     expectedCodes = ["UNRESOLVED_TASK_REFERENCE"];
   } else if (mode === 4) {
-    const betaEpicSource = ["epic Beta", "    title Other Epic", "    status active", ""].join(
-      "\n",
-    );
+    const betaEpicSource = [
+      "epic Beta",
+      "    title Other Epic",
+      "    status active",
+      "",
+    ].join("\n");
     const betaPhaseSource = phase("P1", [
       "        T9",
       "            title Satisfied cross-Epic blocker",
@@ -1931,7 +2269,10 @@ function referenceGraphCase(context: FuzzCaseContext): void {
     const scenario = {
       kind: "invalid-phase",
       phase: cardinalityAndDirection,
-      expectedDiagnosticCodes: ["TASK_PARENT_CARDINALITY", "INVALID_PLAN_REFERENCE"],
+      expectedDiagnosticCodes: [
+        "TASK_PARENT_CARDINALITY",
+        "INVALID_PLAN_REFERENCE",
+      ],
     };
     context.captureInput(scenario, graphScenarioStillFails);
     assertGraphScenario(scenario);
@@ -1940,30 +2281,44 @@ function referenceGraphCase(context: FuzzCaseContext): void {
   const scenario = {
     kind: "invalid-repository",
     epics: [{ id: "FuzzEpic", source: epicSource }],
-    phases: phaseSources.map(({ id, source }) => ({ epic: "FuzzEpic", id, source })),
+    phases: phaseSources.map(({ id, source }) => ({
+      epic: "FuzzEpic",
+      id,
+      source,
+    })),
     expectedDiagnosticCodes: expectedCodes,
   };
   context.captureInput(scenario, graphScenarioStillFails);
-  assert.ok(Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES);
+  assert.ok(
+    Buffer.byteLength(JSON.stringify(scenario), "utf8") <= MAX_CASE_INPUT_BYTES,
+  );
   assertGraphScenario(scenario);
 }
 
-async function captureWorkflowCli(
-  args: readonly string[],
-): Promise<{ readonly exitCode: number; readonly stdout: string; readonly stderr: string }> {
+async function captureWorkflowCli(args: readonly string[]): Promise<{
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
   let stdout = "";
   let stderr = "";
   const originalStdout = process.stdout.write.bind(process.stdout);
   const originalStderr = process.stderr.write.bind(process.stderr);
   process.stdout.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
-    stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-    const callback = rest.find((value): value is () => void => typeof value === "function");
+    stdout +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    const callback = rest.find(
+      (value): value is () => void => typeof value === "function",
+    );
     callback?.();
     return true;
   }) as typeof process.stdout.write;
   process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
-    stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-    const callback = rest.find((value): value is () => void => typeof value === "function");
+    stderr +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    const callback = rest.find(
+      (value): value is () => void => typeof value === "function",
+    );
     callback?.();
     return true;
   }) as typeof process.stderr.write;
@@ -2007,7 +2362,11 @@ const CLI_USAGE =
 
 function assertCliScenarioResult(
   scenario: CliArgvScenario,
-  result: { readonly exitCode: number; readonly stdout: string; readonly stderr: string },
+  result: {
+    readonly exitCode: number;
+    readonly stdout: string;
+    readonly stderr: string;
+  },
   rootAlias: string,
   invalidRoot: string,
 ): void {
@@ -2028,7 +2387,10 @@ function assertCliScenarioResult(
     });
   } else if (scenario.mode === 1) {
     assert.equal(result.stdout, "");
-    assert.equal(result.stderr, `Repository root must be a real directory: ${invalidRoot}\n`);
+    assert.equal(
+      result.stderr,
+      `Repository root must be a real directory: ${invalidRoot}\n`,
+    );
   } else {
     assert.equal(result.stdout, "");
     const diagnostic =
@@ -2065,14 +2427,18 @@ async function cliScenarioStillFails(
   ) {
     return false;
   }
-  const normalizedRootAlias = scenario.rootAlias.replaceAll("$ROOT/repo space Ω", root);
+  const normalizedRootAlias = scenario.rootAlias.replaceAll(
+    "$ROOT/repo space Ω",
+    root,
+  );
   const rootOption = scenario.args.indexOf("--root");
   const validShape =
     scenario.mode === 0
       ? scenario.args.includes("check") &&
         scenario.args.includes("--json") &&
         (scenario.args.includes(scenario.rootAlias) ||
-          (rootOption >= 0 && scenario.args[rootOption + 1] === scenario.rootAlias))
+          (rootOption >= 0 &&
+            scenario.args[rootOption + 1] === scenario.rootAlias))
       : scenario.mode === 1
         ? scenario.args[0] === "check" &&
           rootOption >= 0 &&
@@ -2080,12 +2446,15 @@ async function cliScenarioStillFails(
         : scenario.mode === 2
           ? scenario.args[0] === "check" &&
             scenario.args[1] === "--root" &&
-            (scenario.args.length === 2 || scenario.args.join(" ") === "check --root --json")
+            (scenario.args.length === 2 ||
+              scenario.args.join(" ") === "check --root --json")
           : scenario.mode === 3
-            ? scenario.args.filter((argument) => argument === "--root").length === 2 &&
+            ? scenario.args.filter((argument) => argument === "--root")
+                .length === 2 &&
               scenario.args.includes("check") &&
               scenario.args.every(
-                (argument, index) => argument !== "--root" || index + 1 < scenario.args.length,
+                (argument, index) =>
+                  argument !== "--root" || index + 1 < scenario.args.length,
               )
             : scenario.mode === 4
               ? scenario.args.length === 1
@@ -2096,8 +2465,8 @@ async function cliScenarioStillFails(
               : scenario.mode === 5
                 ? scenario.args.length === 0
                 : scenario.mode === 6
-                  ? scenario.args.filter((argument) => argument === "--json").length === 2 &&
-                    scenario.args.includes("check")
+                  ? scenario.args.filter((argument) => argument === "--json")
+                      .length === 2 && scenario.args.includes("check")
                   : scenario.mode === 7 &&
                     scenario.args[0] === "check" &&
                     scenario.args.includes(scenario.rootAlias) &&
@@ -2106,7 +2475,9 @@ async function cliScenarioStillFails(
   if (!validShape) return false;
   try {
     const args = scenario.args.map((argument) =>
-      argument.replaceAll("$ROOT/repo space Ω", root).replaceAll("$INVALID_ROOT", invalidRoot),
+      argument
+        .replaceAll("$ROOT/repo space Ω", root)
+        .replaceAll("$INVALID_ROOT", invalidRoot),
     );
     const before = await snapshotTree(root);
     const result = await captureWorkflowCli(args);
@@ -2181,11 +2552,15 @@ function transactionText(random: CaseRandom, label: string): string {
   return text;
 }
 
-export async function snapshotTree(root: string): Promise<Record<string, FuzzTreeEntrySnapshot>> {
+export async function snapshotTree(
+  root: string,
+): Promise<Record<string, FuzzTreeEntrySnapshot>> {
   const result: Record<string, FuzzTreeEntrySnapshot> = {};
   async function visit(directory: string, prefix = ""): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+    entries.sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    );
     for (const entry of entries) {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolutePath = join(directory, entry.name);
@@ -2196,7 +2571,10 @@ export async function snapshotTree(root: string): Promise<Record<string, FuzzTre
           target: await readlink(absolutePath),
         });
       } else if (metadata.isDirectory()) {
-        setTreeSnapshotEntry(result, path, { kind: "directory", mode: metadata.mode & 0o7777 });
+        setTreeSnapshotEntry(result, path, {
+          kind: "directory",
+          mode: metadata.mode & 0o7777,
+        });
         await visit(absolutePath, path);
       } else if (metadata.isFile()) {
         setTreeSnapshotEntry(result, path, {
@@ -2252,7 +2630,9 @@ export function expectedTreeAfterChanges(
       delete expected[change.path];
       continue;
     }
-    const previous = Object.hasOwn(before, change.path) ? before[change.path] : undefined;
+    const previous = Object.hasOwn(before, change.path)
+      ? before[change.path]
+      : undefined;
     assert.ok(
       !previous || previous.kind === "file",
       `transaction target ${change.path} is not a file`,
@@ -2276,8 +2656,15 @@ function assertTargetFileContents(
   contents: Readonly<Record<string, string>>,
 ): void {
   for (const [path, content] of Object.entries(contents)) {
-    assert.ok(Object.hasOwn(snapshot, path), `transaction target ${path} should be present`);
-    assert.equal(snapshot[path]?.kind, "file", `transaction target ${path} should be a file`);
+    assert.ok(
+      Object.hasOwn(snapshot, path),
+      `transaction target ${path} should be present`,
+    );
+    assert.equal(
+      snapshot[path]?.kind,
+      "file",
+      `transaction target ${path} should be a file`,
+    );
     assert.equal(
       snapshotFileContent(snapshot, path),
       content,
@@ -2327,7 +2714,10 @@ function assertTransactionRollbackTree(
   actual: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
   before: Readonly<Record<string, FuzzTreeEntrySnapshot>>,
   changes: readonly FileChange[],
-  options: { readonly conflictPath?: string; readonly incompleteRollback?: boolean } = {},
+  options: {
+    readonly conflictPath?: string;
+    readonly incompleteRollback?: boolean;
+  } = {},
 ): void {
   const expected = cloneTreeSnapshot(before);
   const exceptionalPath =
@@ -2345,7 +2735,8 @@ function assertTransactionRollbackTree(
   }
 
   const backupPaths = Object.keys(actual).filter(
-    (path) => path.startsWith(`${exceptionalPath}.codex-`) && path.endsWith(".bak"),
+    (path) =>
+      path.startsWith(`${exceptionalPath}.codex-`) && path.endsWith(".bak"),
   );
   assert.equal(
     backupPaths.length,
@@ -2356,7 +2747,10 @@ function assertTransactionRollbackTree(
   const originalEntry = Object.hasOwn(before, exceptionalPath)
     ? before[exceptionalPath]
     : undefined;
-  assert.ok(originalEntry?.kind === "file", `expected ${exceptionalPath} to have a file baseline`);
+  assert.ok(
+    originalEntry?.kind === "file",
+    `expected ${exceptionalPath} to have a file baseline`,
+  );
   setTreeSnapshotEntry(expected, backupPath, originalEntry);
 
   if (options.incompleteRollback) {
@@ -2401,10 +2795,15 @@ async function assertTransactionScenarioOutcome(
   }
 
   const stageFailureAt =
-    typeof failure.stageInstallCall === "number" ? failure.stageInstallCall : undefined;
+    typeof failure.stageInstallCall === "number"
+      ? failure.stageInstallCall
+      : undefined;
   const backupRenameFailureAt =
-    typeof failure.backupRenameCall === "number" ? failure.backupRenameCall : undefined;
-  const conflictPath = typeof failure.externalEdit === "string" ? failure.externalEdit : undefined;
+    typeof failure.backupRenameCall === "number"
+      ? failure.backupRenameCall
+      : undefined;
+  const conflictPath =
+    typeof failure.externalEdit === "string" ? failure.externalEdit : undefined;
   const incompleteRollback = failure.incompleteRollback === true;
   let stageInstallCalls = 0;
   let backupRenameCalls = 0;
@@ -2415,7 +2814,9 @@ async function assertTransactionScenarioOutcome(
       renameFile: async (from, to) => {
         backupRenameCalls += 1;
         if (backupRenameCalls === backupRenameFailureAt) {
-          throw new Error(`fuzz injected backup rename failure at ${backupRenameFailureAt}`);
+          throw new Error(
+            `fuzz injected backup rename failure at ${backupRenameFailureAt}`,
+          );
         }
         await rename(from, to);
       },
@@ -2423,7 +2824,9 @@ async function assertTransactionScenarioOutcome(
         if (from.endsWith(".tmp")) {
           stageInstallCalls += 1;
           if (stageInstallCalls === stageFailureAt) {
-            throw new Error(`fuzz injected stage link failure at ${stageFailureAt}`);
+            throw new Error(
+              `fuzz injected stage link failure at ${stageFailureAt}`,
+            );
           }
         }
         if (from.endsWith(".bak")) {
@@ -2434,7 +2837,11 @@ async function assertTransactionScenarioOutcome(
         }
         await link(from, to);
         if (conflictPath && from.endsWith(".tmp") && stageInstallCalls === 1) {
-          await writeFile(join(root, conflictPath), "fuzz external concurrent edit", "utf8");
+          await writeFile(
+            join(root, conflictPath),
+            "fuzz external concurrent edit",
+            "utf8",
+          );
         }
       },
     }),
@@ -2445,7 +2852,8 @@ async function assertTransactionScenarioOutcome(
         assert.ok(
           error.errors.some(
             (item) =>
-              item instanceof Error && /fuzz injected stage link failure/.test(item.message),
+              item instanceof Error &&
+              /fuzz injected stage link failure/.test(item.message),
           ),
         );
         if (incompleteRollback) {
@@ -2497,7 +2905,9 @@ async function transactionScenarioStillFails(
         change.path.length === 0 ||
         change.path.includes("\\") ||
         change.path.startsWith("/") ||
-        change.path.split("/").some((segment) => segment === ".." || segment === "." || !segment) ||
+        change.path
+          .split("/")
+          .some((segment) => segment === ".." || segment === "." || !segment) ||
         (change.expected !== null && typeof change.expected !== "string") ||
         (change.content !== null && typeof change.content !== "string"),
     )
@@ -2524,11 +2934,14 @@ async function transactionScenarioStillFails(
         (typeof failure.backupRenameCall !== "number" ||
           !Number.isInteger(failure.backupRenameCall) ||
           failure.backupRenameCall < 1)) ||
-      (failure.externalEdit !== undefined && typeof failure.externalEdit !== "string") ||
+      (failure.externalEdit !== undefined &&
+        typeof failure.externalEdit !== "string") ||
       (failure.incompleteRollback !== undefined &&
         typeof failure.incompleteRollback !== "boolean") ||
-      (failure.stageInstallCall === undefined && failure.backupRenameCall === undefined) ||
-      (failure.stageInstallCall !== undefined && failure.backupRenameCall !== undefined)
+      (failure.stageInstallCall === undefined &&
+        failure.backupRenameCall === undefined) ||
+      (failure.stageInstallCall !== undefined &&
+        failure.backupRenameCall !== undefined)
     ) {
       return false;
     }
@@ -2536,13 +2949,15 @@ async function transactionScenarioStillFails(
     const installs = changes.filter(({ content }) => content !== null);
     if (
       typeof failure.stageInstallCall === "number" &&
-      (failure.stageInstallCall < 1 || failure.stageInstallCall > installs.length)
+      (failure.stageInstallCall < 1 ||
+        failure.stageInstallCall > installs.length)
     ) {
       return false;
     }
     if (
       typeof failure.backupRenameCall === "number" &&
-      (failure.backupRenameCall < 1 || failure.backupRenameCall > existing.length)
+      (failure.backupRenameCall < 1 ||
+        failure.backupRenameCall > existing.length)
     ) {
       return false;
     }
@@ -2552,8 +2967,16 @@ async function transactionScenarioStillFails(
     ) {
       return false;
     }
-    if (failure.externalEdit !== undefined && failure.stageInstallCall === undefined) return false;
-    if (failure.incompleteRollback === true && failure.stageInstallCall === undefined) return false;
+    if (
+      failure.externalEdit !== undefined &&
+      failure.stageInstallCall === undefined
+    )
+      return false;
+    if (
+      failure.incompleteRollback === true &&
+      failure.stageInstallCall === undefined
+    )
+      return false;
   }
   const root = await mkdtemp(join(sandboxRoot, "counterexample-"));
   try {
@@ -2604,8 +3027,11 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
   try {
     await prepareTransactionSentinels(caseRoot);
     // The three routine seed windows span all ten operation/fault modes.
-    const routineSeedIndex = ROUTINE_SEEDS.indexOf(context.seed as (typeof ROUTINE_SEEDS)[number]);
-    const modeOffset = routineSeedIndex >= 0 ? routineSeedIndex * 4 : context.seed % 10;
+    const routineSeedIndex = ROUTINE_SEEDS.indexOf(
+      context.seed as (typeof ROUTINE_SEEDS)[number],
+    );
+    const modeOffset =
+      routineSeedIndex >= 0 ? routineSeedIndex * 4 : context.seed % 10;
     const faultMode = (context.caseIndex + modeOffset) % 10;
     const fileCount =
       faultMode === 0
@@ -2686,9 +3112,16 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
     const expectedActions = changes
       .map((change) => ({
         path: change.path,
-        action: change.content === null ? "delete" : change.expected === null ? "create" : "update",
+        action:
+          change.content === null
+            ? "delete"
+            : change.expected === null
+              ? "create"
+              : "update",
       }))
-      .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+      .sort((left, right) =>
+        left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
+      );
     const beforeTree = await snapshotTree(caseRoot);
     assertTargetFileContents(beforeTree, before);
     const scenario = {
@@ -2698,7 +3131,9 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
         stageFailureAt === undefined && backupRenameFailureAt === undefined
           ? null
           : {
-              ...(stageFailureAt !== undefined ? { stageInstallCall: stageFailureAt } : {}),
+              ...(stageFailureAt !== undefined
+                ? { stageInstallCall: stageFailureAt }
+                : {}),
               ...(backupRenameFailureAt !== undefined
                 ? { backupRenameCall: backupRenameFailureAt }
                 : {}),
@@ -2723,7 +3158,10 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
         expectedActions,
       );
       const actual = await snapshotTree(caseRoot);
-      assertCompleteTreeState(actual, expectedTreeAfterChanges(beforeTree, changes));
+      assertCompleteTreeState(
+        actual,
+        expectedTreeAfterChanges(beforeTree, changes),
+      );
       assertTargetFileContents(actual, after);
     } else {
       let stageInstallCalls = 0;
@@ -2735,7 +3173,9 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
           renameFile: async (from, to) => {
             backupRenameCalls += 1;
             if (backupRenameCalls === backupRenameFailureAt) {
-              throw new Error(`fuzz injected backup rename failure at ${backupRenameFailureAt}`);
+              throw new Error(
+                `fuzz injected backup rename failure at ${backupRenameFailureAt}`,
+              );
             }
             await rename(from, to);
           },
@@ -2743,7 +3183,9 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
             if (from.endsWith(".tmp")) {
               stageInstallCalls += 1;
               if (stageInstallCalls === stageFailureAt) {
-                throw new Error(`fuzz injected stage link failure at ${stageFailureAt}`);
+                throw new Error(
+                  `fuzz injected stage link failure at ${stageFailureAt}`,
+                );
               }
             }
             if (from.endsWith(".bak")) {
@@ -2753,7 +3195,11 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
               }
             }
             await link(from, to);
-            if (rollbackConflict && from.endsWith(".tmp") && stageInstallCalls === 1) {
+            if (
+              rollbackConflict &&
+              from.endsWith(".tmp") &&
+              stageInstallCalls === 1
+            ) {
               await writeFile(
                 join(caseRoot, conflictPath!),
                 "fuzz external concurrent edit",
@@ -2769,7 +3215,8 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
             assert.ok(
               error.errors.some(
                 (item) =>
-                  item instanceof Error && /fuzz injected stage link failure/.test(item.message),
+                  item instanceof Error &&
+                  /fuzz injected stage link failure/.test(item.message),
               ),
             );
             if (incompleteRollback) {
@@ -2796,7 +3243,9 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
 
       const actual = await snapshotTree(caseRoot);
       if (incompleteRollback) {
-        assertTransactionRollbackTree(actual, beforeTree, changes, { incompleteRollback: true });
+        assertTransactionRollbackTree(actual, beforeTree, changes, {
+          incompleteRollback: true,
+        });
       } else if (rollbackConflict) {
         assertTransactionRollbackTree(actual, beforeTree, changes, {
           conflictPath: conflictPath!,
@@ -2832,7 +3281,10 @@ const CASE_RUNNERS: Readonly<Record<FuzzBoundaryId, CaseRunner>> = {
   "transaction-fault": transactionFaultCase,
 };
 
-function profileCaseCount(boundary: FuzzBoundaryDefinition, profile: "routine" | "extended") {
+function profileCaseCount(
+  boundary: FuzzBoundaryDefinition,
+  profile: "routine" | "extended",
+) {
   return profile === "routine" ? boundary.routineCases : boundary.extendedCases;
 }
 
@@ -2840,7 +3292,9 @@ async function withBoundarySandbox<T>(
   boundary: FuzzBoundaryId,
   action: (sandboxRoot: string) => Promise<T>,
 ): Promise<T> {
-  const sandboxRoot = await mkdtemp(join(tmpdir(), `workflow-fuzz-${boundary}-`));
+  const sandboxRoot = await mkdtemp(
+    join(tmpdir(), `workflow-fuzz-${boundary}-`),
+  );
   const previousStateHome = process.env.XDG_STATE_HOME;
   try {
     if (boundary === "cli-argv-path") {
@@ -2882,11 +3336,15 @@ export interface FuzzProfileResult {
 }
 
 /** Run the registered bounded suite. Each test case is derived only from its replay tuple. */
-export async function runFuzzProfile(profile: "routine" | "extended"): Promise<FuzzProfileResult> {
+export async function runFuzzProfile(
+  profile: "routine" | "extended",
+): Promise<FuzzProfileResult> {
   let memoryCases = 0;
   let temporaryCases = 0;
   const seeds =
-    profile === "routine" ? ROUTINE_SEEDS : Array.from({ length: 64 }, (_, index) => index + 1);
+    profile === "routine"
+      ? ROUTINE_SEEDS
+      : Array.from({ length: 64 }, (_, index) => index + 1);
   for (const seed of seeds) {
     for (const boundary of FUZZ_BOUNDARIES) {
       const count = profileCaseCount(boundary, profile);
@@ -2927,7 +3385,9 @@ export async function runFuzzCommand(args: readonly string[]): Promise<number> {
   try {
     command = parseFuzzArguments(args);
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n${usage}`);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n${usage}`,
+    );
     return 2;
   }
   if (command.mode === "help") {
@@ -2948,18 +3408,25 @@ export async function runFuzzCommand(args: readonly string[]): Promise<number> {
     }
     return 0;
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
     return 1;
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
+) {
   runFuzzCommand(process.argv.slice(2))
     .then((exitCode) => {
       process.exitCode = exitCode;
     })
     .catch((error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(
+        `${error instanceof Error ? error.message : String(error)}\n`,
+      );
       process.exitCode = 1;
     });
 }

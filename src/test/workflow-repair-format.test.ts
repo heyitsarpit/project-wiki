@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +19,12 @@ function fixture(path: string): string {
 }
 
 test("format repair surfaces injected backup cleanup warnings and retains the backup", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-format-cleanup-warning-"));
-  const stateHome = await mkdtemp(join(tmpdir(), "workflow-format-cleanup-warning-state-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-format-cleanup-warning-"),
+  );
+  const stateHome = await mkdtemp(
+    join(tmpdir(), "workflow-format-cleanup-warning-state-"),
+  );
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
   t.after(async () => {
@@ -45,9 +56,17 @@ test("format repair surfaces injected backup cleanup warnings and retains the ba
     result.cleanupWarnings[0]!,
     /Committed specs\/Actor\.spec, but could not remove backup/,
   );
-  assert.notEqual(await readFile(join(targetDirectory, "Actor.spec"), "utf8"), source);
+  assert.notEqual(
+    await readFile(join(targetDirectory, "Actor.spec"), "utf8"),
+    source,
+  );
 
-  const backup = (await readdir(targetDirectory)).find((name) => name.endsWith(".bak"));
-  assert.ok(backup, "the committed update's backup remains visible for recovery");
+  const backup = (await readdir(targetDirectory)).find((name) =>
+    name.endsWith(".bak"),
+  );
+  assert.ok(
+    backup,
+    "the committed update's backup remains visible for recovery",
+  );
   assert.equal(await readFile(join(targetDirectory, backup), "utf8"), source);
 });

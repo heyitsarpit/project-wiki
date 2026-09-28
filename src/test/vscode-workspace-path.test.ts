@@ -20,7 +20,9 @@ test("nested workspace folders resolve paths from the owning spec.index", async 
   const services = {
     shared: {
       workspace: {
-        WorkspaceManager: { workspaceFolders: [{ uri: URI.file(nestedFolder) }] },
+        WorkspaceManager: {
+          workspaceFolders: [{ uri: URI.file(nestedFolder) }],
+        },
       },
     },
   } as unknown as LangiumServices;
@@ -32,7 +34,9 @@ test("nested workspace folders resolve paths from the owning spec.index", async 
 });
 
 test("nested workflow workspace folders recover the repository root when spec.index is absent", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-vscode-nested-workflow-root-"));
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-vscode-nested-workflow-root-"),
+  );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const nestedFolder = join(root, "workflow/tasks");
   await mkdir(nestedFolder, { recursive: true });
@@ -41,7 +45,9 @@ test("nested workflow workspace folders recover the repository root when spec.in
   const services = {
     shared: {
       workspace: {
-        WorkspaceManager: { workspaceFolders: [{ uri: URI.file(nestedFolder) }] },
+        WorkspaceManager: {
+          workspaceFolders: [{ uri: URI.file(nestedFolder) }],
+        },
       },
     },
   } as unknown as LangiumServices;

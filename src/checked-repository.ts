@@ -46,9 +46,16 @@ function immutableMap(
       }
       if (property === "forEach") {
         return (
-          callback: (value: unknown, key: unknown, map: Map<unknown, unknown>) => void,
+          callback: (
+            value: unknown,
+            key: unknown,
+            map: Map<unknown, unknown>,
+          ) => void,
           thisArg?: unknown,
-        ) => map.forEach((entry, key) => callback.call(thisArg, entry, key, proxy));
+        ) =>
+          map.forEach((entry, key) =>
+            callback.call(thisArg, entry, key, proxy),
+          );
       }
       if (property === "valueOf") return () => proxy;
       const member = Reflect.get(map, property, map) as unknown;
@@ -66,7 +73,10 @@ function immutableMap(
   return Object.freeze(proxy);
 }
 
-function immutableSet(value: Set<unknown>, seen: WeakMap<object, object>): Set<unknown> {
+function immutableSet(
+  value: Set<unknown>,
+  seen: WeakMap<object, object>,
+): Set<unknown> {
   const target = new Set<unknown>();
   let proxy: Set<unknown>;
   proxy = new Proxy(target, {
@@ -78,9 +88,14 @@ function immutableSet(value: Set<unknown>, seen: WeakMap<object, object>): Set<u
       }
       if (property === "forEach") {
         return (
-          callback: (value: unknown, valueAgain: unknown, set: Set<unknown>) => void,
+          callback: (
+            value: unknown,
+            valueAgain: unknown,
+            set: Set<unknown>,
+          ) => void,
           thisArg?: unknown,
-        ) => set.forEach((entry) => callback.call(thisArg, entry, entry, proxy));
+        ) =>
+          set.forEach((entry) => callback.call(thisArg, entry, entry, proxy));
       }
       if (property === "valueOf") return () => proxy;
       const member = Reflect.get(set, property, set) as unknown;
@@ -114,7 +129,9 @@ function freezeTree<T>(value: T, seen = new WeakMap<object, object>()): T {
       const original = Reflect.get(value, property);
       const frozen = freezeTree(original, seen);
       if (frozen !== original && !Reflect.set(value, property, frozen)) {
-        throw new TypeError(`Cannot freeze checked repository property ${String(property)}.`);
+        throw new TypeError(
+          `Cannot freeze checked repository property ${String(property)}.`,
+        );
       }
     }
   }
@@ -126,7 +143,10 @@ export function freezeCheckedRepositoryValue<T>(value: T): T {
   return freezeTree(value);
 }
 
-function compareDiagnostics(left: RepositoryDiagnostic, right: RepositoryDiagnostic): number {
+function compareDiagnostics(
+  left: RepositoryDiagnostic,
+  right: RepositoryDiagnostic,
+): number {
   return (
     compareRepositoryText(left.filePath, right.filePath) ||
     left.line - right.line ||
@@ -142,9 +162,10 @@ export function buildRepositoryCheckResult(
   discovery: RepositoryDiscovery,
   repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
 ): RepositoryCheckResult {
-  const diagnostics = [...validateRepository(discovery), ...repositoryDiagnostics].sort(
-    compareDiagnostics,
-  );
+  const diagnostics = [
+    ...validateRepository(discovery),
+    ...repositoryDiagnostics,
+  ].sort(compareDiagnostics);
   return { ok: diagnostics.length === 0, diagnostics };
 }
 
@@ -196,13 +217,16 @@ async function specIndexDiagnostic(
   }
 
   const currentContents = await readFile(indexPath, "utf8");
-  const expectedContents = discoveredPaths.length ? `${discoveredPaths.join("\n")}\n` : "";
+  const expectedContents = discoveredPaths.length
+    ? `${discoveredPaths.join("\n")}\n`
+    : "";
   if (currentContents !== expectedContents) {
     return {
       filePath: "spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
-      message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+      message:
+        "spec.index does not match discovered .spec paths; run workflow repair index.",
     };
   }
   return undefined;
@@ -236,12 +260,17 @@ export async function checkRepositoryWithDiscovery(
     root,
     discovery.specs.map(({ path }) => path),
   );
-  const result = buildRepositoryCheckResult(discovery, indexDiagnostic ? [indexDiagnostic] : []);
+  const result = buildRepositoryCheckResult(
+    discovery,
+    indexDiagnostic ? [indexDiagnostic] : [],
+  );
   return registerCheckedRepositorySnapshot(discovery, result);
 }
 
 /** Discover and check a repository, including its filesystem-backed spec.index. */
-export async function checkRepository(rootDirectory: string): Promise<RepositoryCheckResult> {
+export async function checkRepository(
+  rootDirectory: string,
+): Promise<RepositoryCheckResult> {
   return (await checkRepositoryWithDiscovery(rootDirectory)).result;
 }
 
@@ -249,5 +278,7 @@ export async function checkRepository(rootDirectory: string): Promise<Repository
 export function readCheckedRepositorySnapshot(
   value: unknown,
 ): CheckedRepositorySnapshotData | undefined {
-  return typeof value === "object" && value !== null ? checkedSnapshots.get(value) : undefined;
+  return typeof value === "object" && value !== null
+    ? checkedSnapshots.get(value)
+    : undefined;
 }

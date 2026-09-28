@@ -3,33 +3,87 @@
     "source": "Alpha.spec",
     "artifactPath": "specs/Alpha.spec",
     "tokens": [
-      { "line": 0, "character": 5, "length": 5, "type": "type", "modifier": "declaration" },
-      { "line": 3, "character": 4, "length": 2, "type": "type", "modifier": "declaration" },
-      { "line": 4, "character": 14, "length": 24, "type": "variable", "modifier": "readonly" }
+      {
+        "line": 0,
+        "character": 5,
+        "length": 5,
+        "type": "type",
+        "modifier": "declaration"
+      },
+      {
+        "line": 3,
+        "character": 4,
+        "length": 2,
+        "type": "type",
+        "modifier": "declaration"
+      },
+      {
+        "line": 4,
+        "character": 14,
+        "length": 24,
+        "type": "variable",
+        "modifier": "readonly"
+      }
     ]
   },
   {
     "source": "RebuildWorkflow.plan",
     "artifactPath": "workflow/plans/RebuildWorkflow.plan",
     "tokens": [
-      { "line": 0, "character": 5, "length": 15, "type": "type", "modifier": "declaration" },
-      { "line": 3, "character": 8, "length": 2, "type": "type", "modifier": "declaration" }
+      {
+        "line": 0,
+        "character": 5,
+        "length": 15,
+        "type": "type",
+        "modifier": "declaration"
+      },
+      {
+        "line": 3,
+        "character": 8,
+        "length": 2,
+        "type": "type",
+        "modifier": "declaration"
+      }
     ]
   },
   {
     "source": "RebuildWorkflow/epic.task",
     "artifactPath": "workflow/tasks/RebuildWorkflow/epic.task",
     "tokens": [
-      { "line": 0, "character": 5, "length": 15, "type": "type", "modifier": "declaration" }
+      {
+        "line": 0,
+        "character": 5,
+        "length": 15,
+        "type": "type",
+        "modifier": "declaration"
+      }
     ]
   },
   {
     "source": "RebuildWorkflow/P1.task",
     "artifactPath": "workflow/tasks/RebuildWorkflow/P1.task",
     "tokens": [
-      { "line": 0, "character": 6, "length": 2, "type": "type", "modifier": "declaration" },
-      { "line": 3, "character": 8, "length": 3, "type": "type", "modifier": "declaration" },
-      { "line": 6, "character": 26, "length": 24, "type": "variable", "modifier": "readonly" }
+      {
+        "line": 0,
+        "character": 6,
+        "length": 2,
+        "type": "type",
+        "modifier": "declaration"
+      },
+      {
+        "line": 3,
+        "character": 8,
+        "length": 3,
+        "type": "type",
+        "modifier": "declaration"
+      },
+      {
+        "line": 6,
+        "character": 26,
+        "length": 24,
+        "type": "variable",
+        "modifier": "readonly"
+      }
     ]
   }
 ]

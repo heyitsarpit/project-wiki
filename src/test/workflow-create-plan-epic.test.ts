@@ -21,10 +21,16 @@ import { compareRepositoryText } from "../repository-order.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
-  new URL("../../test/fixtures/cli/input/create-plan-epic.json", import.meta.url),
+  new URL(
+    "../../test/fixtures/cli/input/create-plan-epic.json",
+    import.meta.url,
+  ),
 );
 const expectedPath = fileURLToPath(
-  new URL("../../test/fixtures/cli/expected/create-plan-epic.json", import.meta.url),
+  new URL(
+    "../../test/fixtures/cli/expected/create-plan-epic.json",
+    import.meta.url,
+  ),
 );
 
 type FixtureValue = string | { readonly fixture: string };
@@ -73,15 +79,21 @@ test("workflow write create plan/epic matches paired CLI and repository fixtures
 
   for (const [index, scenario] of input.scenarios.entries()) {
     await t.test(scenario.name, async (scenarioTest) => {
-      const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-plan-epic-"));
+      const sandbox = await mkdtemp(
+        join(tmpdir(), "workflow-create-plan-epic-"),
+      );
       const root = join(sandbox, "repository");
       const values = join(sandbox, "values");
-      const stateHome = join(sandbox, scenario.lockStateHome ? "blocked state home" : "state");
+      const stateHome = join(
+        sandbox,
+        scenario.lockStateHome ? "blocked state home" : "state",
+      );
       await mkdir(root);
       await mkdir(values);
       if (!scenario.missingWorkflowDirectory) {
         await mkdir(join(root, "workflow"));
-        if (!scenario.missingPlanDirectory) await mkdir(join(root, "workflow", "plans"));
+        if (!scenario.missingPlanDirectory)
+          await mkdir(join(root, "workflow", "plans"));
         await mkdir(join(root, "workflow", "tasks"));
       }
       await writeFile(join(root, "keep.txt"), "keep this file\n", "utf8");
@@ -91,14 +103,18 @@ test("workflow write create plan/epic matches paired CLI and repository fixtures
       if (scenario.lockStateHome === "file") {
         await writeFile(stateHome, "lock home must remain a file\n", "utf8");
       }
-      scenarioTest.after(async () => rm(sandbox, { recursive: true, force: true }));
+      scenarioTest.after(async () =>
+        rm(sandbox, { recursive: true, force: true }),
+      );
 
       const before = await snapshot(root);
       const canonicalRoot = await realpath(root);
       const args = scenario.args.map((argument) =>
         argument
           .replaceAll("$ROOT", canonicalRoot)
-          .replace(/\$VALUE:([^$]+)/g, (_match, path: string) => join(values, path)),
+          .replace(/\$VALUE:([^$]+)/g, (_match, path: string) =>
+            join(values, path),
+          ),
       );
       const result = spawnSync(process.execPath, [cli, ...args], {
         cwd: root,
@@ -111,14 +127,22 @@ test("workflow write create plan/epic matches paired CLI and repository fixtures
       const normalize = (value: string) =>
         value.replaceAll(sandbox, "$TMP").replaceAll(canonicalRoot, "$ROOT");
 
-      assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
+      assert.equal(
+        result.error,
+        undefined,
+        result.error?.message ?? "CLI process should spawn",
+      );
       assert.equal(result.status, golden.status, "CLI exit status");
       assert.equal(normalize(result.stdout), golden.stdout, "stdout");
       assert.equal(normalize(result.stderr), golden.stderr, "stderr");
 
       const after = await snapshot(root);
       if (golden.repositoryState === "unchanged") {
-        assert.deepEqual(after, before, "refused writes preserve every repository path and byte");
+        assert.deepEqual(
+          after,
+          before,
+          "refused writes preserve every repository path and byte",
+        );
       } else {
         const expectedAfter: RepositorySnapshot = { ...before };
         const directoryMode = 0o777 & ~process.umask();
@@ -130,19 +154,26 @@ test("workflow write create plan/epic matches paired CLI and repository fixtures
           expectedAfter[path] = {
             kind: "file",
             mode: fileMode,
-            bytes: Buffer.from(await fixtureContent(value, expectedPath), "utf8").toString(
-              "base64",
-            ),
+            bytes: Buffer.from(
+              await fixtureContent(value, expectedPath),
+              "utf8",
+            ).toString("base64"),
           };
         }
-        assert.deepEqual(after, expectedAfter, "only the listed artifact paths are created");
+        assert.deepEqual(
+          after,
+          expectedAfter,
+          "only the listed artifact paths are created",
+        );
       }
     });
   }
 });
 
 test("workflow write create reports transaction cleanup warnings in JSON", async (t) => {
-  const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-cleanup-warning-"));
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-create-cleanup-warning-"),
+  );
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
   const preload = join(sandbox, "fail-stage-cleanup.mjs");
@@ -193,7 +224,8 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
       encoding: "utf8",
       env: {
         ...process.env,
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
+        NODE_OPTIONS:
+          `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
         XDG_STATE_HOME: stateHome,
       },
       input: "Record cleanup status.\n",
@@ -201,7 +233,11 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
     },
   );
 
-  assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
+  assert.equal(
+    result.error,
+    undefined,
+    result.error?.message ?? "CLI process should spawn",
+  );
   assert.equal(result.status, 0, "committed creation remains successful");
   assert.equal(result.stderr, "");
   const output = JSON.parse(result.stdout) as {
@@ -215,7 +251,10 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
     /could not remove stage .*fixture refused stage cleanup/,
   );
   assert.equal(
-    await readFile(join(root, "workflow", "plans", "CleanupWarning.plan"), "utf8"),
+    await readFile(
+      join(root, "workflow", "plans", "CleanupWarning.plan"),
+      "utf8",
+    ),
     "plan CleanupWarning\ntitle   Cleanup warning\ngoal\n    Record cleanup status.\n",
   );
   const humanResult = spawnSync(
@@ -239,14 +278,19 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
       encoding: "utf8",
       env: {
         ...process.env,
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
+        NODE_OPTIONS:
+          `${process.env.NODE_OPTIONS ?? ""} --import=${preload}`.trim(),
         XDG_STATE_HOME: stateHome,
       },
       input: "Record cleanup status.\n",
       timeout: 10_000,
     },
   );
-  assert.equal(humanResult.error, undefined, humanResult.error?.message ?? "CLI should spawn");
+  assert.equal(
+    humanResult.error,
+    undefined,
+    humanResult.error?.message ?? "CLI should spawn",
+  );
   assert.equal(humanResult.status, 0, "committed creation remains successful");
   assert.equal(
     humanResult.stdout,
@@ -256,14 +300,20 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
     humanResult.stderr,
     /^Warning: Committed file transaction, but could not remove stage .*fixture refused stage cleanup\n$/,
   );
-  const stageFiles = (await readdir(join(root, "workflow", "plans"))).filter((name) =>
-    name.endsWith(".tmp"),
+  const stageFiles = (await readdir(join(root, "workflow", "plans"))).filter(
+    (name) => name.endsWith(".tmp"),
   );
-  assert.equal(stageFiles.length, 2, "injected cleanup failures leave stages for diagnosis");
+  assert.equal(
+    stageFiles.length,
+    2,
+    "injected cleanup failures leave stages for diagnosis",
+  );
 });
 
 test("seeded plan ID path adversaries exit before any repository write", async (t) => {
-  const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-plan-id-fuzz-"));
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-create-plan-id-fuzz-"),
+  );
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
   await mkdir(root);
@@ -273,11 +323,21 @@ test("seeded plan ID path adversaries exit before any repository write", async (
   await writeFile(join(root, "spec.index"), "", "utf8");
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const before = await snapshot(sandbox);
-  const invalidIds = [".", "..", "../outside", "/tmp/outside", "a/b", "a\\b", "🧪"];
+  const invalidIds = [
+    ".",
+    "..",
+    "../outside",
+    "/tmp/outside",
+    "a/b",
+    "a\\b",
+    "🧪",
+  ];
 
   for (const seed of [1, 24_301, 12_648_430]) {
     for (let caseIndex = 0; caseIndex < 4; caseIndex += 1) {
-      const id = createCaseRandom(seed, "cli-argv-path", caseIndex).pick(invalidIds);
+      const id = createCaseRandom(seed, "cli-argv-path", caseIndex).pick(
+        invalidIds,
+      );
       const result = spawnSync(
         process.execPath,
         [
@@ -302,9 +362,21 @@ test("seeded plan ID path adversaries exit before any repository write", async (
           timeout: 10_000,
         },
       );
-      assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
-      assert.equal(result.status, 2, `seed=${seed} boundary=cli-argv-path case=${caseIndex}`);
-      assert.equal(result.stdout, "", `seed=${seed} boundary=cli-argv-path case=${caseIndex}`);
+      assert.equal(
+        result.error,
+        undefined,
+        result.error?.message ?? "CLI process should spawn",
+      );
+      assert.equal(
+        result.status,
+        2,
+        `seed=${seed} boundary=cli-argv-path case=${caseIndex}`,
+      );
+      assert.equal(
+        result.stdout,
+        "",
+        `seed=${seed} boundary=cli-argv-path case=${caseIndex}`,
+      );
       assert.match(
         result.stderr,
         /^Invalid plan ID /,
@@ -331,7 +403,10 @@ async function writeFiles(
   }
 }
 
-async function fixtureContent(value: FixtureValue, fixturePath: string): Promise<string> {
+async function fixtureContent(
+  value: FixtureValue,
+  fixturePath: string,
+): Promise<string> {
   if (typeof value === "string") return value;
   return readFile(new URL(value.fixture, pathToFileURL(fixturePath)), "utf8");
 }
@@ -343,7 +418,9 @@ async function snapshot(root: string): Promise<RepositorySnapshot> {
 
   async function visit(directory: string, prefix = ""): Promise<void> {
     const children = await readdir(directory, { withFileTypes: true });
-    children.sort((left, right) => compareRepositoryText(left.name, right.name));
+    children.sort((left, right) =>
+      compareRepositoryText(left.name, right.name),
+    );
     for (const child of children) {
       const path = prefix ? `${prefix}/${child.name}` : child.name;
       const absolute = join(directory, child.name);
@@ -353,7 +430,11 @@ async function snapshot(root: string): Promise<RepositorySnapshot> {
         entries[path] = { kind: "directory", mode };
         await visit(absolute, path);
       } else if (details.isSymbolicLink()) {
-        entries[path] = { kind: "symlink", mode, target: await readlink(absolute) };
+        entries[path] = {
+          kind: "symlink",
+          mode,
+          target: await readlink(absolute),
+        };
       } else if (details.isFile()) {
         entries[path] = {
           kind: "file",

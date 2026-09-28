@@ -1,6 +1,10 @@
 import { inject } from "langium";
 import { NodeFileSystem } from "langium/node";
-import { createDefaultModule, createDefaultSharedModule, startLanguageServer } from "langium/lsp";
+import {
+  createDefaultModule,
+  createDefaultSharedModule,
+  startLanguageServer,
+} from "langium/lsp";
 import { createConnection, ProposedFeatures } from "vscode-languageserver/node";
 
 import {

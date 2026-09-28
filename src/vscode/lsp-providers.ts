@@ -9,7 +9,11 @@ import type {
   SemanticTokenAcceptor,
   SemanticTokenProvider,
 } from "langium/lsp";
-import { LocationLink, Range, type DefinitionParams } from "vscode-languageserver";
+import {
+  LocationLink,
+  Range,
+  type DefinitionParams,
+} from "vscode-languageserver";
 
 import { resolveWorkflowDefinition } from "./definition.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
@@ -41,7 +45,10 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
     document: LangiumDocument,
     params: DefinitionParams,
   ): Promise<LocationLink[] | undefined> {
-    const context = await repositoryDocumentContext(this.services, document.uri);
+    const context = await repositoryDocumentContext(
+      this.services,
+      document.uri,
+    );
     if (!context) return undefined;
 
     const source = document.textDocument.getText();
@@ -53,17 +60,26 @@ export class WorkflowDefinitionProvider implements DefinitionProvider {
     );
     if (!target) return undefined;
 
-    const targetUri = pathToFileURL(resolve(context.root, target.path)).toString();
+    const targetUri = pathToFileURL(
+      resolve(context.root, target.path),
+    ).toString();
     const line = target.line - 1;
     const targetRange = Range.create(line, 0, line, target.endCharacter);
-    const selectionRange = Range.create(line, target.startCharacter, line, target.endCharacter);
+    const selectionRange = Range.create(
+      line,
+      target.startCharacter,
+      line,
+      target.endCharacter,
+    );
     const originRange = Range.create(
       target.originLine - 1,
       target.originStartCharacter,
       target.originLine - 1,
       target.originEndCharacter,
     );
-    return [LocationLink.create(targetUri, targetRange, selectionRange, originRange)];
+    return [
+      LocationLink.create(targetUri, targetRange, selectionRange, originRange),
+    ];
   }
 }
 
@@ -77,7 +93,10 @@ export class WorkflowSemanticTokenProvider extends AbstractSemanticTokenProvider
     acceptor: SemanticTokenAcceptor,
     _cancelToken?: SemanticCancellationToken,
   ): Promise<void> {
-    const context = await repositoryDocumentContext(this.services, document.uri);
+    const context = await repositoryDocumentContext(
+      this.services,
+      document.uri,
+    );
     if (!context) return;
 
     const source = document.textDocument.getText();
@@ -92,5 +111,8 @@ export class WorkflowSemanticTokenProvider extends AbstractSemanticTokenProvider
     }
   }
 
-  protected override highlightElement(_node: AstNode, _acceptor: SemanticTokenAcceptor): void {}
+  protected override highlightElement(
+    _node: AstNode,
+    _acceptor: SemanticTokenAcceptor,
+  ): void {}
 }

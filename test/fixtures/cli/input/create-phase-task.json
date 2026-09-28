@@ -172,7 +172,9 @@
         "--json"
       ],
       "values": {
-        "description.md": { "fixture": "../input/create-phase-task/description.md" }
+        "description.md": {
+          "fixture": "../input/create-phase-task/description.md"
+        }
       },
       "stdin": "The task remains valid after writing.\n\nThe validator resolves its local parent.\n",
       "files": {

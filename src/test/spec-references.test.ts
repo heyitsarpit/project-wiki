@@ -31,7 +31,10 @@ test("reference parser accepts bare stable IDs with their artifact candidates", 
 
 test("reference arrays bind bare IDs to their physical artifact context", () => {
   assert.deepEqual(
-    parseReferenceArray("[@R1, @spec.Example.R2]", { artifactKind: "spec", artifactId: "Example" }),
+    parseReferenceArray("[@R1, @spec.Example.R2]", {
+      artifactKind: "spec",
+      artifactId: "Example",
+    }),
     [
       {
         target: "@R1",
@@ -50,11 +53,17 @@ test("reference arrays bind bare IDs to their physical artifact context", () => 
     ],
   );
   assert.equal(
-    parseReferenceArray("[@D2]", { artifactKind: "spec", artifactId: "Example" }),
+    parseReferenceArray("[@D2]", {
+      artifactKind: "spec",
+      artifactId: "Example",
+    }),
     undefined,
   );
   assert.deepEqual(
-    parseReferenceArray("[@D2]", { artifactKind: "plan", artifactId: "RebuildWorkflow" }),
+    parseReferenceArray("[@D2]", {
+      artifactKind: "plan",
+      artifactId: "RebuildWorkflow",
+    }),
     [
       {
         target: "@D2",
@@ -67,37 +76,34 @@ test("reference arrays bind bare IDs to their physical artifact context", () => 
 });
 
 test("shared-prefix reference groups expand to ordered qualified references", () => {
-  assert.deepEqual(
-    parseReferenceArray("@plan.RebuildWorkflow.{D1,C1}"),
-    [
-      {
-        target: "@plan.RebuildWorkflow.D1",
-        artifactKind: "plan",
-        artifactId: "RebuildWorkflow",
-        objectId: "D1",
-      },
-      {
-        target: "@plan.RebuildWorkflow.C1",
-        artifactKind: "plan",
-        artifactId: "RebuildWorkflow",
-        objectId: "C1",
-      },
-    ],
-  );
+  assert.deepEqual(parseReferenceArray("@plan.RebuildWorkflow.{D1,C1}"), [
+    {
+      target: "@plan.RebuildWorkflow.D1",
+      artifactKind: "plan",
+      artifactId: "RebuildWorkflow",
+      objectId: "D1",
+    },
+    {
+      target: "@plan.RebuildWorkflow.C1",
+      artifactKind: "plan",
+      artifactId: "RebuildWorkflow",
+      objectId: "C1",
+    },
+  ]);
 });
 
 test("shared-prefix groups work inside arrays and preserve their order among other targets", () => {
   assert.deepEqual(
-    parseReferenceArray("[@plan.RebuildWorkflow.{D1, C1}, @task.Other.T3]")?.map(
-      ({ target }) => target,
-    ),
+    parseReferenceArray(
+      "[@plan.RebuildWorkflow.{D1, C1}, @task.Other.T3]",
+    )?.map(({ target }) => target),
     ["@plan.RebuildWorkflow.D1", "@plan.RebuildWorkflow.C1", "@task.Other.T3"],
   );
   assert.deepEqual(
-    parseReferenceArrayPrefix(
-      "@spec.Example.{R1,R2}, additional evidence",
-      { artifactKind: "spec", artifactId: "Example" },
-    ),
+    parseReferenceArrayPrefix("@spec.Example.{R1,R2}, additional evidence", {
+      artifactKind: "spec",
+      artifactId: "Example",
+    }),
     {
       references: [
         {
@@ -135,8 +141,14 @@ test("malformed and partial shared-prefix groups are rejected", () => {
 
 test("groups preserve duplicate members, authored order, and case-sensitive IDs", () => {
   assert.deepEqual(
-    parseReferenceArray("@plan.RebuildWorkflow.{C1,D1,C1}")?.map(({ target }) => target),
-    ["@plan.RebuildWorkflow.C1", "@plan.RebuildWorkflow.D1", "@plan.RebuildWorkflow.C1"],
+    parseReferenceArray("@plan.RebuildWorkflow.{C1,D1,C1}")?.map(
+      ({ target }) => target,
+    ),
+    [
+      "@plan.RebuildWorkflow.C1",
+      "@plan.RebuildWorkflow.D1",
+      "@plan.RebuildWorkflow.C1",
+    ],
   );
   assert.deepEqual(
     parseReferenceArray("@task.Example.{T1A,T1a}")?.map(({ target }) => target),
@@ -148,7 +160,9 @@ test("groups preserve duplicate members, authored order, and case-sensitive IDs"
     false,
   );
   assert.equal(
-    containsUnqualifiedStableId("reference @spec.Example.{R1,R2} and unqualified T3"),
+    containsUnqualifiedStableId(
+      "reference @spec.Example.{R1,R2} and unqualified T3",
+    ),
     true,
   );
 });

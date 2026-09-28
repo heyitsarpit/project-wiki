@@ -26,7 +26,11 @@ async function temporaryRepository(t: test.TestContext): Promise<string> {
   return root;
 }
 
-async function writeRepositoryFile(root: string, path: string, contents: string): Promise<void> {
+async function writeRepositoryFile(
+  root: string,
+  path: string,
+  contents: string,
+): Promise<void> {
   const target = join(root, path);
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, contents, "utf8");
@@ -62,13 +66,17 @@ async function snapshotFiles(root: string): Promise<Record<string, string>> {
   const snapshot: Record<string, string> = {};
   async function visit(directory: string, prefix = ""): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+    entries.sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    );
     for (const entry of entries) {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolutePath = join(directory, entry.name);
       if (entry.isDirectory()) await visit(absolutePath, path);
-      else if (entry.isFile()) snapshot[path] = await readFile(absolutePath, "utf8");
-      else if (entry.isSymbolicLink()) snapshot[path] = `symlink:${await readlink(absolutePath)}`;
+      else if (entry.isFile())
+        snapshot[path] = await readFile(absolutePath, "utf8");
+      else if (entry.isSymbolicLink())
+        snapshot[path] = `symlink:${await readlink(absolutePath)}`;
     }
   }
   await visit(root);
@@ -98,7 +106,8 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
         filePath: "specs/z/Shared.spec",
         line: 1,
         code: "DUPLICATE_SPEC_ID",
-        message: "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
+        message:
+          "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
       },
       {
         filePath: "workflow/tasks/Example/P1.task",
@@ -136,7 +145,8 @@ test("checkRepository diagnoses a stale index from discovered file paths", async
         filePath: "spec.index",
         line: 1,
         code: "SPEC_INDEX_STALE",
-        message: "spec.index does not match discovered .spec paths; run workflow repair index.",
+        message:
+          "spec.index does not match discovered .spec paths; run workflow repair index.",
       },
     ],
   });
@@ -186,7 +196,11 @@ test("checkRepository reports only the duplicate identity when the index matches
   const spec = await readFile(validSpecFixture, "utf8");
   await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
   await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
-  await writeRepositoryFile(root, "spec.index", "specs/a/Shared.spec\nspecs/z/Shared.spec\n");
+  await writeRepositoryFile(
+    root,
+    "spec.index",
+    "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
+  );
 
   const result = await checkRepository(root);
 
@@ -197,7 +211,8 @@ test("checkRepository reports only the duplicate identity when the index matches
         filePath: "specs/z/Shared.spec",
         line: 1,
         code: "DUPLICATE_SPEC_ID",
-        message: "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
+        message:
+          "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
       },
     ],
   });

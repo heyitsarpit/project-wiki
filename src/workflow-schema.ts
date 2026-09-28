@@ -110,7 +110,11 @@ export interface WorkflowArtifactSchemaDiagnostic {
 }
 
 export type WorkflowModelProjectionResult<T> =
-  | { readonly admitted: true; readonly model: T; readonly diagnostics: readonly [] }
+  | {
+      readonly admitted: true;
+      readonly model: T;
+      readonly diagnostics: readonly [];
+    }
   | {
       readonly admitted: false;
       readonly diagnostics: readonly WorkflowArtifactSchemaDiagnostic[];
@@ -130,7 +134,9 @@ function formattedSchemaIssues(
       return formattedSchemaIssues(issue.issue, [...path, ...issue.path]);
     case "Composite":
     case "AnyOf":
-      return issue.issues.flatMap((child) => formattedSchemaIssues(child, path));
+      return issue.issues.flatMap((child) =>
+        formattedSchemaIssues(child, path),
+      );
     case "Filter":
     case "Encoding":
       return formattedSchemaIssues(issue.issue, path);
@@ -139,22 +145,34 @@ function formattedSchemaIssues(
   }
 }
 
-function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): number {
+function diagnosticLine(
+  projection: unknown,
+  path: readonly PropertyKey[],
+): number {
   if (typeof projection !== "object" || projection === null) return 1;
 
   let current: unknown = projection;
   let line =
-    "line" in projection && typeof projection.line === "number" && Number.isFinite(projection.line)
+    "line" in projection &&
+    typeof projection.line === "number" &&
+    Number.isFinite(projection.line)
       ? projection.line
       : 1;
   for (const part of path) {
-    if (typeof current !== "object" || current === null || !Reflect.has(current, part)) break;
+    if (
+      typeof current !== "object" ||
+      current === null ||
+      !Reflect.has(current, part)
+    )
+      break;
     current = Reflect.get(current, part);
     if (typeof current !== "object" || current === null) continue;
     const sourceLine = "line" in current ? current.line : undefined;
     const physicalLine = "number" in current ? current.number : undefined;
-    if (typeof sourceLine === "number" && Number.isFinite(sourceLine)) line = sourceLine;
-    else if (typeof physicalLine === "number" && Number.isFinite(physicalLine)) line = physicalLine;
+    if (typeof sourceLine === "number" && Number.isFinite(sourceLine))
+      line = sourceLine;
+    else if (typeof physicalLine === "number" && Number.isFinite(physicalLine))
+      line = physicalLine;
   }
   return line;
 }
@@ -162,7 +180,9 @@ function diagnosticLine(projection: unknown, path: readonly PropertyKey[]): numb
 function displaySchemaPath(path: readonly PropertyKey[]): string {
   return path.reduce<string>(
     (formatted, part) =>
-      typeof part === "number" ? `${formatted}[${part}]` : `${formatted}.${String(part)}`,
+      typeof part === "number"
+        ? `${formatted}[${part}]`
+        : `${formatted}.${String(part)}`,
     "model",
   );
 }
@@ -172,19 +192,23 @@ function decodeProjection<T>(
   projection: unknown,
   filePath: string,
 ): WorkflowModelProjectionResult<T> {
-  const decoded = Schema.decodeUnknownResult(schema, { errors: "all" })(projection);
+  const decoded = Schema.decodeUnknownResult(schema, { errors: "all" })(
+    projection,
+  );
   if (Result.isSuccess(decoded)) {
     return { admitted: true, model: decoded.success, diagnostics: [] };
   }
   return {
     admitted: false,
-    diagnostics: formattedSchemaIssues(decoded.failure.issue).map(({ path, message }) => ({
-      code: "WORKFLOW_MODEL_SCHEMA",
-      severity: "error",
-      filePath,
-      line: diagnosticLine(projection, path),
-      message: `${message} at ${displaySchemaPath(path)}.`,
-    })),
+    diagnostics: formattedSchemaIssues(decoded.failure.issue).map(
+      ({ path, message }) => ({
+        code: "WORKFLOW_MODEL_SCHEMA",
+        severity: "error",
+        filePath,
+        line: diagnosticLine(projection, path),
+        message: `${message} at ${displaySchemaPath(path)}.`,
+      }),
+    ),
   };
 }
 

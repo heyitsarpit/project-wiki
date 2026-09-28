@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { checkRepository, checkRepositoryWithDiscovery } from "../repository-check.js";
+import {
+  checkRepository,
+  checkRepositoryWithDiscovery,
+} from "../repository-check.js";
 import {
   freezeCheckedRepositoryValue,
   readCheckedRepositorySnapshot,
@@ -18,7 +21,11 @@ async function withRepository(t: test.TestContext): Promise<string> {
   return root;
 }
 
-async function writeFileAt(root: string, path: string, contents: string): Promise<void> {
+async function writeFileAt(
+  root: string,
+  path: string,
+  contents: string,
+): Promise<void> {
   const target = join(root, path);
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, contents, "utf8");
@@ -55,26 +62,41 @@ test("checked discovery preserves the full check result and supports batch readi
   const registeredSnapshot = readCheckedRepositorySnapshot(checked);
   assert.ok(registeredSnapshot);
   assert.ok(Object.isFrozen(registeredSnapshot));
-  assert.equal(Reflect.set(registeredSnapshot, "result", { ok: true, diagnostics: [] }), false);
+  assert.equal(
+    Reflect.set(registeredSnapshot, "result", { ok: true, diagnostics: [] }),
+    false,
+  );
   assert.deepEqual(Object.keys(checked).sort(), ["discovery", "result"]);
   assert.ok(Object.isFrozen(checked));
   assert.ok(Object.isFrozen(checked.discovery));
   assert.ok(Object.isFrozen(checked.discovery.phases));
   assert.ok(Object.isFrozen(checked.discovery.phases[0]?.model.tasks[0]));
   assert.ok(Object.isFrozen(checked.result));
-  assert.equal(checked.result.ok, true, JSON.stringify(checked.result.diagnostics));
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
+  );
   assert.deepEqual(checked.result.diagnostics, []);
   assert.deepEqual(checked.result, await checkRepository(root));
   const fields = checked.discovery.specs[0]?.model.operations[0]?.fields;
   assert.ok(fields instanceof Map);
-  assert.deepEqual(fields?.get("ensures"), ["checked map values stay readable"]);
+  assert.deepEqual(fields?.get("ensures"), [
+    "checked map values stay readable",
+  ]);
   assert.throws(() => fields?.set("injected", ["mutation"]), /immutable/);
-  assert.throws(() => Map.prototype.set.call(fields, "injected", ["mutation"]), TypeError);
+  assert.throws(
+    () => Map.prototype.set.call(fields, "injected", ["mutation"]),
+    TypeError,
+  );
   const blockedSet = freezeCheckedRepositoryValue(new Set(["stable"]));
   assert.ok(blockedSet instanceof Set);
   assert.deepEqual([...blockedSet], ["stable"]);
   assert.throws(() => blockedSet.add("injected"), /immutable/);
-  assert.throws(() => Set.prototype.add.call(blockedSet, "injected"), TypeError);
+  assert.throws(
+    () => Set.prototype.add.call(blockedSet, "injected"),
+    TypeError,
+  );
   const summaries = getTaskReadinessSummaries(checked);
   assert.deepEqual(
     summaries.map(({ epicId, phaseId, task, ready, blocked, reasons }) => ({
@@ -136,10 +158,16 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
 
   assert.equal(checked.result.ok, false);
   assert.deepEqual(
-    checked.result.diagnostics.map(({ filePath, code }) => ({ filePath, code })),
+    checked.result.diagnostics.map(({ filePath, code }) => ({
+      filePath,
+      code,
+    })),
     [
       { filePath: "spec.index", code: "SPEC_INDEX_MISSING" },
-      { filePath: "workflow/tasks/Demo/P1.task", code: "UNRESOLVED_TASK_REFERENCE" },
+      {
+        filePath: "workflow/tasks/Demo/P1.task",
+        code: "UNRESOLVED_TASK_REFERENCE",
+      },
     ],
   );
   assert.throws(
@@ -195,10 +223,17 @@ function taskIdentity(epicId: string, taskId: string): string {
 async function writeScaleFixture(root: string): Promise<ScaleFixture> {
   const epicIds = [
     "AChain",
-    ...Array.from({ length: 64 }, (_, index) => `E${String(index).padStart(2, "0")}`),
+    ...Array.from(
+      { length: 64 },
+      (_, index) => `E${String(index).padStart(2, "0")}`,
+    ),
   ];
-  const epicStatuses = new Map(epicIds.map((id) => [id, id === "E04" ? "paused" : "active"]));
-  const epicBlockers = new Map<string, readonly string[]>([["E00", ["E01.T1"]]]);
+  const epicStatuses = new Map(
+    epicIds.map((id) => [id, id === "E04" ? "paused" : "active"]),
+  );
+  const epicBlockers = new Map<string, readonly string[]>([
+    ["E00", ["E01.T1"]],
+  ]);
   const tasks: ScaleTask[] = [];
   let phaseCount = 0;
 
@@ -213,7 +248,11 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       `    blocked_by [${blockers.map((reference) => `@task.${reference}`).join(", ")}]`,
       "",
     );
-    await writeFileAt(root, `workflow/tasks/${epicId}/epic.task`, lines.join("\n"));
+    await writeFileAt(
+      root,
+      `workflow/tasks/${epicId}/epic.task`,
+      lines.join("\n"),
+    );
   }
 
   for (let index = 1; index <= 512; index += 1) {
@@ -242,7 +281,11 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       ...(blockedBy ? [`            blocked_by [@task.${blockedBy}]`] : []),
       "",
     ];
-    await writeFileAt(root, `workflow/tasks/AChain/${task.phaseId}.task`, lines.join("\n"));
+    await writeFileAt(
+      root,
+      `workflow/tasks/AChain/${task.phaseId}.task`,
+      lines.join("\n"),
+    );
     phaseCount += 1;
   }
 
@@ -261,14 +304,18 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
               : epicId === "E05" && taskIndex === 2
                 ? "tombstone"
                 : "open";
-      const blockedBy = epicId === "E02" && taskIndex === 2 ? "E01.T1" : undefined;
-      const deferUntil = epicId === "E03" && taskIndex === 1 ? "2026-09-28" : undefined;
+      const blockedBy =
+        epicId === "E02" && taskIndex === 2 ? "E01.T1" : undefined;
+      const deferUntil =
+        epicId === "E03" && taskIndex === 1 ? "2026-09-28" : undefined;
       tasks.push({
         epicId,
         phaseId: "P1",
         id,
         status,
-        priority: ["max", "high", "medium", "low", "low"][Math.min(taskIndex, 4)]!,
+        priority: ["max", "high", "medium", "low", "low"][
+          Math.min(taskIndex, 4)
+        ]!,
         ...(blockedBy ? { blockedBy } : {}),
         ...(deferUntil ? { deferUntil } : {}),
       });
@@ -288,7 +335,11 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       );
     }
     lines.push("");
-    await writeFileAt(root, `workflow/tasks/${epicId}/P1.task`, lines.join("\n"));
+    await writeFileAt(
+      root,
+      `workflow/tasks/${epicId}/P1.task`,
+      lines.join("\n"),
+    );
     phaseCount += 1;
   }
 
@@ -356,32 +407,56 @@ function instrumentGraphOperations(): {
     return Reflect.apply(originalSetHas, this, [value]);
   };
 
-  const mapIteratorNames = ["entries", "keys", "values", Symbol.iterator] as const;
+  const mapIteratorNames = [
+    "entries",
+    "keys",
+    "values",
+    Symbol.iterator,
+  ] as const;
   const originalMapIterators = mapIteratorNames.map(
-    (name) => [name, Object.getOwnPropertyDescriptor(Map.prototype, name)!] as const,
+    (name) =>
+      [name, Object.getOwnPropertyDescriptor(Map.prototype, name)!] as const,
   );
   for (const [name, descriptor] of originalMapIterators) {
-    const original = descriptor.value as (this: Map<unknown, unknown>) => IterableIterator<unknown>;
+    const original = descriptor.value as (
+      this: Map<unknown, unknown>,
+    ) => IterableIterator<unknown>;
     Object.defineProperty(Map.prototype, name, {
       ...descriptor,
       value: function (this: Map<unknown, unknown>) {
-        const iterator = Reflect.apply(original, this, []) as IterableIterator<unknown>;
+        const iterator = Reflect.apply(
+          original,
+          this,
+          [],
+        ) as IterableIterator<unknown>;
         return countIteratorVisits(iterator, () => {
           counts.mapVisits += 1;
         });
       },
     });
   }
-  const setIteratorNames = ["entries", "keys", "values", Symbol.iterator] as const;
+  const setIteratorNames = [
+    "entries",
+    "keys",
+    "values",
+    Symbol.iterator,
+  ] as const;
   const originalSetIterators = setIteratorNames.map(
-    (name) => [name, Object.getOwnPropertyDescriptor(Set.prototype, name)!] as const,
+    (name) =>
+      [name, Object.getOwnPropertyDescriptor(Set.prototype, name)!] as const,
   );
   for (const [name, descriptor] of originalSetIterators) {
-    const original = descriptor.value as (this: Set<unknown>) => IterableIterator<unknown>;
+    const original = descriptor.value as (
+      this: Set<unknown>,
+    ) => IterableIterator<unknown>;
     Object.defineProperty(Set.prototype, name, {
       ...descriptor,
       value: function (this: Set<unknown>) {
-        const iterator = Reflect.apply(original, this, []) as IterableIterator<unknown>;
+        const iterator = Reflect.apply(
+          original,
+          this,
+          [],
+        ) as IterableIterator<unknown>;
         return countIteratorVisits(iterator, () => {
           counts.setVisits += 1;
         });
@@ -399,15 +474,28 @@ function instrumentGraphOperations(): {
   Object.defineProperty(Array.prototype, Symbol.iterator, {
     ...arrayIteratorDescriptor,
     value: function (this: unknown[]) {
-      const iterator = Reflect.apply(originalArrayIterator, this, []) as IterableIterator<unknown>;
+      const iterator = Reflect.apply(
+        originalArrayIterator,
+        this,
+        [],
+      ) as IterableIterator<unknown>;
       return countIteratorVisits(iterator, () => {
         counts.arrayVisits += 1;
       });
     },
   });
-  const callbackNames = ["map", "filter", "flatMap", "forEach", "some", "every", "find"] as const;
+  const callbackNames = [
+    "map",
+    "filter",
+    "flatMap",
+    "forEach",
+    "some",
+    "every",
+    "find",
+  ] as const;
   const originalArrayCallbacks = callbackNames.map(
-    (name) => [name, Object.getOwnPropertyDescriptor(Array.prototype, name)!] as const,
+    (name) =>
+      [name, Object.getOwnPropertyDescriptor(Array.prototype, name)!] as const,
   );
   for (const [name, descriptor] of originalArrayCallbacks) {
     const original = descriptor.value as (
@@ -451,7 +539,11 @@ function instrumentGraphOperations(): {
         Object.defineProperty(Map.prototype, name, descriptor);
       for (const [name, descriptor] of originalSetIterators)
         Object.defineProperty(Set.prototype, name, descriptor);
-      Object.defineProperty(Array.prototype, Symbol.iterator, arrayIteratorDescriptor);
+      Object.defineProperty(
+        Array.prototype,
+        Symbol.iterator,
+        arrayIteratorDescriptor,
+      );
       for (const [name, descriptor] of originalArrayCallbacks)
         Object.defineProperty(Array.prototype, name, descriptor);
       globalThis.Date = originalDate;
@@ -459,7 +551,10 @@ function instrumentGraphOperations(): {
   };
 }
 
-function countIteratorVisits<T>(iterator: Iterator<T>, visit: () => void): IterableIterator<T> {
+function countIteratorVisits<T>(
+  iterator: Iterator<T>,
+  visit: () => void,
+): IterableIterator<T> {
   return {
     next() {
       const item = iterator.next();
@@ -478,19 +573,29 @@ function countIteratorVisits<T>(iterator: Iterator<T>, visit: () => void): Itera
 function naturalIdCompare(left: string, right: string): number {
   const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
   const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
-  for (let index = 0; index < Math.min(leftSegments.length, rightSegments.length); index += 1) {
+  for (
+    let index = 0;
+    index < Math.min(leftSegments.length, rightSegments.length);
+    index += 1
+  ) {
     const a = leftSegments[index]!;
     const b = rightSegments[index]!;
     const numericA = /^\d+$/.test(a);
     const numericB = /^\d+$/.test(b);
-    const order = numericA && numericB ? Number(a) - Number(b) : a < b ? -1 : a > b ? 1 : 0;
+    const order =
+      numericA && numericB ? Number(a) - Number(b) : a < b ? -1 : a > b ? 1 : 0;
     if (order !== 0) return order;
   }
-  return leftSegments.length - rightSegments.length || (left < right ? -1 : left > right ? 1 : 0);
+  return (
+    leftSegments.length - rightSegments.length ||
+    (left < right ? -1 : left > right ? 1 : 0)
+  );
 }
 
 function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
-  const byTask = new Map(fixture.tasks.map((task) => [taskIdentity(task.epicId, task.id), task]));
+  const byTask = new Map(
+    fixture.tasks.map((task) => [taskIdentity(task.epicId, task.id), task]),
+  );
   const children = new Set(
     fixture.tasks
       .filter(({ parent }) => parent !== undefined)
@@ -512,7 +617,9 @@ function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
         break;
       }
       path.push(cursor);
-      cursor = cursor.parent ? byTask.get(cursor.parent.replace(".", "\u0000")) : undefined;
+      cursor = cursor.parent
+        ? byTask.get(cursor.parent.replace(".", "\u0000"))
+        : undefined;
     }
     while (path.length) {
       const current = path.pop()!;
@@ -522,12 +629,22 @@ function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
       const epicBlockers = fixture.epicBlockers.get(current.epicId) ?? [];
       unresolved =
         unresolved ||
-        Boolean(ownBlocker && ownBlocker.status !== "done" && ownBlocker.status !== "tombstone") ||
+        Boolean(
+          ownBlocker &&
+          ownBlocker.status !== "done" &&
+          ownBlocker.status !== "tombstone",
+        ) ||
         epicBlockers.some((reference) => {
           const blocker = byTask.get(reference.replace(".", "\u0000"));
-          return !blocker || (blocker.status !== "done" && blocker.status !== "tombstone");
+          return (
+            !blocker ||
+            (blocker.status !== "done" && blocker.status !== "tombstone")
+          );
         });
-      unresolvedByTask.set(taskIdentity(current.epicId, current.id), unresolved);
+      unresolvedByTask.set(
+        taskIdentity(current.epicId, current.id),
+        unresolved,
+      );
     }
     return unresolvedByTask.get(taskKey)!;
   };
@@ -535,7 +652,11 @@ function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
   return [...fixture.tasks]
     .sort(
       (left, right) =>
-        (left.epicId < right.epicId ? -1 : left.epicId > right.epicId ? 1 : 0) ||
+        (left.epicId < right.epicId
+          ? -1
+          : left.epicId > right.epicId
+            ? 1
+            : 0) ||
         naturalIdCompare(left.phaseId, right.phaseId) ||
         naturalIdCompare(left.id, right.id),
     )
@@ -543,8 +664,12 @@ function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
       const blocked = isBlocked(task);
       const reasons = [
         ...(task.status !== "open" ? ["task-not-open"] : []),
-        ...(children.has(taskIdentity(task.epicId, task.id)) ? ["not-leaf"] : []),
-        ...(fixture.epicStatuses.get(task.epicId) !== "active" ? ["epic-not-active"] : []),
+        ...(children.has(taskIdentity(task.epicId, task.id))
+          ? ["not-leaf"]
+          : []),
+        ...(fixture.epicStatuses.get(task.epicId) !== "active"
+          ? ["epic-not-active"]
+          : []),
         ...(task.deferUntil && task.deferUntil > asOf ? ["deferred"] : []),
         ...(blocked ? ["unresolved-blocker"] : []),
       ];
@@ -564,8 +689,15 @@ test("batch readiness returns deterministic 1,024-task results with one index an
   const root = await withRepository(t);
   const fixture = await writeScaleFixture(root);
   const checked = await checkRepositoryWithDiscovery(root);
-  assert.equal(checked.result.ok, true, JSON.stringify(checked.result.diagnostics));
-  assert.equal(checked.discovery.phases.flatMap(({ model }) => model.tasks).length, 1_024);
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
+  );
+  assert.equal(
+    checked.discovery.phases.flatMap(({ model }) => model.tasks).length,
+    1_024,
+  );
 
   const instrumentation = instrumentGraphOperations();
   let summaries: ReturnType<typeof getTaskReadinessSummaries> = [];
@@ -577,15 +709,17 @@ test("batch readiness returns deterministic 1,024-task results with one index an
 
   assert.equal(summaries.length, 1_024);
   assert.deepEqual(
-    summaries.map(({ epicId, phaseId, filePath, task, ready, blocked, reasons }) => ({
-      epicId,
-      phaseId,
-      filePath,
-      taskId: task.id,
-      ready,
-      blocked,
-      reasons,
-    })),
+    summaries.map(
+      ({ epicId, phaseId, filePath, task, ready, blocked, reasons }) => ({
+        epicId,
+        phaseId,
+        filePath,
+        taskId: task.id,
+        ready,
+        blocked,
+        reasons,
+      }),
+    ),
     expectedScaleSummaries(fixture, "2026-09-27"),
   );
   assert.ok(
@@ -593,11 +727,25 @@ test("batch readiness returns deterministic 1,024-task results with one index an
     "batch summaries do not allocate inherited blocker lists",
   );
 
-  const linkCount = fixture.tasks.filter(({ parent, blockedBy }) => parent || blockedBy).length + 1;
-  const graphSize = fixture.tasks.length + linkCount + fixture.phaseCount + fixture.epicIds.length;
+  const linkCount =
+    fixture.tasks.filter(({ parent, blockedBy }) => parent || blockedBy)
+      .length + 1;
+  const graphSize =
+    fixture.tasks.length +
+    linkCount +
+    fixture.phaseCount +
+    fixture.epicIds.length;
   const counts = instrumentation.counts;
-  assert.equal(counts.flatMapCalls, 1, "the batch query builds exactly one query index");
-  assert.equal(counts.dateConstructions, 1, "the batch query validates its request date once");
+  assert.equal(
+    counts.flatMapCalls,
+    1,
+    "the batch query builds exactly one query index",
+  );
+  assert.equal(
+    counts.dateConstructions,
+    1,
+    "the batch query validates its request date once",
+  );
   assert.ok(
     counts.mapGets + counts.mapSets + counts.mapHas <= graphSize * 30,
     `Map work must remain linear: ${JSON.stringify(counts)}`,

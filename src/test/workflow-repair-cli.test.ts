@@ -20,7 +20,9 @@ import { cleanupTombstones } from "../workflow-mutations.js";
 import { migrateSpecReferences } from "../spec-reference-migration.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
-const fixtureRoot = fileURLToPath(new URL("../../test/fixtures/cli/", import.meta.url));
+const fixtureRoot = fileURLToPath(
+  new URL("../../test/fixtures/cli/", import.meta.url),
+);
 const helpText =
   "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
   "Families: check, write, query, repair, data\n";
@@ -68,7 +70,9 @@ async function snapshotFiles(root: string): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
   async function visit(directory: string, prefix = ""): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
-    entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+    entries.sort((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    );
     for (const entry of entries) {
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
       const absolutePath = join(directory, entry.name);
@@ -97,7 +101,11 @@ async function createContext(
   await copyTree(fixture(`input/${repositoryFixture}`), root);
   await mkdir(cwd, { recursive: true });
   await mkdir(stateHome, { recursive: true });
-  await writeFile(join(cwd, "keep.txt"), "leave the invocation directory alone\n", "utf8");
+  await writeFile(
+    join(cwd, "keep.txt"),
+    "leave the invocation directory alone\n",
+    "utf8",
+  );
   return { sandbox, root: await realpath(root), cwd, stateHome };
 }
 
@@ -112,7 +120,10 @@ async function createOracleRoot(
   return { root, stateHome };
 }
 
-async function withStateHome<A>(stateHome: string, operation: () => Promise<A>): Promise<A> {
+async function withStateHome<A>(
+  stateHome: string,
+  operation: () => Promise<A>,
+): Promise<A> {
   const previous = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
   try {
@@ -134,7 +145,11 @@ function runCli(
     encoding: "utf8",
     env: { ...process.env, XDG_STATE_HOME: stateHome },
   });
-  assert.equal(result.error, undefined, result.error?.message ?? "failed to spawn CLI");
+  assert.equal(
+    result.error,
+    undefined,
+    result.error?.message ?? "failed to spawn CLI",
+  );
   return {
     status: result.status,
     stdout: result.stdout ?? "",
@@ -142,7 +157,11 @@ function runCli(
   };
 }
 
-function jsonOutput(command: string, root: string, result: RepairResult): CliOutput {
+function jsonOutput(
+  command: string,
+  root: string,
+  result: RepairResult,
+): CliOutput {
   const ok = result.diagnostics.length === 0;
   return {
     status: ok ? 0 : 1,
@@ -151,7 +170,11 @@ function jsonOutput(command: string, root: string, result: RepairResult): CliOut
   };
 }
 
-function assertCliOutput(actual: CliOutput, expected: CliOutput, label: string): void {
+function assertCliOutput(
+  actual: CliOutput,
+  expected: CliOutput,
+  label: string,
+): void {
   assert.equal(actual.status, expected.status, `${label}: exit status`);
   assert.equal(actual.stdout, expected.stdout, `${label}: stdout`);
   assert.equal(actual.stderr, expected.stderr, `${label}: stderr`);
@@ -187,7 +210,9 @@ function checkOutput(root: string): CliOutput {
   };
 }
 
-async function assertInvocationCwdUnchanged(context: TestContext): Promise<void> {
+async function assertInvocationCwdUnchanged(
+  context: TestContext,
+): Promise<void> {
   assert.deepEqual(await snapshotFiles(context.cwd), {
     "keep.txt": "file:leave the invocation directory alone\n",
   });
@@ -196,7 +221,11 @@ async function assertInvocationCwdUnchanged(context: TestContext): Promise<void>
 test("workflow repair cleanup --dry-run previews removals and leaves the repository unchanged", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
   const before = await snapshotFiles(context.root);
-  const oracle = await cleanupOracle(context, "repair-cleanup-repository", true);
+  const oracle = await cleanupOracle(
+    context,
+    "repair-cleanup-repository",
+    true,
+  );
 
   assert.equal(oracle.diagnostics.length, 0);
   assert.equal(oracle.written, false);
@@ -212,8 +241,19 @@ test("workflow repair cleanup --dry-run previews removals and leaves the reposit
     ),
   );
 
-  const actual = runCli(context, ["repair", "cleanup", "--dry-run", "--root", "$ROOT", "--json"]);
-  assertCliOutput(actual, jsonOutput("repair cleanup", context.root, oracle), "cleanup dry-run");
+  const actual = runCli(context, [
+    "repair",
+    "cleanup",
+    "--dry-run",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
+  assertCliOutput(
+    actual,
+    jsonOutput("repair cleanup", context.root, oracle),
+    "cleanup dry-run",
+  );
   assert.deepEqual(
     await snapshotFiles(context.root),
     before,
@@ -237,17 +277,34 @@ test("workflow repair cleanup removes only unreferenced marked tombstones and ke
     [["workflow/tasks/Demo/P1.task", "update"]],
   );
 
-  const actual = runCli(context, ["repair", "cleanup", "--root", "$ROOT", "--json"]);
-  assertCliOutput(actual, jsonOutput("repair cleanup", context.root, oracle), "cleanup write");
+  const actual = runCli(context, [
+    "repair",
+    "cleanup",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
+  assertCliOutput(
+    actual,
+    jsonOutput("repair cleanup", context.root, oracle),
+    "cleanup write",
+  );
   assert.deepEqual(
     await snapshotFiles(context.root),
     await snapshotFiles(fixture("expected/repair-cleanup-repository")),
     "only T1 is removed; referenced, unmarked, and non-tombstone records remain",
   );
-  assert.equal(await readFile(join(context.root, "spec.index"), "utf8"), "specs/cleanup.spec\n");
+  assert.equal(
+    await readFile(join(context.root, "spec.index"), "utf8"),
+    "specs/cleanup.spec\n",
+  );
 
   const check = runCli(context, ["check", "--root", "$ROOT", "--json"]);
-  assertCliOutput(check, checkOutput(context.root), "post-cleanup repository check");
+  assertCliOutput(
+    check,
+    checkOutput(context.root),
+    "post-cleanup repository check",
+  );
   await assertInvocationCwdUnchanged(context);
 });
 
@@ -255,7 +312,13 @@ test("cleanup and migration print exact human success output", async (t) => {
   await t.test("cleanup dry-run", async (subtest) => {
     const context = await createContext(subtest, "repair-cleanup-repository");
     const before = await snapshotFiles(context.root);
-    const actual = runCli(context, ["repair", "cleanup", "--dry-run", "--root", "$ROOT"]);
+    const actual = runCli(context, [
+      "repair",
+      "cleanup",
+      "--dry-run",
+      "--root",
+      "$ROOT",
+    ]);
     assertCliOutput(
       actual,
       {
@@ -311,7 +374,13 @@ test("cleanup and migration print exact human success output", async (t) => {
 
   await t.test("spec-reference migration", async (subtest) => {
     const context = await createContext(subtest, "repair-migrate-repository");
-    const actual = runCli(context, ["repair", "migrate", "spec-refs", "--root", "$ROOT"]);
+    const actual = runCli(context, [
+      "repair",
+      "migrate",
+      "spec-refs",
+      "--root",
+      "$ROOT",
+    ]);
     assertCliOutput(
       actual,
       {
@@ -329,15 +398,27 @@ test("cleanup and migration print exact human success output", async (t) => {
 });
 
 test("workflow repair cleanup retains a tombstone referenced from a fenced Markdown spec", async (t) => {
-  const context = await createContext(t, "repair-cleanup-markdown-reference-repository");
+  const context = await createContext(
+    t,
+    "repair-cleanup-markdown-reference-repository",
+  );
   const before = await snapshotFiles(context.root);
-  const oracle = await cleanupOracle(context, "repair-cleanup-markdown-reference-repository");
+  const oracle = await cleanupOracle(
+    context,
+    "repair-cleanup-markdown-reference-repository",
+  );
 
   assert.deepEqual(oracle.diagnostics, []);
   assert.equal(oracle.written, false);
   assert.deepEqual(oracle.preview, []);
 
-  const actual = runCli(context, ["repair", "cleanup", "--root", "$ROOT", "--json"]);
+  const actual = runCli(context, [
+    "repair",
+    "cleanup",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
   assertCliOutput(
     actual,
     jsonOutput("repair cleanup", context.root, oracle),
@@ -358,7 +439,11 @@ test("workflow repair cleanup retains a tombstone referenced from a fenced Markd
 test("workflow repair migrate spec-refs --dry-run previews every file and leaves the repository unchanged", async (t) => {
   const context = await createContext(t, "repair-migrate-repository");
   const before = await snapshotFiles(context.root);
-  const oracle = await migrationOracle(context, "repair-migrate-repository", true);
+  const oracle = await migrationOracle(
+    context,
+    "repair-migrate-repository",
+    true,
+  );
 
   assert.equal(oracle.diagnostics.length, 0);
   assert.equal(oracle.written, false);
@@ -369,7 +454,10 @@ test("workflow repair migrate spec-refs --dry-run previews every file and leaves
   for (const change of oracle.preview) {
     assert.equal(
       change.after,
-      await readFile(fixture(`expected/repair-migrate-repository/${change.path}`), "utf8"),
+      await readFile(
+        fixture(`expected/repair-migrate-repository/${change.path}`),
+        "utf8",
+      ),
     );
   }
 
@@ -406,7 +494,14 @@ test("workflow repair migrate spec-refs migrates multiple files and keeps spec.i
     ["docs/migration.md", "specs/MigrationSlice.spec"],
   );
 
-  const actual = runCli(context, ["repair", "migrate", "spec-refs", "--root", "$ROOT", "--json"]);
+  const actual = runCli(context, [
+    "repair",
+    "migrate",
+    "spec-refs",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
   assertCliOutput(
     actual,
     jsonOutput("repair migrate spec-refs", context.root, oracle),
@@ -423,14 +518,21 @@ test("workflow repair migrate spec-refs migrates multiple files and keeps spec.i
   );
 
   const check = runCli(context, ["check", "--root", "$ROOT", "--json"]);
-  assertCliOutput(check, checkOutput(context.root), "post-migration repository check");
+  assertCliOutput(
+    check,
+    checkOutput(context.root),
+    "post-migration repository check",
+  );
   await assertInvocationCwdUnchanged(context);
 });
 
 test("ambiguous spec-reference migration reports diagnostics and performs zero writes", async (t) => {
   const context = await createContext(t, "repair-migrate-ambiguous-repository");
   const before = await snapshotFiles(context.root);
-  const oracle = await migrationOracle(context, "repair-migrate-ambiguous-repository");
+  const oracle = await migrationOracle(
+    context,
+    "repair-migrate-ambiguous-repository",
+  );
 
   assert.equal(oracle.written, false);
   assert.ok(
@@ -438,7 +540,9 @@ test("ambiguous spec-reference migration reports diagnostics and performs zero w
     "ambiguous fields must be reported",
   );
   assert.ok(
-    oracle.diagnostics.some(({ code }) => code === "MIGRATION_AMBIGUOUS_REFERENCE"),
+    oracle.diagnostics.some(
+      ({ code }) => code === "MIGRATION_AMBIGUOUS_REFERENCE",
+    ),
     "ambiguous references must be reported",
   );
   assert.deepEqual(
@@ -447,7 +551,14 @@ test("ambiguous spec-reference migration reports diagnostics and performs zero w
     "candidate previews may include ambiguous files while the repository write is refused",
   );
 
-  const actual = runCli(context, ["repair", "migrate", "spec-refs", "--root", "$ROOT", "--json"]);
+  const actual = runCli(context, [
+    "repair",
+    "migrate",
+    "spec-refs",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
   assertCliOutput(
     actual,
     jsonOutput("repair migrate spec-refs", context.root, oracle),
@@ -563,12 +674,14 @@ test("cleanup and migration reject extra positional arguments with usage status 
     {
       name: "cleanup",
       args: ["repair", "cleanup", "extra", "--root", "$ROOT"],
-      usage: "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]\n",
+      usage:
+        "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]\n",
     },
     {
       name: "spec-reference migration",
       args: ["repair", "migrate", "spec-refs", "extra", "--root", "$ROOT"],
-      usage: "Usage: workflow repair migrate spec-refs [--dry-run] [--json] [--root <dir>]\n",
+      usage:
+        "Usage: workflow repair migrate spec-refs [--dry-run] [--json] [--root <dir>]\n",
     },
   ] as const;
 

@@ -86,14 +86,17 @@ test("repository text ordering preserves code-point properties for seeded ASCII 
       compareUnicodeScalarSequences(middle, right) <= 0
     ) {
       assert.ok(
-        compareRepositoryText(left, right) <= 0 && compareUnicodeScalarSequences(left, right) <= 0,
+        compareRepositoryText(left, right) <= 0 &&
+          compareUnicodeScalarSequences(left, right) <= 0,
         `seed 0x${seed.toString(16)}: transitivity ${JSON.stringify(left)} <= ${JSON.stringify(middle)} <= ${JSON.stringify(right)}`,
       );
     }
   }
 
   const entries = values.map((value, index) => ({ value, index }));
-  const sorted = [...entries].sort((left, right) => compareRepositoryText(left.value, right.value));
+  const sorted = [...entries].sort((left, right) =>
+    compareRepositoryText(left.value, right.value),
+  );
   const expectedSorted = [...entries].sort((left, right) =>
     compareUnicodeScalarSequences(left.value, right.value),
   );

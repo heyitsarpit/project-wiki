@@ -8,7 +8,10 @@ export interface SourceEdit extends SourceSpan {
 }
 
 /** Return the content span of a one-based physical line, excluding its line ending. */
-export function sourceLineSpan(source: string, lineNumber: number): SourceSpan | undefined {
+export function sourceLineSpan(
+  source: string,
+  lineNumber: number,
+): SourceSpan | undefined {
   if (!Number.isInteger(lineNumber) || lineNumber < 1) return undefined;
   let start = 0;
   for (let currentLine = 1; currentLine < lineNumber; currentLine += 1) {
@@ -24,7 +27,10 @@ export function sourceLineSpan(source: string, lineNumber: number): SourceSpan |
 }
 
 /** Apply validated, non-overlapping edits from right to left so earlier offsets remain stable. */
-export function applySourceEdits(source: string, edits: readonly SourceEdit[]): string {
+export function applySourceEdits(
+  source: string,
+  edits: readonly SourceEdit[],
+): string {
   const ordered = [...edits].sort(
     (left, right) => left.start - right.start || left.end - right.end,
   );
@@ -37,12 +43,15 @@ export function applySourceEdits(source: string, edits: readonly SourceEdit[]): 
       edit.end < edit.start ||
       edit.end > source.length
     ) {
-      throw new RangeError(`Source edit is outside source bounds: ${edit.start}-${edit.end}.`);
+      throw new RangeError(
+        `Source edit is outside source bounds: ${edit.start}-${edit.end}.`,
+      );
     }
     const previous = ordered[index - 1];
     if (
       previous &&
-      (previous.end > edit.start || (previous.start === edit.start && previous.end === edit.end))
+      (previous.end > edit.start ||
+        (previous.start === edit.start && previous.end === edit.end))
     ) {
       throw new RangeError(`Source edits overlap at offset ${edit.start}.`);
     }

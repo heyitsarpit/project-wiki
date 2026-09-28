@@ -31,7 +31,10 @@
     },
     {
       "status": 2,
-      "stderrContains": ["--ready and --blocked cannot be combined.", "Usage: workflow query list"]
+      "stderrContains": [
+        "--ready and --blocked cannot be combined.",
+        "Usage: workflow query list"
+      ]
     }
   ],
   "repositoryState": "unchanged"

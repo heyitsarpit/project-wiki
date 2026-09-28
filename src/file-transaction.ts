@@ -60,9 +60,14 @@ export interface FileTransactionResult {
 export type FileTransactionRename = (from: string, to: string) => Promise<void>;
 /** Creates a same-directory hard link and fails rather than replacing an existing target. */
 export type FileTransactionLink = (from: string, to: string) => Promise<void>;
-export type FileTransactionHardLinkProbe = (directoryPath: string) => Promise<void>;
+export type FileTransactionHardLinkProbe = (
+  directoryPath: string,
+) => Promise<void>;
 export type FileTransactionRemove = (path: string) => Promise<void>;
-export type FileTransactionDirectoryChmod = (path: string, mode: number) => Promise<void>;
+export type FileTransactionDirectoryChmod = (
+  path: string,
+  mode: number,
+) => Promise<void>;
 
 interface PreflightChange {
   readonly change: FileChange;
@@ -92,7 +97,9 @@ function relativePath(path: string): string {
     throw new Error(`Expected a POSIX repository-relative path: ${path}`);
   }
   const segments = path.split("/");
-  if (segments.some((segment) => !segment || segment === "." || segment === "..")) {
+  if (
+    segments.some((segment) => !segment || segment === "." || segment === "..")
+  ) {
     throw new Error(`Unsafe repository-relative path: ${path}`);
   }
   return path;
@@ -150,7 +157,10 @@ async function preflight(
   changes: readonly FileChange[],
   createDirectories: readonly string[],
   createDirectoryMode?: number,
-  temporarilyWritableDirectory?: { readonly path: string; readonly expectedMode: number },
+  temporarilyWritableDirectory?: {
+    readonly path: string;
+    readonly expectedMode: number;
+  },
 ): Promise<{
   readonly prepared: PreflightChange[];
   readonly directories: readonly string[];
@@ -185,24 +195,35 @@ async function preflight(
   const directories: string[] = [];
   for (const directory of createDirectories) {
     const path = relativePath(directory);
-    if (directoryPaths.has(path)) throw new Error(`Duplicate transaction directory: ${path}`);
+    if (directoryPaths.has(path))
+      throw new Error(`Duplicate transaction directory: ${path}`);
     directoryPaths.add(path);
     const absolutePath = resolve(root, ...path.split("/"));
     await checkParents(root, absolutePath);
     try {
       const details = await lstat(absolutePath);
       if (details.isSymbolicLink() || !details.isDirectory()) {
-        throw new Error(`Transaction directory must be a real directory: ${path}`);
+        throw new Error(
+          `Transaction directory must be a real directory: ${path}`,
+        );
       }
-      throw new Error(`Transaction directory must be absent before creation: ${path}`);
+      throw new Error(
+        `Transaction directory must be absent before creation: ${path}`,
+      );
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      if (
+        !(error instanceof Error && "code" in error && error.code === "ENOENT")
+      )
+        throw error;
     }
     directories.push(absolutePath);
   }
   const requestedDirectory = directories[0];
   const requestedRelativeDirectory = createDirectories[0];
-  if (requestedDirectory !== undefined && requestedRelativeDirectory !== undefined) {
+  if (
+    requestedDirectory !== undefined &&
+    requestedRelativeDirectory !== undefined
+  ) {
     const targetParents = changes.map(({ path }) =>
       dirname(resolve(root, ...relativePath(path).split("/"))),
     );
@@ -228,7 +249,11 @@ async function preflight(
   if (temporarilyWritableDirectory !== undefined) {
     const path = relativePath(temporarilyWritableDirectory.path);
     const expectedMode = temporarilyWritableDirectory.expectedMode;
-    if (!Number.isInteger(expectedMode) || expectedMode < 0 || expectedMode > 0o777) {
+    if (
+      !Number.isInteger(expectedMode) ||
+      expectedMode < 0 ||
+      expectedMode > 0o777
+    ) {
       throw new FileTransactionPreflightError(
         "INVALID_DIRECTORY_MODE",
         `Invalid expected directory mode for ${path}: ${expectedMode}`,
@@ -244,7 +269,9 @@ async function preflight(
     await checkParents(root, absolutePath);
     const details = await lstat(absolutePath);
     if (details.isSymbolicLink() || !details.isDirectory()) {
-      throw new Error(`Temporary write parent must be a real directory: ${path}`);
+      throw new Error(
+        `Temporary write parent must be a real directory: ${path}`,
+      );
     }
     if ((details.mode & 0o777) !== expectedMode) {
       throw new FileTransactionPreflightError(
@@ -287,7 +314,9 @@ async function preflight(
       change.mode !== undefined &&
       (!Number.isInteger(change.mode) || change.mode < 0 || change.mode > 0o777)
     ) {
-      throw new Error(`Invalid transaction file mode for ${path}: ${change.mode}`);
+      throw new Error(
+        `Invalid transaction file mode for ${path}: ${change.mode}`,
+      );
     }
     const absolutePath = resolve(root, ...path.split("/"));
     await checkParents(root, absolutePath, allowedMissingParents);
@@ -301,7 +330,10 @@ async function preflight(
       originalMode = details.mode & 0o777;
       existingContent = await readFile(absolutePath, "utf8");
     } catch (error) {
-      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+      if (
+        !(error instanceof Error && "code" in error && error.code === "ENOENT")
+      )
+        throw error;
     }
     if (existingContent !== change.expected) {
       throw new Error(
@@ -315,7 +347,11 @@ async function preflight(
     }
     const noOp = existingContent !== null && existingContent === change.content;
     const action =
-      existingContent === null ? "create" : change.content === null ? "delete" : "update";
+      existingContent === null
+        ? "create"
+        : change.content === null
+          ? "delete"
+          : "update";
     prepared.push({
       change,
       absolutePath,
@@ -330,7 +366,9 @@ async function preflight(
     ),
     directories,
     ...(createDirectoryMode !== undefined ? { createDirectoryMode } : {}),
-    ...(writableDirectory !== undefined ? { temporarilyWritableDirectory: writableDirectory } : {}),
+    ...(writableDirectory !== undefined
+      ? { temporarilyWritableDirectory: writableDirectory }
+      : {}),
   };
 }
 
@@ -346,11 +384,14 @@ async function assertTargetContent(
   try {
     const details = await lstat(entry.absolutePath);
     if (details.isSymbolicLink() || !details.isFile()) {
-      throw new Error(`Mutation target changed type before commit: ${entry.preview.path}`);
+      throw new Error(
+        `Mutation target changed type before commit: ${entry.preview.path}`,
+      );
     }
     actualContent = await readFile(entry.absolutePath, "utf8");
   } catch (error) {
-    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw error;
   }
   if (actualContent !== expectedContent) {
     throw new Error(changedMessage);
@@ -409,9 +450,12 @@ async function assertDirectoriesAbsent(
     try {
       await lstat(directory);
       const path = relative(root, directory).split(sep).join("/");
-      throw new Error(`Transaction directory must be absent before creation: ${path}`);
+      throw new Error(
+        `Transaction directory must be absent before creation: ${path}`,
+      );
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        continue;
       throw error;
     }
   }
@@ -432,11 +476,15 @@ async function discardStages(
     }),
   );
   return results.flatMap((result, index) =>
-    result.status === "rejected" ? [{ path: stages[index]!.path, error: result.reason }] : [],
+    result.status === "rejected"
+      ? [{ path: stages[index]!.path, error: result.reason }]
+      : [],
   );
 }
 
-async function defaultProbeHardLinkSupport(directoryPath: string): Promise<void> {
+async function defaultProbeHardLinkSupport(
+  directoryPath: string,
+): Promise<void> {
   const sourcePath = join(directoryPath, `.codex-${randomUUID()}.probe`);
   const linkedPath = `${sourcePath}.link`;
   let sourceCreated = false;
@@ -476,9 +524,14 @@ async function defaultProbeHardLinkSupport(directoryPath: string): Promise<void>
 
 function isUnsupportedHardLinkError(error: unknown): boolean {
   if (!(error instanceof Error) || !("code" in error)) return false;
-  return ["ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EPERM", "EXDEV", "EMLINK"].includes(
-    String(error.code),
-  );
+  return [
+    "ENOTSUP",
+    "EOPNOTSUPP",
+    "ENOSYS",
+    "EPERM",
+    "EXDEV",
+    "EMLINK",
+  ].includes(String(error.code));
 }
 
 /**
@@ -530,16 +583,22 @@ export async function applyFileTransaction(
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
-    throw new Error(`Transaction root must be a real directory: ${rootDirectory}`);
-  }
-  const { prepared, directories, createDirectoryMode, temporarilyWritableDirectory } =
-    await preflight(
-      root,
-      changes,
-      options.createDirectories ?? [],
-      options.createDirectoryMode,
-      options.temporarilyWritableDirectory,
+    throw new Error(
+      `Transaction root must be a real directory: ${rootDirectory}`,
     );
+  }
+  const {
+    prepared,
+    directories,
+    createDirectoryMode,
+    temporarilyWritableDirectory,
+  } = await preflight(
+    root,
+    changes,
+    options.createDirectories ?? [],
+    options.createDirectoryMode,
+    options.temporarilyWritableDirectory,
+  );
   const writes = prepared.filter(({ noOp }) => !noOp);
   const noOpTargets = prepared.filter(({ noOp }) => noOp);
   const allowedMissingParents = new Set(directories);
@@ -558,7 +617,8 @@ export async function applyFileTransaction(
   }
   const renameFile = options.renameFile ?? rename;
   const linkFile = options.linkFile ?? link;
-  const probeHardLinkSupport = options.probeHardLinkSupport ?? defaultProbeHardLinkSupport;
+  const probeHardLinkSupport =
+    options.probeHardLinkSupport ?? defaultProbeHardLinkSupport;
   const createdDirectories: CreatedDirectory[] = [];
 
   try {
@@ -566,11 +626,16 @@ export async function applyFileTransaction(
       await checkParents(root, directory);
       if (createDirectoryMode !== undefined) {
         await mkdir(directory, { mode: 0o700 });
-        const created: CreatedDirectory = { absolutePath: directory, allowedModes: new Set() };
+        const created: CreatedDirectory = {
+          absolutePath: directory,
+          allowedModes: new Set(),
+        };
         createdDirectories.push(created);
         const details = await lstat(directory);
         if (details.isSymbolicLink() || !details.isDirectory()) {
-          throw new Error(`Transaction-created directory changed type: ${directory}`);
+          throw new Error(
+            `Transaction-created directory changed type: ${directory}`,
+          );
         }
         created.allowedModes.add(details.mode & 0o777);
         created.allowedModes.add(0o700);
@@ -578,11 +643,16 @@ export async function applyFileTransaction(
         await chmod(directory, 0o700);
       } else {
         await mkdir(directory);
-        const created: CreatedDirectory = { absolutePath: directory, allowedModes: new Set() };
+        const created: CreatedDirectory = {
+          absolutePath: directory,
+          allowedModes: new Set(),
+        };
         createdDirectories.push(created);
         const details = await lstat(directory);
         if (details.isSymbolicLink() || !details.isDirectory()) {
-          throw new Error(`Transaction-created directory changed type: ${directory}`);
+          throw new Error(
+            `Transaction-created directory changed type: ${directory}`,
+          );
         }
         created.allowedModes.add(details.mode & 0o777);
       }
@@ -623,7 +693,9 @@ export async function applyFileTransaction(
         await probeHardLinkSupport(directoryPath);
       } catch (error) {
         if (!isUnsupportedHardLinkError(error)) throw error;
-        const relativeDirectory = relative(root, directoryPath).split(sep).join("/");
+        const relativeDirectory = relative(root, directoryPath)
+          .split(sep)
+          .join("/");
         throw new FileTransactionPreflightError(
           "HARD_LINK_UNSUPPORTED",
           `Hard links are not supported in target directory ${relativeDirectory}.`,
@@ -646,7 +718,9 @@ export async function applyFileTransaction(
       if (entry.stagePath) {
         const stageDetails = await lstat(entry.stagePath);
         if (stageDetails.isSymbolicLink() || !stageDetails.isFile()) {
-          throw new Error(`Transaction stage must be a regular file: ${entry.preview.path}`);
+          throw new Error(
+            `Transaction stage must be a regular file: ${entry.preview.path}`,
+          );
         }
         entry.stageIdentity = { dev: stageDetails.dev, ino: stageDetails.ino };
         await linkFile(entry.stagePath, entry.absolutePath);
@@ -662,7 +736,11 @@ export async function applyFileTransaction(
       const directory = directories[0]!;
       await checkParents(root, directory);
       const details = await lstat(directory);
-      if (details.isSymbolicLink() || !details.isDirectory() || (details.mode & 0o777) !== 0o700) {
+      if (
+        details.isSymbolicLink() ||
+        !details.isDirectory() ||
+        (details.mode & 0o777) !== 0o700
+      ) {
         throw new Error(
           `Transaction-created directory changed before mode application: ${directory}`,
         );
@@ -674,7 +752,9 @@ export async function applyFileTransaction(
         !applied.isDirectory() ||
         (applied.mode & 0o777) !== createDirectoryMode
       ) {
-        throw new Error(`Could not apply requested directory mode to ${directory}.`);
+        throw new Error(
+          `Could not apply requested directory mode to ${directory}.`,
+        );
       }
     }
     await options.assertReadSnapshot?.();
@@ -686,14 +766,23 @@ export async function applyFileTransaction(
         await checkParents(root, directory.absolutePath);
         const details = await lstat(directory.absolutePath);
         if (details.isSymbolicLink() || !details.isDirectory()) {
-          throw new Error(`Transaction-created directory changed type: ${directory.absolutePath}`);
+          throw new Error(
+            `Transaction-created directory changed type: ${directory.absolutePath}`,
+          );
         }
         if (!directory.allowedModes.has(details.mode & 0o777)) {
-          throw new Error(`Transaction-created directory mode changed: ${directory.absolutePath}`);
+          throw new Error(
+            `Transaction-created directory mode changed: ${directory.absolutePath}`,
+          );
         }
         await chmod(directory.absolutePath, 0o700);
       } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+          continue;
         rollbackErrors.push(error);
       }
     }
@@ -762,7 +851,9 @@ export async function applyFileTransaction(
         }
       }
     }
-    rollbackErrors.push(...(await discardStages(root, prepared)).map(({ error }) => error));
+    rollbackErrors.push(
+      ...(await discardStages(root, prepared)).map(({ error }) => error),
+    );
     if (temporarilyWritableDirectory !== undefined) {
       try {
         await checkParents(root, temporarilyWritableDirectory.absolutePath);
@@ -787,11 +878,18 @@ export async function applyFileTransaction(
         await checkParents(root, directory.absolutePath);
         const details = await lstat(directory.absolutePath);
         if (details.isSymbolicLink() || !details.isDirectory()) {
-          throw new Error(`Transaction-created directory changed type: ${directory.absolutePath}`);
+          throw new Error(
+            `Transaction-created directory changed type: ${directory.absolutePath}`,
+          );
         }
         await rmdir(directory.absolutePath);
       } catch (error) {
-        if (error instanceof Error && "code" in error && error.code === "ENOENT") continue;
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "ENOENT"
+        )
+          continue;
         rollbackErrors.push(
           new Error(
             `Could not remove transaction-created directory ${directory.absolutePath}; preserving its content.`,
@@ -810,7 +908,8 @@ export async function applyFileTransaction(
   }
 
   const stageCleanupFailures = await discardStages(root, prepared);
-  const removeBackup = options.removeBackup ?? ((path: string) => rm(path, { force: true }));
+  const removeBackup =
+    options.removeBackup ?? ((path: string) => rm(path, { force: true }));
   const backups = prepared.filter((entry) => entry.backupPath);
   const cleanupResults = await Promise.allSettled(
     backups.map((entry) => removeBackup(entry.backupPath!)),
@@ -837,7 +936,9 @@ export async function applyFileTransaction(
         !details.isDirectory() ||
         (details.mode & 0o777) !== temporarilyWritableDirectory.writableMode
       ) {
-        throw new Error("Temporary write directory changed before mode restoration.");
+        throw new Error(
+          "Temporary write directory changed before mode restoration.",
+        );
       }
       await chmod(
         temporarilyWritableDirectory.absolutePath,
@@ -852,4 +953,6 @@ export async function applyFileTransaction(
   return { preview, written: true, cleanupWarnings };
 }
 
-export type FileTransactionOptions = NonNullable<Parameters<typeof applyFileTransaction>[2]>;
+export type FileTransactionOptions = NonNullable<
+  Parameters<typeof applyFileTransaction>[2]
+>;

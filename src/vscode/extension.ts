@@ -1,7 +1,11 @@
 import * as path from "node:path";
 
 import * as vscode from "vscode";
-import { LanguageClient, State, TransportKind } from "vscode-languageclient/node";
+import {
+  LanguageClient,
+  State,
+  TransportKind,
+} from "vscode-languageclient/node";
 
 import { workflowSpecIndexDocumentNotification } from "./spec-index-notification.js";
 
@@ -9,7 +13,9 @@ let client: LanguageClient | undefined;
 
 export async function activate(
   context: vscode.ExtensionContext,
-): Promise<{ readonly restartLanguageServerForTesting: () => Promise<void> } | undefined> {
+): Promise<
+  { readonly restartLanguageServerForTesting: () => Promise<void> } | undefined
+> {
   const serverModule = context.asAbsolutePath(path.join("dist", "server.js"));
   const serverOptions = {
     run: { module: serverModule, transport: TransportKind.ipc },
@@ -19,10 +25,11 @@ export async function activate(
       options: { execArgv: ["--nolazy", "--inspect=6009"] },
     },
   };
-  const clientOptions: import("vscode-languageclient/node").LanguageClientOptions = {
-    documentSelector: ["code-spec"],
-    synchronize: { configurationSection: "workflow" },
-  };
+  const clientOptions: import("vscode-languageclient/node").LanguageClientOptions =
+    {
+      documentSelector: ["code-spec"],
+      synchronize: { configurationSection: "workflow" },
+    };
   client = new LanguageClient(
     "workflowLanguageServer",
     "Workflow files",
@@ -35,7 +42,10 @@ export async function activate(
     document: vscode.TextDocument,
     text: string | null = document.getText(),
   ): void => {
-    if (document.uri.scheme !== "file" || path.basename(document.uri.fsPath) !== "spec.index") {
+    if (
+      document.uri.scheme !== "file" ||
+      path.basename(document.uri.fsPath) !== "spec.index"
+    ) {
       return;
     }
     void client?.sendNotification(workflowSpecIndexDocumentNotification, {
@@ -54,12 +64,21 @@ export async function activate(
   );
   await client.start();
   context.subscriptions.push(
-    vscode.workspace.onDidOpenTextDocument((document) => syncSpecIndexDocument(document)),
-    vscode.workspace.onDidChangeTextDocument(({ document }) => syncSpecIndexDocument(document)),
-    vscode.workspace.onDidSaveTextDocument((document) => syncSpecIndexDocument(document)),
-    vscode.workspace.onDidCloseTextDocument((document) => syncSpecIndexDocument(document, null)),
+    vscode.workspace.onDidOpenTextDocument((document) =>
+      syncSpecIndexDocument(document),
+    ),
+    vscode.workspace.onDidChangeTextDocument(({ document }) =>
+      syncSpecIndexDocument(document),
+    ),
+    vscode.workspace.onDidSaveTextDocument((document) =>
+      syncSpecIndexDocument(document),
+    ),
+    vscode.workspace.onDidCloseTextDocument((document) =>
+      syncSpecIndexDocument(document, null),
+    ),
   );
-  for (const document of vscode.workspace.textDocuments) syncSpecIndexDocument(document);
+  for (const document of vscode.workspace.textDocuments)
+    syncSpecIndexDocument(document);
 
   if (context.extensionMode === vscode.ExtensionMode.Test) {
     return {

@@ -1,5 +1,13 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rmdir, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  rmdir,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -49,7 +57,9 @@ test("tree snapshots observe empty directories, file modes, and symlink targets"
   const baseline = await snapshotTree(root);
   assert.equal(baseline.empty?.kind, "directory");
   assert.equal(
-    baseline.empty?.kind === "directory" ? typeof baseline.empty.mode : undefined,
+    baseline.empty?.kind === "directory"
+      ? typeof baseline.empty.mode
+      : undefined,
     "number",
   );
   assert.deepEqual(baseline["nested/record.txt"], {
@@ -106,7 +116,10 @@ test("complete transaction snapshots reject mode, directory, symlink, and extra-
   });
   assert.throws(() =>
     assertCompleteTreeState(
-      { ...expected, "record.txt": { kind: "file", mode: 0o600, content: "stable\n" } },
+      {
+        ...expected,
+        "record.txt": { kind: "file", mode: 0o600, content: "stable\n" },
+      },
       expected,
     ),
   );
@@ -118,7 +131,10 @@ test("complete transaction snapshots reject mode, directory, symlink, and extra-
   );
   assert.throws(() =>
     assertCompleteTreeState(
-      { ...expected, "unexpected-link": { kind: "symlink", target: "missing" } },
+      {
+        ...expected,
+        "unexpected-link": { kind: "symlink", target: "missing" },
+      },
       expected,
     ),
   );
@@ -127,8 +143,18 @@ test("complete transaction snapshots reject mode, directory, symlink, and extra-
 test("transaction expectations preserve prototype-shaped POSIX target names", () => {
   const empty = {};
   const expected = expectedTreeAfterChanges(empty, [
-    { path: "__proto__", expected: null, content: "prototype-named file", mode: 0o600 },
-    { path: "constructor", expected: null, content: "constructor-named file", mode: 0o640 },
+    {
+      path: "__proto__",
+      expected: null,
+      content: "prototype-named file",
+      mode: 0o600,
+    },
+    {
+      path: "constructor",
+      expected: null,
+      content: "constructor-named file",
+      mode: 0o640,
+    },
   ]);
   assert.equal(Object.hasOwn(expected, "__proto__"), true);
   assert.deepEqual(expected["__proto__"], {
@@ -146,7 +172,11 @@ test("transaction expectations preserve prototype-shaped POSIX target names", ()
 function compareNaturalTaskId(left: string, right: string): number {
   const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
   const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
-  for (let index = 0; index < Math.min(leftSegments.length, rightSegments.length); index += 1) {
+  for (
+    let index = 0;
+    index < Math.min(leftSegments.length, rightSegments.length);
+    index += 1
+  ) {
     const leftSegment = leftSegments[index]!;
     const rightSegment = rightSegments[index]!;
     const leftNumeric = /^\d+$/.test(leftSegment);
@@ -166,7 +196,9 @@ function compareNaturalTaskId(left: string, right: string): number {
 }
 
 test("transaction shrink replay creates parents for nested create targets", async (t) => {
-  const sandbox = await mkdtemp(join(tmpdir(), "workflow-fuzz-shrinker-regression-"));
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-fuzz-shrinker-regression-"),
+  );
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
 
   const input = JSON.stringify({
@@ -184,11 +216,19 @@ test("transaction shrink replay creates parents for nested create targets", asyn
     ],
   });
   const candidate = shrinkFuzzInput("transaction-fault", input).find((item) => {
-    const parsed = JSON.parse(item) as { changes?: readonly { path: string }[] };
-    return parsed.changes?.length === 1 && parsed.changes[0]?.path === "nested/new.txt";
+    const parsed = JSON.parse(item) as {
+      changes?: readonly { path: string }[];
+    };
+    return (
+      parsed.changes?.length === 1 &&
+      parsed.changes[0]?.path === "nested/new.txt"
+    );
   });
   assert.ok(candidate);
-  assert.equal(await verifyTransactionScenarioForShrinking(candidate, sandbox), false);
+  assert.equal(
+    await verifyTransactionScenarioForShrinking(candidate, sandbox),
+    false,
+  );
 });
 
 test("graph oracle and public query order equal-priority tasks by natural ID, not source order", () => {
@@ -246,9 +286,21 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
 test("graph oracle derives readiness reasons and effective blockers for every task", () => {
   const tasks: readonly GeneratedTask[] = [
     { id: "T1", status: "open", priority: "medium", blockers: [2] },
-    { id: "T1A", status: "open", priority: "high", parentIndex: 0, blockers: [3] },
+    {
+      id: "T1A",
+      status: "open",
+      priority: "high",
+      parentIndex: 0,
+      blockers: [3],
+    },
     { id: "T2", status: "done", priority: "low", blockers: [] },
-    { id: "T10", status: "open", priority: "max", blockers: [], deferUntil: "2026-09-27" },
+    {
+      id: "T10",
+      status: "open",
+      priority: "max",
+      blockers: [],
+      deferUntil: "2026-09-27",
+    },
   ];
   assert.deepEqual(graphOracle(tasks), {
     progress: {
@@ -259,15 +311,30 @@ test("graph oracle derives readiness reasons and effective blockers for every ta
       statusCounts: { open: 2, done: 1 },
     },
     readinessByTask: [
-      { taskId: "T1", ready: false, reasons: ["not-leaf"], unresolvedBlockers: [] },
+      {
+        taskId: "T1",
+        ready: false,
+        reasons: ["not-leaf"],
+        unresolvedBlockers: [],
+      },
       {
         taskId: "T1A",
         ready: false,
         reasons: ["unresolved-blocker"],
         unresolvedBlockers: ["@T10"],
       },
-      { taskId: "T2", ready: false, reasons: ["task-not-open"], unresolvedBlockers: [] },
-      { taskId: "T10", ready: false, reasons: ["deferred"], unresolvedBlockers: [] },
+      {
+        taskId: "T2",
+        ready: false,
+        reasons: ["task-not-open"],
+        unresolvedBlockers: [],
+      },
+      {
+        taskId: "T10",
+        ready: false,
+        reasons: ["deferred"],
+        unresolvedBlockers: [],
+      },
     ],
   });
 });

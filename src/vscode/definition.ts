@@ -2,7 +2,10 @@ import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { parseLayout, type SourceLine } from "../parser.js";
-import { discoverRepository, type RepositoryDiscovery } from "../repository-discovery.js";
+import {
+  discoverRepository,
+  type RepositoryDiscovery,
+} from "../repository-discovery.js";
 import { qualifiedReferenceTokens } from "./reference-tokens.js";
 import type { WorkflowRepositoryIndex } from "./repository-index.js";
 
@@ -25,7 +28,10 @@ export interface TextPosition {
   readonly character: number;
 }
 
-async function hasCurrentSpecIndex(root: string, discovery: RepositoryDiscovery): Promise<boolean> {
+async function hasCurrentSpecIndex(
+  root: string,
+  discovery: RepositoryDiscovery,
+): Promise<boolean> {
   const indexPath = join(root, "spec.index");
   try {
     const details = await lstat(indexPath);
@@ -105,10 +111,17 @@ export async function resolveWorkflowDefinition(
   const reference = sourceToken.reference;
   const root = resolve(workspaceRoot);
   try {
-    const repositorySnapshot = repositoryIndex ? await repositoryIndex.get(root) : undefined;
-    const discovery = repositorySnapshot?.discovery ?? (await discoverRepository(root));
+    const repositorySnapshot = repositoryIndex
+      ? await repositoryIndex.get(root)
+      : undefined;
+    const discovery =
+      repositorySnapshot?.discovery ?? (await discoverRepository(root));
     const linesByPath = new Map<string, readonly SourceLine[]>();
-    const readTarget = async (path: string, line: number, identifier: string) => {
+    const readTarget = async (
+      path: string,
+      line: number,
+      identifier: string,
+    ) => {
       let lines = linesByPath.get(path);
       if (!lines) {
         const text =
@@ -123,21 +136,33 @@ export async function resolveWorkflowDefinition(
     let target: WorkflowDefinitionTarget | undefined;
     if (reference.artifactKind === "spec") {
       const hasIndex = repositorySnapshot
-        ? hasCurrentSpecIndexContent(discovery, repositorySnapshot.specIndexContent)
+        ? hasCurrentSpecIndexContent(
+            discovery,
+            repositorySnapshot.specIndexContent,
+          )
         : await hasCurrentSpecIndex(root, discovery);
       if (!hasIndex) return undefined;
       const spec = unique(
-        discovery.specs.filter(({ model }) => model.name === reference.artifactId),
+        discovery.specs.filter(
+          ({ model }) => model.name === reference.artifactId,
+        ),
       );
       if (!spec) return undefined;
       const declaration = unique(
         spec.model.declarations.filter(
-          (item) => item.id === reference.objectId && item.kind === reference.specObjectKind,
+          (item) =>
+            item.id === reference.objectId &&
+            item.kind === reference.specObjectKind,
         ),
       );
-      if (declaration) target = await readTarget(spec.path, declaration.line, declaration.id);
+      if (declaration)
+        target = await readTarget(spec.path, declaration.line, declaration.id);
     } else if (reference.artifactKind === "plan") {
-      const plan = unique(discovery.plans.filter(({ model }) => model.id === reference.artifactId));
+      const plan = unique(
+        discovery.plans.filter(
+          ({ model }) => model.id === reference.artifactId,
+        ),
+      );
       if (!plan) return undefined;
       if (!reference.objectId) {
         target = await readTarget(plan.path, plan.model.line, plan.model.id);
@@ -148,18 +173,28 @@ export async function resolveWorkflowDefinition(
           ...plan.model.constraints,
           ...plan.model.questions,
         ];
-        const object = unique(objects.filter((item) => item.id === reference.objectId));
-        if (object) target = await readTarget(plan.path, object.line, object.id);
+        const object = unique(
+          objects.filter((item) => item.id === reference.objectId),
+        );
+        if (object)
+          target = await readTarget(plan.path, object.line, object.id);
       }
     } else {
-      const epic = unique(discovery.epics.filter(({ model }) => model.id === reference.artifactId));
+      const epic = unique(
+        discovery.epics.filter(
+          ({ model }) => model.id === reference.artifactId,
+        ),
+      );
       if (!epic) return undefined;
       const tasks = discovery.phases
         .filter(({ model }) => model.epicId === reference.artifactId)
-        .flatMap(({ path, model }) => model.tasks.map((task) => ({ path, task })))
+        .flatMap(({ path, model }) =>
+          model.tasks.map((task) => ({ path, task })),
+        )
         .filter(({ task }) => task.id === reference.objectId);
       const task = unique(tasks);
-      if (task) target = await readTarget(task.path, task.task.line, task.task.id);
+      if (task)
+        target = await readTarget(task.path, task.task.line, task.task.id);
     }
 
     return target

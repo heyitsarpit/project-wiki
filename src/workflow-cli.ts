@@ -31,7 +31,10 @@ import {
   workflowVersion,
   writeHelpResult,
 } from "./workflow-cli/context.js";
-import type { CliExecutionState, WorkflowOptions } from "./workflow-cli/context.js";
+import type {
+  CliExecutionState,
+  WorkflowOptions,
+} from "./workflow-cli/context.js";
 
 export { workflowFamilies } from "./workflow-cli/context.js";
 export { writeWorkflowResult } from "./workflow-cli/context.js";
@@ -49,14 +52,20 @@ function rootHelp(options: WorkflowOptions, state: CliExecutionState): void {
   );
 }
 
-function rootHandler(options: WorkflowOptions, state: CliExecutionState): Effect.Effect<void> {
+function rootHandler(
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
   return Effect.sync(() => {
     if (versionOrHelp(options, state, () => rootHelp(options, state))) return;
     state.exitCode = usageError();
   });
 }
 
-function workflowCommand(state: CliExecutionState, repairServices: RepairCommandServices = {}) {
+function workflowCommand(
+  state: CliExecutionState,
+  repairServices: RepairCommandServices = {},
+) {
   return workflow.pipe(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
@@ -84,11 +93,14 @@ function commandPath(error: unknown): readonly string[] {
   return isShowHelp(error) ? error.commandPath : [];
 }
 
-function parseErrorMessage(error: CliError.NonShowHelpErrors | undefined): string | undefined {
+function parseErrorMessage(
+  error: CliError.NonShowHelpErrors | undefined,
+): string | undefined {
   if (!error || error._tag !== "InvalidValue") return undefined;
   if (error.option === "root") {
     if (error.value === "") return "--root requires a directory path.";
-    if (error.value.endsWith(" occurrences")) return "--root may be specified once.";
+    if (error.value.endsWith(" occurrences"))
+      return "--root may be specified once.";
   }
   if (error.option === "json" && error.value.endsWith(" occurrences")) {
     return "--json may be specified once.";
@@ -119,7 +131,8 @@ function usageForPath(path: readonly string[], error: unknown): string {
       return `${migrateRepairUsage}\n${helpText}`;
     }
     const detail = errorDetails(error)[0];
-    if (detail?._tag === "UnknownSubcommand") return `${repairUsage}\n${helpText}`;
+    if (detail?._tag === "UnknownSubcommand")
+      return `${repairUsage}\n${helpText}`;
   }
   return helpText;
 }
@@ -131,7 +144,9 @@ function renderParseFailure(error: unknown, args: readonly string[]): number {
   const family = path[1] as (typeof workflowFamilies)[number] | undefined;
   const message = parseErrorMessage(first);
   if (family === "write" || family === "data") {
-    process.stderr.write(`workflow ${family} is not implemented in this release stage.\n`);
+    process.stderr.write(
+      `workflow ${family} is not implemented in this release stage.\n`,
+    );
     return 2;
   }
   if (details.length === 0 && args[0] === "repair") {
@@ -140,10 +155,13 @@ function renderParseFailure(error: unknown, args: readonly string[]): number {
   return usageError(message, message ? helpText : usageForPath(path, error));
 }
 
-const silentCliConsole: Console.Console = Object.assign(Object.create(console), {
-  log: () => undefined,
-  error: () => undefined,
-});
+const silentCliConsole: Console.Console = Object.assign(
+  Object.create(console),
+  {
+    log: () => undefined,
+    error: () => undefined,
+  },
+);
 
 /** Parse and dispatch the workflow CLI through the Effect v4 CLI command tree. */
 export async function runWorkflowCli(
@@ -178,19 +196,26 @@ export async function runWorkflowCli(
     // This command tree disables built-ins and uses direct streams plus checkRepository.
     await Effect.runPromise(program as Effect.Effect<void, never>);
   } catch (error) {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
     state.exitCode = 1;
   }
   return state.exitCode;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
+) {
   runWorkflowCli(process.argv.slice(2))
     .then((exitCode) => {
       process.exitCode = exitCode;
     })
     .catch((error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(
+        `${error instanceof Error ? error.message : String(error)}\n`,
+      );
       process.exitCode = 1;
     });
 }

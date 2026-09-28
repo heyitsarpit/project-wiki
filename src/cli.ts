@@ -1,5 +1,13 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { applyFileTransaction } from "./file-transaction.js";
@@ -9,7 +17,11 @@ import {
   SpecSyntaxError,
   SpecValidationError,
 } from "./formatter.js";
-import { parseDocument, validateDocument, type SpecDocumentKind } from "./document.js";
+import {
+  parseDocument,
+  validateDocument,
+  type SpecDocumentKind,
+} from "./document.js";
 import { buildSpecModel, type SpecModel } from "./spec-model.js";
 import { withRepositoryLock } from "./repository-lock.js";
 
@@ -66,7 +78,9 @@ function writeDiagnostics(
   diagnostics: readonly { code: string; line: number; message: string }[],
 ) {
   for (const diagnostic of diagnostics) {
-    process.stderr.write(`${file}:${diagnostic.line}: ${diagnostic.code}: ${diagnostic.message}\n`);
+    process.stderr.write(
+      `${file}:${diagnostic.line}: ${diagnostic.code}: ${diagnostic.message}\n`,
+    );
   }
 }
 
@@ -88,7 +102,8 @@ function parseCliInvocation(args: readonly string[]): CliInvocation {
   const rest = normalized.slice(1);
   const commandArguments = [...(rest[0] === "--" ? rest.slice(1) : rest)];
   const formatMode =
-    command === "format" && ["--check", "--write"].includes(commandArguments[0] ?? "")
+    command === "format" &&
+    ["--check", "--write"].includes(commandArguments[0] ?? "")
       ? commandArguments.shift()
       : undefined;
   const fileArgument = commandArguments[0];
@@ -109,12 +124,17 @@ interface PreparedWriteTarget {
   readonly repositoryRoot: string;
 }
 
-async function repositoryRootForTargetDirectory(targetDirectory: string): Promise<string> {
+async function repositoryRootForTargetDirectory(
+  targetDirectory: string,
+): Promise<string> {
   let directory = targetDirectory;
   while (true) {
     try {
       const marker = await lstat(join(directory, ".git"));
-      if (!marker.isSymbolicLink() && (marker.isDirectory() || marker.isFile())) {
+      if (
+        !marker.isSymbolicLink() &&
+        (marker.isDirectory() || marker.isFile())
+      ) {
         return directory;
       }
     } catch (error) {
@@ -133,7 +153,9 @@ async function repositoryRootForTargetDirectory(targetDirectory: string): Promis
   }
 }
 
-async function prepareWriteTarget(fileArgument: string): Promise<PreparedWriteTarget> {
+async function prepareWriteTarget(
+  fileArgument: string,
+): Promise<PreparedWriteTarget> {
   const requestedFile = resolve(fileArgument);
   const canonicalDirectory = await realpath(dirname(requestedFile));
   const absoluteFile = join(canonicalDirectory, basename(requestedFile));
@@ -155,7 +177,8 @@ async function runCliUnlocked(
     return 2;
   }
 
-  const absoluteFile = preparedWriteTarget?.displayFile ?? resolve(fileArgument);
+  const absoluteFile =
+    preparedWriteTarget?.displayFile ?? resolve(fileArgument);
   const targetFile = preparedWriteTarget?.absoluteFile ?? absoluteFile;
   const source = await readFile(targetFile, "utf8");
   const document = parseDocument(source, sourceKind(absoluteFile));
@@ -175,14 +198,15 @@ async function runCliUnlocked(
       writeDiagnostics(absoluteFile, [...documentIssues, ...syntaxIssues]);
       return 1;
     }
-    const readerDiagnostics = validateDocument(document).diagnostics.filter((diagnostic) =>
-      [
-        "UNKNOWN_TOP_LEVEL",
-        "UNQUALIFIED_REFERENCE",
-        "REFERENCE_SYNTAX",
-        "REFERENCE_TARGET",
-        "REFERENCE_SCOPE",
-      ].includes(diagnostic.code),
+    const readerDiagnostics = validateDocument(document).diagnostics.filter(
+      (diagnostic) =>
+        [
+          "UNKNOWN_TOP_LEVEL",
+          "UNQUALIFIED_REFERENCE",
+          "REFERENCE_SYNTAX",
+          "REFERENCE_TARGET",
+          "REFERENCE_SCOPE",
+        ].includes(diagnostic.code),
     );
     if (readerDiagnostics.length) {
       writeDiagnostics(absoluteFile, readerDiagnostics);
@@ -208,14 +232,18 @@ async function runCliUnlocked(
     const formatted = formatDocument(document);
     if (formatMode === "--check") {
       const clean = formatted === source;
-      process.stdout.write(`${absoluteFile}: ${clean ? "formatted" : "formatting needed"}\n`);
+      process.stdout.write(
+        `${absoluteFile}: ${clean ? "formatted" : "formatting needed"}\n`,
+      );
       return clean ? 0 : 1;
     }
     if (formatMode === "--write") {
       if (formatted !== source) {
         const root = preparedWriteTarget?.repositoryRoot;
         if (root === undefined) {
-          throw new Error("A repository lock is required before formatting a file in place.");
+          throw new Error(
+            "A repository lock is required before formatting a file in place.",
+          );
         }
         const targetPath = relative(root, targetFile).split(sep).join("/");
         await applyFileTransaction(root, [
@@ -263,27 +291,38 @@ export function runCli(
   lockRepository: CliRepositoryLock = withRepositoryLock,
 ): Promise<number> {
   const invocation = parseCliInvocation(args);
-  if (!invocation.valid || invocation.command !== "format" || invocation.formatMode !== "--write") {
+  if (
+    !invocation.valid ||
+    invocation.command !== "format" ||
+    invocation.formatMode !== "--write"
+  ) {
     return runCliUnlocked(args);
   }
   if (!invocation.fileArgument) return runCliUnlocked(args);
   return prepareWriteTarget(invocation.fileArgument).then((target) =>
     lockRepository(target.repositoryRoot, async () => {
       if ((await lstat(target.absoluteFile)).isSymbolicLink()) {
-        throw new Error("Refusing to replace a symbolic link; write to a regular file instead.");
+        throw new Error(
+          "Refusing to replace a symbolic link; write to a regular file instead.",
+        );
       }
       return runCliUnlocked(args, target);
     }),
   );
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
+) {
   runCli(process.argv.slice(2))
     .then((exitCode) => {
       process.exitCode = exitCode;
     })
     .catch((error: unknown) => {
-      process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+      process.stderr.write(
+        `${error instanceof Error ? error.message : String(error)}\n`,
+      );
       process.exitCode = 1;
     });
 }

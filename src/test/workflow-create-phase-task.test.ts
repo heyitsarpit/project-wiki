@@ -21,10 +21,16 @@ import { compareRepositoryText } from "../repository-order.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
-  new URL("../../test/fixtures/cli/input/create-phase-task.json", import.meta.url),
+  new URL(
+    "../../test/fixtures/cli/input/create-phase-task.json",
+    import.meta.url,
+  ),
 );
 const expectedPath = fileURLToPath(
-  new URL("../../test/fixtures/cli/expected/create-phase-task.json", import.meta.url),
+  new URL(
+    "../../test/fixtures/cli/expected/create-phase-task.json",
+    import.meta.url,
+  ),
 );
 
 type FixtureValue = string | { readonly fixture: string };
@@ -70,10 +76,15 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
 
   for (const [index, scenario] of input.scenarios.entries()) {
     await t.test(scenario.name, async (scenarioTest) => {
-      const sandbox = await mkdtemp(join(tmpdir(), "workflow-create-phase-task-"));
+      const sandbox = await mkdtemp(
+        join(tmpdir(), "workflow-create-phase-task-"),
+      );
       const root = join(sandbox, "repository");
       const values = join(sandbox, "values");
-      const stateHome = join(sandbox, scenario.lockStateHome ? "blocked state home" : "state");
+      const stateHome = join(
+        sandbox,
+        scenario.lockStateHome ? "blocked state home" : "state",
+      );
       await mkdir(root);
       await mkdir(values);
       await mkdir(join(root, "workflow", "tasks"), { recursive: true });
@@ -84,14 +95,18 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
       if (scenario.lockStateHome === "file") {
         await writeFile(stateHome, "lock home must remain a file\n", "utf8");
       }
-      scenarioTest.after(async () => rm(sandbox, { recursive: true, force: true }));
+      scenarioTest.after(async () =>
+        rm(sandbox, { recursive: true, force: true }),
+      );
 
       const before = await snapshot(root);
       const canonicalRoot = await realpath(root);
       const args = scenario.args.map((argument) =>
         argument
           .replaceAll("$ROOT", canonicalRoot)
-          .replace(/\$VALUE:([^$]+)/g, (_match, path: string) => join(values, path)),
+          .replace(/\$VALUE:([^$]+)/g, (_match, path: string) =>
+            join(values, path),
+          ),
       );
       const result = spawnSync(process.execPath, [cli, ...args], {
         cwd: root,
@@ -104,7 +119,11 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
       const normalize = (value: string) =>
         value.replaceAll(sandbox, "$TMP").replaceAll(canonicalRoot, "$ROOT");
 
-      assert.equal(result.error, undefined, result.error?.message ?? "CLI process should spawn");
+      assert.equal(
+        result.error,
+        undefined,
+        result.error?.message ?? "CLI process should spawn",
+      );
       assert.equal(
         result.status,
         golden.status,
@@ -115,7 +134,10 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
 
       const after = await snapshot(root);
       if (scenario.name === "task-auto-id-arrays-and-multiline-json") {
-        const created = await readFile(join(root, "workflow/tasks/Build/P1.task"), "utf8");
+        const created = await readFile(
+          join(root, "workflow/tasks/Build/P1.task"),
+          "utf8",
+        );
         assert.ok(
           created.includes(
             "Add creation routes for workflow phases and tasks.\n\n" +
@@ -130,7 +152,11 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
         );
       }
       if (golden.repositoryState === "unchanged") {
-        assert.deepEqual(after, before, "refused writes preserve every repository path and byte");
+        assert.deepEqual(
+          after,
+          before,
+          "refused writes preserve every repository path and byte",
+        );
       } else {
         const expectedAfter: RepositorySnapshot = { ...before };
         const fileMode = 0o666 & ~process.umask();
@@ -139,21 +165,34 @@ test("workflow write create phase/task matches CLI and repository fixtures", asy
           expectedAfter[path] = {
             kind: "file",
             mode: previous?.kind === "file" ? previous.mode : fileMode,
-            bytes: Buffer.from(await fixtureContent(value, expectedPath), "utf8").toString(
-              "base64",
-            ),
+            bytes: Buffer.from(
+              await fixtureContent(value, expectedPath),
+              "utf8",
+            ).toString("base64"),
           };
         }
-        assert.deepEqual(after, expectedAfter, "only the listed artifact files are changed");
+        assert.deepEqual(
+          after,
+          expectedAfter,
+          "only the listed artifact files are changed",
+        );
       }
     });
   }
 });
 
 test("seeded phase/task ID path adversaries refuse before repository writes", async (t) => {
-  const invalidIds = ["../outside", "/tmp/outside", "P1/child", "T1\\child", "🧪"];
+  const invalidIds = [
+    "../outside",
+    "/tmp/outside",
+    "P1/child",
+    "T1\\child",
+    "🧪",
+  ];
   for (const kind of ["phase", "task"] as const) {
-    const sandbox = await mkdtemp(join(tmpdir(), `workflow-create-${kind}-id-fuzz-`));
+    const sandbox = await mkdtemp(
+      join(tmpdir(), `workflow-create-${kind}-id-fuzz-`),
+    );
     const root = join(sandbox, "repository");
     const stateHome = join(sandbox, "state");
     await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
@@ -176,7 +215,9 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
 
     for (const seed of [1, 24_301]) {
       for (let caseIndex = 0; caseIndex < 4; caseIndex += 1) {
-        const id = createCaseRandom(seed, "cli-argv-path", caseIndex).pick(invalidIds);
+        const id = createCaseRandom(seed, "cli-argv-path", caseIndex).pick(
+          invalidIds,
+        );
         const args =
           kind === "phase"
             ? [
@@ -207,15 +248,31 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
                 "--set",
                 "priority=medium",
               ];
-        const result = spawnSync(process.execPath, [cli, ...args, "--root", root], {
-          cwd: root,
-          encoding: "utf8",
-          env: { ...process.env, XDG_STATE_HOME: stateHome },
-          timeout: 10_000,
-        });
-        assert.equal(result.error, undefined, result.error?.message ?? "CLI should spawn");
-        assert.equal(result.status, 2, `seed=${seed} kind=${kind} case=${caseIndex}`);
-        assert.equal(result.stdout, "", `seed=${seed} kind=${kind} case=${caseIndex}`);
+        const result = spawnSync(
+          process.execPath,
+          [cli, ...args, "--root", root],
+          {
+            cwd: root,
+            encoding: "utf8",
+            env: { ...process.env, XDG_STATE_HOME: stateHome },
+            timeout: 10_000,
+          },
+        );
+        assert.equal(
+          result.error,
+          undefined,
+          result.error?.message ?? "CLI should spawn",
+        );
+        assert.equal(
+          result.status,
+          2,
+          `seed=${seed} kind=${kind} case=${caseIndex}`,
+        );
+        assert.equal(
+          result.stdout,
+          "",
+          `seed=${seed} kind=${kind} case=${caseIndex}`,
+        );
         assert.match(
           result.stderr,
           kind === "phase" ? /^Invalid phase ID / : /^Invalid task ID /,
@@ -243,7 +300,10 @@ async function writeFiles(
   }
 }
 
-async function fixtureContent(value: FixtureValue, fixturePath: string): Promise<string> {
+async function fixtureContent(
+  value: FixtureValue,
+  fixturePath: string,
+): Promise<string> {
   if (typeof value === "string") return value;
   return readFile(new URL(value.fixture, pathToFileURL(fixturePath)), "utf8");
 }
@@ -255,7 +315,9 @@ async function snapshot(root: string): Promise<RepositorySnapshot> {
 
   async function visit(directory: string, prefix = ""): Promise<void> {
     const children = await readdir(directory, { withFileTypes: true });
-    children.sort((left, right) => compareRepositoryText(left.name, right.name));
+    children.sort((left, right) =>
+      compareRepositoryText(left.name, right.name),
+    );
     for (const child of children) {
       const path = prefix ? `${prefix}/${child.name}` : child.name;
       const absolute = join(directory, child.name);
@@ -265,7 +327,11 @@ async function snapshot(root: string): Promise<RepositorySnapshot> {
         entries[path] = { kind: "directory", mode };
         await visit(absolute, path);
       } else if (details.isSymbolicLink()) {
-        entries[path] = { kind: "symlink", mode, target: await readlink(absolute) };
+        entries[path] = {
+          kind: "symlink",
+          mode,
+          target: await readlink(absolute),
+        };
       } else if (details.isFile()) {
         entries[path] = {
           kind: "file",

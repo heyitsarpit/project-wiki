@@ -29,7 +29,10 @@ interface TokenSpan {
 const grammarPath = fileURLToPath(
   new URL("../../vscode/syntaxes/workflow.tmLanguage.json", import.meta.url),
 );
-const fixturePath = new URL("../../test/fixtures/vscode/input/textmate.spec", import.meta.url);
+const fixturePath = new URL(
+  "../../test/fixtures/vscode/input/textmate.spec",
+  import.meta.url,
+);
 const expectedPath = new URL(
   "../../test/fixtures/vscode/expected/textmate.tokens.json",
   import.meta.url,
@@ -37,7 +40,10 @@ const expectedPath = new URL(
 
 async function createOnigLib(): Promise<IOnigLib> {
   const wasmPath = fileURLToPath(
-    new URL("../../node_modules/vscode-oniguruma/release/onig.wasm", import.meta.url),
+    new URL(
+      "../../node_modules/vscode-oniguruma/release/onig.wasm",
+      import.meta.url,
+    ),
   );
   const wasm = await readFile(wasmPath);
   const wasmBytes = wasm.buffer.slice(
@@ -53,8 +59,13 @@ async function createOnigLib(): Promise<IOnigLib> {
 
 test("workflow TextMate grammar scopes syntax roles and indentation boundaries", async (t) => {
   const source = await readFile(fixturePath, "utf8");
-  const expected = JSON.parse(await readFile(expectedPath, "utf8")) as ExpectedScope[];
-  const rawGrammar = parseRawGrammar(await readFile(grammarPath, "utf8"), grammarPath);
+  const expected = JSON.parse(
+    await readFile(expectedPath, "utf8"),
+  ) as ExpectedScope[];
+  const rawGrammar = parseRawGrammar(
+    await readFile(grammarPath, "utf8"),
+    grammarPath,
+  );
   const registry = new Registry({
     onigLib: createOnigLib(),
     loadGrammar: async (scopeName) =>
@@ -112,7 +123,10 @@ test("workflow TextMate grammar scopes syntax roles and indentation boundaries",
       for (const token of coveringTokens) {
         assert.ok(
           !token.scopes.includes(expectedToken.notScope),
-          "scope should end at line " + expectedToken.line + ": " + expectedToken.notScope,
+          "scope should end at line " +
+            expectedToken.line +
+            ": " +
+            expectedToken.notScope,
         );
       }
     }

@@ -49,7 +49,8 @@ function isPrunedDirectory(path: string): boolean {
   const segments = path.split("/");
   return (
     segments.some(
-      (segment) => segment === ".git" || segment === "node_modules" || segment === "dist",
+      (segment) =>
+        segment === ".git" || segment === "node_modules" || segment === "dist",
     ) ||
     path === "src/language/generated" ||
     path.startsWith("src/language/generated/") ||
@@ -65,11 +66,16 @@ function isNodeError(error: unknown, code: string): boolean {
 async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
   const files: RepositoryFile[] = [];
 
-  async function visit(absoluteDirectory: string, relativeDirectory: string): Promise<void> {
+  async function visit(
+    absoluteDirectory: string,
+    relativeDirectory: string,
+  ): Promise<void> {
     const entries = await readdir(absoluteDirectory, { withFileTypes: true });
     entries.sort((left, right) => compareRepositoryText(left.name, right.name));
     for (const entry of entries) {
-      const relativePath = relativeDirectory ? `${relativeDirectory}/${entry.name}` : entry.name;
+      const relativePath = relativeDirectory
+        ? `${relativeDirectory}/${entry.name}`
+        : entry.name;
       const absolutePath = join(absoluteDirectory, entry.name);
       if (entry.isSymbolicLink()) {
         // File symlinks are valid candidates. A symlink to a directory is never traversed.
@@ -84,7 +90,8 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
         continue;
       }
       if (entry.isDirectory()) {
-        if (!isPrunedDirectory(relativePath)) await visit(absolutePath, relativePath);
+        if (!isPrunedDirectory(relativePath))
+          await visit(absolutePath, relativePath);
       } else if (entry.isFile()) {
         files.push({ absolutePath, path: relativePath });
       }
@@ -92,7 +99,9 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
   }
 
   await visit(root, "");
-  return files.sort((left, right) => compareRepositoryText(left.path, right.path));
+  return files.sort((left, right) =>
+    compareRepositoryText(left.path, right.path),
+  );
 }
 
 /** List repository files using the same symlink and pruned-directory policy as discovery. */
@@ -102,7 +111,9 @@ export async function listRepositoryFiles(
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
-    throw new Error(`Repository root must be a real directory: ${rootDirectory}`);
+    throw new Error(
+      `Repository root must be a real directory: ${rootDirectory}`,
+    );
   }
   return repositoryFiles(root);
 }
@@ -124,7 +135,8 @@ export async function captureRepositorySourceSnapshot(
     isSourceCandidate(path),
   );
   const contents = new Map<string, string>();
-  for (const file of files) contents.set(file.path, await readFile(file.absolutePath, "utf8"));
+  for (const file of files)
+    contents.set(file.path, await readFile(file.absolutePath, "utf8"));
   return { files, contents };
 }
 
@@ -151,7 +163,9 @@ export async function assertRepositorySourceSnapshot(
     const expected = snapshot.contents.get(file.path);
     const actual = await readFile(file.absolutePath, "utf8");
     if (actual !== expected) {
-      throw new Error(`Repository source changed after preflight: ${file.path}`);
+      throw new Error(
+        `Repository source changed after preflight: ${file.path}`,
+      );
     }
   }
 }
@@ -160,10 +174,18 @@ function toRepositoryDiagnostics(
   filePath: string,
   diagnostics: readonly WorkflowArtifactDiagnostic[],
 ): RepositoryDiagnostic[] {
-  return diagnostics.map(({ code, line, message }) => ({ code, filePath, line, message }));
+  return diagnostics.map(({ code, line, message }) => ({
+    code,
+    filePath,
+    line,
+    message,
+  }));
 }
 
-function discoverSpec(file: RepositoryFile, source: string): DiscoveredArtifact<SpecModel> {
+function discoverSpec(
+  file: RepositoryFile,
+  source: string,
+): DiscoveredArtifact<SpecModel> {
   const document = parseDocument(source, "spec");
   const validation = validateDocument(document);
   const diagnostics: RepositoryDiagnostic[] = [
@@ -196,7 +218,9 @@ export async function discoverRepository(
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
-    throw new Error(`Repository root must be a real directory: ${rootDirectory}`);
+    throw new Error(
+      `Repository root must be a real directory: ${rootDirectory}`,
+    );
   }
 
   const plans: DiscoveredArtifact<PlanModel>[] = [];
@@ -214,7 +238,10 @@ export async function discoverRepository(
       continue;
     }
 
-    if (file.path.startsWith("workflow/plans/") && extname(file.path) === ".plan") {
+    if (
+      file.path.startsWith("workflow/plans/") &&
+      extname(file.path) === ".plan"
+    ) {
       const source = await readSource();
       const parsed = parsePlan(source, file.path);
       plans.push({
@@ -225,7 +252,10 @@ export async function discoverRepository(
       continue;
     }
 
-    if (file.path.startsWith("workflow/tasks/") && extname(file.path) === ".task") {
+    if (
+      file.path.startsWith("workflow/tasks/") &&
+      extname(file.path) === ".task"
+    ) {
       const source = await readSource();
       if (basename(file.path) === "epic.task") {
         const parsed = parseEpicTask(source, file.path);

@@ -240,7 +240,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
           else compactBefore.add(current.line);
         }
         for (const record of records) {
-          setLine(record, 4, titledId(record.content, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/));
+          setLine(
+            record,
+            4,
+            titledId(record.content, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/),
+          );
           alignFields(record, 4, ["assume", "outcome"], 8);
         }
         break;
@@ -297,7 +301,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
             setLine(entry, 4);
             compact(entry.children);
             for (const invariant of entry.children) {
-              setLine(invariant, 8, titledId(invariant.content, /^(I\d+)(?:\s+(.*))?$/));
+              setLine(
+                invariant,
+                8,
+                titledId(invariant.content, /^(I\d+)(?:\s+(.*))?$/),
+              );
               for (const child of invariant.children) generic(child, 12);
             }
           }
@@ -428,7 +436,11 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
         const records = matching(entries, /^T\d+\s+/);
         compact(records);
         for (const specTest of records) {
-          setLine(specTest, 4, titledId(specTest.content, /^(T\d+)(?:\s+(.*))?$/));
+          setLine(
+            specTest,
+            4,
+            titledId(specTest.content, /^(T\d+)(?:\s+(.*))?$/),
+          );
           for (const child of specTest.children) generic(child, 8);
         }
         break;
