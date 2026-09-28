@@ -23,6 +23,20 @@ const inputPlanPath = fileURLToPath(
 );
 const planRepoPath = "workflow/plans/RebuildWorkflow.plan";
 
+function workflowSemantics<T>(value: T): unknown {
+  const presentationFields = new Set(["filePath", "line", "value"]);
+  if (Array.isArray(value)) return value.map(workflowSemantics);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).filter(([key]) => !presentationFields.has(key)).map(([key, child]) => [
+        key,
+        workflowSemantics(child),
+      ]),
+    );
+  }
+  return value;
+}
+
 test("a plan file projects addressable objects and preserves multiline goal text", async () => {
   const source = await readFile(expectedPlanPath, "utf8");
   const result = parsePlan(source, planRepoPath);
@@ -57,6 +71,110 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
 
   assert.equal(formatPlan(source, planRepoPath), expected);
   assert.equal(formatPlan(expected, planRepoPath), expected);
+});
+
+test("a plan formatter preserves an authored trailing blank line", async () => {
+  const canonical = await readFile(expectedPlanPath, "utf8");
+  const sourceWithTrailingBlankLine = `${canonical}\n`;
+  const rebuildExample = await readFile(
+    new URL("../../design/examples/workflow/plans/RebuildWorkflow.plan", import.meta.url),
+    "utf8",
+  );
+
+  assert.equal(formatPlan(sourceWithTrailingBlankLine, planRepoPath), sourceWithTrailingBlankLine);
+  assert.ok(rebuildExample.endsWith("\n\n"));
+  assert.equal(formatPlan(rebuildExample, planRepoPath), rebuildExample);
+});
+
+test("stress repository workflow examples use canonical formatting", async () => {
+  const examples = [
+    {
+      path: "../../examples/stress-repository/workflow/plans/StressPlan.plan",
+      repositoryPath: "workflow/plans/StressPlan.plan",
+      format: formatPlan,
+      parse: parsePlan,
+    },
+    {
+      path: "../../examples/stress-repository/workflow/tasks/StressEpic/epic.task",
+      repositoryPath: "workflow/tasks/StressEpic/epic.task",
+      format: formatEpicTask,
+      parse: parseEpicTask,
+    },
+    {
+      path: "../../examples/stress-repository/workflow/tasks/StressEpic/P1.task",
+      repositoryPath: "workflow/tasks/StressEpic/P1.task",
+      format: formatPhaseTasks,
+      parse: parsePhaseTasks,
+    },
+  ];
+
+  for (const example of examples) {
+    const source = await readFile(new URL(example.path, import.meta.url), "utf8");
+    const formatted = example.format(source, example.repositoryPath);
+    assert.equal(formatted, source, example.path);
+    assert.deepEqual(
+      workflowSemantics(example.parse(formatted, example.repositoryPath).model),
+      workflowSemantics(example.parse(source, example.repositoryPath).model),
+      example.path,
+    );
+  }
+});
+
+test("paired CLI Plan fixtures are canonical and retain their authored goal text", async (t) => {
+  const fixtures = [
+    {
+      path: "../../test/fixtures/cli/expected/repair-cleanup-repository/workflow/plans/Workflow.plan",
+      repositoryPath: "workflow/plans/Workflow.plan",
+      goal: "Keep referenced tombstones valid.",
+      outcome: "Cleanup preserves live references.",
+    },
+    {
+      path: "../../test/fixtures/cli/expected/repair-migrate-repository/workflow/plans/Roadmap.plan",
+      repositoryPath: "workflow/plans/Roadmap.plan",
+      goal: "Preserve the existing reference graph.",
+      outcome: "Local migration remains valid.",
+    },
+  ];
+  for (const fixture of fixtures) {
+    await t.test(fixture.repositoryPath, async () => {
+      const source = await readFile(new URL(fixture.path, import.meta.url), "utf8");
+      const parsed = parsePlan(source, fixture.repositoryPath);
+
+      assert.deepEqual(parsed.diagnostics, []);
+      assert.equal(formatPlan(source, fixture.repositoryPath), source);
+      assert.equal(parsed.model.goal, fixture.goal);
+      assert.equal(parsed.model.outcomes[0]?.title, fixture.outcome);
+      assert.deepEqual(
+        workflowSemantics(parsePlan(formatPlan(source, fixture.repositoryPath), fixture.repositoryPath).model),
+        workflowSemantics(parsed.model),
+      );
+    });
+  }
+});
+
+test("accepted design workflow examples use canonical formatting", async () => {
+  const examples = [
+    {
+      path: "../../design/examples/workflow/tasks/RebuildWorkflow/epic.task",
+      repositoryPath: "workflow/tasks/RebuildWorkflow/epic.task",
+      format: formatEpicTask,
+    },
+    {
+      path: "../../design/examples/workflow/tasks/RebuildWorkflow/P1.task",
+      repositoryPath: "workflow/tasks/RebuildWorkflow/P1.task",
+      format: formatPhaseTasks,
+    },
+    {
+      path: "../../design/examples/workflow/tasks/RebuildWorkflow/P2.task",
+      repositoryPath: "workflow/tasks/RebuildWorkflow/P2.task",
+      format: formatPhaseTasks,
+    },
+  ];
+
+  for (const example of examples) {
+    const source = await readFile(new URL(example.path, import.meta.url), "utf8");
+    assert.equal(example.format(source, example.repositoryPath), source, example.path);
+  }
 });
 
 test("proposed Plan and Epic statuses preserve unlisted structurally valid values", async () => {

@@ -216,7 +216,7 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
   );
   assert.equal(
     await readFile(join(root, "workflow", "plans", "CleanupWarning.plan"), "utf8"),
-    "plan CleanupWarning\n    title Cleanup warning\n    goal\n        Record cleanup status.\n",
+    "plan CleanupWarning\ntitle   Cleanup warning\ngoal\n    Record cleanup status.\n",
   );
   const humanResult = spawnSync(
     process.execPath,

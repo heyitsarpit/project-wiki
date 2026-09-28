@@ -128,7 +128,7 @@ test("runtime workflow schemas admit Plan, Epic, phase, task, comment, and typed
   check("WorkflowReferenceSchema", task.blockedBy[0]!);
 
   const invalidStatus = parsePlan(
-    (await files.readFile(planPath, "utf8")).replace("status active", "status"),
+    (await files.readFile(planPath, "utf8")).replace("status  active", "status"),
     "workflow/plans/RebuildWorkflow.plan",
   );
   assert.ok(invalidStatus.diagnostics.some(({ code }) => code === "PLAN_STATUS"));

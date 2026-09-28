@@ -8,7 +8,7 @@
       "repositoryState": "created-files",
       "createdDirectories": ["workflow/plans"],
       "createdFiles": {
-        "workflow/plans/FolderPlan.plan": "plan FolderPlan\n    title Folder plan\n    goal\n        Create one parent transactionally.\n"
+        "workflow/plans/FolderPlan.plan": "plan FolderPlan\ntitle   Folder plan\ngoal\n    Create one parent transactionally.\n"
       }
     },
     {
@@ -67,7 +67,7 @@
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/plans/Release_Plan-2026.plan": "plan Release_Plan-2026\n    title Release plan\n    status planning\n    goal\n        Ship the supported workflow routes.\n\n        Keep repository writes atomic.\n"
+        "workflow/plans/Release_Plan-2026.plan": "plan Release_Plan-2026\ntitle   Release plan\nstatus  planning\ngoal\n    Ship the supported workflow routes.\n\n    Keep repository writes atomic.\n"
       }
     },
     {
@@ -77,7 +77,7 @@
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/plans/StdinPlan.plan": "plan StdinPlan\n    title Stdin plan\n    goal\n        Read the input stream.\n\n        Preserve its paragraphs.\n"
+        "workflow/plans/StdinPlan.plan": "plan StdinPlan\ntitle   Stdin plan\ngoal\n    Read the input stream.\n\n    Preserve its paragraphs.\n"
       }
     },
     {
@@ -87,7 +87,7 @@
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/tasks/DerivedEpic/epic.task": "epic DerivedEpic\n    title Derived epic\n    status active\n    description\n        Coordinate the migration.\n\n        Preserve the source plan link.\n    derives_from [@plan.SourcePlan.O1]\n"
+        "workflow/tasks/DerivedEpic/epic.task": "epic         DerivedEpic\ntitle        Derived epic\nstatus       active\ndescription\n    Coordinate the migration.\n\n    Preserve the source plan link.\nderives_from [@plan.SourcePlan.O1]\n"
       },
       "createdDirectories": ["workflow/tasks/DerivedEpic"]
     },

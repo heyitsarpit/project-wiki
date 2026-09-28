@@ -1,6 +1,6 @@
 plan RebuildWorkflow
-title  Rebuild the workflow and spec system
-status active
+title   Rebuild the workflow and spec system
+status  active
 goal
     Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations.
     Preserve the existing line-oriented feel while adding graph and CLI features.
