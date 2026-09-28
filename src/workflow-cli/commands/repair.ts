@@ -4,6 +4,10 @@ import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/unstable/cli";
 
 import type { FileTransactionOptions } from "../../file-transaction.js";
+import type {
+  WorkflowApplicationService,
+  WorkflowRequest,
+} from "../../workflow-application.js";
 import { repairSpecIndex } from "../../repository.js";
 import { migrateSpecReferences } from "../../spec-reference-migration.js";
 import { cleanupTombstones } from "../../workflow-mutations.js";
@@ -263,6 +267,7 @@ function formatRepairHandler(
   options: WorkflowOptions,
   state: CliExecutionState,
   services: RepairCommandServices,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => formatHelp(options, state)))
     return Effect.void;
@@ -281,15 +286,26 @@ function formatRepairHandler(
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
   const path = Option.getOrUndefined(input.path);
+  const request: Extract<WorkflowRequest, { readonly op: "repair.format" }> = {
+    version: 1,
+    op: "repair.format",
+    root: rootDirectory,
+    input: {
+      mode: input.write ? "write" : "check",
+      ...(path === undefined ? {} : { path }),
+    },
+  };
   return Effect.tryPromise({
-    try: () =>
-      formatWorkflowRepository(rootDirectory, {
-        path,
-        write: input.write,
-        ...("transactionOptions" in services
-          ? { transactionOptions: services.transactionOptions }
-          : {}),
-      }),
+    try: async () => {
+      const result = await applicationService.execute(request);
+      if (result.op !== "repair.format") {
+        throw new Error(
+          "Workflow repair service returned a mismatched result.",
+        );
+      }
+      if ("error" in result) throw new Error(result.error.message);
+      return result.data;
+    },
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -401,7 +417,8 @@ function indexRepairHandler(
 
 export function makeRepairCommand(
   state: CliExecutionState,
-  services: RepairCommandServices = {},
+  services: RepairCommandServices,
+  applicationService: WorkflowApplicationService,
 ) {
   const repairFormat = Command.make(
     "format",
@@ -413,7 +430,13 @@ export function makeRepairCommand(
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* formatRepairHandler(input, options, state, services);
+        yield* formatRepairHandler(
+          input,
+          options,
+          state,
+          services,
+          applicationService,
+        );
       }),
   );
 

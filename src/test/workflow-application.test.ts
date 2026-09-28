@@ -15,7 +15,9 @@ import {
 } from "../workflow-application.js";
 import type {
   WorkflowApplicationService,
+  WorkflowRequest,
   WorkflowResult,
+  WorkflowResultForRequest,
 } from "../workflow-application.js";
 
 async function emptyRepository(): Promise<string> {
@@ -118,15 +120,11 @@ test("invalid requests and unsupported versions fail before service invocation",
   t.after(async () => rm(root, { recursive: true, force: true }));
   let invocations = 0;
   const service: WorkflowApplicationService = {
-    async execute(): Promise<WorkflowResult> {
+    async execute<Request extends WorkflowRequest>(
+      request: Request,
+    ): Promise<WorkflowResultForRequest<Request>> {
       invocations += 1;
-      return {
-        version: 1,
-        op: "check",
-        root,
-        ok: true,
-        data: { diagnostics: [] },
-      };
+      return workflowApplicationService.execute(request);
     },
   };
 

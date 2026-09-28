@@ -5,10 +5,12 @@ import { Console, Effect } from "effect";
 import { CliConfig, CliError, Command } from "effect/unstable/cli";
 
 import {
+  createWorkflowApplicationService,
   encodeWorkflowResult,
   runWorkflowJsonProtocol,
   workflowApplicationService,
 } from "./workflow-application.js";
+import type { WorkflowApplicationService } from "./workflow-application.js";
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommand } from "./workflow-cli/commands/data.js";
 import {
@@ -70,7 +72,8 @@ function rootHandler(
 
 function workflowCommand(
   state: CliExecutionState,
-  repairServices: RepairCommandServices = {},
+  repairServices: RepairCommandServices,
+  applicationService: WorkflowApplicationService,
   workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver,
 ) {
   return workflow.pipe(
@@ -79,8 +82,8 @@ function workflowCommand(
     Command.withSubcommands([
       makeCheckCommand(state),
       makeWriteCommand(state, workflowArtifactCodecObserver),
-      makeQueryCommand(state, workflowApplicationService),
-      makeRepairCommand(state, repairServices),
+      makeQueryCommand(state, applicationService),
+      makeRepairCommand(state, repairServices, applicationService),
       makeDataCommand(state),
     ]),
   );
@@ -186,11 +189,25 @@ export async function runWorkflowCli(
     readonly repairTransactionOptions?: RepairCommandServices["transactionOptions"];
     readonly repairIndexSnapshot?: RepairCommandServices["assertIndexReadSnapshot"];
     readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
+    readonly applicationService?: WorkflowApplicationService;
   } = {},
 ): Promise<number> {
+  const applicationService =
+    options.applicationService ??
+    createWorkflowApplicationService({
+      ...(options.repairTransactionOptions === undefined
+        ? {}
+        : { repairTransactionOptions: options.repairTransactionOptions }),
+      ...(options.repairIndexSnapshot === undefined
+        ? {}
+        : { repairIndexSnapshot: options.repairIndexSnapshot }),
+    });
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   if (normalized.length === 1 && normalized[0] === "--json") {
-    const outcome = await runWorkflowJsonProtocol(await readStandardInput());
+    const outcome = await runWorkflowJsonProtocol(
+      await readStandardInput(),
+      applicationService,
+    );
     process.stdout.write(`${encodeWorkflowResult(outcome.response)}\n`);
     return outcome.exitCode;
   }
@@ -201,6 +218,7 @@ export async function runWorkflowCli(
       transactionOptions: options.repairTransactionOptions,
       assertIndexReadSnapshot: options.repairIndexSnapshot,
     },
+    applicationService,
     options.workflowArtifactCodecObserver,
   );
   const program = Command.runWith(command, {
