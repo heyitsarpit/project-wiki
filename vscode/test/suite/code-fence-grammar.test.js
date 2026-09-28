@@ -483,23 +483,47 @@ suite("Workflow fenced code grammar integration", () => {
         ),
         "utf8",
       );
-      const longPlanInput = planInput.replace(
-        "Keep referenced tombstones valid.",
-        `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3)}`,
-      );
-      const parsedPlanOutput = formatPlan(
-        longPlanInput,
-        "workflow/plans/Workflow.plan",
-      );
-      const parsedPlanTokens = tokenizeWorkflow(parsedPlanOutput);
-      assert.ok(
-        scopesFor(
-          parsedPlanTokens.tokens,
-          parsedPlanTokens.lines,
-          "Additional plan text",
-        ).includes("meta.multiline.block.workflow"),
-        "Plan parser-produced block wraps retain their block scope",
-      );
+      const longPlanInput = planInput
+        .replace(
+          "title   Cleanup references",
+          `title   A long plan title stays prominent across parser-produced wraps ${"while preserving every authored word ".repeat(3)}`,
+        )
+        .replace(
+          "Keep referenced tombstones valid.",
+          `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3)}\n\n        A second paragraph remains inside the plan goal.`,
+        );
+      for (const indentationWidth of [2, 4]) {
+        const parsedPlanOutput = formatPlan(
+          longPlanInput,
+          "workflow/plans/Workflow.plan",
+          { indentationWidth },
+        );
+        const parsedPlanTokens = tokenizeWorkflow(parsedPlanOutput);
+        assert.ok(
+          scopesFor(
+            parsedPlanTokens.tokens,
+            parsedPlanTokens.lines,
+            "while preserving every authored word",
+          ).includes("entity.name.function.title.workflow"),
+          `Plan title wraps retain title scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            parsedPlanTokens.tokens,
+            parsedPlanTokens.lines,
+            "Additional plan text",
+          ).includes("meta.multiline.block.workflow"),
+          `Plan block wraps retain block scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            parsedPlanTokens.tokens,
+            parsedPlanTokens.lines,
+            "A second paragraph",
+          ).includes("meta.multiline.block.workflow"),
+          "blank lines keep the parser-produced paragraph inside its block scope",
+        );
+      }
 
       const taskInput = await readFile(
         path.join(
@@ -508,36 +532,73 @@ suite("Workflow fenced code grammar integration", () => {
         ),
         "utf8",
       );
+      const labels = [
+        `label${"a".repeat(30)}`,
+        `label${"b".repeat(30)}`,
+        `label${"c".repeat(30)}`,
+        `label${"d".repeat(30)}`,
+      ];
       const longTaskInput = taskInput
         .replace(
           "Remove unreferenced cleanup tombstone",
           `Remove unreferenced cleanup tombstone while preserving the parser-produced title continuation ${"with all title words intact ".repeat(3)}`,
         )
         .replace(
+          "            priority low",
+          `            priority low\n            labels [${labels.join(", ")}]`,
+        )
+        .replace(
           "It has no incoming references.",
-          `It has no incoming references, and its full deletion explanation remains readable after wrapping. ${"Additional deletion context follows the aligned value column. ".repeat(2)}`,
+          `It has no incoming references, and its full deletion explanation remains readable after wrapping. ${"Additional deletion context follows the aligned value column. ".repeat(2)}\n\n                A second deletion paragraph remains in this block.`,
         );
-      const parsedTaskOutput = formatPhaseTasks(
-        longTaskInput,
-        "workflow/tasks/Demo/P1.task",
-      );
-      const parsedTaskTokens = tokenizeWorkflow(parsedTaskOutput);
-      assert.ok(
-        scopesFor(
-          parsedTaskTokens.tokens,
-          parsedTaskTokens.lines,
-          "with all title words",
-        ).includes("entity.name.function.title.workflow"),
-        "Task parser-produced title wraps retain their title scope",
-      );
-      assert.ok(
-        scopesFor(
-          parsedTaskTokens.tokens,
-          parsedTaskTokens.lines,
-          "Additional deletion context",
-        ).includes("meta.multiline.block.workflow"),
-        "Task parser-produced block wraps retain their block scope",
-      );
+      for (const indentationWidth of [2, 4]) {
+        const parsedTaskOutput = formatPhaseTasks(
+          longTaskInput,
+          "workflow/tasks/Demo/P1.task",
+          { indentationWidth },
+        );
+        const parsedTaskTokens = tokenizeWorkflow(parsedTaskOutput);
+        assert.ok(
+          scopesFor(
+            parsedTaskTokens.tokens,
+            parsedTaskTokens.lines,
+            "with all title words",
+          ).includes("entity.name.function.title.workflow"),
+          `Task title wraps retain title scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            parsedTaskTokens.tokens,
+            parsedTaskTokens.lines,
+            "Additional deletion context",
+          ).includes("meta.multiline.block.workflow"),
+          `Task block wraps retain block scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            parsedTaskTokens.tokens,
+            parsedTaskTokens.lines,
+            "A second deletion paragraph",
+          ).includes("meta.multiline.block.workflow"),
+          "blank lines keep the parser-produced deletion paragraph in its block scope",
+        );
+        assert.ok(
+          scopesFor(
+            parsedTaskTokens.tokens,
+            parsedTaskTokens.lines,
+            labels[2],
+          ).includes("meta.attribute.workflow"),
+          `Task array continuations retain field scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            parsedTaskTokens.tokens,
+            parsedTaskTokens.lines,
+            "]",
+          ).includes("punctuation.section.brackets.end.workflow"),
+          "parser-produced task arrays retain their closing bracket scope",
+        );
+      }
 
       assert.ok(
         paths.has("source.ts"),
