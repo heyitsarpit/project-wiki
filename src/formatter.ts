@@ -180,13 +180,14 @@ function wrapReferenceArray(
   ];
 }
 
+function escapeTrailingSlashes(value: string): string {
+  const slashes = /(\\+)$/.exec(value)?.[1];
+  if (!slashes) return value;
+  return `${value.slice(0, -slashes.length)}${"\\".repeat(slashes.length * 2)}`;
+}
+
 function markSoftWrap(value: string, preserveTrailingSlash = false): string {
-  let content = value;
-  if (preserveTrailingSlash) {
-    const slashes = /(\\+)$/.exec(content)?.[1];
-    if (slashes)
-      content = `${content.slice(0, -slashes.length)}${"\\".repeat(slashes.length * 2)}`;
-  }
+  const content = preserveTrailingSlash ? escapeTrailingSlashes(value) : value;
   return `${content}\\`;
 }
 
@@ -194,6 +195,7 @@ function wrapWords(
   value: string,
   firstPrefix: string,
   continuationPrefix: string,
+  preserveFinalWrapMarker = false,
 ): string[] {
   const trimmed = value.trim();
   const words = Array.from(trimmed.matchAll(/\S+/g));
@@ -263,7 +265,20 @@ function wrapWords(
     }
     previousEnd = match.index + word.length;
   }
-  if (current.length) result.push(current);
+  if (current.length) {
+    const trailingSlashes = /(\\+)$/.exec(current)?.[1];
+    const finalLine =
+      !preserveFinalWrapMarker &&
+      trailingSlashes !== undefined &&
+      trailingSlashes.length % 2 === 1
+        ? escapeTrailingSlashes(current)
+        : current;
+    if (finalLine.length > maximumSpecLineLength)
+      throw new Error(
+        "Cannot escape a Spec prose line within the 100-column limit.",
+      );
+    result.push(finalLine);
+  }
   return result;
 }
 
@@ -271,6 +286,7 @@ function wrapLongLine(
   line: string,
   valueColumn?: number,
   continuationColumn?: number,
+  preserveFinalWrapMarker = false,
 ): string[] {
   if (line.length <= maximumSpecLineLength) return [line];
 
@@ -281,6 +297,7 @@ function wrapLongLine(
       line.slice(valueColumn),
       line.slice(0, valueColumn),
       " ".repeat(valueColumn),
+      preserveFinalWrapMarker,
     );
   }
 
@@ -294,12 +311,14 @@ function wrapLongLine(
       body,
       line.slice(0, indentation),
       " ".repeat(continuationColumn),
+      preserveFinalWrapMarker,
     );
   if (/^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(body))
     return wrapWords(
       body,
       line.slice(0, indentation),
       " ".repeat(indentation + 4),
+      preserveFinalWrapMarker,
     );
 
   const recordHeader =
@@ -316,6 +335,7 @@ function wrapLongLine(
         : body,
     firstPrefix,
     " ".repeat(recordHeader ? firstPrefix.length : indentation + 4),
+    preserveFinalWrapMarker,
   );
 }
 
@@ -817,14 +837,30 @@ function canonicalize(layout: ParsedLayout, model: SpecModel): string {
   }
   while (rendered.length && rendered[0] === "") rendered.shift();
   while (rendered.length && rendered.at(-1) === "") rendered.pop();
+  const physicalLineByNumber = new Map(
+    layout.lines.map((sourceLine) => [sourceLine.number, sourceLine]),
+  );
   return `${rendered
-    .flatMap((line, index) =>
-      wrapLongLine(
+    .flatMap((line, index) => {
+      const lineNumber = renderedLineNumbers[index]!;
+      const headingPrefixLength =
+        /^(?:\s*)(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2}/.exec(line)?.[0]
+          .length;
+      const valueIndent =
+        valueColumn.get(lineNumber) ??
+        continuationColumn.get(lineNumber) ??
+        headingPrefixLength;
+      const hasFollowingWrap =
+        valueIndent !== undefined &&
+        physicalLineByNumber.get(lineNumber + 1)?.indentation.length ===
+          valueIndent;
+      return wrapLongLine(
         line,
-        valueColumn.get(renderedLineNumbers[index]!),
-        continuationColumn.get(renderedLineNumbers[index]!),
-      ),
-    )
+        valueColumn.get(lineNumber),
+        continuationColumn.get(lineNumber),
+        hasFollowingWrap,
+      );
+    })
     .join("\n")}\n`;
 }
 

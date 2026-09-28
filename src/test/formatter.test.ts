@@ -362,6 +362,33 @@ test("wrapped prose decodes an escaped literal backslash on its final line", asy
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
 });
 
+test("wrapped prose preserves a single literal terminal backslash", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const prose = `the requirements introduce stable local declaration IDs and preserve every authored observation across formatter-created continuation lines ${"additional detail remains semantically intact ".repeat(4)}\\`;
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    prose,
+  );
+  const formatted = formatSpec(source);
+  const sourceModel = buildSpecModel(parseLayout(source));
+  const finalContinuation = formatted
+    .split("\n")
+    .filter(
+      (line) =>
+        line.startsWith(" ".repeat(16)) && line.includes("semantically intact"),
+    )
+    .at(-1);
+
+  assert.ok(sourceModel.requirements[0]?.source[0]?.endsWith("\\"));
+  assert.ok(finalContinuation?.endsWith("\\".repeat(2)));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+});
+
 test("long prose wrapping preserves repeated internal whitespace", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
