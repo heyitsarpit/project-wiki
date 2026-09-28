@@ -1,8 +1,10 @@
-import { resolve } from "node:path";
+import { extname, resolve } from "node:path";
 
 import { Schema } from "effect";
 
 import { checkRepositoryWithSourceSnapshot } from "./checked-repository.js";
+import { parseDocument } from "./document.js";
+import { analyzeSpecDocument } from "./formatter.js";
 import { overlayRepositorySourceSnapshot } from "./repository-discovery.js";
 import {
   executeRepositoryMutation,
@@ -14,7 +16,10 @@ import {
   type WorkflowLinkProposalDiagnostic,
   type WorkflowLinkEndpoint as ProposalWorkflowLinkEndpoint,
 } from "./workflow-link-proposals.js";
-import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
+import {
+  buildTombstoneCleanupProposal,
+  type CapturedMarkdownSpec,
+} from "./workflow-mutations.js";
 
 const WorkflowLogicalIdSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]*$/),
@@ -178,6 +183,63 @@ function checkedDiagnostics(
   );
 }
 
+function requestMarkdownSpecs(
+  context: RepositoryMutationContext,
+  artifactObserver: ExecuteRepositoryMutationOptions["artifactObserver"],
+): {
+  readonly discovery: RepositoryMutationContext["checkedSnapshot"]["discovery"];
+  readonly markdownSpecs: readonly CapturedMarkdownSpec[];
+} {
+  const markdownSpecs: CapturedMarkdownSpec[] = [];
+  const markdownArtifacts: RepositoryMutationContext["checkedSnapshot"]["discovery"]["specs"][number][] =
+    [];
+
+  for (const [path, source] of context.sourceSnapshot.contents) {
+    if (extname(path) !== ".md" || !/^```spec[ \t]*$/m.test(source)) continue;
+
+    const document = parseDocument(
+      source,
+      "markdown",
+      artifactObserver?.onLayoutParse
+        ? () => artifactObserver.onLayoutParse?.("spec")
+        : undefined,
+    );
+    const analysis = analyzeSpecDocument(document, {
+      filePath: path,
+      ...(artifactObserver?.onSchemaDecode
+        ? { onSchemaDecode: () => artifactObserver.onSchemaDecode?.("spec") }
+        : {}),
+    });
+    const diagnostics: WorkflowLinkProposalDiagnostic[] = [
+      ...analysis.layout.syntaxIssues.map(({ kind, line, message }) => ({
+        code: `SPEC_${kind.toUpperCase()}_ERROR`,
+        filePath: path,
+        line,
+        message,
+      })),
+      ...analysis.diagnostics.map(({ code, line, message }) => ({
+        code,
+        filePath: path,
+        line,
+        message,
+      })),
+    ];
+    if (diagnostics.length > 0) throw new WorkflowLinkRefusal(diagnostics);
+
+    const captured = { path, source, model: analysis.model };
+    markdownSpecs.push(captured);
+    markdownArtifacts.push({ path, model: analysis.model, diagnostics: [] });
+  }
+
+  return {
+    discovery: {
+      ...context.checkedSnapshot.discovery,
+      specs: [...context.checkedSnapshot.discovery.specs, ...markdownArtifacts],
+    },
+    markdownSpecs,
+  };
+}
+
 function endpointLabel(endpoint: WorkflowLinkEndpoint): string {
   switch (endpoint.kind) {
     case "task":
@@ -235,9 +297,13 @@ export async function executeWorkflowLinkRequest(
           throw new WorkflowLinkRefusal(checkedDiagnostics(context));
         }
 
+        const markdown = requestMarkdownSpecs(
+          context,
+          options.artifactObserver,
+        );
         const proposal = buildWorkflowLinkProposal(
           {
-            discovery: context.checkedSnapshot.discovery,
+            discovery: markdown.discovery,
             sources: context.sourceSnapshot.contents,
           },
           {
@@ -259,7 +325,10 @@ export async function executeWorkflowLinkRequest(
         }
         const cleanupProposal = buildTombstoneCleanupProposal(
           context.checkedSnapshot.discovery,
-          { contents: context.sourceSnapshot.contents },
+          {
+            contents: context.sourceSnapshot.contents,
+            markdownSpecs: markdown.markdownSpecs,
+          },
           proposal.changes,
         );
         let proposedSnapshot = context.sourceSnapshot;

@@ -328,3 +328,168 @@ test("write.link removal retains a tombstone while another incoming task referen
   assert.doesNotMatch(t2Record, /parent \[@T1\]/);
   assert.match(t3Record, /parent \[@T1\]/);
 });
+
+test("write.link add and remove edit a fenced Markdown Spec without changing surrounding Markdown", async (t) => {
+  const repository = await makeRepository();
+  t.after(repository.cleanup);
+  const path = "specs/Guideline.md";
+  const original = [
+    "# User guide",
+    "",
+    "Keep this prose byte-identical.",
+    "```spec",
+    "spec Guideline",
+    "status proposed",
+    "basis editor fixture",
+    "location docs",
+    "derives_from [@plan.Roadmap.O1]",
+    "```",
+    "",
+    "Trailing prose stays untouched.",
+    "",
+  ].join("\r\n");
+  await writeFile(join(repository.root, path), original, "utf8");
+
+  const base = {
+    version: 1 as const,
+    op: "write.link" as const,
+    root: repository.root,
+    input: {
+      operation: "add" as const,
+      kind: "spec-trace" as const,
+      source: { kind: "spec" as const, specId: "Guideline" },
+      target: {
+        kind: "task" as const,
+        epicId: "Other",
+        taskId: "T9",
+      },
+    },
+  };
+  const added = await executeWorkflowLinkRequest(base);
+
+  assert.equal(added.ok, true, JSON.stringify(added));
+  if (!added.ok) return;
+  assert.equal(added.data.path, path);
+  assert.equal(
+    await readFile(join(repository.root, path), "utf8"),
+    original.replace(
+      "derives_from [@plan.Roadmap.O1]\r\n",
+      "derives_from [@plan.Roadmap.O1, @task.Other.T9]\r\n",
+    ),
+  );
+
+  const removed = await executeWorkflowLinkRequest({
+    ...base,
+    input: { ...base.input, operation: "remove" },
+  });
+  assert.equal(removed.ok, true, JSON.stringify(removed));
+  if (!removed.ok) return;
+  assert.equal(removed.data.path, path);
+  assert.equal(await readFile(join(repository.root, path), "utf8"), original);
+});
+
+test("write.link removal purges a tombstone whose last incoming reference is in a fenced Markdown Spec", async (t) => {
+  const repository = await makeRepository();
+  t.after(repository.cleanup);
+  const taskPath = "workflow/tasks/Other/P1.task";
+  const markdownPath = "specs/Guideline.md";
+  await writeFile(
+    join(repository.root, taskPath),
+    "phase P1\n    title Other phase\n    tasks\n" +
+      "        T9\n            title Retired task\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n",
+    "utf8",
+  );
+  const markdown = [
+    "# User guide",
+    "",
+    "Keep this prose byte-identical.",
+    "```spec",
+    "spec Guideline",
+    "status proposed",
+    "basis cleanup fixture",
+    "location docs",
+    "derives_from [@task.Other.T9]",
+    "```",
+    "",
+    "Trailing prose stays untouched.",
+    "",
+  ].join("\r\n");
+  await writeFile(join(repository.root, markdownPath), markdown, "utf8");
+
+  const result = await executeWorkflowLinkRequest({
+    version: 1,
+    op: "write.link",
+    root: repository.root,
+    input: {
+      operation: "remove",
+      kind: "spec-trace",
+      source: { kind: "spec", specId: "Guideline" },
+      target: { kind: "task", epicId: "Other", taskId: "T9" },
+    },
+  });
+
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  assert.equal(result.data.path, markdownPath);
+  assert.equal(result.data.written, true);
+  assert.equal(
+    await readFile(join(repository.root, markdownPath), "utf8"),
+    markdown.replace(
+      "derives_from [@task.Other.T9]\r\n",
+      "derives_from []\r\n",
+    ),
+  );
+  assert.equal(
+    await readFile(join(repository.root, taskPath), "utf8"),
+    "phase P1\n    title Other phase\n    tasks\n",
+  );
+});
+
+test("write.link refuses malformed fenced Markdown Specs with structured diagnostics before writing", async (t) => {
+  const repository = await makeRepository();
+  t.after(repository.cleanup);
+  const invalidMarkdown =
+    "# Broken notes\n\n```spec\nspec Broken\nstatus proposed\n";
+  const markdownPath = "docs/Broken.md";
+  await mkdir(join(repository.root, "docs"), { recursive: true });
+  await writeFile(join(repository.root, markdownPath), invalidMarkdown, "utf8");
+  const originalSpec = await readFile(
+    join(repository.root, "specs", "Trace.spec"),
+    "utf8",
+  );
+  const stages: string[] = [];
+
+  const result = await executeWorkflowLinkRequest(
+    {
+      version: 1,
+      op: "write.link",
+      root: repository.root,
+      input: {
+        operation: "add",
+        kind: "spec-trace",
+        source: { kind: "spec", specId: "Trace" },
+        target: { kind: "task", epicId: "Other", taskId: "T9" },
+      },
+    },
+    repository.root,
+    { observer: { onStage: (stage) => stages.push(stage) } },
+  );
+
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.error.code, "WRITE_REFUSED");
+  assert.ok(
+    result.error.diagnostics?.some(
+      ({ code, filePath }) =>
+        code === "SPEC_FENCE_UNCLOSED" && filePath === markdownPath,
+    ),
+  );
+  assert.equal(
+    await readFile(join(repository.root, "specs", "Trace.spec"), "utf8"),
+    originalSpec,
+  );
+  assert.deepEqual(
+    stages.filter((stage) => stage === "transaction-applied"),
+    [],
+  );
+});
