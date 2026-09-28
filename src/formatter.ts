@@ -35,6 +35,7 @@ export interface SpecArtifactAnalysis {
 }
 
 export interface SpecArtifactCodecObserver {
+  readonly filePath?: string;
   readonly onSchemaDecode?: (kind: "spec") => void;
 }
 
@@ -496,11 +497,20 @@ function analyzeSpecLayout(
   observer?: SpecArtifactCodecObserver,
 ): SpecArtifactAnalysis {
   const { model, diagnostics } = validateSpec(layout, observer?.onSchemaDecode);
+  const lineByNumber = new Map(layout.lines.map((line) => [line.number, line]));
+  const locatedDiagnostics = diagnostics.map((diagnostic) => {
+    const line = lineByNumber.get(diagnostic.line);
+    return {
+      ...diagnostic,
+      ...(observer?.filePath ? { filePath: observer.filePath } : {}),
+      ...(line ? { start: line.span.start, end: line.span.end } : {}),
+    };
+  });
   const formatted =
-    layout.syntaxIssues.length === 0 && diagnostics.length === 0
+    layout.syntaxIssues.length === 0 && locatedDiagnostics.length === 0
       ? canonicalize(layout, model)
       : undefined;
-  return { layout, model, diagnostics, formatted };
+  return { layout, model, diagnostics: locatedDiagnostics, formatted };
 }
 
 function formattedSpec(analysis: SpecArtifactAnalysis): string {

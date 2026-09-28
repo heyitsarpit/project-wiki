@@ -5,9 +5,8 @@ import { dirname, resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/unstable/cli";
 
-import { parseDocument, validateDocument } from "../../document.js";
 import { applyFileTransaction } from "../../file-transaction.js";
-import { formatSpec } from "../../formatter.js";
+import { analyzeSpecArtifact } from "../../formatter.js";
 import { buildRepositoryCheckResult } from "../../repository-check.js";
 import { compareRepositoryText } from "../../repository-order.js";
 import {
@@ -281,23 +280,22 @@ function artifactDiagnostics(
 }
 
 function localDiagnostics(path: string, source: string) {
-  const document = parseDocument(source, "spec");
-  const validated = validateDocument(document);
+  const analysis = analyzeSpecArtifact(source, { filePath: path });
   const diagnostics: RepositoryDiagnostic[] = [
-    ...document.layout.syntaxIssues.map((issue) => ({
+    ...analysis.layout.syntaxIssues.map((issue) => ({
       code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
       filePath: path,
       line: issue.line,
       message: issue.message,
     })),
-    ...validated.diagnostics.map(({ code, line, message }) => ({
+    ...analysis.diagnostics.map(({ code, line, message }) => ({
       code,
       filePath: path,
       line,
       message,
     })),
   ];
-  return { document, model: validated.model, diagnostics };
+  return { model: analysis.model, diagnostics, formatted: analysis.formatted };
 }
 
 function sourceSnapshotAssertion(
@@ -399,7 +397,7 @@ async function createSpec(
 
     const parsed = localDiagnostics(path, source);
     const content =
-      parsed.diagnostics.length === 0 ? formatSpec(source) : source;
+      parsed.diagnostics.length === 0 ? parsed.formatted! : source;
     const proposed: RepositoryDiscovery = {
       ...discovery,
       specs: [

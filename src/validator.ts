@@ -19,6 +19,9 @@ export interface Diagnostic {
   readonly severity: "error";
   readonly line: number;
   readonly message: string;
+  readonly filePath?: string;
+  readonly start?: number;
+  readonly end?: number;
 }
 
 const metadataNames = [

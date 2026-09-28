@@ -70,6 +70,29 @@ test("the Spec codec analyzes a paired artifact once and preserves authored text
   assert.equal(formatSpec(analysis.formatted!), expected);
 });
 
+test("Spec analysis maps domain diagnostics to repository paths and source ranges", () => {
+  const source = "spec Broken\nstatus proposed\n";
+  const analysis = analyzeSpecArtifact(source, {
+    filePath: "specs/Broken.spec",
+  });
+
+  assert.ok(analysis.diagnostics.length > 0);
+  for (const diagnostic of analysis.diagnostics) {
+    const line = analysis.layout.lines.find(
+      (candidate) => candidate.number === diagnostic.line,
+    )!;
+    assert.equal(diagnostic.filePath, "specs/Broken.spec");
+    assert.deepEqual(
+      { start: diagnostic.start, end: diagnostic.end },
+      line.span,
+    );
+    assert.equal(
+      source.slice(diagnostic.start, diagnostic.end),
+      `${line.indentation}${line.content}`,
+    );
+  }
+});
+
 function semanticProjection(source: string) {
   const model = buildSpecModel(parseLayout(source));
   const local = (value: string) =>
