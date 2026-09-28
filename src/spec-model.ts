@@ -181,23 +181,28 @@ export function foldArrayContinuations(
 ): { readonly value: string; readonly consumed: ReadonlySet<number> } {
   if (!value.trimStart().startsWith("[") || value.includes("]"))
     return { value, consumed: new Set() };
-  const pieces = [value.trimEnd()];
+  let folded = value.trimEnd();
+  let itemContinuation = false;
   const consumed = new Set<number>();
   let previousLine = startLine;
   for (const child of children) {
     if (child.line !== previousLine + 1 || child.indentation !== column)
       return { value, consumed: new Set() };
     const part = child.content.trim();
-    pieces.push(part);
+    const chunk = softWrapChunk(part);
+    folded += itemContinuation ? chunk.value : ` ${chunk.value}`;
+    itemContinuation = chunk.marked;
     consumed.add(child.line);
     previousLine = child.line;
-    if (part.includes("]"))
-      return { value: pieces.join(" "), consumed };
+    if (!itemContinuation && part.includes("]"))
+      return { value: folded, consumed };
   }
   return { value, consumed: new Set() };
 }
 
-function softWrapChunk(value: string):
+function softWrapChunk(
+  value: string,
+):
   | { readonly marked: false; readonly value: string }
   | { readonly marked: true; readonly value: string } {
   const trailingSlashes = /(\\+)$/.exec(value)?.[1];
@@ -206,8 +211,7 @@ function softWrapChunk(value: string):
 
   const withoutMarker = value.slice(0, -1);
   const escapedSlashes = /(\\+)$/.exec(withoutMarker)?.[1];
-  if (!escapedSlashes)
-    return { marked: true, value: withoutMarker };
+  if (!escapedSlashes) return { marked: true, value: withoutMarker };
   return {
     marked: true,
     value: `${withoutMarker.slice(0, -escapedSlashes.length)}${"\\".repeat(escapedSlashes.length / 2)}`,
@@ -222,8 +226,7 @@ export function foldSoftWrapContinuations(
   startLine: number,
 ): { readonly value: string; readonly consumed: ReadonlySet<number> } {
   const first = softWrapChunk(value);
-  if (!first.marked)
-    return { value, consumed: new Set() };
+  if (!first.marked) return { value, consumed: new Set() };
 
   const nextAt = (line: number) =>
     children.find(
@@ -259,14 +262,12 @@ export function foldSoftWrapValues(
   children: readonly SpecLineNode[],
   column: number,
   startLine: number,
-): { readonly values: readonly string[]; readonly consumed: ReadonlySet<number> } {
+): {
+  readonly values: readonly string[];
+  readonly consumed: ReadonlySet<number>;
+} {
   const consumed = new Set<number>();
-  const initial = foldSoftWrapContinuations(
-    value,
-    children,
-    column,
-    startLine,
-  );
+  const initial = foldSoftWrapContinuations(value, children, column, startLine);
   const values: string[] = [];
   if (value.trim() || initial.consumed.size) values.push(initial.value);
   for (const line of initial.consumed) consumed.add(line);
@@ -275,12 +276,7 @@ export function foldSoftWrapValues(
     if (consumed.has(child.line)) continue;
     const folded =
       child.indentation === column
-        ? foldSoftWrapContinuations(
-            child.content,
-            children,
-            column,
-            child.line,
-          )
+        ? foldSoftWrapContinuations(child.content, children, column, child.line)
         : { value: child.content, consumed: new Set<number>() };
     values.push(folded.value);
     for (const line of folded.consumed) consumed.add(line);
@@ -292,9 +288,10 @@ export function foldSoftWrapValues(
 export function operationValueColumn(node: SpecLineNode): number {
   const fields = node.children.flatMap((child) => {
     const field = parseField(child.content);
-    return field && alignedOperationFieldNames.includes(
-      field.key as (typeof alignedOperationFieldNames)[number],
-    )
+    return field &&
+      alignedOperationFieldNames.includes(
+        field.key as (typeof alignedOperationFieldNames)[number],
+      )
       ? [field]
       : [];
   });
@@ -506,8 +503,9 @@ function matches(nodes: readonly SpecLineNode[], pattern: RegExp) {
 
 function flattenNode(node: SpecLineNode): string[] {
   const content = node.content.trim();
-  const recordHeader =
-    /^(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2}/.exec(content);
+  const recordHeader = /^(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2}/.exec(
+    content,
+  );
   const continuationColumn = recordHeader
     ? node.indentation + recordHeader[0].length
     : node.indentation + 4;
@@ -771,8 +769,8 @@ function projectSpecModel(layout: ParsedLayout): unknown {
                   child.children,
                   fieldValueColumn(node),
                   child.line,
-                ).values
-                  .map((value) => value.trim())
+                )
+                  .values.map((value) => value.trim())
                   .filter(Boolean),
               },
             ]
@@ -868,16 +866,22 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       const record = section("requirements")?.entries.find(
         (entry) => entry.line === requirement.line,
       );
-      return (record?.children ?? []).flatMap((node) => {
+      if (!record) return [];
+      return record.children.flatMap((node) => {
         const field = parseField(node.content);
-        return field?.key === "supersedes"
-          ? localStableReferences(
-              targetsFromArray(field.value, referenceContext),
-              node.line,
-              "supersedes",
-              referenceContext,
-            )
-          : [];
+        if (field?.key !== "supersedes") return [];
+        const array = foldArrayContinuations(
+          field.value,
+          node.children,
+          fieldValueColumn(record),
+          node.line,
+        );
+        return localStableReferences(
+          targetsFromArray(array.value, referenceContext),
+          node.line,
+          "supersedes",
+          referenceContext,
+        );
       });
     }),
     ...invariants.flatMap((invariant) =>

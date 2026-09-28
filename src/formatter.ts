@@ -149,18 +149,33 @@ function wrapReferenceArray(
   if (!match) return undefined;
   const array = match[1]!;
   const suffix = match[2]!;
-  const items = array.slice(1, -1).split(",").map((item) => item.trim());
-  if (items.length < 2 || items.some((item) => !item)) return undefined;
+  const items = array
+    .slice(1, -1)
+    .split(",")
+    .map((item) => item.trim());
+  if (items.length === 0 || items.some((item) => !item)) return undefined;
 
   const continuation = " ".repeat(valueColumn);
-  if (items.some((item) => valueColumn + item.length + 1 > maximumSpecLineLength))
-    return undefined;
+  const wrapItem = (item: string, comma: boolean): string[] => {
+    const finalCapacity = maximumSpecLineLength - valueColumn - Number(comma);
+    const chunkCapacity = maximumSpecLineLength - valueColumn - 1;
+    if (finalCapacity <= 0 || chunkCapacity <= 0)
+      throw new Error(
+        "Cannot wrap a Spec array item within the 100-column limit.",
+      );
+
+    const lines: string[] = [];
+    let remaining = item;
+    while (remaining.length > finalCapacity) {
+      lines.push(`${continuation}${remaining.slice(0, chunkCapacity)}\\`);
+      remaining = remaining.slice(chunkCapacity);
+    }
+    lines.push(`${continuation}${remaining}${comma ? "," : ""}`);
+    return lines;
+  };
   return [
     `${prefix}[`,
-    ...items.map(
-      (item, index) =>
-        `${continuation}${item}${index === items.length - 1 ? "" : ","}`,
-    ),
+    ...items.flatMap((item, index) => wrapItem(item, index < items.length - 1)),
     `${continuation}]${suffix}`,
   ];
 }
@@ -180,21 +195,30 @@ function wrapWords(
   firstPrefix: string,
   continuationPrefix: string,
 ): string[] {
-  const words = value.trim().split(/\s+/).filter(Boolean);
+  const trimmed = value.trim();
+  const words = Array.from(trimmed.matchAll(/\S+/g));
   if (!words.length) return [`${firstPrefix}${value}`];
 
   const result: string[] = [];
   let current = firstPrefix;
   let hasWord = false;
-  for (const word of words) {
-    const next = `${current}${hasWord ? " " : ""}${word}`;
+  let previousEnd = 0;
+  for (const [index, match] of words.entries()) {
+    const word = match[0];
+    const separator =
+      index === 0 ? "" : trimmed.slice(previousEnd, match.index);
+    const next = `${current}${separator}${word}`;
     if (next.length <= maximumSpecLineLength - 2) {
       current = next;
       hasWord = true;
+      previousEnd = match.index + word.length;
       continue;
     }
     if (hasWord) {
-      result.push(markSoftWrap(`${current} `));
+      const wrapped = `${current}${separator}`;
+      if (wrapped.length + 1 > maximumSpecLineLength)
+        throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+      result.push(markSoftWrap(wrapped));
       current = continuationPrefix;
       hasWord = false;
     }
@@ -205,14 +229,28 @@ function wrapWords(
     if (word.length > availableWithMarker) {
       let remaining = word;
       while (remaining.length > maximumSpecLineLength - current.length) {
-        const capacity = maximumSpecLineLength - current.length - 1;
+        let capacity = maximumSpecLineLength - current.length - 1;
         if (capacity <= 0)
-          throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+          throw new Error(
+            "Cannot wrap a Spec line within the 100-column limit.",
+          );
         let chunk = remaining.slice(0, capacity);
         if (chunk.length && /[\uD800-\uDBFF]$/.test(chunk))
           chunk = chunk.slice(0, -1);
+        while (chunk.length > 0) {
+          const trailingSlashes = /(\\+)$/.exec(chunk)?.[1]?.length ?? 0;
+          if (
+            current.length + chunk.length + trailingSlashes + 1 <=
+            maximumSpecLineLength
+          )
+            break;
+          chunk = chunk.slice(0, -1);
+          if (/[\uD800-\uDBFF]$/.test(chunk)) chunk = chunk.slice(0, -1);
+        }
         if (!chunk)
-          throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+          throw new Error(
+            "Cannot wrap a Spec line within the 100-column limit.",
+          );
         result.push(markSoftWrap(`${current}${chunk}`, true));
         remaining = remaining.slice(chunk.length);
         current = continuationPrefix;
@@ -223,6 +261,7 @@ function wrapWords(
       current += word;
       hasWord = true;
     }
+    previousEnd = match.index + word.length;
   }
   if (current.length) result.push(current);
   return result;
@@ -257,15 +296,24 @@ function wrapLongLine(
       " ".repeat(continuationColumn),
     );
   if (/^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(body))
-    return wrapWords(body, line.slice(0, indentation), " ".repeat(indentation + 4));
+    return wrapWords(
+      body,
+      line.slice(0, indentation),
+      " ".repeat(indentation + 4),
+    );
 
   const recordHeader =
-    /^(\s*(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2})(.*)$/.exec(
-      line,
-    );
+    /^(\s*(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2})(.*)$/.exec(line);
+  const genericPair = recordHeader
+    ? undefined
+    : /^(.+?)( {2,})(.*)$/.exec(body);
   const firstPrefix = recordHeader?.[1] ?? line.slice(0, indentation);
   return wrapWords(
-    recordHeader ? recordHeader[2]! : body,
+    recordHeader
+      ? recordHeader[2]!
+      : genericPair
+        ? `${genericPair[1]} ${genericPair[3]}`
+        : body,
     firstPrefix,
     " ".repeat(recordHeader ? firstPrefix.length : indentation + 4),
   );

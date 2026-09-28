@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { parseLayout } from "../parser.js";
+import { buildSpecModel } from "../spec-model.js";
 import { validateSpec } from "../validator.js";
 
 const fixture = fileURLToPath(
@@ -73,6 +74,39 @@ test("qualified local references must resolve", async () => {
       (diagnostic) =>
         diagnostic.code === "UNRESOLVED_REFERENCE" &&
         diagnostic.message.includes("T99"),
+    ),
+  );
+});
+
+test("structural supersedes arrays retain every local reference for validation", async () => {
+  const source = (
+    await readFile(
+      fileURLToPath(
+        new URL(
+          "../../test/fixtures/expected/workflow-formatting.spec",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    )
+  ).replace(
+    "supersedes  [@R1]",
+    "supersedes  [\n                    @R1,\n                    @R99\n                    ]",
+  );
+  const model = buildSpecModel(parseLayout(source));
+  const references = model.references.filter(
+    (reference) => reference.field === "supersedes",
+  );
+
+  assert.deepEqual(
+    references.map(({ id }) => id),
+    ["R1", "R99"],
+  );
+  assert.ok(
+    validateSpec(parseLayout(source)).diagnostics.some(
+      (diagnostic) =>
+        diagnostic.code === "UNRESOLVED_REFERENCE" &&
+        diagnostic.message.includes("R99"),
     ),
   );
 });

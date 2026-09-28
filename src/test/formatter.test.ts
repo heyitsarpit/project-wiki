@@ -231,12 +231,19 @@ test("long prose fields and reference arrays wrap at 100 columns without changin
   const formatted = formatSpec(source);
   const lines = formatted.split("\n");
   const overlong = lines
-    .map((line, index) => ({ line: index + 1, length: line.length, text: line }))
+    .map((line, index) => ({
+      line: index + 1,
+      length: line.length,
+      text: line,
+    }))
     .filter(({ length }) => length > 100);
 
   assert.deepEqual(overlong, []);
   assert.match(formatted, /^ {8}source +[^\n]* \\\n {20}/m);
-  assert.match(formatted, /^derives_from  \[\n {14}@plan\.[^\n]*,\n {14}@plan\./m);
+  assert.match(
+    formatted,
+    /^derives_from  \[\n {14}@plan\.[^\n]*,\n {14}@plan\./m,
+  );
   assert.match(formatted, /^ {14}\]$/m);
   assert.match(formatted, /\n\n        must/m);
   assert.equal(formatSpec(formatted), formatted);
@@ -254,12 +261,88 @@ test("long prose fields and reference arrays wrap at 100 columns without changin
   );
 });
 
+test("oversized reference items keep array structure and semantic identity", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const reference = `@plan.${"LongArtifact".repeat(12)}.O1`;
+  const source = canonical.replace(
+    /derives_from\s+\[[^\]]+\]/,
+    `derives_from  [${reference}]`,
+  );
+  const formatted = formatSpec(source);
+
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.match(formatted, /^derives_from  \[\n {14}@plan\./m);
+  assert.deepEqual(validateSpec(parseLayout(formatted)).diagnostics, []);
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+});
+
+test("wrapped prose escapes a literal terminal backslash without exceeding the limit", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const longToken = `${"x".repeat(82)}\\${"y".repeat(40)}`;
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    longToken,
+  );
+  const formatted = formatSpec(source);
+
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+
+  const escapedToken = `${"x".repeat(81)}\\🧭${"y".repeat(40)}`;
+  const escapedSource = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    escapedToken,
+  );
+  const escapedFormatted = formatSpec(escapedSource);
+  const escapedChunk = escapedFormatted
+    .split("\n")
+    .find((line) => line.includes("x".repeat(40)));
+
+  assert.ok(escapedFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(escapedChunk?.endsWith("\\".repeat(3)));
+  assert.equal(formatSpec(escapedFormatted), escapedFormatted);
+  assert.deepEqual(
+    semanticProjection(escapedFormatted),
+    semanticProjection(escapedSource),
+  );
+});
+
+test("long prose wrapping preserves repeated internal whitespace", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const prose =
+    "the requirements introduce   stable local declaration IDs and preserve  repeated spaces across formatter wraps while retaining every authored word";
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    prose,
+  );
+  const formatted = formatSpec(source);
+
+  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.includes("introduce   stable"));
+  assert.ok(formatted.includes("preserve  repeated"));
+  assert.equal(formatSpec(formatted), formatted);
+  assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
+});
+
 test("long stable-ID headings wrap under the complete ID prefix", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
     "utf8",
   );
-  const longTitle = "long heading text stays attached to its stable ID ".repeat(5);
+  const longTitle = "long heading text stays attached to its stable ID ".repeat(
+    5,
+  );
   const source = canonical
     .replace("    R2\n", `    R12  ${longTitle.trim()}\n`)
     .replaceAll("@R2", "@R12")
