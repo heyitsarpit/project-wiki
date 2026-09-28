@@ -381,4 +381,99 @@ suite("Workflow language support", () => {
       });
     }
   });
+
+  test("applies semantic styling defaults in light, dark, and high-contrast themes", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+
+    const workbench = vscode.workspace.getConfiguration("workbench");
+    const editor = vscode.workspace.getConfiguration("editor");
+    const previousTheme = workbench.get("colorTheme");
+    const expectedThemes = [
+      { name: "Light+", kind: vscode.ColorThemeKind.Light },
+      { name: "Dark+", kind: vscode.ColorThemeKind.Dark },
+      {
+        name: "Default High Contrast",
+        kind: vscode.ColorThemeKind.HighContrast,
+      },
+      {
+        name: "Default High Contrast Light",
+        kind: vscode.ColorThemeKind.HighContrastLight,
+      },
+    ];
+    const requiredScopes = [
+      "keyword.control.declaration.workflow",
+      "entity.name.field.workflow",
+      "entity.name.identifier.workflow",
+      "entity.name.title.workflow",
+      "constant.language.status.workflow",
+      "constant.numeric.priority.workflow",
+      "variable.other.reference.workflow",
+    ];
+
+    try {
+      for (const theme of expectedThemes) {
+        await workbench.update(
+          "colorTheme",
+          theme.name,
+          vscode.ConfigurationTarget.Global,
+        );
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          if (
+            vscode.workspace.getConfiguration("workbench").get("colorTheme") ===
+              theme.name &&
+            vscode.window.activeColorTheme.kind === theme.kind
+          ) {
+            break;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+
+        assert.equal(
+          vscode.window.activeColorTheme.kind,
+          theme.kind,
+          `${theme.name} should be active in the Extension Development Host`,
+        );
+        const customizations = editor.get("tokenColorCustomizations", {});
+        const themeRules = customizations[`[${theme.name}]`]?.textMateRules;
+        assert.ok(themeRules, `${theme.name} workflow palette is active`);
+        for (const scope of requiredScopes) {
+          const rule = themeRules.find(
+            (candidate) =>
+              candidate.scope === scope ||
+              (Array.isArray(candidate.scope) &&
+                candidate.scope.includes(scope)),
+          );
+          assert.ok(rule, `${theme.name} should style ${scope}`);
+          if (
+            scope.startsWith("entity.name.identifier") ||
+            scope.startsWith("entity.name.title") ||
+            scope.startsWith("constant.") ||
+            scope.startsWith("variable.other.reference")
+          ) {
+            assert.equal(rule.settings.fontStyle, "bold");
+          }
+        }
+      }
+    } finally {
+      await workbench.update(
+        "colorTheme",
+        previousTheme,
+        vscode.ConfigurationTarget.Global,
+      );
+    }
+
+    const semanticScopes =
+      extension.packageJSON.contributes.semanticTokenScopes.find(
+        ({ language }) => language === "code-spec",
+      )?.scopes;
+    assert.deepEqual(semanticScopes["type.declaration"], [
+      "entity.name.identifier.workflow",
+    ]);
+    assert.deepEqual(semanticScopes["variable.readonly"], [
+      "variable.other.reference.workflow",
+    ]);
+  });
 });

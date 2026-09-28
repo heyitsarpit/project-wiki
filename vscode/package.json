@@ -41,6 +41,210 @@
         ]
       }
     ],
+    "configurationDefaults": {
+      "[code-spec]": {
+        "editor.semanticHighlighting.enabled": true
+      },
+      "editor.tokenColorCustomizations": {
+        "[Light+]": {
+          "textMateRules": [
+            {
+              "scope": [
+                "keyword.control.declaration.workflow",
+                "keyword.other.comment.workflow",
+                "entity.name.field.workflow",
+                "entity.name.section.workflow"
+              ],
+              "settings": {
+                "foreground": "#008000"
+              }
+            },
+            {
+              "scope": [
+                "entity.name.identifier.workflow",
+                "entity.name.title.workflow"
+              ],
+              "settings": {
+                "foreground": "#267F99",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.language.status.workflow",
+              "settings": {
+                "foreground": "#0070C1",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.numeric.priority.workflow",
+              "settings": {
+                "foreground": "#AF00DB",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "variable.other.reference.workflow",
+              "settings": {
+                "foreground": "#795E26",
+                "fontStyle": "bold"
+              }
+            }
+          ]
+        },
+        "[Dark+]": {
+          "textMateRules": [
+            {
+              "scope": [
+                "keyword.control.declaration.workflow",
+                "keyword.other.comment.workflow",
+                "entity.name.field.workflow",
+                "entity.name.section.workflow"
+              ],
+              "settings": {
+                "foreground": "#6A9955"
+              }
+            },
+            {
+              "scope": [
+                "entity.name.identifier.workflow",
+                "entity.name.title.workflow"
+              ],
+              "settings": {
+                "foreground": "#4EC9B0",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.language.status.workflow",
+              "settings": {
+                "foreground": "#4FC1FF",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.numeric.priority.workflow",
+              "settings": {
+                "foreground": "#C586C0",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "variable.other.reference.workflow",
+              "settings": {
+                "foreground": "#DCDCAA",
+                "fontStyle": "bold"
+              }
+            }
+          ]
+        },
+        "[Default High Contrast]": {
+          "textMateRules": [
+            {
+              "scope": [
+                "keyword.control.declaration.workflow",
+                "keyword.other.comment.workflow",
+                "entity.name.field.workflow",
+                "entity.name.section.workflow"
+              ],
+              "settings": {
+                "foreground": "#7CA668"
+              }
+            },
+            {
+              "scope": [
+                "entity.name.identifier.workflow",
+                "entity.name.title.workflow"
+              ],
+              "settings": {
+                "foreground": "#4EC9B0",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.language.status.workflow",
+              "settings": {
+                "foreground": "#569CD6",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.numeric.priority.workflow",
+              "settings": {
+                "foreground": "#B5CEA8",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "variable.other.reference.workflow",
+              "settings": {
+                "foreground": "#DCDCAA",
+                "fontStyle": "bold"
+              }
+            }
+          ]
+        },
+        "[Default High Contrast Light]": {
+          "textMateRules": [
+            {
+              "scope": [
+                "keyword.control.declaration.workflow",
+                "keyword.other.comment.workflow",
+                "entity.name.field.workflow",
+                "entity.name.section.workflow"
+              ],
+              "settings": {
+                "foreground": "#515151"
+              }
+            },
+            {
+              "scope": [
+                "entity.name.identifier.workflow",
+                "entity.name.title.workflow"
+              ],
+              "settings": {
+                "foreground": "#185E73",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.language.status.workflow",
+              "settings": {
+                "foreground": "#0F4A85",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "constant.numeric.priority.workflow",
+              "settings": {
+                "foreground": "#096D48",
+                "fontStyle": "bold"
+              }
+            },
+            {
+              "scope": "variable.other.reference.workflow",
+              "settings": {
+                "foreground": "#5E2CBC",
+                "fontStyle": "bold"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "semanticTokenScopes": [
+      {
+        "language": "code-spec",
+        "scopes": {
+          "type.declaration": [
+            "entity.name.identifier.workflow"
+          ],
+          "variable.readonly": [
+            "variable.other.reference.workflow"
+          ]
+        }
+      }
+    ],
     "grammars": [
       {
         "language": "code-spec",

@@ -1,0 +1,46 @@
+[
+  {
+    "theme": "Light+",
+    "background": "#FFFFFF",
+    "colors": {
+      "muted": "#008000",
+      "title": "#267F99",
+      "status": "#0070C1",
+      "priority": "#AF00DB",
+      "reference": "#795E26"
+    }
+  },
+  {
+    "theme": "Dark+",
+    "background": "#1E1E1E",
+    "colors": {
+      "muted": "#6A9955",
+      "title": "#4EC9B0",
+      "status": "#4FC1FF",
+      "priority": "#C586C0",
+      "reference": "#DCDCAA"
+    }
+  },
+  {
+    "theme": "Default High Contrast",
+    "background": "#000000",
+    "colors": {
+      "muted": "#7CA668",
+      "title": "#4EC9B0",
+      "status": "#569CD6",
+      "priority": "#B5CEA8",
+      "reference": "#DCDCAA"
+    }
+  },
+  {
+    "theme": "Default High Contrast Light",
+    "background": "#FFFFFF",
+    "colors": {
+      "muted": "#515151",
+      "title": "#185E73",
+      "status": "#0F4A85",
+      "priority": "#096D48",
+      "reference": "#5E2CBC"
+    }
+  }
+]
