@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,6 +46,93 @@ async function writeFixture(
     );
   }
 }
+
+test("cleanup returns a structured no-write result for source drift before transaction", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-cleanup-source-drift-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const targetPath = "workflow/tasks/Demo/P1.task";
+  const targetSource =
+    "phase P1\n    title Cleanup\n    tasks\n" +
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n";
+  const nonTargetPath = "workflow/tasks/Demo/P2.task";
+  const nonTargetSource = "phase P2\n    title Other\n    tasks\n";
+  await writeFixture(root, targetPath, targetSource);
+  await writeFixture(root, nonTargetPath, nonTargetSource);
+
+  let interfered = false;
+  const result = await cleanupTombstones(root, {
+    observer: {
+      onLayoutParse: () => undefined,
+      onStage(stage) {
+        if (stage === "proposal-built" && !interfered) {
+          interfered = true;
+          writeFileSync(
+            join(root, nonTargetPath),
+            nonTargetSource.replace("Other", "Changed"),
+          );
+        }
+      },
+    },
+  });
+
+  assert.equal(interfered, true);
+  assert.deepEqual(result.diagnostics, [
+    {
+      code: "REPOSITORY_SOURCE_CHANGED",
+      filePath: nonTargetPath,
+      line: 1,
+      message: `Repository source changed after preflight: ${nonTargetPath}`,
+    },
+  ]);
+  assert.deepEqual(result.preview, []);
+  assert.equal(result.written, false);
+  assert.equal(await readFile(join(root, targetPath), "utf8"), targetSource);
+});
+
+test("cleanup still rejects source drift after the transaction is applied", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-cleanup-post-drift-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const targetPath = "workflow/tasks/Demo/P1.task";
+  const targetSource =
+    "phase P1\n    title Cleanup\n    tasks\n" +
+    "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n";
+  const nonTargetPath = "workflow/tasks/Demo/P2.task";
+  const nonTargetSource = "phase P2\n    title Other\n    tasks\n";
+  await writeFixture(root, targetPath, targetSource);
+  await writeFixture(root, nonTargetPath, nonTargetSource);
+
+  await assert.rejects(
+    cleanupTombstones(root, {
+      observer: {
+        onLayoutParse: () => undefined,
+        onStage(stage) {
+          if (stage === "transaction-applied") {
+            writeFileSync(
+              join(root, nonTargetPath),
+              nonTargetSource.replace("Other", "Changed"),
+            );
+          }
+        },
+      },
+    }),
+    /Repository source changed after preflight: workflow\/tasks\/Demo\/P2\.task/,
+  );
+
+  assert.equal(
+    await readFile(join(root, targetPath), "utf8"),
+    "phase P1\n    title Cleanup\n    tasks\n",
+  );
+});
 
 test("cleanup validates a Markdown spec only once when removing a tombstone", async (t) => {
   const root = await mkdtemp(
