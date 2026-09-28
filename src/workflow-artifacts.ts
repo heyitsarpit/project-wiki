@@ -214,7 +214,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
       const value = fieldMatch?.[2] ?? "";
       if (name === "title") {
         title = value;
-        formatRoles.set(line.number, { indentation: 4, content: `title ${value}`.trimEnd() });
+        formatRoles.set(line.number, { indentation: 0, content: `title   ${value}`.trimEnd() });
         if (!value)
           diagnostic(
             diagnostics,
@@ -226,7 +226,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         index += 1;
       } else if (name === "status") {
         status = value;
-        formatRoles.set(line.number, { indentation: 4, content: `status ${value}`.trimEnd() });
+        formatRoles.set(line.number, { indentation: 0, content: `status  ${value}`.trimEnd() });
         if (!value)
           diagnostic(
             diagnostics,
@@ -237,7 +237,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
           );
         index += 1;
       } else {
-        formatRoles.set(line.number, { indentation: 4, content: "goal" });
+        formatRoles.set(line.number, { indentation: 0, content: "goal" });
         if (value)
           diagnostic(
             diagnostics,
@@ -250,7 +250,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         goal = block.text;
         for (const number of block.lineNumbers) {
           const blockLine = lines[number - 1]!;
-          formatRoles.set(number, { indentation: 8, content: lineContent(blockLine) });
+          formatRoles.set(number, { indentation: 4, content: lineContent(blockLine) });
         }
         if (!goal)
           diagnostic(
@@ -266,7 +266,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
     }
     if (sections.has(name as PlanSection) && !(fieldMatch?.[2] ?? "")) {
       const section = name as PlanSection;
-      formatRoles.set(line.number, { indentation: 4, content: section });
+      formatRoles.set(line.number, { indentation: 0, content: section });
       const previous = sectionLines.get(section);
       if (previous !== undefined)
         diagnostic(
@@ -299,7 +299,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         }
         const objectId = match[1]!;
         const objectTitle = match[2]!;
-        formatRoles.set(entry.number, { indentation: 8, content: `${objectId} ${objectTitle}` });
+        formatRoles.set(entry.number, { indentation: 4, content: `${objectId}  ${objectTitle}` });
         const objectKind = objectId[0]!;
         const expectedKind = (
           { outcomes: "O", decisions: "D", constraints: "C", questions: "Q" } as const
@@ -326,7 +326,7 @@ function parsePlanInternal(source: string, filePath: string): InternalPlanResult
         const details = blockText(lines, index + 1, entry.indentation.length + 4);
         for (const number of details.lineNumbers) {
           const detailLine = lines[number - 1]!;
-          formatRoles.set(number, { indentation: 12, content: lineContent(detailLine) });
+          formatRoles.set(number, { indentation: 8, content: lineContent(detailLine) });
         }
         collections[section].push({
           id: objectId,
