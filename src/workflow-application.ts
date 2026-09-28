@@ -7,6 +7,7 @@ import { formatWorkflowRepository } from "./workflow-cli/repair-format.js";
 import { migrateSpecReferences } from "./spec-reference-migration.js";
 import { repairSpecIndex } from "./repository.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
+import type { RepositoryArtifactCodecObserver } from "./repository-check.js";
 import { cleanupTombstones } from "./workflow-mutations.js";
 import { executeWorkflowCreateOperation } from "./workflow-create-application.js";
 import {
@@ -26,9 +27,11 @@ import {
   WorkflowDataImportResultSchema,
 } from "./workflow-data.js";
 import {
+  executeWorkflowQueryBatch,
   executeWorkflowQuery,
   validateWorkflowQueryRequest,
 } from "./workflow-query-service.js";
+import type { WorkflowQueryExecution } from "./workflow-query-service.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import { validRepositorySpecPath } from "./workflow-create-validation.js";
 import { CreateRefusal } from "./workflow-create-errors.js";
@@ -62,23 +65,35 @@ const WorkflowCheckRequestSchema = Schema.Struct({
   requestId: Schema.optionalKey(Schema.String),
 });
 
+const WorkflowQueryListInputSchema = Schema.Struct({
+  kind: Schema.Literals(["task", "epic"]),
+  text: Schema.optionalKey(Schema.String),
+  status: Schema.optionalKey(Schema.String),
+  epic: Schema.optionalKey(Schema.String),
+  phase: Schema.optionalKey(Schema.String),
+  assignee: Schema.optionalKey(Schema.String),
+  priority: Schema.optionalKey(Schema.String),
+  label: Schema.optionalKey(Schema.String),
+  ready: Schema.optionalKey(Schema.Boolean),
+  blocked: Schema.optionalKey(Schema.Boolean),
+});
+
+const WorkflowQueryShowInputSchema = Schema.Struct({
+  reference: Schema.NonEmptyString,
+  tree: Schema.optionalKey(Schema.Boolean),
+  why: Schema.optionalKey(Schema.Boolean),
+});
+
+const WorkflowQueryNextInputSchema = Schema.Struct({
+  epic: Schema.optionalKey(Schema.String),
+});
+
 const WorkflowQueryListRequestSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("query.list"),
   root: Schema.NonEmptyString,
   requestId: Schema.optionalKey(Schema.String),
-  input: Schema.Struct({
-    kind: Schema.Literals(["task", "epic"]),
-    text: Schema.optionalKey(Schema.String),
-    status: Schema.optionalKey(Schema.String),
-    epic: Schema.optionalKey(Schema.String),
-    phase: Schema.optionalKey(Schema.String),
-    assignee: Schema.optionalKey(Schema.String),
-    priority: Schema.optionalKey(Schema.String),
-    label: Schema.optionalKey(Schema.String),
-    ready: Schema.optionalKey(Schema.Boolean),
-    blocked: Schema.optionalKey(Schema.Boolean),
-  }),
+  input: WorkflowQueryListInputSchema,
 });
 
 const WorkflowQueryShowRequestSchema = Schema.Struct({
@@ -86,11 +101,7 @@ const WorkflowQueryShowRequestSchema = Schema.Struct({
   op: Schema.Literal("query.show"),
   root: Schema.NonEmptyString,
   requestId: Schema.optionalKey(Schema.String),
-  input: Schema.Struct({
-    reference: Schema.NonEmptyString,
-    tree: Schema.optionalKey(Schema.Boolean),
-    why: Schema.optionalKey(Schema.Boolean),
-  }),
+  input: WorkflowQueryShowInputSchema,
 });
 
 const WorkflowQueryNextRequestSchema = Schema.Struct({
@@ -98,8 +109,34 @@ const WorkflowQueryNextRequestSchema = Schema.Struct({
   op: Schema.Literal("query.next"),
   root: Schema.NonEmptyString,
   requestId: Schema.optionalKey(Schema.String),
+  input: WorkflowQueryNextInputSchema,
+});
+
+const WorkflowQueryBatchItemSchema = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("query.list"),
+    requestId: Schema.optionalKey(Schema.String),
+    input: WorkflowQueryListInputSchema,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("query.show"),
+    requestId: Schema.optionalKey(Schema.String),
+    input: WorkflowQueryShowInputSchema,
+  }),
+  Schema.Struct({
+    op: Schema.Literal("query.next"),
+    requestId: Schema.optionalKey(Schema.String),
+    input: WorkflowQueryNextInputSchema,
+  }),
+]);
+
+const WorkflowQueryBatchRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.batch"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
   input: Schema.Struct({
-    epic: Schema.optionalKey(Schema.String),
+    queries: Schema.Array(WorkflowQueryBatchItemSchema),
   }),
 });
 
@@ -240,6 +277,7 @@ const WorkflowCreateSpecRequestSchema = Schema.Struct({
 /** Request variants are added here as their application routes are integrated. */
 export const WorkflowRequestSchema = Schema.Union([
   WorkflowCheckRequestSchema,
+  WorkflowQueryBatchRequestSchema,
   WorkflowQueryListRequestSchema,
   WorkflowQueryShowRequestSchema,
   WorkflowQueryNextRequestSchema,
@@ -261,6 +299,10 @@ export type WorkflowRequest = typeof WorkflowRequestSchema.Type;
 export type WorkflowQueryRequest = Extract<
   WorkflowRequest,
   { readonly op: "query.list" | "query.show" | "query.next" }
+>;
+export type WorkflowQueryBatchRequest = Extract<
+  WorkflowRequest,
+  { readonly op: "query.batch" }
 >;
 export type WorkflowRepairRequest = Extract<
   WorkflowRequest,
@@ -566,6 +608,45 @@ const WorkflowQueryErrorResponseSchema = Schema.Struct({
   error: WorkflowErrorSchema,
 });
 
+const WorkflowQueryBatchItemResultSchema = Schema.Union([
+  WorkflowQueryListSuccessSchema,
+  WorkflowQueryShowSuccessSchema,
+  WorkflowQueryNextSuccessSchema,
+  WorkflowQueryInvalidSchema,
+  WorkflowQueryErrorResponseSchema,
+]);
+
+const WorkflowQueryBatchDataSchema = Schema.Struct({
+  results: Schema.Array(WorkflowQueryBatchItemResultSchema),
+});
+
+const WorkflowQueryBatchSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.batch"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowQueryBatchDataSchema,
+});
+
+const WorkflowQueryBatchFailureSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.batch"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  data: WorkflowQueryBatchDataSchema,
+});
+
+const WorkflowQueryBatchErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.batch"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
 const WorkflowRepairFormatSuccessSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("repair.format"),
@@ -823,6 +904,9 @@ export const WorkflowResultSchema = Schema.Union([
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
   WorkflowCheckErrorSchema,
+  WorkflowQueryBatchSuccessSchema,
+  WorkflowQueryBatchFailureSchema,
+  WorkflowQueryBatchErrorSchema,
   WorkflowQueryListSuccessSchema,
   WorkflowQueryShowSuccessSchema,
   WorkflowQueryNextSuccessSchema,
@@ -938,8 +1022,64 @@ function checkedWorkflowResultFor<Request extends WorkflowRequest>(
   return result as WorkflowResultForRequest<Request>;
 }
 
+function queryResultForExecution(
+  request: WorkflowQueryRequest,
+  execution: WorkflowQueryExecution,
+): WorkflowQueryResult {
+  const common = {
+    version: 1 as const,
+    op: request.op,
+    root: request.root,
+    ...requestIdFields(request.requestId),
+  };
+  if (execution.kind === "invalid") {
+    return checkedWorkflowResultFor(request, {
+      ...common,
+      ok: false,
+      data: { diagnostics: execution.diagnostics },
+    });
+  }
+  if (execution.kind === "not-found") {
+    return checkedWorkflowResultFor(request, {
+      ...common,
+      ok: false,
+      error: { code: "QUERY_NOT_FOUND", message: execution.message },
+    });
+  }
+  if (execution.kind === "failure") {
+    return checkedWorkflowResultFor(request, {
+      ...common,
+      ok: false,
+      error: { code: "QUERY_FAILED", message: execution.message },
+    });
+  }
+  return checkedWorkflowResultFor(request, {
+    ...common,
+    ok: true,
+    data: execution.data,
+  });
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function repositoryArtifactObserver(
+  observer: WorkflowArtifactCodecObserver | undefined,
+): RepositoryArtifactCodecObserver | undefined {
+  if (!observer) return undefined;
+  const forward = (kind: "spec" | "plan" | "epic" | "phase-tasks") => {
+    if (kind === "spec") return;
+    observer.onLayoutParse?.(kind);
+  };
+  const forwardSchema = (kind: "spec" | "plan" | "epic" | "phase-tasks") => {
+    if (kind === "spec") return;
+    observer.onSchemaDecode?.(kind);
+  };
+  return {
+    onLayoutParse: forward,
+    onSchemaDecode: forwardSchema,
+  };
 }
 
 /** Shared application behavior for checks, queries, writes, repair, and data operations. */
@@ -956,6 +1096,57 @@ export function createWorkflowApplicationService(
         op: "check" as const,
         root,
       };
+      if (request.op === "query.batch") {
+        const queries: WorkflowQueryRequest[] = request.input.queries.map(
+          (query) => ({ version: 1, root, ...query }),
+        );
+        const results: (WorkflowQueryResult | undefined)[] = Array.from(
+          { length: queries.length },
+          () => undefined,
+        );
+        const executable: {
+          readonly index: number;
+          readonly request: WorkflowQueryRequest;
+        }[] = [];
+        for (const [index, query] of queries.entries()) {
+          const inputError = validateWorkflowQueryRequest(query);
+          if (inputError) {
+            results[index] = checkedWorkflowResultFor(query, {
+              version: 1,
+              op: query.op,
+              root,
+              ...requestIdFields(query.requestId),
+              ok: false,
+              error: { code: "INVALID_REQUEST", message: inputError },
+            });
+          } else {
+            executable.push({ index, request: query });
+          }
+        }
+
+        const executions = await executeWorkflowQueryBatch(
+          executable.map(({ request: query }) => query),
+          repositoryArtifactObserver(options.workflowArtifactCodecObserver),
+        );
+        for (const [index, execution] of executions.entries()) {
+          const item = executable[index]!;
+          results[item.index] = queryResultForExecution(
+            item.request,
+            execution,
+          );
+        }
+        const queryResults = results.map((result) => {
+          if (!result) throw new Error("Query batch result was not populated.");
+          return result;
+        });
+        return checkedWorkflowResultFor(request, {
+          ...envelope,
+          op: request.op,
+          ...requestIdFields(request.requestId),
+          ok: queryResults.every(({ ok }) => ok),
+          data: { results: queryResults },
+        });
+      }
       if (
         request.op === "write.create.plan" ||
         request.op === "write.create.epic" ||
@@ -1356,6 +1547,7 @@ export async function runWorkflowJsonProtocol(
 
   if (
     value.op !== "check" &&
+    value.op !== "query.batch" &&
     value.op !== "query.list" &&
     value.op !== "query.show" &&
     value.op !== "query.next" &&

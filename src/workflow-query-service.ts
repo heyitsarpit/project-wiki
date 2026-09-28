@@ -1,7 +1,10 @@
 import { Result, Schema } from "effect";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
-import type { CheckedRepositorySnapshot } from "./repository-check.js";
+import type {
+  CheckedRepositorySnapshot,
+  RepositoryArtifactCodecObserver,
+} from "./repository-check.js";
 import {
   getEpicProgressDetail,
   getPhaseProgressDetail,
@@ -507,18 +510,17 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Execute all query operations against the same complete T2E checked view. */
-export async function executeWorkflowQuery(
+function executeWorkflowQueryAgainstChecked(
   request: WorkflowQueryRequest,
-): Promise<WorkflowQueryExecution> {
+  checked: CheckedRepositorySnapshot,
+): WorkflowQueryExecution {
+  if (!checked.result.ok) {
+    return {
+      kind: "invalid",
+      diagnostics: checked.result.diagnostics,
+    };
+  }
   try {
-    const checked = await checkRepositoryWithDiscovery(request.root);
-    if (!checked.result.ok) {
-      return {
-        kind: "invalid",
-        diagnostics: checked.result.diagnostics,
-      };
-    }
     let data: unknown;
     if (request.op === "query.list") {
       data = listQuery(checked, checked.discovery, request.input);
@@ -537,6 +539,39 @@ export async function executeWorkflowQuery(
   } catch (error) {
     return { kind: "failure", message: errorMessage(error) };
   }
+}
+
+/** Execute read-only query operations against one fresh checked repository snapshot. */
+export async function executeWorkflowQueryBatch(
+  requests: readonly WorkflowQueryRequest[],
+  observer?: RepositoryArtifactCodecObserver,
+): Promise<readonly WorkflowQueryExecution[]> {
+  if (requests.length === 0) return [];
+
+  const root = requests[0]!.root;
+  if (requests.some((request) => request.root !== root)) {
+    return requests.map(() => ({
+      kind: "failure",
+      message: "A query batch must use one repository root.",
+    }));
+  }
+
+  try {
+    const checked = await checkRepositoryWithDiscovery(root, observer);
+    return requests.map((request) =>
+      executeWorkflowQueryAgainstChecked(request, checked),
+    );
+  } catch (error) {
+    const message = errorMessage(error);
+    return requests.map(() => ({ kind: "failure", message }));
+  }
+}
+
+/** Execute one query through the same checked-snapshot path used by query batches. */
+export async function executeWorkflowQuery(
+  request: WorkflowQueryRequest,
+): Promise<WorkflowQueryExecution> {
+  return (await executeWorkflowQueryBatch([request]))[0]!;
 }
 
 function record(value: unknown): Schema.JsonObject | undefined {

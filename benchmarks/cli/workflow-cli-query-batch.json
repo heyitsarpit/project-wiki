@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "label": "query-batch",
+  "fixture": {
+    "root": "/tmp/workflow-cli-bench.R2NpxP",
+    "sha256": "ea45d8163026b0a07ffe553a7d9815934dcf9c1ea2c89971a19ad092507d6607",
+    "queries": 20
+  },
+  "cli": "/Users/arpit/.codex/worktrees/workflow-cli-benchmarks/spec/dist/workflow-cli.js",
+  "parameters": {
+    "repetitions": 3,
+    "warmups": 1,
+    "queryType": "query.show",
+    "timing": "wall clock around all child processes for each workload sample"
+  },
+  "standalone": {
+    "invocationsPerSample": 20,
+    "samplesMs": [5017.545, 5114.424, 5147.943],
+    "medianTotalMs": 5114.424,
+    "medianPerQueryMs": 255.721,
+    "stdoutBytes": [18930, 18930, 18930]
+  },
+  "batch": {
+    "invocationsPerSample": 1,
+    "samplesMs": [260.567, 257.596, 260.687],
+    "medianTotalMs": 260.567,
+    "medianPerQueryMs": 13.028,
+    "stdoutBytes": [19070, 19070, 19070]
+  },
+  "speedup": 19.63,
+  "parity": "every batched result deep-equals its corresponding standalone response",
+  "queries": [
+    {
+      "requestId": "query-01",
+      "reference": "@task.BenchEpic000.T0001"
+    },
+    {
+      "requestId": "query-02",
+      "reference": "@task.BenchEpic000.T0002"
+    },
+    {
+      "requestId": "query-03",
+      "reference": "@task.BenchEpic000.T0003"
+    },
+    {
+      "requestId": "query-04",
+      "reference": "@task.BenchEpic000.T0004"
+    },
+    {
+      "requestId": "query-05",
+      "reference": "@task.BenchEpic000.T0005"
+    },
+    {
+      "requestId": "query-06",
+      "reference": "@task.BenchEpic000.T0006"
+    },
+    {
+      "requestId": "query-07",
+      "reference": "@task.BenchEpic000.T0007"
+    },
+    {
+      "requestId": "query-08",
+      "reference": "@task.BenchEpic000.T0008"
+    },
+    {
+      "requestId": "query-09",
+      "reference": "@task.BenchEpic000.T0009"
+    },
+    {
+      "requestId": "query-10",
+      "reference": "@task.BenchEpic000.T0010"
+    },
+    {
+      "requestId": "query-11",
+      "reference": "@task.BenchEpic000.T0011"
+    },
+    {
+      "requestId": "query-12",
+      "reference": "@task.BenchEpic000.T0012"
+    },
+    {
+      "requestId": "query-13",
+      "reference": "@task.BenchEpic000.T0013"
+    },
+    {
+      "requestId": "query-14",
+      "reference": "@task.BenchEpic000.T0014"
+    },
+    {
+      "requestId": "query-15",
+      "reference": "@task.BenchEpic000.T0015"
+    },
+    {
+      "requestId": "query-16",
+      "reference": "@task.BenchEpic000.T0016"
+    },
+    {
+      "requestId": "query-17",
+      "reference": "@task.BenchEpic000.T0017"
+    },
+    {
+      "requestId": "query-18",
+      "reference": "@task.BenchEpic000.T0018"
+    },
+    {
+      "requestId": "query-19",
+      "reference": "@task.BenchEpic000.T0019"
+    },
+    {
+      "requestId": "query-20",
+      "reference": "@task.BenchEpic000.T0020"
+    }
+  ]
+}

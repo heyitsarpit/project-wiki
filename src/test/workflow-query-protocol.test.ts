@@ -9,6 +9,7 @@ import test from "node:test";
 import { Result, Schema } from "effect";
 
 import {
+  createWorkflowApplicationService,
   encodeWorkflowResult,
   runWorkflowJsonProtocol,
   WorkflowResultSchema,
@@ -17,6 +18,22 @@ import {
 import type { WorkflowApplicationService } from "../workflow-application.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
+
+function batchResults(value: unknown): readonly unknown[] | undefined {
+  if (typeof value !== "object" || value === null || !("data" in value)) {
+    return undefined;
+  }
+  const data = value.data;
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !("results" in data) ||
+    !Array.isArray(data.results)
+  ) {
+    return undefined;
+  }
+  return data.results;
+}
 
 async function queryRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-query-protocol-"));
@@ -75,6 +92,153 @@ test("stdin query.list returns tasks from the shared checked view", async (t) =>
       ],
     },
   });
+});
+
+test("query.batch matches standalone query results and checks one repository snapshot", async (t) => {
+  const root = await queryRepository();
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const requests = [
+    {
+      op: "query.list",
+      requestId: "batch-list",
+      input: { kind: "task" },
+    },
+    {
+      op: "query.show",
+      requestId: "batch-show",
+      input: { reference: "@task.Demo.T1" },
+    },
+    {
+      op: "query.next",
+      requestId: "batch-next",
+      input: {},
+    },
+    {
+      op: "query.show",
+      requestId: "batch-not-found",
+      input: { reference: "@task.Demo.T99" },
+    },
+    {
+      op: "query.list",
+      requestId: "batch-invalid-input",
+      input: { kind: "epic", ready: true },
+    },
+  ] as const;
+  const standalone = await Promise.all(
+    requests.map((request) =>
+      runWorkflowJsonProtocol(JSON.stringify({ version: 1, root, ...request })),
+    ),
+  );
+  const layoutParses: Record<string, number> = {};
+  const service = createWorkflowApplicationService({
+    workflowArtifactCodecObserver: {
+      onLayoutParse: (kind) => {
+        layoutParses[kind] = (layoutParses[kind] ?? 0) + 1;
+      },
+    },
+  });
+
+  const batch = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "query.batch",
+      root,
+      requestId: "batch-one",
+      input: {
+        queries: requests.map(({ op, requestId, input }) => ({
+          op,
+          requestId,
+          input,
+        })),
+      },
+    }),
+    service,
+  );
+
+  assert.equal(batch.exitCode, 1);
+  assert.equal(batch.response.op, "query.batch");
+  assert.equal(batch.response.requestId, "batch-one");
+  assert.equal(batch.response.ok, false);
+  assert.deepEqual(
+    batchResults(batch.response),
+    standalone.map(({ response }) => response),
+  );
+  assert.equal(standalone[2]?.response.ok, true);
+  assert.deepEqual(layoutParses, { epic: 1, "phase-tasks": 1 });
+});
+
+test("query.batch returns each query's invalid-repository diagnostics", async (t) => {
+  const root = await queryRepository();
+  await rm(join(root, "spec.index"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const requests = [
+    {
+      op: "query.list",
+      requestId: "batch-invalid-list",
+      input: { kind: "task" },
+    },
+    {
+      op: "query.next",
+      requestId: "batch-invalid-next",
+      input: {},
+    },
+  ] as const;
+  const standalone = await Promise.all(
+    requests.map((request) =>
+      runWorkflowJsonProtocol(JSON.stringify({ version: 1, root, ...request })),
+    ),
+  );
+  const batch = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "query.batch",
+      root,
+      input: { queries: requests },
+    }),
+  );
+
+  assert.equal(batch.exitCode, 1);
+  assert.equal(batch.response.op, "query.batch");
+  assert.deepEqual(
+    batchResults(batch.response),
+    standalone.map(({ response }) => response),
+  );
+});
+
+test("query.batch with no items returns an empty success without repository reads", async (t) => {
+  const root = await queryRepository();
+  await rm(join(root, "spec.index"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const layoutParses: Record<string, number> = {};
+  const service = createWorkflowApplicationService({
+    workflowArtifactCodecObserver: {
+      onLayoutParse: (kind) => {
+        layoutParses[kind] = (layoutParses[kind] ?? 0) + 1;
+      },
+    },
+  });
+  const batch = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "query.batch",
+      root,
+      input: { queries: [] },
+    }),
+    service,
+  );
+
+  assert.equal(batch.exitCode, 0);
+  assert.deepEqual(batch.response, {
+    version: 1,
+    op: "query.batch",
+    root,
+    ok: true,
+    data: { results: [] },
+  });
+  assert.deepEqual(layoutParses, {});
 });
 
 test("stdin list, show, and next share outcomes with legacy argv JSON", async (t) => {
