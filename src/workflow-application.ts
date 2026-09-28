@@ -8,6 +8,7 @@ import { migrateSpecReferences } from "./spec-reference-migration.js";
 import { repairSpecIndex } from "./repository.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import { cleanupTombstones } from "./workflow-mutations.js";
+import { executeWorkflowCreateOperation } from "./workflow-create-application.js";
 import {
   exportWorkflowData,
   importWorkflowData,
@@ -18,6 +19,8 @@ import {
   executeWorkflowQuery,
   validateWorkflowQueryRequest,
 } from "./workflow-query-service.js";
+import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
+import { validRepositorySpecPath } from "./workflow-create-validation.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -25,6 +28,21 @@ const RepositoryDiagnosticSchema = Schema.Struct({
   code: Schema.String,
   message: Schema.String,
 });
+
+const WorkflowLogicalIdSchema = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]*$/),
+);
+const WorkflowPhaseIdSchema = Schema.String.check(
+  Schema.isPattern(/^P\d+(?:[A-Za-z]\d*)*$/),
+);
+const WorkflowTaskIdSchema = Schema.String.check(
+  Schema.isPattern(/^T\d+(?:[A-Za-z]\d*)*$/),
+);
+const WorkflowSpecPathSchema = Schema.String.check(
+  Schema.makeFilter((path) =>
+    validRepositorySpecPath(path) ? undefined : "Invalid repository spec path.",
+  ),
+);
 
 const WorkflowCheckRequestSchema = Schema.Struct({
   version: Schema.Literal(1),
@@ -133,6 +151,81 @@ const WorkflowDataImportRequestSchema = Schema.Struct({
   }),
 });
 
+const WorkflowCreatePlanRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.plan"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    id: WorkflowLogicalIdSchema,
+    source: Schema.NonEmptyString,
+  }),
+});
+
+const WorkflowCreateEpicRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.epic"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    id: WorkflowLogicalIdSchema,
+    source: Schema.NonEmptyString,
+  }),
+});
+
+const WorkflowCreatePhaseRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.phase"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    epicId: WorkflowLogicalIdSchema,
+    id: Schema.optionalKey(WorkflowPhaseIdSchema),
+    title: Schema.String,
+  }),
+});
+
+const WorkflowCreateTaskRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.task"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    epicId: WorkflowLogicalIdSchema,
+    phaseId: WorkflowPhaseIdSchema,
+    id: Schema.optionalKey(WorkflowTaskIdSchema),
+    fields: Schema.Struct({
+      title: Schema.String,
+      status: Schema.String,
+      priority: Schema.String,
+      labels: Schema.optionalKey(Schema.String),
+      work_type: Schema.optionalKey(Schema.String),
+      assignee: Schema.optionalKey(Schema.String),
+      defer_until: Schema.optionalKey(Schema.String),
+      parent: Schema.optionalKey(Schema.String),
+      blocked_by: Schema.optionalKey(Schema.String),
+      derives_from: Schema.optionalKey(Schema.String),
+      satisfies: Schema.optionalKey(Schema.String),
+    }),
+    files: Schema.Struct({
+      description: Schema.optionalKey(Schema.String),
+      acceptance: Schema.optionalKey(Schema.String),
+    }),
+  }),
+});
+
+const WorkflowCreateSpecRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.spec"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    id: WorkflowLogicalIdSchema,
+    path: WorkflowSpecPathSchema,
+    source: Schema.NonEmptyString,
+  }),
+});
+
 /** Request variants are added here as their application routes are integrated. */
 export const WorkflowRequestSchema = Schema.Union([
   WorkflowCheckRequestSchema,
@@ -145,6 +238,11 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowRepairMigrateSpecRefsRequestSchema,
   WorkflowDataExportRequestSchema,
   WorkflowDataImportRequestSchema,
+  WorkflowCreatePlanRequestSchema,
+  WorkflowCreateEpicRequestSchema,
+  WorkflowCreatePhaseRequestSchema,
+  WorkflowCreateTaskRequestSchema,
+  WorkflowCreateSpecRequestSchema,
 ]);
 export type WorkflowRequest = typeof WorkflowRequestSchema.Type;
 export type WorkflowQueryRequest = Extract<
@@ -158,6 +256,10 @@ export type WorkflowRepairRequest = Extract<
 export type WorkflowDataRequest = Extract<
   WorkflowRequest,
   { readonly op: `data.${string}` }
+>;
+export type WorkflowCreateRequest = Extract<
+  WorkflowRequest,
+  { readonly op: `write.create.${string}` }
 >;
 
 const CheckDataSchema = Schema.Struct({
@@ -342,6 +444,12 @@ const WorkflowRepairMigrateSpecRefsDataSchema = Schema.Struct({
 
 const WorkflowDataImportDataSchema = WorkflowDataImportResultSchema;
 
+const WorkflowCreateDataSchema = Schema.Struct({
+  id: Schema.String,
+  path: Schema.String,
+  cleanupWarnings: Schema.Array(Schema.String),
+});
+
 const WorkflowErrorSchema = Schema.Struct({
   code: Schema.Literals([
     "INVALID_JSON",
@@ -353,6 +461,8 @@ const WorkflowErrorSchema = Schema.Struct({
     "QUERY_NOT_FOUND",
     "REPAIR_FAILED",
     "DATA_FAILED",
+    "WRITE_REFUSED",
+    "WRITE_FAILED",
   ]),
   message: Schema.String,
 });
@@ -582,6 +692,96 @@ const WorkflowDataImportErrorSchema = Schema.Struct({
   error: WorkflowErrorSchema,
 });
 
+const WorkflowCreatePlanSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.plan"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowCreateDataSchema,
+});
+
+const WorkflowCreatePlanErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.plan"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
+const WorkflowCreateEpicSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.epic"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowCreateDataSchema,
+});
+
+const WorkflowCreateEpicErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.epic"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
+const WorkflowCreatePhaseSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.phase"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowCreateDataSchema,
+});
+
+const WorkflowCreatePhaseErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.phase"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
+const WorkflowCreateTaskSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.task"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowCreateDataSchema,
+});
+
+const WorkflowCreateTaskErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.task"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
+const WorkflowCreateSpecSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.spec"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowCreateDataSchema,
+});
+
+const WorkflowCreateSpecErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.create.spec"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
 const WorkflowErrorResponseSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.String,
@@ -618,6 +818,16 @@ export const WorkflowResultSchema = Schema.Union([
   WorkflowDataImportSuccessSchema,
   WorkflowDataImportInvalidSchema,
   WorkflowDataImportErrorSchema,
+  WorkflowCreatePlanSuccessSchema,
+  WorkflowCreatePlanErrorSchema,
+  WorkflowCreateEpicSuccessSchema,
+  WorkflowCreateEpicErrorSchema,
+  WorkflowCreatePhaseSuccessSchema,
+  WorkflowCreatePhaseErrorSchema,
+  WorkflowCreateTaskSuccessSchema,
+  WorkflowCreateTaskErrorSchema,
+  WorkflowCreateSpecSuccessSchema,
+  WorkflowCreateSpecErrorSchema,
   WorkflowErrorResponseSchema,
 ]);
 export type WorkflowResult = typeof WorkflowResultSchema.Type;
@@ -645,6 +855,10 @@ export type WorkflowDataResult = Extract<
   WorkflowResult,
   { readonly op: `data.${string}` }
 >;
+export type WorkflowCreateResult = Extract<
+  WorkflowResult,
+  { readonly op: `write.create.${string}` }
+>;
 export type WorkflowResultForRequest<Request extends WorkflowRequest> = Extract<
   WorkflowResult,
   { readonly op: Request["op"] }
@@ -662,6 +876,7 @@ export interface WorkflowApplicationServiceOptions {
     "removeBackup"
   >;
   readonly repairIndexSnapshot?: () => Promise<void>;
+  readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
 }
 
 function requestIdFields(requestId: string | undefined): {
@@ -690,7 +905,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Shared application behavior for checks, queries, repair, and data operations. */
+/** Shared application behavior for checks, queries, writes, repair, and data operations. */
 export function createWorkflowApplicationService(
   options: WorkflowApplicationServiceOptions = {},
 ): WorkflowApplicationService {
@@ -704,6 +919,41 @@ export function createWorkflowApplicationService(
         op: "check" as const,
         root,
       };
+      if (
+        request.op === "write.create.plan" ||
+        request.op === "write.create.epic" ||
+        request.op === "write.create.phase" ||
+        request.op === "write.create.task" ||
+        request.op === "write.create.spec"
+      ) {
+        try {
+          const data = await executeWorkflowCreateOperation(
+            request,
+            root,
+            options.workflowArtifactCodecObserver,
+          );
+          return checkedWorkflowResultFor(request, {
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: true,
+            data,
+          });
+        } catch (error) {
+          const refused =
+            error instanceof Error && error.name === "CreateRefusal";
+          return checkedWorkflowResultFor(request, {
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: false,
+            error: {
+              code: refused ? "WRITE_REFUSED" : "WRITE_FAILED",
+              message: errorMessage(error),
+            },
+          });
+        }
+      }
       if (request.op === "repair.format") {
         try {
           const formatted = await formatWorkflowRepository(root, {
@@ -1057,7 +1307,12 @@ export async function runWorkflowJsonProtocol(
     value.op !== "repair.cleanup" &&
     value.op !== "repair.migrate.spec-refs" &&
     value.op !== "data.export" &&
-    value.op !== "data.import"
+    value.op !== "data.import" &&
+    value.op !== "write.create.plan" &&
+    value.op !== "write.create.epic" &&
+    value.op !== "write.create.phase" &&
+    value.op !== "write.create.task" &&
+    value.op !== "write.create.spec"
   ) {
     const response = protocolFailure(
       "UNSUPPORTED_OPERATION",
@@ -1108,7 +1363,9 @@ export async function runWorkflowJsonProtocol(
           ? "QUERY_FAILED"
           : decoded.success.op.startsWith("data.")
             ? "DATA_FAILED"
-            : "REPAIR_FAILED";
+            : decoded.success.op.startsWith("write.create.")
+              ? "WRITE_FAILED"
+              : "REPAIR_FAILED";
     const response = checkedWorkflowResult({
       version: 1,
       ...metadata,

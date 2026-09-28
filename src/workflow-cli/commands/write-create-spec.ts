@@ -24,6 +24,8 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import type { WorkflowApplicationService } from "../../workflow-application.js";
+import { validRepositorySpecPath } from "../../workflow-create-validation.js";
 
 const usage =
   "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]";
@@ -85,36 +87,6 @@ function createHelp(options: WorkflowOptions, state: CliExecutionState): void {
     },
     options,
     `${usage}\n`,
-  );
-}
-
-function validRepositorySpecPath(path: string): boolean {
-  if (
-    !path ||
-    path.includes("\\") ||
-    path.startsWith("/") ||
-    /^[A-Za-z]:/.test(path)
-  ) {
-    return false;
-  }
-  const segments = path.split("/");
-  if (
-    !path.endsWith(".spec") ||
-    segments.some(
-      (segment) => !segment || segment === "." || segment === "..",
-    ) ||
-    segments.some(
-      (segment) =>
-        segment === ".git" || segment === "node_modules" || segment === "dist",
-    )
-  ) {
-    return false;
-  }
-  return (
-    path !== "src/language/generated" &&
-    !path.startsWith("src/language/generated/") &&
-    path !== "test/fixtures" &&
-    !path.startsWith("test/fixtures/")
   );
 }
 
@@ -333,7 +305,12 @@ async function transactionDirectory(
   return missing ? [missing] : [];
 }
 
-class CreateRefusal extends Error {}
+class CreateRefusal extends Error {
+  constructor() {
+    super("Workflow artifact creation was refused.");
+    this.name = "CreateRefusal";
+  }
+}
 
 export async function createSpec(
   id: string,
@@ -433,7 +410,10 @@ export async function createSpec(
   );
 }
 
-export function makeCreateSpecCommand(state: CliExecutionState) {
+export function makeCreateSpecCommand(
+  state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
+) {
   return Command.make(
     "spec",
     {
@@ -530,7 +510,12 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
               ? await readFieldFile(files.values.get("body")!)
               : "";
             const source = buildSource(id, fields, body);
-            return createSpec(id, path, source, root);
+            return applicationService.execute({
+              version: 1,
+              op: "write.create.spec",
+              root,
+              input: { id, path, source },
+            });
           },
           catch: (error) => error,
         }).pipe(
@@ -545,7 +530,18 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
               );
               state.exitCode = 1;
             },
-            onSuccess: ({ cleanupWarnings }) => {
+            onSuccess: (result) => {
+              if (!result.ok) {
+                if (result.error.code !== "WRITE_REFUSED")
+                  process.stderr.write(`${result.error.message}\n`);
+                state.exitCode = 1;
+                return;
+              }
+              const {
+                id: resultId,
+                path: resultPath,
+                cleanupWarnings,
+              } = result.data;
               const warningFields =
                 cleanupWarnings.length === 0
                   ? {}
@@ -559,13 +555,13 @@ export function makeCreateSpecCommand(state: CliExecutionState) {
                 {
                   ok: true,
                   command: "write create spec",
-                  id: `@spec.${id}`,
-                  path,
+                  id: resultId,
+                  path: resultPath,
                   ...warningFields,
                 },
                 {
                   json: options.json,
-                  human: `Created spec @spec.${id} at ${path}.\n`,
+                  human: `Created spec ${resultId} at ${resultPath}.\n`,
                 },
               );
               state.exitCode = 0;

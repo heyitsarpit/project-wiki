@@ -27,6 +27,10 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import type {
+  WorkflowApplicationService,
+  WorkflowCreateRequest,
+} from "../../workflow-application.js";
 
 const planUsage =
   "Usage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]";
@@ -469,7 +473,11 @@ class CreateRefusal extends Error {
   }
 }
 
-function writeOptions(kind: Kind, state: CliExecutionState) {
+function writeOptions(
+  kind: Kind,
+  state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
+) {
   const fields = {
     id: Flag.string("id").pipe(
       Flag.atMost(1),
@@ -481,7 +489,7 @@ function writeOptions(kind: Kind, state: CliExecutionState) {
   return Command.make(kind, fields, (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* handleCreate(kind, input, options, state);
+      yield* handleCreate(kind, input, options, state, applicationService);
     }),
   );
 }
@@ -491,6 +499,7 @@ function handleCreate(
   input: CreateOptions,
   options: WorkflowOptions,
   state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => createHelp(kind, options, state)))
     return Effect.void;
@@ -600,7 +609,21 @@ function handleCreate(
         kind === "plan"
           ? buildPlanSource(id, fields, goal!)
           : buildEpicSource(id, fields, description);
-      return createArtifact(kind, id, source, root);
+      const request: WorkflowCreateRequest =
+        kind === "plan"
+          ? {
+              version: 1,
+              op: "write.create.plan",
+              root,
+              input: { id, source },
+            }
+          : {
+              version: 1,
+              op: "write.create.epic",
+              root,
+              input: { id, source },
+            };
+      return applicationService.execute(request);
     },
     catch: (error) => error,
   }).pipe(
@@ -615,7 +638,14 @@ function handleCreate(
         );
         state.exitCode = 1;
       },
-      onSuccess: ({ path, cleanupWarnings }) => {
+      onSuccess: (result) => {
+        if (!result.ok) {
+          if (result.error.code !== "WRITE_REFUSED")
+            process.stderr.write(`${result.error.message}\n`);
+          state.exitCode = 1;
+          return;
+        }
+        const { id: resultId, path, cleanupWarnings } = result.data;
         const warningFields =
           cleanupWarnings.length === 0
             ? {}
@@ -626,7 +656,6 @@ function handleCreate(
           for (const warning of cleanupWarnings)
             process.stderr.write(`Warning: ${warning}\n`);
         }
-        const resultId = `@${kind}.${id}`;
         writeWorkflowResult(
           {
             ok: true,
@@ -646,16 +675,23 @@ function handleCreate(
   );
 }
 
-export function makeCreatePlanCommand(state: CliExecutionState) {
-  return writeOptions("plan", state);
+export function makeCreatePlanCommand(
+  state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
+) {
+  return writeOptions("plan", state, applicationService);
 }
 
-export function makeCreateEpicCommand(state: CliExecutionState) {
-  return writeOptions("epic", state);
+export function makeCreateEpicCommand(
+  state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
+) {
+  return writeOptions("epic", state, applicationService);
 }
 
 export function makeCreatePlanEpicCommand(
   state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
   additionalSubcommands: readonly CliCommand.Any[] = [],
 ) {
   return Command.make("create", {}, () =>
@@ -683,8 +719,8 @@ export function makeCreatePlanEpicCommand(
     }),
   ).pipe(
     Command.withSubcommands([
-      makeCreatePlanCommand(state),
-      makeCreateEpicCommand(state),
+      makeCreatePlanCommand(state, applicationService),
+      makeCreateEpicCommand(state, applicationService),
       ...additionalSubcommands,
     ]),
   );

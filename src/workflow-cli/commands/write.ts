@@ -1,7 +1,6 @@
 import { Effect } from "effect";
 import { Command } from "effect/unstable/cli";
 
-import type { WorkflowArtifactCodecObserver } from "../../workflow-artifacts.js";
 import { makeCreatePlanEpicCommand } from "./write-create-plan-epic.js";
 import {
   makeCreatePhaseCommand,
@@ -10,10 +9,11 @@ import {
 import { makeCreateSpecCommand } from "./write-create-spec.js";
 import { unimplementedHandler, workflow } from "../context.js";
 import type { CliExecutionState } from "../context.js";
+import type { WorkflowApplicationService } from "../../workflow-application.js";
 
 export function makeWriteCommand(
   state: CliExecutionState,
-  observer?: WorkflowArtifactCodecObserver,
+  applicationService: WorkflowApplicationService,
 ) {
   return Command.make("write", {}, () =>
     Effect.gen(function* () {
@@ -23,10 +23,10 @@ export function makeWriteCommand(
   ).pipe(
     Command.withDescription("Create or edit workflow artifacts."),
     Command.withSubcommands([
-      makeCreatePlanEpicCommand(state, [
-        makeCreatePhaseCommand(state, observer),
-        makeCreateTaskCommand(state, observer),
-        makeCreateSpecCommand(state),
+      makeCreatePlanEpicCommand(state, applicationService, [
+        makeCreatePhaseCommand(state, applicationService),
+        makeCreateTaskCommand(state, applicationService),
+        makeCreateSpecCommand(state, applicationService),
       ]),
     ]),
   );

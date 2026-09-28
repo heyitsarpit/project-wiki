@@ -27,6 +27,10 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import type {
+  WorkflowApplicationService,
+  WorkflowCreateRequest,
+} from "../../workflow-application.js";
 
 const phaseUsage =
   "Usage: workflow write create phase --epic <id> [--id <phase-id>] --set title=<title>";
@@ -605,7 +609,7 @@ function handleCreate(
   input: CreateOptions,
   options: WorkflowOptions,
   state: CliExecutionState,
-  observer?: WorkflowArtifactCodecObserver,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => createHelp(kind, options, state)))
     return Effect.void;
@@ -725,17 +729,38 @@ function handleCreate(
       const fileContents = new Map<string, string>();
       for (const [field, value] of files)
         fileContents.set(field, await readFieldFile(value));
-      return kind === "phase"
-        ? createPhase(epicId, requestedId, fields.get("title")!, root, observer)
-        : createTask(
-            epicId,
-            phaseId!,
-            requestedId,
-            fields,
-            fileContents,
-            root,
-            observer,
-          );
+      const request: WorkflowCreateRequest =
+        kind === "phase"
+          ? {
+              version: 1,
+              op: "write.create.phase",
+              root,
+              input: {
+                epicId,
+                ...(requestedId === undefined ? {} : { id: requestedId }),
+                title: fields.get("title")!,
+              },
+            }
+          : {
+              version: 1,
+              op: "write.create.task",
+              root,
+              input: {
+                epicId,
+                phaseId: phaseId!,
+                ...(requestedId === undefined ? {} : { id: requestedId }),
+                fields: Object.assign(
+                  {
+                    title: fields.get("title")!,
+                    status: fields.get("status")!,
+                    priority: fields.get("priority")!,
+                  },
+                  Object.fromEntries(fields),
+                ),
+                files: Object.fromEntries(fileContents),
+              },
+            };
+      return applicationService.execute(request);
     },
     catch: (error) => error,
   }).pipe(
@@ -750,7 +775,14 @@ function handleCreate(
         );
         state.exitCode = 1;
       },
-      onSuccess: ({ id, path, cleanupWarnings }) => {
+      onSuccess: (result) => {
+        if (!result.ok) {
+          if (result.error.code !== "WRITE_REFUSED")
+            process.stderr.write(`${result.error.message}\n`);
+          state.exitCode = 1;
+          return;
+        }
+        const { id, path, cleanupWarnings } = result.data;
         const warningFields =
           cleanupWarnings.length === 0
             ? {}
@@ -761,8 +793,7 @@ function handleCreate(
           for (const warning of cleanupWarnings)
             process.stderr.write(`Warning: ${warning}\n`);
         }
-        const resultId =
-          kind === "phase" ? `@phase.${epicId}.${id}` : `@task.${epicId}.${id}`;
+        const resultId = id;
         writeWorkflowResult(
           {
             ok: true,
@@ -785,26 +816,26 @@ function handleCreate(
 function makeCreateCommand(
   kind: Kind,
   state: CliExecutionState,
-  observer?: WorkflowArtifactCodecObserver,
+  applicationService: WorkflowApplicationService,
 ) {
   return Command.make(kind, createFlags(), (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* handleCreate(kind, input, options, state, observer);
+      yield* handleCreate(kind, input, options, state, applicationService);
     }),
   );
 }
 
 export function makeCreatePhaseCommand(
   state: CliExecutionState,
-  observer?: WorkflowArtifactCodecObserver,
+  applicationService: WorkflowApplicationService,
 ) {
-  return makeCreateCommand("phase", state, observer);
+  return makeCreateCommand("phase", state, applicationService);
 }
 
 export function makeCreateTaskCommand(
   state: CliExecutionState,
-  observer?: WorkflowArtifactCodecObserver,
+  applicationService: WorkflowApplicationService,
 ) {
-  return makeCreateCommand("task", state, observer);
+  return makeCreateCommand("task", state, applicationService);
 }

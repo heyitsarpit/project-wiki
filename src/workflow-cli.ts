@@ -75,14 +75,13 @@ function rootHandler(
 function workflowCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
-  workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver,
 ) {
   return workflow.pipe(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
       makeCheckCommand(state),
-      makeWriteCommand(state, workflowArtifactCodecObserver),
+      makeWriteCommand(state, applicationService),
       makeQueryCommand(state, applicationService),
       makeRepairCommand(state, applicationService),
       makeDataCommand(state, applicationService),
@@ -207,6 +206,12 @@ export async function runWorkflowCli(
       ...(options.repairIndexSnapshot === undefined
         ? {}
         : { repairIndexSnapshot: options.repairIndexSnapshot }),
+      ...(options.workflowArtifactCodecObserver === undefined
+        ? {}
+        : {
+            workflowArtifactCodecObserver:
+              options.workflowArtifactCodecObserver,
+          }),
     });
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   if (normalized.length === 1 && normalized[0] === "--json") {
@@ -218,11 +223,7 @@ export async function runWorkflowCli(
     return outcome.exitCode;
   }
   const state: CliExecutionState = { exitCode: 0 };
-  const command = workflowCommand(
-    state,
-    applicationService,
-    options.workflowArtifactCodecObserver,
-  );
+  const command = workflowCommand(state, applicationService);
   const program = Command.runWith(command, {
     version: workflowVersion,
     renderErrors: false,
