@@ -776,10 +776,21 @@ suite("Workflow language support", () => {
     }
 
     const defaults = extension.packageJSON.contributes.configurationDefaults;
-    assert.equal(
+    assert.deepEqual(
       defaults["editor.tokenColorCustomizations"],
-      undefined,
-      "the extension must not override theme token colors or font styles",
+      {
+        textMateRules: [
+          {
+            scope: "markup.heading.title.workflow",
+            settings: { fontStyle: "bold" },
+          },
+          {
+            scope: "variable.other.reference.workflow",
+            settings: { fontStyle: "bold" },
+          },
+        ],
+      },
+      "the extension may add bold emphasis without taking theme color ownership",
     );
     assert.equal(
       defaults["editor.semanticTokenColorCustomizations"],
@@ -807,7 +818,7 @@ suite("Workflow language support", () => {
       "entity.name.identifier.workflow",
     );
     assert.equal(
-      repository.field.captures["2"].name,
+      repository.field.beginCaptures["2"].name,
       "entity.name.field.workflow",
     );
     assert.equal(

@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -44,6 +44,22 @@
     "configurationDefaults": {
       "[code-spec]": {
         "editor.semanticHighlighting.enabled": true
+      },
+      "editor.tokenColorCustomizations": {
+        "textMateRules": [
+          {
+            "scope": "markup.heading.title.workflow",
+            "settings": {
+              "fontStyle": "bold"
+            }
+          },
+          {
+            "scope": "variable.other.reference.workflow",
+            "settings": {
+              "fontStyle": "bold"
+            }
+          }
+        ]
       }
     },
     "semanticTokenScopes": [

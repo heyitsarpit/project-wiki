@@ -37,10 +37,21 @@ test("workflow styling preserves theme colors and native title scopes", async ()
   ) as ExtensionManifest;
   const defaults = manifest.contributes.configurationDefaults ?? {};
 
-  assert.equal(
+  assert.deepEqual(
     defaults["editor.tokenColorCustomizations"],
-    undefined,
-    "the extension must leave token colors and font styles to the active theme",
+    {
+      textMateRules: [
+        {
+          scope: "markup.heading.title.workflow",
+          settings: { fontStyle: "bold" },
+        },
+        {
+          scope: "variable.other.reference.workflow",
+          settings: { fontStyle: "bold" },
+        },
+      ],
+    },
+    "the extension may add bold styling without taking ownership of token colors",
   );
   assert.equal(
     (defaults["[code-spec]"] as Record<string, unknown> | undefined)?.[

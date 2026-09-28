@@ -241,12 +241,29 @@
       }
     },
     "field": {
-      "match": "^([ \\t]*)(BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|basis|blocked-by|cleanup-when-unreferenced|comment|completes|concurrency|deleted-at|defer-until|deletion-reason|description|derived|ensures|enforced-by|fails|facts|found-in|goal|hides|input|interruption|kind|label|lifetime|location|masking|must|needs|open-by|ordering|outcome|parent|policy|priority|protocol|proven-by|provides|publishes|realized-by|reason|requires|returns|reuse|role|settlement|source|state|status|supersedes|title|work-type)(?=$|[ \\t])",
-      "captures": {
+      "name": "meta.attribute.workflow",
+      "contentName": "string.unquoted.attribute.workflow",
+      "begin": "^([ \\t]*)(BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t])",
+      "beginCaptures": {
         "2": {
           "name": "entity.name.field.workflow"
         }
-      }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#escape"
+        },
+        {
+          "include": "#inline-code"
+        },
+        {
+          "include": "#inline-prose"
+        },
+        {
+          "include": "#array-punctuation"
+        }
+      ]
     },
     "stable-id": {
       "match": "^[ \\t]*([A-Z]{1,3}[0-9]+[A-Z0-9]*)(?=$|[ \\t])",
