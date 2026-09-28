@@ -4,4 +4,4 @@ phase P1
         T1A
             title Resolve references
             status open
-            DERIVES_FROM [@plan.RebuildWorkflow.O1]
+            derives_from [@plan.RebuildWorkflow.O1]

@@ -11,14 +11,14 @@
         "modifier": "declaration"
       },
       {
-        "line": 3,
+        "line": 5,
         "character": 4,
         "length": 2,
         "type": "type",
         "modifier": "declaration"
       },
       {
-        "line": 4,
+        "line": 8,
         "character": 14,
         "length": 24,
         "type": "variable",

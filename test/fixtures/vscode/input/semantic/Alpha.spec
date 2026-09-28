@@ -1,5 +1,9 @@
 spec Alpha
 status proposed
+basis inferred
+location tests
 requirements
     R1 Resolve qualified references.
-DERIVES_FROM [@plan.RebuildWorkflow.O1]
+        source Observed behavior.
+        must Preserve qualified identifiers.
+derives_from [@plan.RebuildWorkflow.O1]
