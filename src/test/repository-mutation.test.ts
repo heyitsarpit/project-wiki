@@ -169,6 +169,47 @@ test("repository mutation rolls back transaction faults and releases its lock", 
   await withRepositoryLock(root, async () => undefined);
 });
 
+test("repository mutation rejects invalid proposals before creating files", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-mutation-refusal-"));
+  const stateHome = await mkdtemp(
+    join(tmpdir(), "workflow-mutation-refusal-state-"),
+  );
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(root, { recursive: true, force: true });
+    await rm(stateHome, { recursive: true, force: true });
+  });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const stages: string[] = [];
+
+  await assert.rejects(
+    executeRepositoryMutation(
+      root,
+      async () => ({
+        changes: [{ path: "refused.marker", expected: null, content: "no\n" }],
+        validate: async () => {
+          throw new Error("proposal validation refused");
+        },
+        postcondition: async () => undefined,
+      }),
+      { observer: { onStage: (stage) => stages.push(stage) } },
+    ),
+    /proposal validation refused/,
+  );
+
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+  ]);
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+  await withRepositoryLock(root, async () => undefined);
+});
+
 test("checked source admission accepts only captured snapshots and canonical single-candidate overlays", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-mutation-overlay-"));
   const otherRoot = await mkdtemp(
