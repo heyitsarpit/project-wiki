@@ -454,6 +454,7 @@ suite("Workflow language support", () => {
       "",
       "coverage",
       "    @R1",
+      "        enforced_by executeWorkflowQuery and checkRepositoryWithDiscovery",
       "        proven_by [@T1]",
       "",
     ].join("\n");

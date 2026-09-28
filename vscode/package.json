@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
