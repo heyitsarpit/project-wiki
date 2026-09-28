@@ -32,6 +32,7 @@ import {
 import { analyzeSpecArtifact } from "./formatter.js";
 import type { RepositoryDiscovery } from "./repository.js";
 import { withRepositoryLock } from "./repository-lock.js";
+import { executeRepositoryMutation } from "./repository-mutation.js";
 import {
   validateRepository,
   getEpicProgressDetail,
@@ -44,7 +45,12 @@ import {
   InvalidRepositoryError,
 } from "./repository-graph.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
-import { applyFileTransaction, type FileChange } from "./file-transaction.js";
+import {
+  applyFileTransaction,
+  type FileChange,
+  type FileTransactionOptions,
+  type FileTransactionResult,
+} from "./file-transaction.js";
 import { parseLayout } from "./parser.js";
 import { buildSpecModel, decodeSpecModelProjection } from "./spec-model.js";
 import { runWorkflowCli } from "./workflow-cli.js";
@@ -56,7 +62,8 @@ export type FuzzBoundaryId =
   | "checked-reference-graph"
   | "cli-argv-path"
   | "repository-lock"
-  | "transaction-fault";
+  | "transaction-fault"
+  | "coordinator-transaction-fault";
 
 export interface FuzzCaseIdentity {
   readonly seed: number;
@@ -110,6 +117,12 @@ export const FUZZ_BOUNDARIES: readonly FuzzBoundaryDefinition[] = [
   },
   {
     id: "transaction-fault",
+    kind: "temporary",
+    routineCases: 4,
+    extendedCases: 128,
+  },
+  {
+    id: "coordinator-transaction-fault",
     kind: "temporary",
     routineCases: 4,
     extendedCases: 128,
@@ -895,12 +908,38 @@ function schemaDiagnosticsScenarioStillFails(candidate: string): boolean {
   }
   if (value.kind !== "spec-schema")
     return workflowSchemaScenarioStillFails(candidate);
+  const expected = recordValue(value.expected);
+  if (
+    typeof value.source !== "string" ||
+    !("projection" in value) ||
+    !expected ||
+    typeof expected.admitted !== "boolean" ||
+    !Array.isArray(expected.diagnostics) ||
+    expected.diagnostics.some((diagnostic) => {
+      const entry = recordValue(diagnostic);
+      return (
+        !entry ||
+        entry.code !== "SPEC_MODEL_SCHEMA" ||
+        !Number.isSafeInteger(entry.line) ||
+        (entry.line as number) < 1 ||
+        typeof entry.path !== "string"
+      );
+    })
+  ) {
+    return false;
+  }
   try {
     assertSpecSchemaScenario(value as unknown as SpecSchemaScenario);
     return false;
   } catch {
     return true;
   }
+}
+
+export function verifySchemaDiagnosticsScenarioForShrinking(
+  candidate: string,
+): boolean {
+  return schemaDiagnosticsScenarioStillFails(candidate);
 }
 
 interface RepositoryLockScenario {
@@ -1398,7 +1437,12 @@ export async function minimizeFuzzInput(
 export async function captureFuzzFailure(
   options: CaptureFuzzFailureOptions,
 ): Promise<CaptureFuzzFailureResult> {
-  const { identity, input, cause, fixtureDirectory } = options;
+  const identity: FuzzCaseIdentity = {
+    seed: options.identity.seed,
+    boundary: options.identity.boundary,
+    caseIndex: options.identity.caseIndex,
+  };
+  const { input, cause, fixtureDirectory } = options;
   const minimized = options.stillFails
     ? await minimizeFuzzInput(identity.boundary, input, options.stillFails)
     : { input, reductions: [] as readonly string[] };
@@ -3735,8 +3779,10 @@ function snapshotFileContent(
 async function prepareTransactionScenario(
   scenario: Record<string, unknown>,
   root: string,
+  coordinator = false,
 ): Promise<void> {
   await prepareTransactionSentinels(root);
+  if (coordinator) await writeFile(join(root, "spec.index"), "", "utf8");
   const changes = scenario.changes as FileChange[];
   const parents = new Set(changes.map(({ path }) => dirname(join(root, path))));
   for (const parent of parents) {
@@ -3805,9 +3851,35 @@ function assertTransactionRollbackTree(
   assertCompleteTreeState(actual, expected);
 }
 
+type FuzzTransactionOptions = Omit<
+  FileTransactionOptions,
+  "assertReadSnapshot" | "dryRun"
+>;
+
+async function applyFuzzTransaction(
+  root: string,
+  changes: readonly FileChange[],
+  options: FuzzTransactionOptions,
+  coordinator: boolean,
+  stages: string[],
+): Promise<FileTransactionResult> {
+  if (!coordinator) return applyFileTransaction(root, changes, options);
+  return executeRepositoryMutation(
+    root,
+    async () => ({
+      changes,
+      transactionOptions: options,
+      validate: async () => undefined,
+      postcondition: async (_context, transaction) => transaction,
+    }),
+    { observer: { onStage: (stage) => stages.push(stage) } },
+  );
+}
+
 async function assertTransactionScenarioOutcome(
   scenario: Record<string, unknown>,
   root: string,
+  coordinator = false,
 ): Promise<void> {
   const changes = scenario.changes as FileChange[];
   const expectedBefore = scenario.expectedBefore as Record<string, string>;
@@ -3818,12 +3890,29 @@ async function assertTransactionScenarioOutcome(
   }[];
   const before = await snapshotTree(root);
   assertTargetFileContents(before, expectedBefore);
+  const stages: string[] = [];
+  const options: FuzzTransactionOptions = {
+    probeHardLinkSupport: async () => {},
+  };
+  const expectedCoordinatorStages = [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ];
 
   const failure = recordValue(scenario.failure);
   if (!failure) {
-    const result = await applyFileTransaction(root, changes, {
-      probeHardLinkSupport: async () => {},
-    });
+    const result = await applyFuzzTransaction(
+      root,
+      changes,
+      options,
+      coordinator,
+      stages,
+    );
     assert.equal(result.written, changes.length > 0);
     assert.deepEqual(
       result.preview.map(({ path, action }) => ({ path, action })),
@@ -3832,6 +3921,7 @@ async function assertTransactionScenarioOutcome(
     const actual = await snapshotTree(root);
     assertCompleteTreeState(actual, expectedTreeAfterChanges(before, changes));
     assertTargetFileContents(actual, expectedAfter);
+    if (coordinator) assert.deepEqual(stages, expectedCoordinatorStages);
     return;
   }
 
@@ -3849,43 +3939,44 @@ async function assertTransactionScenarioOutcome(
   let stageInstallCalls = 0;
   let backupRenameCalls = 0;
   let backupRestoreCalls = 0;
-  await assert.rejects(
-    applyFileTransaction(root, changes, {
-      probeHardLinkSupport: async () => {},
-      renameFile: async (from, to) => {
-        backupRenameCalls += 1;
-        if (backupRenameCalls === backupRenameFailureAt) {
+  const faultOptions: FuzzTransactionOptions = {
+    ...options,
+    renameFile: async (from, to) => {
+      backupRenameCalls += 1;
+      if (backupRenameCalls === backupRenameFailureAt) {
+        throw new Error(
+          `fuzz injected backup rename failure at ${backupRenameFailureAt}`,
+        );
+      }
+      await rename(from, to);
+    },
+    linkFile: async (from, to) => {
+      if (from.endsWith(".tmp")) {
+        stageInstallCalls += 1;
+        if (stageInstallCalls === stageFailureAt) {
           throw new Error(
-            `fuzz injected backup rename failure at ${backupRenameFailureAt}`,
+            `fuzz injected stage link failure at ${stageFailureAt}`,
           );
         }
-        await rename(from, to);
-      },
-      linkFile: async (from, to) => {
-        if (from.endsWith(".tmp")) {
-          stageInstallCalls += 1;
-          if (stageInstallCalls === stageFailureAt) {
-            throw new Error(
-              `fuzz injected stage link failure at ${stageFailureAt}`,
-            );
-          }
+      }
+      if (from.endsWith(".bak")) {
+        backupRestoreCalls += 1;
+        if (incompleteRollback && backupRestoreCalls === 1) {
+          throw new Error("fuzz injected rollback restore failure");
         }
-        if (from.endsWith(".bak")) {
-          backupRestoreCalls += 1;
-          if (incompleteRollback && backupRestoreCalls === 1) {
-            throw new Error("fuzz injected rollback restore failure");
-          }
-        }
-        await link(from, to);
-        if (conflictPath && from.endsWith(".tmp") && stageInstallCalls === 1) {
-          await writeFile(
-            join(root, conflictPath),
-            "fuzz external concurrent edit",
-            "utf8",
-          );
-        }
-      },
-    }),
+      }
+      await link(from, to);
+      if (conflictPath && from.endsWith(".tmp") && stageInstallCalls === 1) {
+        await writeFile(
+          join(root, conflictPath),
+          "fuzz external concurrent edit",
+          "utf8",
+        );
+      }
+    },
+  };
+  await assert.rejects(
+    applyFuzzTransaction(root, changes, faultOptions, coordinator, stages),
     (error: unknown) => {
       if (incompleteRollback || conflictPath) {
         assert.ok(error instanceof AggregateError);
@@ -3918,6 +4009,15 @@ async function assertTransactionScenarioOutcome(
       return true;
     },
   );
+  if (coordinator) {
+    assert.deepEqual(stages, [
+      "lock-acquired",
+      "snapshot-captured",
+      "checked-admitted",
+      "proposal-built",
+      "validated",
+    ]);
+  }
   const actual = await snapshotTree(root);
   assertTransactionRollbackTree(actual, before, changes, {
     ...(conflictPath ? { conflictPath } : {}),
@@ -3928,6 +4028,7 @@ async function assertTransactionScenarioOutcome(
 async function transactionScenarioStillFails(
   candidate: string,
   sandboxRoot: string,
+  coordinator = false,
 ): Promise<boolean> {
   let scenario: Record<string, unknown>;
   try {
@@ -3936,6 +4037,10 @@ async function transactionScenarioStillFails(
     return false;
   }
   if (!Array.isArray(scenario.changes)) return false;
+  if (coordinator && scenario.kind !== "coordinator-transaction-fault") {
+    return false;
+  }
+  if (!coordinator && scenario.kind !== undefined) return false;
   const changes = scenario.changes as FileChange[];
   if (
     changes.some(
@@ -4021,13 +4126,13 @@ async function transactionScenarioStillFails(
   }
   const root = await mkdtemp(join(sandboxRoot, "counterexample-"));
   try {
-    await prepareTransactionScenario(scenario, root);
+    await prepareTransactionScenario(scenario, root, coordinator);
   } catch {
     await rm(root, { recursive: true, force: true });
     return false;
   }
   try {
-    await assertTransactionScenarioOutcome(scenario, root);
+    await assertTransactionScenarioOutcome(scenario, root, coordinator);
     return false;
   } catch {
     return true;
@@ -4041,6 +4146,20 @@ export async function verifyTransactionScenarioForShrinking(
   sandboxRoot: string,
 ): Promise<boolean> {
   return transactionScenarioStillFails(candidate, sandboxRoot);
+}
+
+export async function verifyCoordinatorTransactionScenarioForShrinking(
+  candidate: string,
+  sandboxRoot: string,
+): Promise<boolean> {
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = join(sandboxRoot, "coordinator-state");
+  try {
+    return await transactionScenarioStillFails(candidate, sandboxRoot, true);
+  } finally {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+  }
 }
 
 type TransactionRollbackOperation = "create" | "delete" | "update";
@@ -4062,11 +4181,15 @@ export function transactionRollbackOperations(
   }
 }
 
-async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
+async function transactionFaultCase(
+  context: FuzzCaseContext,
+  coordinator = false,
+): Promise<void> {
   const caseRoot = join(context.sandboxRoot!, `case-${context.caseIndex}`);
   await mkdir(caseRoot);
   try {
     await prepareTransactionSentinels(caseRoot);
+    if (coordinator) await writeFile(join(caseRoot, "spec.index"), "", "utf8");
     // The three routine seed windows span all ten operation/fault modes.
     const routineSeedIndex = ROUTINE_SEEDS.indexOf(
       context.seed as (typeof ROUTINE_SEEDS)[number],
@@ -4166,6 +4289,7 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
     const beforeTree = await snapshotTree(caseRoot);
     assertTargetFileContents(beforeTree, before);
     const scenario = {
+      ...(coordinator ? { kind: "coordinator-transaction-fault" } : {}),
       mode: faultMode,
       changes,
       failure:
@@ -4186,13 +4310,22 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
       expectedActions,
     };
     context.captureInput(scenario, (candidate) =>
-      transactionScenarioStillFails(candidate, context.sandboxRoot!),
+      transactionScenarioStillFails(
+        candidate,
+        context.sandboxRoot!,
+        coordinator,
+      ),
     );
 
+    const stages: string[] = [];
     if (stageFailureAt === undefined && backupRenameFailureAt === undefined) {
-      const result = await applyFileTransaction(caseRoot, changes, {
-        probeHardLinkSupport: async () => {},
-      });
+      const result = await applyFuzzTransaction(
+        caseRoot,
+        changes,
+        { probeHardLinkSupport: async () => {} },
+        coordinator,
+        stages,
+      );
       assert.equal(result.written, changes.length > 0);
       assert.deepEqual(
         result.preview.map(({ path, action }) => ({ path, action })),
@@ -4204,51 +4337,68 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
         expectedTreeAfterChanges(beforeTree, changes),
       );
       assertTargetFileContents(actual, after);
+      if (coordinator) {
+        assert.deepEqual(stages, [
+          "lock-acquired",
+          "snapshot-captured",
+          "checked-admitted",
+          "proposal-built",
+          "validated",
+          "transaction-applied",
+          "postcondition-verified",
+        ]);
+      }
     } else {
       let stageInstallCalls = 0;
       let backupRenameCalls = 0;
       let backupRestoreCalls = 0;
       await assert.rejects(
-        applyFileTransaction(caseRoot, changes, {
-          probeHardLinkSupport: async () => {},
-          renameFile: async (from, to) => {
-            backupRenameCalls += 1;
-            if (backupRenameCalls === backupRenameFailureAt) {
-              throw new Error(
-                `fuzz injected backup rename failure at ${backupRenameFailureAt}`,
-              );
-            }
-            await rename(from, to);
-          },
-          linkFile: async (from, to) => {
-            if (from.endsWith(".tmp")) {
-              stageInstallCalls += 1;
-              if (stageInstallCalls === stageFailureAt) {
+        applyFuzzTransaction(
+          caseRoot,
+          changes,
+          {
+            probeHardLinkSupport: async () => {},
+            renameFile: async (from, to) => {
+              backupRenameCalls += 1;
+              if (backupRenameCalls === backupRenameFailureAt) {
                 throw new Error(
-                  `fuzz injected stage link failure at ${stageFailureAt}`,
+                  `fuzz injected backup rename failure at ${backupRenameFailureAt}`,
                 );
               }
-            }
-            if (from.endsWith(".bak")) {
-              backupRestoreCalls += 1;
-              if (incompleteRollback && backupRestoreCalls === 1) {
-                throw new Error("fuzz injected rollback restore failure");
+              await rename(from, to);
+            },
+            linkFile: async (from, to) => {
+              if (from.endsWith(".tmp")) {
+                stageInstallCalls += 1;
+                if (stageInstallCalls === stageFailureAt) {
+                  throw new Error(
+                    `fuzz injected stage link failure at ${stageFailureAt}`,
+                  );
+                }
               }
-            }
-            await link(from, to);
-            if (
-              rollbackConflict &&
-              from.endsWith(".tmp") &&
-              stageInstallCalls === 1
-            ) {
-              await writeFile(
-                join(caseRoot, conflictPath!),
-                "fuzz external concurrent edit",
-                "utf8",
-              );
-            }
+              if (from.endsWith(".bak")) {
+                backupRestoreCalls += 1;
+                if (incompleteRollback && backupRestoreCalls === 1) {
+                  throw new Error("fuzz injected rollback restore failure");
+                }
+              }
+              await link(from, to);
+              if (
+                rollbackConflict &&
+                from.endsWith(".tmp") &&
+                stageInstallCalls === 1
+              ) {
+                await writeFile(
+                  join(caseRoot, conflictPath!),
+                  "fuzz external concurrent edit",
+                  "utf8",
+                );
+              }
+            },
           },
-        }),
+          coordinator,
+          stages,
+        ),
         (error: unknown) => {
           if (incompleteRollback || rollbackConflict) {
             assert.ok(error instanceof AggregateError);
@@ -4281,6 +4431,16 @@ async function transactionFaultCase(context: FuzzCaseContext): Promise<void> {
           return true;
         },
       );
+
+      if (coordinator) {
+        assert.deepEqual(stages, [
+          "lock-acquired",
+          "snapshot-captured",
+          "checked-admitted",
+          "proposal-built",
+          "validated",
+        ]);
+      }
 
       const actual = await snapshotTree(caseRoot);
       if (incompleteRollback) {
@@ -4321,6 +4481,8 @@ const CASE_RUNNERS: Readonly<Record<FuzzBoundaryId, CaseRunner>> = {
   "cli-argv-path": cliArgvPathCase,
   "repository-lock": repositoryLockCase,
   "transaction-fault": transactionFaultCase,
+  "coordinator-transaction-fault": (context) =>
+    transactionFaultCase(context, true),
 };
 
 function profileCaseCount(
@@ -4344,7 +4506,10 @@ async function withBoundarySandbox<T>(
       await mkdir(root);
       await writeFile(join(root, "spec.index"), "", "utf8");
     }
-    if (boundary === "repository-lock") {
+    if (
+      boundary === "repository-lock" ||
+      boundary === "coordinator-transaction-fault"
+    ) {
       process.env.XDG_STATE_HOME = join(sandboxRoot, "state");
     }
     return await action(sandboxRoot);

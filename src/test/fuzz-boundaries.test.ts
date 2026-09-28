@@ -121,6 +121,12 @@ test("repository lock fuzzes aliases, contention, operation failure, and cancell
   }
 });
 
+test("coordinator transaction-fault fuzz covers routine checked writes", async () => {
+  for (let caseIndex = 0; caseIndex < 4; caseIndex += 1) {
+    await runFuzzCase(24_301, "coordinator-transaction-fault", caseIndex);
+  }
+});
+
 test("checked reference-graph fuzz replays generated source and shrinks valid graph prefixes", async () => {
   const tasks: GeneratedTask[] = [
     { id: "T1", status: "open", priority: "high", blockers: [] },

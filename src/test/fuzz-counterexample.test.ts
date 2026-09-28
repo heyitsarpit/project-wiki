@@ -15,11 +15,15 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
   const root = await mkdtemp(join(tmpdir(), "workflow-fuzz-counterexample-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
-  const identity = {
+  const replayIdentity = {
     seed: 24301,
     boundary: "cli-argv-path" as const,
     caseIndex: 17,
   };
+  const identity = Object.assign({}, replayIdentity, {
+    random: {},
+    sandboxRoot: "/tmp/workflow-fuzz-should-not-be-serialized",
+  });
   const input = JSON.stringify(
     {
       args: ["check", "--root", "$ROOT/a long path Ω", "--json"],
@@ -81,7 +85,7 @@ test("forced fuzz failures keep replay identity and input and capture fixtures w
     verifiedShrinkCandidates: readonly string[];
     cause: { name: string; message: string };
   };
-  assert.deepEqual(fixture.identity, identity);
+  assert.deepEqual(fixture.identity, replayIdentity);
   assert.equal(fixture.input, input);
   assert.equal(
     fixture.replay,

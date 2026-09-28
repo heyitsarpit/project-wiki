@@ -23,10 +23,82 @@ import {
   assertCompleteTreeState,
   transactionRollbackOperations,
   verifyTransactionScenarioForShrinking,
+  verifyCoordinatorTransactionScenarioForShrinking,
+  verifySchemaDiagnosticsScenarioForShrinking,
   type GeneratedTask,
 } from "../fuzz.js";
 
 const NATURAL_TASK_IDS = ["T1", "T1A", "T1A1A2B", "T2", "T10", "T11"] as const;
+
+test("Spec schema shrink verification ignores malformed scenario shapes", () => {
+  assert.equal(
+    verifySchemaDiagnosticsScenarioForShrinking(
+      JSON.stringify({ kind: "spec-schema", expected: null }),
+    ),
+    false,
+  );
+  assert.equal(
+    verifySchemaDiagnosticsScenarioForShrinking(
+      JSON.stringify({
+        kind: "spec-schema",
+        source: "spec X",
+        projection: {},
+        expected: { admitted: false, diagnostics: [{ code: 42 }] },
+      }),
+    ),
+    false,
+  );
+});
+
+test("coordinator transaction-fault shrinker preserves checked replay inputs", async (t) => {
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-fuzz-coordinator-shrink-"),
+  );
+  t.after(async () => rm(sandbox, { recursive: true, force: true }));
+  const input = JSON.stringify(
+    {
+      kind: "coordinator-transaction-fault",
+      mode: 5,
+      failure: { stageInstallCall: 2, incompleteRollback: false },
+      changes: [
+        { path: "a-create.txt", expected: null, content: "create payload" },
+        {
+          path: "b-update.txt",
+          expected: "before update",
+          content: "after update",
+        },
+        { path: "c-delete.txt", expected: "before delete", content: null },
+      ],
+      expectedBefore: {
+        "b-update.txt": "before update",
+        "c-delete.txt": "before delete",
+      },
+      expectedAfter: {
+        "a-create.txt": "create payload",
+        "b-update.txt": "after update",
+      },
+      expectedActions: [
+        { path: "a-create.txt", action: "create" },
+        { path: "b-update.txt", action: "update" },
+        { path: "c-delete.txt", action: "delete" },
+      ],
+    },
+    null,
+    2,
+  );
+  const shrunk = shrinkFuzzInput("coordinator-transaction-fault", input);
+
+  assert.ok(shrunk.length > 0);
+  assert.deepEqual(
+    shrunk,
+    shrinkFuzzInput("coordinator-transaction-fault", input),
+  );
+  assert.ok(shrunk.every((candidate) => !candidate.includes(sandbox)));
+  assert.equal(
+    await verifyCoordinatorTransactionScenarioForShrinking(shrunk[0]!, sandbox),
+    false,
+  );
+});
 
 test("case random stream is stable per replay identity and sensitive to case index", () => {
   const stream = (caseIndex: number): readonly number[] => {

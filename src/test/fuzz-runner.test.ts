@@ -42,6 +42,7 @@ test("fuzz CLI defaults to the bounded routine profile and exposes only implemen
       { id: "cli-argv-path", kind: "temporary" },
       { id: "repository-lock", kind: "temporary" },
       { id: "transaction-fault", kind: "temporary" },
+      { id: "coordinator-transaction-fault", kind: "temporary" },
     ],
   );
 });
@@ -87,6 +88,7 @@ test("fuzz CLI parses an exact replay tuple and rejects incomplete, duplicate, a
     ["--seed=24301", "--boundary=syntax-multiline", "--case=1000"],
     ["--seed=24301", "--boundary=cli-argv-path", "--case=128"],
     ["--seed=24301", "--boundary=transaction-fault", "--case=128"],
+    ["--seed=24301", "--boundary=coordinator-transaction-fault", "--case=128"],
     ["--seed=24301", "--boundary=syntax-multiline", "--case=-1"],
     ["--seed=24301", "--boundary=syntax-multiline", "--case=9007199254740992"],
     ["--extended", "--extended"],
