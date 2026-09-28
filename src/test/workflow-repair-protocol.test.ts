@@ -7,6 +7,7 @@ import test from "node:test";
 import { Result, Schema } from "effect";
 
 import {
+  createWorkflowApplicationService,
   runWorkflowJsonProtocol,
   WorkflowRequestSchema,
   workflowApplicationService,
@@ -287,6 +288,44 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
   });
   assert.equal(requests.length, 2);
   await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+});
+
+test("repair.index JSON service failures retain root and requestId", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-index-failure-protocol-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const service = createWorkflowApplicationService({
+    repairIndexSnapshot: async () => {
+      throw new Error("injected repair snapshot failure");
+    },
+  });
+  const outcome = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "repair.index",
+      root,
+      requestId: "index-failure-one",
+      input: { dryRun: true },
+    }),
+    service,
+  );
+
+  assert.deepEqual(outcome, {
+    exitCode: 1,
+    response: {
+      version: 1,
+      op: "repair.index",
+      root,
+      requestId: "index-failure-one",
+      ok: false,
+      error: {
+        code: "REPAIR_FAILED",
+        message: "injected repair snapshot failure",
+      },
+    },
+  });
 });
 
 test("repair.cleanup JSON and argv share one typed dry-run result", async (t) => {

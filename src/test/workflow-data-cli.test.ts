@@ -54,6 +54,56 @@ function runCli(cwd: string, args: readonly string[], input?: string) {
   });
 }
 
+test("data argv import dry-run leaves multiple missing ancestors absent", async (t) => {
+  const sandbox = await mkdtemp(join(tmpdir(), "workflow-data-cli-ancestors-"));
+  t.after(async () => rm(sandbox, { recursive: true, force: true }));
+  const root = join(sandbox, "repo");
+  await mkdir(root);
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const nestedPath = "specs/Parent/Child/Imported.spec";
+  const envelope = {
+    format: "code-spec-workflow-data",
+    version: 1,
+    files: [{ path: nestedPath, content: importedContent }],
+  };
+
+  const dryRun = runCli(
+    sandbox,
+    ["data", "import", "--dry-run", "--json", "--root", root],
+    JSON.stringify(envelope),
+  );
+  assert.equal(dryRun.status, 0, dryRun.stderr);
+  assert.equal(dryRun.stderr, "");
+  assert.deepEqual(JSON.parse(dryRun.stdout) as unknown, {
+    ok: true,
+    command: "data import",
+    root,
+    diagnostics: [],
+    preview: [
+      {
+        path: "spec.index",
+        action: "update",
+        before: "",
+        after: `${nestedPath}\n`,
+      },
+      {
+        path: nestedPath,
+        action: "create",
+        before: null,
+        after: importedContent,
+      },
+    ],
+    written: false,
+    cleanupWarnings: [],
+  });
+
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+  await assert.rejects(readFile(join(root, nestedPath), "utf8"), {
+    code: "ENOENT",
+  });
+});
+
 test("data argv import uses the shared service, supports dry-run, and exports without spec.index", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-data-cli-"));
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
