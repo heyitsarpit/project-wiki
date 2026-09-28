@@ -276,6 +276,81 @@ test("Task edit maps snake_case fields and appends an authored dated comment", a
   );
 });
 
+const taskFieldInjectionCases = [
+  {
+    name: "title",
+    fields: { title: "Edited title\n            work_type secret" },
+  },
+  {
+    name: "assignee",
+    fields: { assignee: "owner\n            work_type secret" },
+  },
+  {
+    name: "defer_until",
+    fields: { defer_until: "2026-09-28\n            work_type secret" },
+  },
+  {
+    name: "deleted_at",
+    fields: {
+      deleted_at: "2026-09-28T00:00:00Z\n            work_type secret",
+    },
+  },
+  {
+    name: "comment timestamp",
+    fields: {
+      comment: {
+        timestamp: "2026-09-28T00:00:00Z\n            work_type secret",
+        text: "",
+      },
+    },
+  },
+] as const;
+
+for (const { name, fields } of taskFieldInjectionCases) {
+  test(`Task edit refuses newline injection through ${name} without writing`, async (t) => {
+    const root = await createRepository(t);
+    const path = join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task");
+
+    const result = await executeWorkflowEditRequest({
+      version: 1,
+      op: "write.edit.task",
+      root,
+      input: { epicId: "RebuildWorkflow", taskId: "T1", fields },
+    });
+
+    assert.equal(result.ok, false, JSON.stringify(result));
+    if (result.ok) return;
+    assert.equal(result.error.code, "WRITE_REFUSED");
+    assert.equal(await readFile(path, "utf8"), phaseSource);
+  });
+}
+
+test("Task edit refuses a value that does not round-trip through the task model", async (t) => {
+  const root = await createRepository(t);
+  const path = join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task");
+
+  const result = await executeWorkflowEditRequest({
+    version: 1,
+    op: "write.edit.task",
+    root,
+    input: {
+      epicId: "RebuildWorkflow",
+      taskId: "T1",
+      fields: { labels: ["alpha, beta"] },
+    },
+  });
+
+  assert.equal(result.ok, false, JSON.stringify(result));
+  if (result.ok) return;
+  assert.equal(result.error.code, "WRITE_REFUSED");
+  assert.ok(
+    result.error.diagnostics?.some(
+      ({ code }) => code === "EDIT_UNEXPECTED_MODEL_CHANGE",
+    ),
+  );
+  assert.equal(await readFile(path, "utf8"), phaseSource);
+});
+
 test("Spec edit changes top-level metadata while preserving declaration bytes", async (t) => {
   const root = await createRepository(t);
   const specPath = join(root, "specs", "WorkflowFormatting.spec");

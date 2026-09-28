@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   analyzeWorkflowDocumentArtifact,
   type WorkflowArtifactCodecAnalysis,
@@ -83,6 +85,93 @@ function refusal(
   diagnostics: readonly WorkflowEditDiagnostic[],
 ): WorkflowEditProposal {
   return { ok: false, path, diagnostics, edits: [] };
+}
+
+function withoutSourceLines(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutSourceLines);
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => key !== "line")
+      .map(([key, nested]) => [key, withoutSourceLines(nested)]),
+  );
+}
+
+function normalizedBlockText(value: string): string {
+  return value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+}
+
+function singleLineFailure(
+  path: string,
+  line: number,
+  patch: TaskEditPatch,
+): WorkflowEditProposal | undefined {
+  const values: readonly (readonly [string, string | null | undefined])[] = [
+    ["title", patch.title],
+    ["status", patch.status],
+    ["priority", patch.priority],
+    ["assignee", patch.assignee],
+    ["defer_until", patch.deferUntil],
+    ["deleted_at", patch.deletedAt],
+    ["comment timestamp", patch.comment?.timestamp],
+    ...(patch.labels ?? []).map(
+      (label, index) => [`labels[${index}]`, label] as const,
+    ),
+  ];
+  for (const [field, value] of values) {
+    if (typeof value === "string" && /[\r\n]/.test(value)) {
+      return refusal(path, [
+        {
+          code: "EDIT_SINGLE_LINE_FIELD",
+          filePath: path,
+          line,
+          message: `Task edit field ${field} must be a single line.`,
+        },
+      ]);
+    }
+  }
+  return undefined;
+}
+
+function expectedTaskAfterPatch(
+  task: TaskModel,
+  patch: TaskEditPatch,
+): TaskModel {
+  const expected: Record<string, unknown> = { ...task };
+  const setOptional = (
+    key: string,
+    value: unknown,
+    normalize: (value: string) => string = (value) => value,
+  ) => {
+    if (value === undefined) return;
+    if (value === null) {
+      delete expected[key];
+      return;
+    }
+    expected[key] = typeof value === "string" ? normalize(value) : value;
+  };
+
+  setOptional("title", patch.title);
+  setOptional("status", patch.status);
+  setOptional("priority", patch.priority);
+  setOptional("assignee", patch.assignee);
+  setOptional("labels", patch.labels);
+  setOptional("deferUntil", patch.deferUntil);
+  setOptional("description", patch.description, normalizedBlockText);
+  setOptional("acceptance", patch.acceptance, normalizedBlockText);
+  setOptional("deletedAt", patch.deletedAt);
+  setOptional("deletionReason", patch.deletionReason, normalizedBlockText);
+  setOptional("cleanupWhenUnreferenced", patch.cleanupWhenUnreferenced);
+  if (patch.comment) {
+    expected.comments = [
+      ...task.comments,
+      {
+        timestamp: patch.comment.timestamp,
+        text: normalizedBlockText(patch.comment.text),
+      },
+    ];
+  }
+  return expected as unknown as TaskModel;
 }
 
 function codecDiagnostics(
@@ -226,7 +315,7 @@ function replacementForField(
   if (!line) return undefined;
   const indentation = source.slice(line.span.start, line.contentSpan.start);
   if (update.block) {
-    const normalized = update.value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    const normalized = normalizedBlockText(update.value);
     const body = normalized
       ? normalized
           .split("\n")
@@ -366,6 +455,8 @@ export function proposeTaskEdit(
       },
     ]);
   }
+  const singleLineRefusal = singleLineFailure(path, task.line, patch);
+  if (singleLineRefusal) return singleLineRefusal;
 
   const updates: FieldUpdate[] = [
     scalarUpdate("title", patch.title),
@@ -460,9 +551,7 @@ export function proposeTaskEdit(
     }
     const indentation = `${taskHeading.indentation}    `;
     if (update.block) {
-      const normalized = update.value
-        .replace(/\r\n?/g, "\n")
-        .replace(/\n+$/, "");
+      const normalized = normalizedBlockText(update.value);
       additions.push(
         `${indentation}${update.name}`,
         ...(normalized
@@ -477,9 +566,7 @@ export function proposeTaskEdit(
   }
 
   if (patch.comment) {
-    const normalized = patch.comment.text
-      .replace(/\r\n?/g, "\n")
-      .replace(/\n+$/, "");
+    const normalized = normalizedBlockText(patch.comment.text);
     const taskHeading = analysis.layout.lines.find(
       ({ number }) => number === task.line,
     );
@@ -523,5 +610,31 @@ export function proposeTaskEdit(
     });
   }
 
-  return candidateProposal(analysis, "task", model, edits);
+  const proposal = candidateProposal(analysis, "task", model, edits);
+  if (!proposal.ok) return proposal;
+
+  const expectedModel: PhaseTasksModel = {
+    ...model,
+    tasks: model.tasks.map((candidate) =>
+      candidate.id === taskId
+        ? expectedTaskAfterPatch(candidate, patch)
+        : candidate,
+    ),
+  };
+  if (
+    !isDeepStrictEqual(
+      withoutSourceLines(proposal.model),
+      withoutSourceLines(expectedModel),
+    )
+  ) {
+    return refusal(path, [
+      {
+        code: "EDIT_UNEXPECTED_MODEL_CHANGE",
+        filePath: path,
+        line: task.line,
+        message: `The proposed edit changes task fields beyond the patch for ${taskId}.`,
+      },
+    ]);
+  }
+  return proposal;
 }
