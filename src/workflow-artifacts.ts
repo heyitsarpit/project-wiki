@@ -223,7 +223,7 @@ function decodeInlineSoftWrap(
   canContinue: boolean,
 ): { readonly text: string; readonly softWrap: boolean } {
   const decoded = decodeBlockTextLine(content, canContinue);
-  return decoded.softWrap ? decoded : { text: content, softWrap: false };
+  return canContinue ? decoded : { text: content, softWrap: false };
 }
 
 function foldInlineContinuations(
@@ -1109,7 +1109,9 @@ function wrapArtifactLine(
     const candidate = current ? `${current} ${word}` : word;
     const available = first ? firstLineWidth : continuationWidth;
     if (current && candidate.length > available) {
-      output.push(`${first ? prefix : " ".repeat(continuation)}${current}`);
+      output.push(
+        `${first ? prefix : " ".repeat(continuation)}${escapeTerminalBackslashes(current)}`,
+      );
       first = false;
       current = word;
     } else {
@@ -1133,9 +1135,11 @@ function wrapValueWithSoftTokens(
   let first = true;
   let current = "";
 
-  const flush = () => {
+  const flush = (hasContinuation = false) => {
     if (!current) return;
-    output.push(`${first ? prefix : continuationPrefix}${current}`);
+    output.push(
+      `${first ? prefix : continuationPrefix}${hasContinuation ? escapeTerminalBackslashes(current) : current}`,
+    );
     first = false;
     current = "";
   };
@@ -1148,7 +1152,7 @@ function wrapValueWithSoftTokens(
       continue;
     }
 
-    flush();
+    flush(true);
     let remaining = Array.from(word);
     let tokenWidth = first ? firstWidth : continuationWidth;
     while (escapeTerminalBackslashes(remaining.join("")).length > tokenWidth) {

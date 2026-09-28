@@ -131,6 +131,57 @@ test("a plan formatter soft-wraps long block lines without changing authored bre
   assert.equal(formatPlan(formatted, path), formatted);
 });
 
+test("ordinary inline wraps preserve a literal backslash before a word boundary", () => {
+  const planTitle = `${"p".repeat(89)}\\ boundary words`;
+  const planSource = [
+    "plan InlineBackslash",
+    `  title ${planTitle}`,
+    "  status active",
+    "  goal",
+    "      Goal.",
+    "outcomes",
+    "    O1  Outcome.",
+    "",
+  ].join("\n");
+  const planPath = "workflow/plans/InlineBackslash.plan";
+  const planBefore = parsePlan(planSource, planPath);
+  const planFormatted = formatPlan(planSource, planPath);
+  const planAfter = parsePlan(planFormatted, planPath);
+
+  assert.deepEqual(planBefore.diagnostics, []);
+  assert.deepEqual(planAfter.diagnostics, []);
+  assert.deepEqual(planAfter.model.title, planBefore.model.title);
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(planFormatted.split("\n").some((line) => line.endsWith("\\\\")));
+  assert.equal(formatPlan(planFormatted, planPath), planFormatted);
+
+  const taskTitle = `${"t".repeat(81)}\\ boundary words`;
+  const taskSource = [
+    "phase P1",
+    "    title Inline backslash",
+    "    tasks",
+    "        T1",
+    `            title ${taskTitle}`,
+    "            status open",
+    "            priority high",
+    "",
+  ].join("\n");
+  const taskPath = "workflow/tasks/InlineBackslash/P1.task";
+  const taskBefore = parsePhaseTasks(taskSource, taskPath);
+  const taskFormatted = formatPhaseTasks(taskSource, taskPath);
+  const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
+
+  assert.deepEqual(taskBefore.diagnostics, []);
+  assert.deepEqual(taskAfter.diagnostics, []);
+  assert.deepEqual(
+    taskAfter.model.tasks[0]?.title,
+    taskBefore.model.tasks[0]?.title,
+  );
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(taskFormatted.split("\n").some((line) => line.endsWith("\\\\")));
+  assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
+});
+
 test("wrapped outcome titles stay distinct from their descriptions at each ID width", async () => {
   const input = await readFile(
     new URL(
