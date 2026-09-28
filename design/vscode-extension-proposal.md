@@ -16,7 +16,7 @@ Make .spec, .plan, and .task files pleasant to read and edit in VS Code. Go to D
 
 ## Styling model
 
-VS Code editor text is styled through TextMate scopes and semantic tokens, not CSS. CSS belongs in a Webview if one is added later. Across Light+, Dark+, and High Contrast themes, titles and semantic values stay bold; syntax keywords and attribute names are muted. Semantic values use distinct colors adapted to the active theme. The exact non-title value-to-color mapping is proposed for review.
+VS Code editor text is styled through TextMate scopes and semantic tokens, not CSS. CSS belongs in a Webview if one is added later. Keep syntax-aware scopes and semantic declaration/reference tokens, but let the active theme supply foreground colors and font styles. Restore the 0.1.3 title treatment by scoping title values as `markup.heading.title.workflow`; do not force extension-owned palettes or font-style overrides.
 
 Use TextMate for instant lexical coloring and LSP semantic tokens for parser/model-backed declarations and references. The generic LineContent grammar has little structural vocabulary for generated highlighting, so use a presentation-only TextMate grammar over the existing model rather than treating regex scopes as semantic parsing.
 
@@ -29,11 +29,11 @@ Use TextMate for instant lexical coloring and LSP semantic tokens for parser/mod
 
 ## Approved follow-up requirements
 
-- Keep titles and semantic values bold across Light+, Dark+, and High Contrast themes. Syntax keywords and attribute names are muted. Value colors adapt to the active theme; the exact non-title semantic-value mapping remains proposed for review.
+- Keep syntax-aware TextMate scopes and semantic declaration/reference mappings across themes. Use `markup.heading.title.workflow` for title values so the active theme supplies the 0.1.3-style heading color and bold treatment. Do not force extension-owned foreground palettes or font-style overrides.
 - Follow the built-in VS Code Markdown extension's inline-code tokenization and token scopes for backtick-delimited inline code in artifact prose. Code spans take precedence over reference coloring inside the span.
 - A bare same-file reference opens its declaration in the current document. Qualified references continue to navigate across files.
 - A reference hover uses VS Code's standard hover UI to show resolved target content.
-- An enum-valued attribute hover documents allowed values and meanings. Task status help: draft=being prepared; open=not started, with readiness depending on dependencies; in_progress=active; review=awaiting review; done=complete; tombstone=deleted but retained for references/cleanup. Priority help states P0 is highest and P4 lowest. Spec status hover values are proposed, accepted, and superseded; their help copy is proposed=under consideration, accepted=adopted/current, and superseded=replaced by a newer spec. Spec-status descriptions are UI help copy, not a schema-rule change.
+- An enum-valued attribute hover documents allowed values and meanings. Task status help: draft=being prepared; open=not started, with readiness depending on dependencies; in_progress=active; review=awaiting review; done=complete; tombstone=deleted but retained for references/cleanup. Priority help documents low, medium, high, and max in increasing urgency. Spec status hover values are proposed, accepted, and superseded; their help copy is proposed=under consideration, accepted=adopted/current, and superseded=replaced by a newer spec. Spec-status descriptions are UI help copy, not a schema-rule change.
 
 ## Deferred features
 
