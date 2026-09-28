@@ -888,15 +888,15 @@ suite("Workflow language support", () => {
       assert.equal(capture.name, "string.unquoted.attribute.workflow");
     }
     assert.equal(
-      repository["status-field"].captures["4"].name,
+      repository["status-field"].beginCaptures["4"].name,
       "constant.language.status.workflow",
     );
     assert.equal(
-      repository["priority-field"].captures["4"].name,
+      repository["priority-field"].beginCaptures["4"].name,
       "constant.numeric.priority.workflow",
     );
     assert.equal(
-      repository["title-value"].captures["4"].name,
+      repository["title-value"].beginCaptures["4"].name,
       "entity.name.function.title.workflow",
     );
     assert.equal(

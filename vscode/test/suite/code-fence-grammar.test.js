@@ -92,7 +92,7 @@ suite("Workflow fenced code grammar integration", () => {
     assert.deepEqual(rawScopeMapping, ["markup.inline.raw.string.markdown"]);
   });
 
-  test("uses bundled Markdown fence rules and embedded syntax grammars", async () => {
+  test("uses bundled fences and scopes markerless field continuations", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
@@ -224,6 +224,121 @@ suite("Workflow fenced code grammar integration", () => {
         assert.ok(scopes.includes("markup.fenced_code.block.markdown"));
         assert.ok(!scopes.includes("variable.other.reference.workflow"));
       }
+
+      const markerlessLines = [
+        "spec Markerless",
+        "status        proposed",
+        "basis         Has **wrapped prose**",
+        "              and @spec.Markerless.R1",
+        "derives_from  [@plan.Source.D1,",
+        "              @task.Other.T2",
+        "              ]",
+        "requirements",
+        "    R1  First declaration",
+        "        must  Keep **requirement prose**",
+        "              and @spec.Markerless.R1",
+        "    R2  Next declaration",
+        "plan Wrapped",
+        "    status  active",
+        "    goal    First line of prose",
+        "            continuation with **bold** text",
+        "    outcomes",
+        "        O1  Outcome declaration",
+        "phase P1",
+        "    tasks",
+        "        T1",
+        "            title     First task title",
+        "                      title continuation with **bold**",
+        "            status    open",
+        "            priority  high",
+        "            labels    [implementation,",
+        "                      verification",
+        "                      ]",
+        "        T2",
+        "            title     Next task title",
+      ];
+      const markerlessTokens = [];
+      let markerlessState = null;
+      for (const line of markerlessLines) {
+        const result = grammar.tokenizeLine(line, markerlessState);
+        markerlessState = result.ruleStack;
+        markerlessTokens.push(result.tokens);
+      }
+
+      const basisContinuation = scopesFor(
+        markerlessTokens,
+        markerlessLines,
+        "and @spec.Markerless.R1",
+      );
+      assert.ok(basisContinuation.includes("meta.attribute.workflow"));
+      assert.ok(
+        basisContinuation.includes("string.unquoted.attribute.workflow"),
+      );
+      assert.ok(
+        basisContinuation.includes("variable.other.reference.workflow"),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "wrapped prose").includes(
+          "markup.bold.markdown",
+        ),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "@task.Other.T2").includes(
+          "variable.other.reference.workflow",
+        ),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "]").includes(
+          "punctuation.section.brackets.end.workflow",
+        ),
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "requirement prose",
+        ).includes("markup.bold.markdown"),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "R2").includes(
+          "entity.name.identifier.workflow",
+        ),
+        "the next declaration keeps its identifier scope after a wrapped field",
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "continuation with",
+        ).includes("meta.multiline.block.workflow"),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "bold** text").includes(
+          "markup.bold.markdown",
+        ),
+      );
+      assert.ok(
+        scopesFor(
+          markerlessTokens,
+          markerlessLines,
+          "title continuation",
+        ).includes("entity.name.function.title.workflow"),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "high").includes(
+          "constant.numeric.priority.workflow",
+        ),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "proposed").includes(
+          "constant.language.status.workflow",
+        ),
+      );
+      assert.ok(
+        scopesFor(markerlessTokens, markerlessLines, "verification").includes(
+          "meta.attribute.workflow",
+        ),
+      );
       assert.ok(
         paths.has("source.ts"),
         "the host provides the TypeScript grammar",
