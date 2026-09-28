@@ -181,6 +181,37 @@ test("legacy CLI reuses one retained codec admission for check and format write"
   assert.equal(await readFile(target, "utf8"), expected);
 });
 
+test("legacy format --write uses the checked repository mutation lifecycle", async (t) => {
+  const directory = await mkdtemp(
+    join(tmpdir(), "code-spec-cli-mutation-lifecycle-"),
+  );
+  t.after(async () => rm(directory, { recursive: true, force: true }));
+  const target = join(directory, "Actor.spec");
+  const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
+  const expected = await readFile(
+    fixture("actor-lifecycle", "expected"),
+    "utf8",
+  );
+  await writeFile(target, input, "utf8");
+
+  const stages: string[] = [];
+  const result = await runCli(["format", "--write", target], undefined, {
+    onStage: (stage) => stages.push(stage),
+  });
+
+  assert.equal(result, 0);
+  assert.equal(await readFile(target, "utf8"), expected);
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+    "postcondition-verified",
+  ]);
+});
+
 test("bare local references and qualified cross-file references parse at the CLI boundary", async () => {
   const expectedPath = fixture("qualified-references", "expected");
   const expected = await readFile(expectedPath, "utf8");
