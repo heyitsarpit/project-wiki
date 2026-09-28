@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import {
   link,
   mkdir,
@@ -207,6 +208,63 @@ test("repository mutation rejects invalid proposals before creating files", asyn
     "proposal-built",
   ]);
   assert.deepEqual(await readdir(root), ["spec.index"]);
+  await withRepositoryLock(root, async () => undefined);
+});
+
+test("repository mutation rechecks proposal read guards after transaction", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-mutation-read-guard-"));
+  const stateHome = await mkdtemp(
+    join(tmpdir(), "workflow-mutation-read-guard-state-"),
+  );
+  const previousStateHome = process.env.XDG_STATE_HOME;
+  process.env.XDG_STATE_HOME = stateHome;
+  t.after(async () => {
+    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = previousStateHome;
+    await rm(root, { recursive: true, force: true });
+    await rm(stateHome, { recursive: true, force: true });
+  });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const stages: string[] = [];
+
+  await assert.rejects(
+    executeRepositoryMutation(
+      root,
+      async () => ({
+        changes: [
+          { path: "mutation.marker", expected: null, content: "done\n" },
+        ],
+        assertReadSnapshot: async () => {
+          if ((await readFile(join(root, "spec.index"), "utf8")) !== "") {
+            throw new Error("spec.index changed during mutation");
+          }
+        },
+        validate: async () => undefined,
+        postcondition: async () => "committed",
+      }),
+      {
+        observer: {
+          onStage: (stage) => {
+            stages.push(stage);
+            if (stage === "transaction-applied") {
+              writeFileSync(join(root, "spec.index"), "external change\n");
+            }
+          },
+        },
+      },
+    ),
+    /spec.index/,
+  );
+
+  assert.deepEqual(stages, [
+    "lock-acquired",
+    "snapshot-captured",
+    "checked-admitted",
+    "proposal-built",
+    "validated",
+    "transaction-applied",
+  ]);
+  assert.equal(await readFile(join(root, "mutation.marker"), "utf8"), "done\n");
   await withRepositoryLock(root, async () => undefined);
 });
 

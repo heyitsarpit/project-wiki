@@ -160,6 +160,7 @@ export function executeRepositoryMutation<Result>(
         assertReadSnapshot,
       });
       observe("transaction-applied");
+      await proposal.assertReadSnapshot?.();
       await assertRepositorySourceChanges(
         root,
         context.sourceSnapshot,
