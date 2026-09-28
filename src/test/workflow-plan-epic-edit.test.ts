@@ -114,6 +114,42 @@ test("Plan multiline source spans preserve CRLF and surrounding records", () => 
   );
 });
 
+test("Plan and Epic scalar edits preserve trailing field whitespace", () => {
+  const plan = [
+    "plan Roadmap",
+    "title Roadmap   ",
+    "status draft  ",
+    "goal",
+    "    Keep this goal.",
+    "outcomes",
+    "    O1  Stable outcome",
+    "",
+  ].join("\n");
+  const epic = "epic Roadmap\ntitle Old epic   \nstatus active  \n";
+
+  const planEdit = proposePlanEdit(plan, planPath, {
+    title: "Updated roadmap",
+    status: "active",
+  });
+  const epicEdit = proposeEpicEdit(epic, epicPath, {
+    title: "Updated epic",
+    status: "closed",
+  });
+
+  assert.equal(
+    planEdit.changes[0]?.content,
+    plan
+      .replace("title Roadmap   ", "title Updated roadmap   ")
+      .replace("status draft  ", "status active  "),
+  );
+  assert.equal(
+    epicEdit.changes[0]?.content,
+    epic
+      .replace("title Old epic   ", "title Updated epic   ")
+      .replace("status active  ", "status closed  "),
+  );
+});
+
 test("Plan edit refuses invalid source and proposes no writes", () => {
   const source = "plan Roadmap\ntitle Roadmap\ngoal\n    Goal\nunknown bad\n";
 

@@ -160,13 +160,14 @@ interface InternalPlanResult {
 function workflowFieldValueSpan(
   line: SourceLine,
   fieldName: string,
+  value: string,
 ): SourceSpan {
   const nameOffset = line.content.indexOf(fieldName);
   const afterName = nameOffset + fieldName.length;
   const separatorLength =
     /^[\t ]+/.exec(line.content.slice(afterName))?.[0].length ?? 0;
   const start = line.contentSpan.start + afterName + separatorLength;
-  return { start, end: line.span.end };
+  return { start, end: start + value.length };
 }
 
 function parsePlanInternal(
@@ -292,7 +293,7 @@ function parsePlanInternal(
             name: "title",
             line: line.number,
             span: line.span,
-            valueSpan: workflowFieldValueSpan(line, name),
+            valueSpan: workflowFieldValueSpan(line, name, value),
           });
         formatRoles.set(line.number, {
           indentation: 0,
@@ -316,7 +317,7 @@ function parsePlanInternal(
             name: "status",
             line: line.number,
             span: line.span,
-            valueSpan: workflowFieldValueSpan(line, name),
+            valueSpan: workflowFieldValueSpan(line, name, value),
           });
         formatRoles.set(line.number, {
           indentation: 0,
@@ -976,13 +977,6 @@ function internalEpicTask(
       field.name === "description"
         ? blockText(lines, index + 1, line.indentation.length + 4)
         : undefined;
-    const lastBlockLine = block?.lineNumbers.at(-1);
-    const blockEnd = lastBlockLine
-      ? lines[lastBlockLine - 1]!.span.end
-      : line.span.end;
-    sourceFields.push(
-      sourceField(line, "epic", id, field.name, field.value, blockEnd),
-    );
     if (field.name === "title") {
       titleCount += 1;
       title = field.value;
@@ -993,7 +987,7 @@ function internalEpicTask(
           name: "title",
           line: line.number,
           span: line.span,
-          valueSpan: workflowFieldValueSpan(line, field.name),
+          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
         });
       formatRoles.set(line.number, {
         indentation: 0,
@@ -1017,7 +1011,7 @@ function internalEpicTask(
           name: "status",
           line: line.number,
           span: line.span,
-          valueSpan: workflowFieldValueSpan(line, field.name),
+          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
         });
       formatRoles.set(line.number, {
         indentation: 0,
@@ -1074,7 +1068,7 @@ function internalEpicTask(
           name: "blocked_by",
           line: line.number,
           span: line.span,
-          valueSpan: workflowFieldValueSpan(line, field.name),
+          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
         });
       formatRoles.set(line.number, {
         indentation: 0,
@@ -1098,7 +1092,7 @@ function internalEpicTask(
           name: "derives_from",
           line: line.number,
           span: line.span,
-          valueSpan: workflowFieldValueSpan(line, field.name),
+          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
         });
       formatRoles.set(line.number, {
         indentation: 0,
@@ -1670,7 +1664,6 @@ function internalPhaseTasks(
   let tasksCount = 0;
   let tasksIndentation = 0;
   let tasksIndex = -1;
-  const sourceFields: WorkflowArtifactSourceField[] = [];
   let index = headerLine ? firstIndex + 1 : 0;
   const rootFields = new Set(["title", "tasks"]);
   while (index < lines.length) {
@@ -1720,9 +1713,13 @@ function internalPhaseTasks(
       continue;
     }
     tasksCount += 1;
-    sourceFields.push(
-      sourceField(line, "phase", phaseId, field.name, field.value),
-    );
+    sourceFields.push({
+      owner: "phase",
+      ownerId: phaseId,
+      name: field.name,
+      line: line.number,
+      span: line.span,
+    });
     tasksIndentation = line.indentation.length;
     tasksIndex = index;
     formatRoles.set(line.number, { indentation: 0, content: "tasks" });
@@ -1755,7 +1752,6 @@ function internalPhaseTasks(
     );
 
   const tasks: TaskModel[] = [];
-  const sourceFields: WorkflowArtifactSourceField[] = [];
   const seenIds = new Set<string>();
   if (tasksIndex >= 0) {
     while (index < lines.length) {

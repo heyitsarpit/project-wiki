@@ -652,6 +652,94 @@ test("add and remove preserve all members of a workflow brace group byte-for-byt
   assert.equal(remove.content, taskSource);
 });
 
+test("link edits keep brace groups nested in reference arrays", () => {
+  const taskPath = "workflow/tasks/Demo/P1.task";
+  const otherPath = "workflow/tasks/Other/P1.task";
+  const base = fixtureContext();
+  const taskSource = base.sources
+    .get(taskPath)!
+    .replace(
+      "            priority medium\n",
+      "            priority medium\n            blocked_by [@task.Demo.T1, @task.Other.{T1A, T1B}]\n",
+    );
+  const otherSource = `${base.sources.get(otherPath)!}        T1A\n            title First related task\n            status open\n            priority medium\n        T1B\n            title Second related task\n            status open\n            priority medium\n`;
+  const context = fixtureContext(
+    new Map([
+      [taskPath, taskSource],
+      [otherPath, otherSource],
+    ]),
+  );
+
+  const add = proposed(
+    context,
+    request(
+      "blocked-by",
+      { kind: "task", epicId: "Demo", taskId: "T2" },
+      { kind: "task", epicId: "Other", taskId: "T9" },
+    ),
+  );
+  assert.ok(
+    add.content?.includes(
+      "blocked_by [@task.Demo.T1, @task.Other.{T1A, T1B, T9}]\n",
+    ),
+    add.content ?? "No proposal content.",
+  );
+
+  const afterAdd = fixtureContext(
+    new Map(context.sources).set(add.path, add.content!),
+  );
+  const remove = proposed(
+    afterAdd,
+    request(
+      "blocked-by",
+      { kind: "task", epicId: "Demo", taskId: "T2" },
+      { kind: "task", epicId: "Other", taskId: "T9" },
+      "remove",
+    ),
+  );
+  assert.equal(remove.content, taskSource);
+});
+
+test("new grouped references follow later authored references of the same kind", () => {
+  const taskPath = "workflow/tasks/Demo/P1.task";
+  const otherPath = "workflow/tasks/Other/P1.task";
+  const base = fixtureContext();
+  const taskSource = base.sources
+    .get(taskPath)!
+    .replace(
+      "            priority medium\n",
+      "            priority medium\n            blocked_by [@task.Other.{T1A, T1B}, @task.Other.T2]\n",
+    );
+  const otherSource = base.sources
+    .get(otherPath)!
+    .replace(
+      "        T9\n",
+      "        T1A\n            title First related task\n            status open\n            priority medium\n        T1B\n            title Second related task\n            status open\n            priority medium\n        T2\n            title Third related task\n            status open\n            priority medium\n        T9\n",
+    );
+  const context = fixtureContext(
+    new Map([
+      [taskPath, taskSource],
+      [otherPath, otherSource],
+    ]),
+  );
+
+  const add = proposed(
+    context,
+    request(
+      "blocked-by",
+      { kind: "task", epicId: "Demo", taskId: "T2" },
+      { kind: "task", epicId: "Other", taskId: "T9" },
+    ),
+  );
+
+  assert.ok(
+    add.content?.includes(
+      "blocked_by [@task.Other.{T1A, T1B}, @task.Other.T2, @task.Other.T9]\n",
+    ),
+    add.content ?? "No proposal content.",
+  );
+});
+
 test("spec trace edits a fenced Markdown Spec through document analysis", () => {
   const path = "specs/Guideline.md";
   const original = [

@@ -338,26 +338,93 @@ function preserveGroupReferenceValue(
       `Missing source value span for ${field.name} at ${field.line}.`,
     );
   const value = source.slice(field.valueSpan.start, field.valueSpan.end).trim();
-  const open = value.indexOf(".{");
-  const close = open < 0 ? -1 : value.indexOf("}", open + 2);
-  if (open < 0 || close !== value.length - 1) return arrayValue(references);
-  const group = value.slice(0, close + 1);
-  if (!parseReferenceArray(group)) return arrayValue(references);
-  const prefix = group.slice(0, open);
-  const grouped = references.filter((reference) =>
-    reference.startsWith(`${prefix}.`),
+  const wrapped = value.startsWith("[") && value.endsWith("]");
+  const body = wrapped ? value.slice(1, -1) : value;
+  const originalItems: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < body.length; index += 1) {
+    if (body[index] === "{") depth += 1;
+    else if (body[index] === "}") depth -= 1;
+    else if (body[index] === "," && depth === 0) {
+      originalItems.push(body.slice(start, index).trim());
+      start = index + 1;
+    }
+    if (depth < 0) return arrayValue(references);
+  }
+  if (depth !== 0) return arrayValue(references);
+  originalItems.push(body.slice(start).trim());
+
+  const parsedItems = originalItems.map((item) => {
+    const group =
+      /^(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{[^{}]*\}$/.exec(item);
+    const parsed = parseReferenceArray(item);
+    return group && parsed
+      ? {
+          item,
+          groupPrefix: group[1]!,
+          references: parsed.map(({ target }) => target),
+        }
+      : {
+          item,
+          groupPrefix: undefined,
+          references: parseReferenceArray(`[${item}]`)?.map(
+            ({ target }) => target,
+          ) ?? [item],
+        };
+  });
+  if (!parsedItems.some(({ groupPrefix }) => groupPrefix))
+    return arrayValue(references);
+
+  const originalReferences = new Set(
+    parsedItems.flatMap(({ references: itemReferences }) => itemReferences),
   );
-  if (!grouped.length) return arrayValue(references);
-  const memberText = grouped
-    .map((reference) => reference.slice(prefix.length + 1))
-    .join(", ");
-  const replacementGroup = `${prefix}.{${memberText}}`;
-  const remaining = references.filter(
-    (reference) => !reference.startsWith(`${prefix}.`),
-  );
-  return remaining.length
-    ? `[${replacementGroup}, ${remaining.join(", ")}]`
-    : replacementGroup;
+  const consumed = new Set<string>();
+  const items: string[] = [];
+  for (const [index, parsed] of parsedItems.entries()) {
+    if (parsed.groupPrefix) {
+      const surviving = parsed.references.filter((reference) =>
+        references.includes(reference),
+      );
+      const hasLaterSurvivingItem = parsedItems
+        .slice(index + 1)
+        .some((later) =>
+          later.references.some((reference) => references.includes(reference)),
+        );
+      const added = hasLaterSurvivingItem
+        ? []
+        : references.filter(
+            (reference) =>
+              reference.startsWith(`${parsed.groupPrefix}.`) &&
+              !originalReferences.has(reference) &&
+              !consumed.has(reference),
+          );
+      const grouped = [...surviving, ...added];
+      if (grouped.length === 0) continue;
+      items.push(
+        `${parsed.groupPrefix}.{${grouped
+          .map((reference) => reference.slice(parsed.groupPrefix!.length + 1))
+          .join(", ")}}`,
+      );
+      for (const reference of grouped) consumed.add(reference);
+      continue;
+    }
+
+    const reference = parsed.references[0]!;
+    if (references.includes(reference)) {
+      items.push(parsed.item);
+      consumed.add(reference);
+    }
+  }
+
+  for (const reference of references) {
+    if (!consumed.has(reference) && !originalReferences.has(reference))
+      items.push(reference);
+  }
+  if (items.length === 0) return arrayValue(references);
+  if (wrapped) return `[${items.join(", ")}]`;
+  if (items.length === 1) return items[0]!;
+  return arrayValue(items);
 }
 
 function editWorkflowSourceField(
