@@ -28,6 +28,8 @@ export interface RepositoryDiagnostic {
   readonly filePath: string;
   readonly line: number;
   readonly message: string;
+  readonly start?: number;
+  readonly end?: number;
 }
 
 export interface DiscoveredArtifact<T> {
@@ -183,11 +185,13 @@ function toRepositoryDiagnostics(
   filePath: string,
   diagnostics: readonly WorkflowArtifactDiagnostic[],
 ): RepositoryDiagnostic[] {
-  return diagnostics.map(({ code, line, message }) => ({
+  return diagnostics.map(({ code, line, message, start, end }) => ({
     code,
     filePath,
     line,
     message,
+    ...(start === undefined ? {} : { start }),
+    ...(end === undefined ? {} : { end }),
   }));
 }
 
@@ -213,11 +217,13 @@ function discoverSpec(
       line: issue.line,
       message: issue.message,
     })),
-    ...analysis.diagnostics.map(({ code, line, message }) => ({
+    ...analysis.diagnostics.map(({ code, line, message, start, end }) => ({
       code,
       filePath: file.path,
       line,
       message,
+      ...(start === undefined ? {} : { start }),
+      ...(end === undefined ? {} : { end }),
     })),
   ];
   return { path: file.path, model: analysis.model, diagnostics };

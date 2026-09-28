@@ -117,6 +117,8 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
         line: 8,
         code: "UNKNOWN_TASK_FIELD",
         message: "Unrecognized task field: UNKNOWN.",
+        start: 131,
+        end: 156,
       },
       {
         filePath: "workflow/tasks/Example/P1.task",
@@ -178,6 +180,79 @@ test("repository check admits each artifact through one retained codec analysis"
     checked.result.ok,
     true,
     JSON.stringify(checked.result.diagnostics),
+  );
+});
+
+test("repository check diagnostics retain Spec and workflow source spans", async (t) => {
+  const root = await temporaryRepository(t);
+  const validSpec = await readFile(validSpecFixture, "utf8");
+  const specLine = "unexpectedRoot retained source range";
+  const specSource = `${validSpec}${specLine}\n`;
+  const phaseLines = [
+    "phase P1",
+    "    title Foundation",
+    "    tasks",
+    "        T1",
+    "            title Broken admission",
+    "            status open",
+    "            priority high",
+    "            UNKNOWN retained source range",
+    "",
+  ];
+  const phaseSource = phaseLines.join("\n");
+  await writeRepositoryFile(root, "specs/Actor.spec", specSource);
+  await writeRepositoryFile(root, "spec.index", "specs/Actor.spec\n");
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/epic.task",
+    "epic Build\n    title Build\n    status active\n",
+  );
+  await writeRepositoryFile(root, "workflow/tasks/Build/P1.task", phaseSource);
+
+  const result = await checkRepository(root);
+  const specDiagnostic = result.diagnostics.find(
+    ({ code }) => code === "UNKNOWN_TOP_LEVEL",
+  );
+  const phaseDiagnostic = result.diagnostics.find(
+    ({ code }) => code === "UNKNOWN_TASK_FIELD",
+  );
+  assert.ok(specDiagnostic);
+  assert.ok(phaseDiagnostic);
+
+  const specStart = specSource.indexOf(specLine);
+  assert.equal(specDiagnostic.filePath, "specs/Actor.spec");
+  assert.equal(
+    specDiagnostic.line,
+    specSource.slice(0, specStart).split("\n").length,
+  );
+  assert.equal(Reflect.get(specDiagnostic, "start"), specStart);
+  assert.equal(Reflect.get(specDiagnostic, "end"), specStart + specLine.length);
+  assert.equal(
+    specSource.slice(
+      Reflect.get(specDiagnostic, "start") as number,
+      Reflect.get(specDiagnostic, "end") as number,
+    ),
+    specLine,
+  );
+
+  const phaseLine = "            UNKNOWN retained source range";
+  const phaseStart = phaseSource.indexOf(phaseLine);
+  assert.equal(phaseDiagnostic.filePath, "workflow/tasks/Build/P1.task");
+  assert.equal(
+    phaseDiagnostic.line,
+    phaseSource.slice(0, phaseStart).split("\n").length,
+  );
+  assert.equal(Reflect.get(phaseDiagnostic, "start"), phaseStart);
+  assert.equal(
+    Reflect.get(phaseDiagnostic, "end"),
+    phaseStart + phaseLine.length,
+  );
+  assert.equal(
+    phaseSource.slice(
+      Reflect.get(phaseDiagnostic, "start") as number,
+      Reflect.get(phaseDiagnostic, "end") as number,
+    ),
+    phaseLine,
   );
 });
 
@@ -284,6 +359,8 @@ test("checkRepository reports an unresolved artifact graph reference", async (t)
         line: 8,
         code: "UNKNOWN_TASK_FIELD",
         message: "Unrecognized task field: UNKNOWN.",
+        start: 131,
+        end: 156,
       },
       {
         filePath: "workflow/tasks/Example/P1.task",
