@@ -203,14 +203,32 @@ test("plan ID rename previews a path move and updates typed references without t
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@plan.OldPlan.C1]\r\n```\r\n\r\nKeep this suffix.\r\n";
   await writeFixture(root, "notes/trace.md", markdownSource);
 
-  const preview = await renameLogicalId(root, {
-    kind: "plan",
-    oldId: "OldPlan",
-    newId: "NewPlan",
-    dryRun: true,
-  });
+  const layoutParses: string[] = [];
+  const schemaAdmissions: string[] = [];
+  const preview = await renameLogicalId(
+    root,
+    {
+      kind: "plan",
+      oldId: "OldPlan",
+      newId: "NewPlan",
+      dryRun: true,
+    },
+    {
+      onLayoutParse: (kind) => layoutParses.push(kind),
+      onSchemaDecode: (kind) => schemaAdmissions.push(kind),
+    },
+  );
 
   assert.deepEqual(preview.diagnostics, []);
+  assert.deepEqual(layoutParses, [
+    "spec",
+    "plan",
+    "phase-tasks",
+    "epic",
+    "spec",
+    "spec",
+  ]);
+  assert.deepEqual(schemaAdmissions, layoutParses);
   assert.deepEqual(
     preview.preview.map(({ path, action }) => [path, action]),
     [
@@ -221,6 +239,10 @@ test("plan ID rename previews a path move and updates typed references without t
       ["workflow/tasks/Demo/P1.task", "update"],
       ["workflow/tasks/Demo/epic.task", "update"],
     ],
+  );
+  assert.equal(
+    preview.preview.find(({ path }) => path === "notes/trace.md")?.after,
+    markdownSource.replace("@plan.OldPlan.C1", "@plan.NewPlan.C1"),
   );
   assert.equal(
     await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),

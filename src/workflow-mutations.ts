@@ -1,8 +1,12 @@
 import { lstat, readFile, readdir, rmdir } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 
-import { analyzeSpecArtifact } from "./formatter.js";
-import { parseDocument, validateDocument } from "./document.js";
+import {
+  analyzeSpecArtifact,
+  analyzeSpecDocument,
+  type SpecArtifactCodecObserver,
+} from "./formatter.js";
+import { parseDocument } from "./document.js";
 import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { validateRepository } from "./repository-graph.js";
 import { applySourceEdits, sourceLineSpan } from "./source-edits.js";
@@ -336,6 +340,7 @@ function specPlanReferenceLines(
 async function markdownSpecModels(
   rootDirectory: string,
   sourceSnapshot?: RepositorySourceSnapshot,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<
   {
     readonly path: string;
@@ -352,8 +357,7 @@ async function markdownSpecModels(
       ? sourceSnapshot.contents.get(file.path)!
       : await readFile(file.absolutePath, "utf8");
     if (!/^```spec[ \t]*$/m.test(source)) continue;
-    const document = parseDocument(source, "markdown");
-    const parsed = validateDocument(document);
+    const parsed = analyzeMarkdownSpec(source, file.path, observer);
     const diagnostics = parsed.diagnostics.filter(
       ({ severity }) => severity === "error",
     );
@@ -370,6 +374,27 @@ async function markdownSpecModels(
     results.push({ path: file.path, source, model: parsed.model });
   }
   return results;
+}
+
+function analyzeMarkdownSpec(
+  source: string,
+  filePath: string,
+  observer?: MutationArtifactCodecObserver,
+) {
+  const document = parseDocument(
+    source,
+    "markdown",
+    observer?.onLayoutParse
+      ? () => observer.onLayoutParse?.("spec")
+      : undefined,
+  );
+  const specObserver: SpecArtifactCodecObserver = {
+    filePath,
+    ...(observer?.onSchemaDecode
+      ? { onSchemaDecode: () => observer.onSchemaDecode?.("spec") }
+      : {}),
+  };
+  return analyzeSpecDocument(document, specObserver);
 }
 
 function taskAddress(epicId: string, taskId: string): string {
@@ -717,8 +742,7 @@ function replaceProposedArtifacts(
       continue;
     }
     if (change.content === null) continue;
-    const document = parseDocument(change.content, "markdown");
-    const parsed = validateDocument(document);
+    const parsed = analyzeMarkdownSpec(change.content, artifact.path, observer);
     specs.push({
       path: artifact.path,
       model: parsed.model,
@@ -819,7 +843,11 @@ async function renamePlanId(
   const oldReference = `@plan.${request.oldId}`;
   const newReference = `@plan.${request.newId}`;
   const referenceLines = planReferenceLineNumbers(discovery, request.oldId);
-  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  const markdownSpecs = await markdownSpecModels(
+    rootDirectory,
+    undefined,
+    observer,
+  );
   for (const document of markdownSpecs) {
     const lines = specPlanReferenceLines(document.model, request.oldId);
     if (lines.size > 0) referenceLines.set(document.path, lines);
@@ -948,7 +976,11 @@ async function renamePlanObjectId(
     request.planId,
     request.oldId,
   );
-  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  const markdownSpecs = await markdownSpecModels(
+    rootDirectory,
+    undefined,
+    observer,
+  );
   for (const document of markdownSpecs) {
     const lines = specPlanReferenceLines(
       document.model,
@@ -1229,7 +1261,11 @@ async function renameEpicId(
       ),
     );
   }
-  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  const markdownSpecs = await markdownSpecModels(
+    rootDirectory,
+    undefined,
+    observer,
+  );
   for (const document of markdownSpecs) {
     const lines = specTaskReferenceLines(document.model, request.oldId);
     if (lines.size === 0) continue;
@@ -1580,7 +1616,11 @@ async function renameLogicalIdUnlocked(
     );
   }
 
-  const markdownSpecs = await markdownSpecModels(rootDirectory);
+  const markdownSpecs = await markdownSpecModels(
+    rootDirectory,
+    undefined,
+    observer,
+  );
   for (const document of markdownSpecs) {
     const lines = specTaskReferenceLines(
       document.model,
