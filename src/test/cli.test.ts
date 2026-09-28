@@ -629,6 +629,7 @@ test("Markdown CLI preserves the outer document on preview, check, and write", a
   );
   const preview = invoke("format", input);
   assert.equal(preview.status, 0, preview.stderr);
+  assert.match(preview.stdout, /RK1  retry behavior remains explicitly unresolved/);
   assert.equal(preview.stdout, expected);
   assert.equal(invoke("format", "--check", input).status, 1);
   assert.equal(

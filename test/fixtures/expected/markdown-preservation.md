@@ -14,7 +14,7 @@ requirements
         must    preserve these words exactly with no auto wrapping
 
 open
-    RK1 retry behavior remains explicitly unresolved
+    RK1  retry behavior remains explicitly unresolved
 
 model
     Result =

@@ -37,6 +37,7 @@ test("Markdown preserves surrounding CRLF bytes and formats only its Spec fence"
     ),
   );
   assert.equal(formatted, expected);
+  assert.ok(formatted.includes("RK1  retry behavior remains explicitly unresolved\n"));
   assert.equal(document.prefix, expectedDocument.prefix.replace(/\n/g, "\r\n"));
   assert.equal(document.suffix, expectedDocument.suffix.replace(/\n/g, "\r\n"));
   assert.ok(formatted.includes("before fence punctuation: a:b -> c?\r\n\r\n"));
