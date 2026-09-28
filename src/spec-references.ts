@@ -242,7 +242,10 @@ export function parseReferenceArrayPrefix(
 
 export function containsUnqualifiedStableId(value: string): boolean {
   const withoutQualifiedTargets = value
-    .replace(/@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}/g, " ")
+    .replace(
+      /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}/g,
+      (group) => (parseReferenceArray(group) ? " " : group),
+    )
     .replace(
       /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)?/g,
       " ",

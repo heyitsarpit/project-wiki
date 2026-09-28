@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
 
+import { checkRepository } from "../repository-check.js";
 import { renameLogicalId } from "../workflow-mutations.js";
 
 const previousStateHome = process.env.XDG_STATE_HOME;
@@ -318,6 +319,130 @@ test("plan object ID rename preserves object kinds and updates every typed refer
       .replace("@plan.OldPlan.C1", "@plan.OldPlan.C9")
       .replace("@plan.OldPlan.Q1", "@plan.OldPlan.Q9"),
   );
+});
+
+test("plan object rename previews and rewrites one grouped member while preserving arrays and prose", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-t1k-plan-object-group-rename-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  await writeFixture(
+    root,
+    "workflow/plans/Roadmap.plan",
+    "plan Roadmap\n    title Roadmap\n    goal\n        Preserve grouped provenance.\n    decisions\n        D1 First decision.\n    constraints\n        C1 Stable constraint.\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phaseSource =
+    "phase P1\n    title Build\n    tasks\n        T1\n            title Mentions @plan.Roadmap.D1 as prose.\n            status open\n            priority high\n            derives_from @plan.Roadmap.{D1,C1}\n        T2\n            title Direct array reference\n            status open\n            priority medium\n            derives_from [@plan.Roadmap.D1, @plan.Roadmap.C1]\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+  await writeFixture(root, "spec.index", "");
+  assert.equal((await checkRepository(root)).ok, true);
+
+  const preview = await renameLogicalId(root, {
+    kind: "plan-object",
+    planId: "Roadmap",
+    oldId: "D1",
+    newId: "D9",
+    dryRun: true,
+  });
+
+  const expectedPhase = phaseSource
+    .replace("@plan.Roadmap.{D1,C1}", "@plan.Roadmap.{D9,C1}")
+    .replace(
+      "[@plan.Roadmap.D1, @plan.Roadmap.C1]",
+      "[@plan.Roadmap.D9, @plan.Roadmap.C1]",
+    );
+  assert.deepEqual(preview.diagnostics, []);
+  assert.equal(preview.written, false);
+  assert.equal(
+    preview.preview.find(({ path }) => path === "workflow/tasks/Demo/P1.task")
+      ?.after,
+    expectedPhase,
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseSource,
+  );
+
+  const result = await renameLogicalId(root, {
+    kind: "plan-object",
+    planId: "Roadmap",
+    oldId: "D1",
+    newId: "D9",
+  });
+
+  assert.equal(result.written, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    expectedPhase,
+  );
+  assert.match(expectedPhase, /title Mentions @plan\.Roadmap\.D1 as prose\./);
+  assert.equal((await checkRepository(root)).ok, true);
+});
+
+test("task rename previews and rewrites one grouped blocker while preserving arrays and prose", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t1k-task-group-rename-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  const phaseSource =
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First blocker\n            status open\n            priority high\n        T2\n            title Second blocker\n            status open\n            priority medium\n        T3\n            title Mentions @task.Demo.T1 as prose.\n            status open\n            priority high\n            blocked_by @task.Demo.{T1,T2}\n        T4\n            title Direct array blocker\n            status open\n            priority low\n            blocked_by [@task.Demo.T1, @task.Demo.T2]\n";
+  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
+  await writeFixture(root, "spec.index", "");
+  assert.equal((await checkRepository(root)).ok, true);
+
+  const preview = await renameLogicalId(root, {
+    kind: "task",
+    epicId: "Demo",
+    oldId: "T1",
+    newId: "T10",
+    dryRun: true,
+  });
+
+  const expectedPhase = phaseSource
+    .replace("        T1\n", "        T10\n")
+    .replace("@task.Demo.{T1,T2}", "@task.Demo.{T10,T2}")
+    .replace(
+      "[@task.Demo.T1, @task.Demo.T2]",
+      "[@task.Demo.T10, @task.Demo.T2]",
+    );
+  assert.deepEqual(preview.diagnostics, []);
+  assert.equal(preview.written, false);
+  assert.equal(
+    preview.preview.find(({ path }) => path === "workflow/tasks/Demo/P1.task")
+      ?.after,
+    expectedPhase,
+  );
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    phaseSource,
+  );
+
+  const result = await renameLogicalId(root, {
+    kind: "task",
+    epicId: "Demo",
+    oldId: "T1",
+    newId: "T10",
+  });
+
+  assert.equal(result.written, true);
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(
+    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    expectedPhase,
+  );
+  assert.match(expectedPhase, /title Mentions @task\.Demo\.T1 as prose\./);
+  assert.equal((await checkRepository(root)).ok, true);
 });
 
 test("Plan and object dry runs preview edits while preserving source bytes", async (t) => {

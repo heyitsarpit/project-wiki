@@ -133,12 +133,30 @@ function replaceReferencesOnLines(
     `${escapeRegExp(oldReference)}(?=$|[\\s,\\].])`,
     "g",
   );
+  const lastDot = oldReference.lastIndexOf(".");
+  const groupPrefix = oldReference.slice(0, lastDot + 1);
+  const oldMember = oldReference.slice(lastDot + 1);
+  const newMember = newReference.slice(newReference.lastIndexOf(".") + 1);
+  const group = new RegExp(`${escapeRegExp(groupPrefix)}\\{([^{}]*)\\}`, "g");
+  const groupMember = new RegExp(
+    `(^|,)([\\t ]*)${escapeRegExp(oldMember)}(?=[\\t ]*(?:,|$))`,
+    "g",
+  );
   const edits = [...lineNumbers].flatMap((lineNumber) => {
     const span = sourceLineSpan(source, lineNumber);
     if (!span)
       throw new Error(`Cannot edit missing source line ${lineNumber}.`);
     const line = source.slice(span.start, span.end);
-    const replacement = line.replace(reference, newReference);
+    const replacement = line
+      .replace(reference, newReference)
+      .replace(group, (_group, members: string) => {
+        const updatedMembers = members.replace(
+          groupMember,
+          (_member, separator: string, spacing: string) =>
+            `${separator}${spacing}${newMember}`,
+        );
+        return `${groupPrefix}{${updatedMembers}}`;
+      });
     return replacement === line ? [] : [{ ...span, replacement }];
   });
   return applySourceEdits(source, edits);

@@ -77,6 +77,24 @@ test("qualified local references must resolve", async () => {
   );
 });
 
+test("malformed grouped references in prose-allowed fields are rejected", async () => {
+  const source = await canonicalSource();
+  const malformed = source.replace(
+    "enforced_by  [@I1, @I2, @I3], execute steps 1-3",
+    "enforced_by  @spec.TransactionExecution.{I1,}, execute steps 1-3",
+  );
+  assert.notEqual(malformed, source);
+
+  const result = validateSpec(parseLayout(malformed));
+
+  assert.ok(
+    result.diagnostics.some(
+      (diagnostic) => diagnostic.code === "UNQUALIFIED_REFERENCE",
+    ),
+    "a malformed qualified brace group must not hide its unqualified stable ID",
+  );
+});
+
 test("bare same-file references validate and retain their stable IDs", async () => {
   const source = (await canonicalSource()).replaceAll(
     "@spec.TransactionExecution.",
