@@ -5,28 +5,74 @@ import type { AstNode, LangiumDocument } from "langium";
 import { AbstractSemanticTokenProvider } from "langium/lsp";
 import type {
   DefinitionProvider,
+  HoverProvider,
   LangiumServices,
   SemanticTokenAcceptor,
   SemanticTokenProvider,
 } from "langium/lsp";
 import {
   LocationLink,
+  MarkupKind,
   Range,
   type DefinitionParams,
+  type Hover,
+  type HoverParams,
 } from "vscode-languageserver";
 
+import {
+  workflowDocumentAnalysisService,
+  type DocumentAnalysis,
+} from "./document-analysis.js";
 import { resolveWorkflowDefinition } from "./definition.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
 import {
   workflowSpecIndexDocumentNotification,
   type WorkflowSpecIndexDocumentUpdate,
 } from "./spec-index-notification.js";
-import { workflowSemanticTokenSpans } from "./semantic-tokens.js";
 import { repositoryDocumentContext } from "./workspace-path.js";
 
 type SemanticCancellationToken = NonNullable<
   Parameters<SemanticTokenProvider["semanticHighlight"]>[2]
 >;
+
+async function analysisForDocument(
+  services: LangiumServices,
+  document: LangiumDocument,
+): Promise<DocumentAnalysis | undefined> {
+  const context = await repositoryDocumentContext(
+    services,
+    document.uri,
+  );
+  if (!context) return undefined;
+  return workflowDocumentAnalysisService(services.shared).analyze({
+    uri: document.uri.toString(),
+    path: context.path,
+    version: document.textDocument.version,
+    source: document.textDocument.getText(),
+  });
+}
+
+export class WorkflowHoverProvider implements HoverProvider {
+  constructor(private readonly services: LangiumServices) {}
+
+  async getHoverContent(
+    document: LangiumDocument,
+    params: HoverParams,
+  ): Promise<Hover | undefined> {
+    const analysis = await analysisForDocument(this.services, document);
+    const symbol = analysis?.hoverAt(params.position);
+    if (!symbol) return undefined;
+    return {
+      contents: { kind: MarkupKind.PlainText, value: symbol.value },
+      range: Range.create(
+        symbol.range.start.line,
+        symbol.range.start.character,
+        symbol.range.end.line,
+        symbol.range.end.character,
+      ),
+    };
+  }
+}
 
 export class WorkflowDefinitionProvider implements DefinitionProvider {
   private readonly repositoryIndex: WorkflowRepositoryIndex;
@@ -93,14 +139,10 @@ export class WorkflowSemanticTokenProvider extends AbstractSemanticTokenProvider
     acceptor: SemanticTokenAcceptor,
     _cancelToken?: SemanticCancellationToken,
   ): Promise<void> {
-    const context = await repositoryDocumentContext(
-      this.services,
-      document.uri,
-    );
-    if (!context) return;
+    const analysis = await analysisForDocument(this.services, document);
+    if (!analysis) return;
 
-    const source = document.textDocument.getText();
-    for (const token of workflowSemanticTokenSpans(source, context.path)) {
+    for (const token of analysis.semanticTokens) {
       acceptor({
         line: token.line,
         char: token.character,
