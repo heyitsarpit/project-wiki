@@ -80,6 +80,13 @@ async function readRun(path, label) {
   ) {
     throw new Error(`${label} benchmark has no valid fixture dataset SHA-256.`);
   }
+  if (typeof run.revision !== "string" || !/^[a-f0-9]{40}$/.test(run.revision)) {
+    throw new Error(`${label} benchmark has no valid source revision.`);
+  }
+  const cliEntryHash = run.cli?.sha256;
+  if (typeof cliEntryHash !== "string" || !/^[a-f0-9]{64}$/.test(cliEntryHash)) {
+    throw new Error(`${label} benchmark has no valid CLI entry SHA-256.`);
+  }
 
   const declaredRepetitions = run.parameters?.repetitions;
   const declaredWarmups = run.parameters?.warmups;
@@ -93,7 +100,14 @@ async function readRun(path, label) {
     throw new Error(`${label} benchmark has no route cases.`);
   }
 
-  return { fixtureHash, declaredRepetitions, declaredWarmups, cases: run.cases };
+  return {
+    fixtureHash,
+    revision: run.revision,
+    cliEntryHash,
+    declaredRepetitions,
+    declaredWarmups,
+    cases: run.cases,
+  };
 }
 
 function validateCases(run, label, requestedRepetitions) {
@@ -202,7 +216,7 @@ function csvCell(value) {
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 
-function renderReport(rows, fixtureHash, requestedRepetitions) {
+function renderReport(rows, beforeRun, afterRun, requestedRepetitions) {
   const headers = [
     "route_id",
     "family",
@@ -236,7 +250,11 @@ function renderReport(rows, fixtureHash, requestedRepetitions) {
   const markdown = [
     "# Workflow CLI benchmark comparison",
     "",
-    `- Fixture dataset SHA-256: \`${fixtureHash}\``,
+    `- Fixture dataset SHA-256: \`${beforeRun.fixtureHash}\``,
+    `- Source revision before: \`${beforeRun.revision}\``,
+    `- Source revision after: \`${afterRun.revision}\``,
+    `- CLI entry SHA-256 before / after: \`${beforeRun.cliEntryHash}\` / \`${afterRun.cliEntryHash}\``,
+    "- The CLI entry hash covers only the entry module; source revisions identify the source snapshots used for each build.",
     `- Requested measured repetitions per route: ${requestedRepetitions}`,
     "- Medians use all successful measured `elapsedMs` samples; warmups are excluded.",
     "- Delta is after minus before; percent change is delta divided by before. Negative values mean lower elapsed time after the change.",
@@ -302,7 +320,8 @@ async function main() {
   });
   const { csv, markdown } = renderReport(
     rows,
-    beforeRun.fixtureHash,
+    beforeRun,
+    afterRun,
     options.repetitions,
   );
   await mkdir(options.outputDir, { recursive: true });
