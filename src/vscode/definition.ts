@@ -109,6 +109,27 @@ function targetCandidate(
     : undefined;
 }
 
+function localDeclaration(
+  analysis: DocumentAnalysis,
+  reference: QualifiedReference,
+) {
+  const artifactKind =
+    analysis.artifactKind === "epic" || analysis.artifactKind === "phase-tasks"
+      ? "task"
+      : analysis.artifactKind;
+  if (reference.artifactKind !== artifactKind || !reference.objectId)
+    return undefined;
+
+  return unique(
+    analysis.declarations.filter(
+      (declaration) =>
+        declaration.id === reference.objectId &&
+        (reference.artifactKind !== "spec" ||
+          declaration.kind === reference.specObjectKind),
+    ),
+  );
+}
+
 /**
  * Resolve a reference selected from a codec-owned analysis against T2E's checked view.
  * The target range is projected from the same codec analysis used by discovery.
@@ -139,6 +160,9 @@ export async function resolveWorkflowDefinitionFromAnalysis(
     const checkedOriginSource = checkedData.sourceSnapshot.contents.get(
       analysis.path,
     );
+    // A bare target is only current when its source document belongs to this checked view.
+    if (sourceReference.scope === "local" && checkedOriginSource === undefined)
+      return undefined;
     if (
       checkedOriginSource !== undefined &&
       checkedOriginSource !== analysis.source
@@ -153,26 +177,42 @@ export async function resolveWorkflowDefinitionFromAnalysis(
     ) {
       return undefined;
     }
-    const candidate = targetCandidate(
-      sourceReference.target,
-      checkedData.discovery,
-      checkedData.specIndex.status === "valid",
-    );
+    const localTarget =
+      sourceReference.scope === "local"
+        ? localDeclaration(analysis, sourceReference.target)
+        : undefined;
+    const candidate =
+      sourceReference.scope === "local"
+        ? localTarget
+          ? {
+              path: analysis.path,
+              id: localTarget.id,
+              line: localTarget.sourceLine,
+            }
+          : undefined
+        : targetCandidate(
+            sourceReference.target,
+            checkedData.discovery,
+            checkedData.specIndex.status === "valid",
+          );
     if (!candidate) return undefined;
 
-    const source = checkedData.sourceSnapshot.contents.get(candidate.path);
-    if (source === undefined) return undefined;
-    const targetUri = pathToFileURL(resolve(root, candidate.path)).toString();
-    const targetAnalysis = analysisService.analyze({
-      uri: targetUri,
-      path: candidate.path,
-      version: versionForPath(candidate.path),
-      source,
-    });
-    const declaration = targetAnalysis.declarations.find(
-      (symbol) =>
-        symbol.id === candidate.id && symbol.sourceLine === candidate.line,
-    );
+    let declaration = localTarget;
+    if (sourceReference.scope === "qualified") {
+      const source = checkedData.sourceSnapshot.contents.get(candidate.path);
+      if (source === undefined) return undefined;
+      const targetUri = pathToFileURL(resolve(root, candidate.path)).toString();
+      const targetAnalysis = analysisService.analyze({
+        uri: targetUri,
+        path: candidate.path,
+        version: versionForPath(candidate.path),
+        source,
+      });
+      declaration = targetAnalysis.declarations.find(
+        (symbol) =>
+          symbol.id === candidate.id && symbol.sourceLine === candidate.line,
+      );
+    }
     if (!declaration) return undefined;
 
     return {

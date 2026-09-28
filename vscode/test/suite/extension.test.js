@@ -130,4 +130,241 @@ suite("Workflow language support", () => {
       "the running server receives the still-open unsaved index after restart",
     );
   });
+
+  test("navigates local references from their shared analysis and exact targets", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(
+      extension,
+      "extension is installed in the Extension Development Host",
+    );
+    await extension.activate();
+
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace, "fixture repository is the active workspace");
+    const root = workspace.uri;
+    const taskUri = vscode.Uri.joinPath(
+      root,
+      "workflow/tasks/RebuildWorkflow/P9.task",
+    );
+    const planUri = vscode.Uri.joinPath(
+      root,
+      "workflow/plans/NavigationPlan.plan",
+    );
+    const specUri = vscode.Uri.joinPath(root, "specs/m/LocalNavigation.spec");
+    const specDirectoryUri = vscode.Uri.joinPath(root, "specs/m");
+    const indexUri = vscode.Uri.joinPath(root, "spec.index");
+    const originalIndex = await vscode.workspace.fs.readFile(indexUri);
+    const indexDocument = await vscode.workspace.openTextDocument(indexUri);
+    const originalIndexBuffer = indexDocument.getText();
+    const taskSource = [
+      "phase P9",
+      "    title Local navigation",
+      "    tasks",
+      "        T1",
+      "            title Local target",
+      "            status open",
+      "            priority low",
+      "        T2",
+      "            title Reference source",
+      "            status open",
+      "            priority low",
+      "            parent [@T1]",
+      "            blocked_by [@T1A, @task.RebuildWorkflow.T1]",
+      "            derives_from [@plan.NavigationPlan.D2]",
+      "",
+    ].join("\n");
+    const planSource = [
+      "plan NavigationPlan",
+      "    title Navigation target",
+      "    status active",
+      "    goal",
+      "        Provide an exact declaration target.",
+      "    decisions",
+      "        D2  Retain exact identifier ranges",
+      "",
+    ].join("\n");
+    const specSource = [
+      "spec LocalNavigation",
+      "status proposed",
+      "basis inferred",
+      "location tests",
+      "requirements",
+      "    R1 First requirement",
+      "        source first evidence",
+      "        must preserve the first behavior",
+      "    R2 Second requirement",
+      "        source second evidence",
+      "        must supersede the first requirement",
+      "        supersedes [@R1]",
+      "",
+    ].join("\n");
+
+    try {
+      await vscode.workspace.fs.createDirectory(specDirectoryUri);
+      await vscode.workspace.fs.writeFile(
+        taskUri,
+        new TextEncoder().encode(taskSource),
+      );
+      await vscode.workspace.fs.writeFile(
+        planUri,
+        new TextEncoder().encode(planSource),
+      );
+      await vscode.workspace.fs.writeFile(
+        specUri,
+        new TextEncoder().encode(specSource),
+      );
+      const indexedPaths = [
+        ...new TextDecoder()
+          .decode(originalIndex)
+          .split(/\r?\n/)
+          .filter(Boolean),
+        "specs/m/LocalNavigation.spec",
+      ].sort();
+      const updatedIndex = `${indexedPaths.join("\n")}\n`;
+      await vscode.workspace.fs.writeFile(
+        indexUri,
+        new TextEncoder().encode(updatedIndex),
+      );
+      const indexEdit = new vscode.WorkspaceEdit();
+      indexEdit.replace(
+        indexUri,
+        new vscode.Range(
+          new vscode.Position(0, 0),
+          indexDocument.lineAt(indexDocument.lineCount - 1)
+            .rangeIncludingLineBreak.end,
+        ),
+        updatedIndex,
+      );
+      assert.equal(await vscode.workspace.applyEdit(indexEdit), true);
+
+      const taskDocument = await vscode.workspace.openTextDocument(taskUri);
+      const specDocument = await vscode.workspace.openTextDocument(specUri);
+      await vscode.window.showTextDocument(taskDocument);
+
+      const positionFor = (document, lineText, reference, offset = 0) => {
+        const lines = document.getText().split(/\r?\n/);
+        const line = lines.findIndex((value) => value.includes(lineText));
+        assert.ok(line >= 0, `expected source line containing ${lineText}`);
+        const character = lines[line].indexOf(reference);
+        assert.ok(character >= 0, `expected reference ${reference}`);
+        return new vscode.Position(line, character + offset);
+      };
+      const assertDefinition = async (
+        document,
+        lineText,
+        reference,
+        offset,
+        targetUri,
+        targetLine,
+        startCharacter,
+        endCharacter,
+      ) => {
+        let definitions;
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          definitions = await vscode.commands.executeCommand(
+            "vscode.executeDefinitionProvider",
+            document.uri,
+            positionFor(document, lineText, reference, offset),
+          );
+          if (Array.isArray(definitions) && definitions.length === 1) break;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        assert.ok(Array.isArray(definitions) && definitions.length === 1);
+        const definition = definitions[0];
+        const actualUri =
+          "targetUri" in definition ? definition.targetUri : definition.uri;
+        const actualRange =
+          "targetSelectionRange" in definition
+            ? definition.targetSelectionRange
+            : definition.range;
+        assert.equal(actualUri, targetUri.toString());
+        assert.equal(actualRange.start.line, targetLine);
+        assert.equal(actualRange.start.character, startCharacter);
+        assert.equal(actualRange.end.line, targetLine);
+        assert.equal(actualRange.end.character, endCharacter);
+      };
+
+      for (let offset = 0; offset < "@T1".length; offset += 1) {
+        await assertDefinition(
+          taskDocument,
+          "parent [@T1]",
+          "@T1",
+          offset,
+          taskUri,
+          3,
+          8,
+          10,
+        );
+      }
+      await assertDefinition(
+        taskDocument,
+        "blocked_by [@T1A",
+        "@task.RebuildWorkflow.T1",
+        0,
+        taskUri,
+        3,
+        8,
+        10,
+      );
+      const unresolvedLocal = await vscode.commands.executeCommand(
+        "vscode.executeDefinitionProvider",
+        taskDocument.uri,
+        positionFor(taskDocument, "blocked_by [@T1A", "@T1A"),
+      );
+      assert.ok(
+        !unresolvedLocal || unresolvedLocal.length === 0,
+        "bare @T1A must not jump to the declaration in P1.task",
+      );
+
+      const planReference = "@plan.NavigationPlan.D2";
+      for (let offset = 0; offset < planReference.length; offset += 1) {
+        await assertDefinition(
+          taskDocument,
+          "derives_from",
+          planReference,
+          offset,
+          planUri,
+          6,
+          8,
+          10,
+        );
+      }
+      for (let offset = 0; offset < "@R1".length; offset += 1) {
+        await assertDefinition(
+          specDocument,
+          "supersedes [@R1]",
+          "@R1",
+          offset,
+          specUri,
+          5,
+          4,
+          6,
+        );
+      }
+    } finally {
+      await Promise.allSettled([
+        vscode.workspace.fs.delete(taskUri, { useTrash: false }),
+        vscode.workspace.fs.delete(planUri, { useTrash: false }),
+        vscode.workspace.fs.delete(specUri, { useTrash: false }),
+      ]);
+      await vscode.workspace.fs.writeFile(indexUri, originalIndex);
+      const restoreIndexEdit = new vscode.WorkspaceEdit();
+      restoreIndexEdit.replace(
+        indexUri,
+        new vscode.Range(
+          new vscode.Position(0, 0),
+          indexDocument.lineAt(indexDocument.lineCount - 1)
+            .rangeIncludingLineBreak.end,
+        ),
+        originalIndexBuffer,
+      );
+      await vscode.workspace.applyEdit(restoreIndexEdit);
+      await vscode.workspace.fs.delete(specDirectoryUri, {
+        recursive: true,
+        useTrash: false,
+      });
+    }
+  });
 });

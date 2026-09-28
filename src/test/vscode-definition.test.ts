@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 
 import { checkRepositoryWithDiscovery } from "../checked-repository.js";
@@ -259,4 +259,248 @@ test("CRLF target definitions keep the codec declaration range", async (t) => {
     originStartCharacter: reference.range.start.character,
     originEndCharacter: reference.range.end.character,
   });
+});
+
+test("bare references resolve only to declarations in the source analysis", async (t) => {
+  const root = await fixtureRepository(t);
+  const taskPath = "workflow/tasks/RebuildWorkflow/P9.task";
+  const taskSource = [
+    "phase P9",
+    "    title Local navigation",
+    "    tasks",
+    "        T1",
+    "            title Local target",
+    "            status open",
+    "            priority low",
+    "        T2",
+    "            title Reference source",
+    "            status open",
+    "            priority low",
+    "            parent [@T1]",
+    "            blocked_by [@T1A, @task.RebuildWorkflow.T1]",
+    "            derives_from [@plan.NavigationPlan.D2]",
+    "",
+  ].join("\n");
+  const planPath = "workflow/plans/NavigationPlan.plan";
+  const planSource = [
+    "plan NavigationPlan",
+    "    title Navigation target",
+    "    status active",
+    "    goal",
+    "        Provide a declaration target.",
+    "    decisions",
+    "        D2  Retain exact target ranges",
+    "",
+  ].join("\n");
+  await mkdir(join(root, "workflow/tasks/RebuildWorkflow"), {
+    recursive: true,
+  });
+  await writeFile(join(root, taskPath), taskSource, "utf8");
+  await writeFile(join(root, planPath), planSource, "utf8");
+
+  const checked = await checkRepositoryWithDiscovery(root);
+  const service = new WorkflowDocumentAnalysisService();
+  const analysis = service.analyze({
+    uri: pathToFileURL(join(root, taskPath)).toString(),
+    path: taskPath,
+    version: 1,
+    source: taskSource,
+  });
+  const reference = (value: string) => {
+    const result = analysis.references.find((item) => item.value === value);
+    assert.ok(result, `expected the codec to admit ${value}`);
+    return result;
+  };
+
+  const localTask = reference("@T1");
+  for (
+    let offset = 0;
+    offset < localTask.range.end.character - localTask.range.start.character;
+    offset += 1
+  ) {
+    const target = await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      {
+        line: localTask.range.start.line,
+        character: localTask.range.start.character + offset,
+      },
+      checked,
+      service,
+    );
+    assert.deepEqual(target, {
+      path: taskPath,
+      line: 4,
+      startCharacter: 8,
+      endCharacter: 10,
+      originLine: 12,
+      originStartCharacter: localTask.range.start.character,
+      originEndCharacter: localTask.range.end.character,
+    });
+  }
+
+  const qualifiedSameFile = reference("@task.RebuildWorkflow.T1");
+  for (
+    let offset = 0;
+    offset <
+    qualifiedSameFile.range.end.character -
+      qualifiedSameFile.range.start.character;
+    offset += 1
+  ) {
+    const target = await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      {
+        line: qualifiedSameFile.range.start.line,
+        character: qualifiedSameFile.range.start.character + offset,
+      },
+      checked,
+      service,
+    );
+    assert.deepEqual(
+      {
+        path: target?.path,
+        line: target?.line,
+        startCharacter: target?.startCharacter,
+        endCharacter: target?.endCharacter,
+      },
+      { path: taskPath, line: 4, startCharacter: 8, endCharacter: 10 },
+    );
+  }
+
+  const missingLocal = reference("@T1A");
+  assert.equal(
+    await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      missingLocal.range.start,
+      checked,
+      service,
+    ),
+    undefined,
+    "a task with this ID in another phase must not satisfy a bare local reference",
+  );
+
+  const staleSource = taskSource.replace("Local target", "Stale target");
+  const staleAnalysis = service.analyze({
+    uri: pathToFileURL(join(root, taskPath)).toString(),
+    path: taskPath,
+    version: 2,
+    source: staleSource,
+  });
+  const staleReference = staleAnalysis.references.find(
+    (item) => item.value === "@T1",
+  );
+  assert.ok(staleReference);
+  assert.equal(
+    await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      staleAnalysis,
+      staleReference.range.start,
+      checked,
+      service,
+    ),
+    undefined,
+    "local navigation must reject source text that differs from its checked snapshot",
+  );
+
+  const crossFilePlan = reference("@plan.NavigationPlan.D2");
+  for (
+    let offset = 0;
+    offset <
+    crossFilePlan.range.end.character - crossFilePlan.range.start.character;
+    offset += 1
+  ) {
+    const target = await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      {
+        line: crossFilePlan.range.start.line,
+        character: crossFilePlan.range.start.character + offset,
+      },
+      checked,
+      service,
+    );
+    assert.deepEqual(
+      {
+        path: target?.path,
+        line: target?.line,
+        startCharacter: target?.startCharacter,
+        endCharacter: target?.endCharacter,
+        originLine: target?.originLine,
+        originStartCharacter: target?.originStartCharacter,
+        originEndCharacter: target?.originEndCharacter,
+      },
+      {
+        path: planPath,
+        line: 7,
+        startCharacter: 8,
+        endCharacter: 10,
+        originLine: 14,
+        originStartCharacter: crossFilePlan.range.start.character,
+        originEndCharacter: crossFilePlan.range.end.character,
+      },
+    );
+  }
+});
+
+test("bare @R1 navigates to the exact local spec declaration range", async (t) => {
+  const root = await fixtureRepository(t);
+  const specPath = "specs/a/Shared.spec";
+  const source = [
+    "spec AlphaSpec",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "requirements",
+    "    R1 First requirement",
+    "        source first evidence",
+    "        must retain the first behavior",
+    "    R2 Second requirement",
+    "        source second evidence",
+    "        must supersede the first requirement",
+    "        supersedes [@R1]",
+    "",
+  ].join("\n");
+  await writeFile(join(root, specPath), source, "utf8");
+
+  const checked = await checkRepositoryWithDiscovery(root);
+  const service = new WorkflowDocumentAnalysisService();
+  const analysis = service.analyze({
+    uri: pathToFileURL(join(root, specPath)).toString(),
+    path: specPath,
+    version: 1,
+    source,
+  });
+  const localReference = analysis.references.find(
+    (reference) => reference.value === "@R1",
+  );
+  assert.ok(localReference, "expected the codec to admit bare @R1");
+
+  for (
+    let offset = 0;
+    offset <
+    localReference.range.end.character - localReference.range.start.character;
+    offset += 1
+  ) {
+    const target = await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      {
+        line: localReference.range.start.line,
+        character: localReference.range.start.character + offset,
+      },
+      checked,
+      service,
+    );
+    assert.deepEqual(target, {
+      path: specPath,
+      line: 6,
+      startCharacter: 4,
+      endCharacter: 6,
+      originLine: 12,
+      originStartCharacter: localReference.range.start.character,
+      originEndCharacter: localReference.range.end.character,
+    });
+  }
 });
