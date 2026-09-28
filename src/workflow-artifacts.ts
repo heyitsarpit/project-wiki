@@ -766,11 +766,13 @@ function markBlockRoles(
 interface InternalArtifactResult<T> {
   readonly result: WorkflowArtifactResult<T>;
   readonly formatRoles: ReadonlyMap<number, FormatRole>;
+  readonly layout: ParsedLayout;
 }
 
 function internalEpicTask(
   source: string,
   filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
 ): InternalArtifactResult<EpicModel> {
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
@@ -994,7 +996,12 @@ function internalEpicTask(
     blockedBy,
     derivesFrom,
   };
-  const admitted = decodeWorkflowModelProjection("epic", projection, filePath);
+  const admitted = decodeWorkflowModelProjection(
+    "epic",
+    projection,
+    filePath,
+    observer?.onSchemaDecode,
+  );
   diagnostics.push(...admitted.diagnostics);
   const model = admitted.admitted
     ? admitted.model
@@ -1008,7 +1015,7 @@ function internalEpicTask(
         blockedBy: [],
         derivesFrom: [],
       };
-  return { result: { model, diagnostics }, formatRoles };
+  return { result: { model, diagnostics }, formatRoles, layout };
 }
 
 function dateIsValid(value: string): boolean {
@@ -1419,6 +1426,7 @@ function parseTaskRecord(
 function internalPhaseTasks(
   source: string,
   filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
 ): InternalArtifactResult<PhaseTasksModel> {
   const layout = parseLayout(source);
   const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
@@ -1615,6 +1623,7 @@ function internalPhaseTasks(
     "phase-tasks",
     projection,
     filePath,
+    observer?.onSchemaDecode,
   );
   diagnostics.push(...admitted.diagnostics);
   const model = admitted.admitted
@@ -1628,18 +1637,13 @@ function internalPhaseTasks(
         title: "",
         tasks: [],
       };
-  return { result: { model, diagnostics }, formatRoles };
+  return { result: { model, diagnostics }, formatRoles, layout };
 }
 
-function formatArtifact(
-  source: string,
-  filePath: string,
-  parsed: InternalArtifactResult<unknown>,
-): string {
+function formatArtifact(parsed: InternalArtifactResult<unknown>): string {
   if (parsed.result.diagnostics.length)
     throw new WorkflowArtifactFormatError(parsed.result.diagnostics);
-  const layout = parseLayout(source);
-  const output = layout.lines
+  const output = parsed.layout.lines
     .map((line) => {
       if (isBlank(line)) return "";
       const role = parsed.formatRoles.get(line.number);
@@ -1649,6 +1653,28 @@ function formatArtifact(
     })
     .join("\n");
   return `${output}\n`;
+}
+
+function analyzeWorkflowArtifact<T>(
+  parsed: InternalArtifactResult<T>,
+): WorkflowArtifactAnalysis<T> {
+  return {
+    layout: parsed.layout,
+    model: parsed.result.model,
+    diagnostics: parsed.result.diagnostics,
+    formatted:
+      parsed.result.diagnostics.length === 0
+        ? formatArtifact(parsed)
+        : undefined,
+  };
+}
+
+export function analyzeEpicArtifact(
+  source: string,
+  filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
+): WorkflowArtifactAnalysis<EpicModel> {
+  return analyzeWorkflowArtifact(internalEpicTask(source, filePath, observer));
 }
 
 export function parseEpicTask(
@@ -1666,30 +1692,20 @@ export function validateEpicTask(
 }
 
 export function formatEpicTask(source: string, filePath: string): string {
-  return formatArtifact(source, filePath, internalEpicTask(source, filePath));
+  const analysis = analyzeEpicArtifact(source, filePath);
+  if (analysis.diagnostics.length)
+    throw new WorkflowArtifactFormatError(analysis.diagnostics);
+  return analysis.formatted!;
 }
 
-export function parsePhaseTasks(
-  source: string,
-  filePath: string,
-): WorkflowArtifactResult<PhaseTasksModel> {
-  return internalPhaseTasks(source, filePath).result;
-}
-
-export function validatePhaseTasks(
-  source: string,
-  filePath: string,
-): WorkflowArtifactResult<PhaseTasksModel> {
-  return parsePhaseTasks(source, filePath);
-}
-
-export function formatPhaseTasks(source: string, filePath: string): string {
-  const parsed = internalPhaseTasks(source, filePath);
+function phaseFormatRoles(
+  parsed: InternalArtifactResult<PhaseTasksModel>,
+): ReadonlyMap<number, FormatRole> {
   const model = parsed.result.model;
   const localTaskIds = new Set(model.tasks.map(({ id }) => id));
   const qualifiedLocalTask =
     /@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)/g;
-  const formatRoles = new Map(
+  return new Map(
     [...parsed.formatRoles].map(([line, role]) => [
       line,
       {
@@ -1724,5 +1740,37 @@ export function formatPhaseTasks(source: string, filePath: string): string {
       },
     ]),
   );
-  return formatArtifact(source, filePath, { ...parsed, formatRoles });
+}
+
+export function analyzePhaseTasksArtifact(
+  source: string,
+  filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
+): WorkflowArtifactAnalysis<PhaseTasksModel> {
+  const parsed = internalPhaseTasks(source, filePath, observer);
+  return analyzeWorkflowArtifact({
+    ...parsed,
+    formatRoles: phaseFormatRoles(parsed),
+  });
+}
+
+export function parsePhaseTasks(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<PhaseTasksModel> {
+  return internalPhaseTasks(source, filePath).result;
+}
+
+export function validatePhaseTasks(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<PhaseTasksModel> {
+  return parsePhaseTasks(source, filePath);
+}
+
+export function formatPhaseTasks(source: string, filePath: string): string {
+  const analysis = analyzePhaseTasksArtifact(source, filePath);
+  if (analysis.diagnostics.length)
+    throw new WorkflowArtifactFormatError(analysis.diagnostics);
+  return analysis.formatted!;
 }

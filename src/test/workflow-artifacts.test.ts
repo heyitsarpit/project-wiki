@@ -4,7 +4,9 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import {
+  analyzeEpicArtifact,
   analyzePlanArtifact,
+  analyzePhaseTasksArtifact,
   formatEpicTask,
   formatPhaseTasks,
   formatPlan,
@@ -101,6 +103,76 @@ test("the Plan codec analyzes a paired artifact once and preserves multiline tex
       "Interior blank lines in a value remain part of that value.",
   );
   assert.equal(formatPlan(analysis.formatted!, planRepoPath), expected);
+});
+
+test("the Task codec analyzes paired Epic and phase artifacts once", async (t) => {
+  await t.test("Epic", async () => {
+    const source = await readFile(
+      new URL(
+        "../../test/fixtures/workflow/input/tasks/RebuildWorkflow/epic.task",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const expected = await readFile(
+      new URL(
+        "../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/epic.task",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const decodedKinds: string[] = [];
+    const analysis = analyzeEpicArtifact(
+      source,
+      "workflow/tasks/RebuildWorkflow/epic.task",
+      { onSchemaDecode: (kind) => decodedKinds.push(kind) },
+    );
+
+    assert.deepEqual(decodedKinds, ["epic"]);
+    assert.deepEqual(analysis.layout.syntaxIssues, []);
+    assert.deepEqual(analysis.diagnostics, []);
+    assert.equal(analysis.formatted, expected);
+    assert.deepEqual(
+      analysis.model.blockedBy.map(({ value }) => value),
+      ["@task.RebuildWorkflow.T1A", "@task.Other.T99"],
+    );
+  });
+
+  await t.test("phase tasks", async () => {
+    const source = await readFile(
+      new URL(
+        "../../test/fixtures/workflow/input/tasks/RebuildWorkflow/P1.task",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const expected = await readFile(
+      new URL(
+        "../../test/fixtures/workflow/expected/tasks/RebuildWorkflow/P1.task",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const decodedKinds: string[] = [];
+    const analysis = analyzePhaseTasksArtifact(
+      source,
+      "workflow/tasks/RebuildWorkflow/P1.task",
+      { onSchemaDecode: (kind) => decodedKinds.push(kind) },
+    );
+
+    assert.deepEqual(decodedKinds, ["phase-tasks"]);
+    assert.deepEqual(analysis.layout.syntaxIssues, []);
+    assert.deepEqual(analysis.diagnostics, []);
+    assert.equal(analysis.formatted, expected);
+    assert.match(
+      analysis.model.tasks[0]?.description ?? "",
+      /source files readable and directly editable by humans\./,
+    );
+    assert.deepEqual(
+      analysis.model.tasks[0]?.derivesFrom.map(({ value }) => value),
+      ["@plan.RebuildWorkflow.D1", "@plan.RebuildWorkflow.C1"],
+    );
+  });
 });
 
 test("a plan formatter preserves an authored trailing blank line", async () => {
