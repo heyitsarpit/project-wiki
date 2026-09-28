@@ -35,8 +35,12 @@ nub --node dist/cli.js format --write "/Users/arpit/Developer/flow-state/.agents
 
 When formatted output differs, `format --write` acquires the repository lock before
 reading the file, then uses `applyFileTransaction` with the source bytes as its expected
-snapshot. It refuses symbolic links. Formatting preserves prose and declaration order;
-it does not reflow prose or repair semantic errors.
+snapshot. It refuses symbolic links. Formatting preserves prose semantics, authored hard
+line breaks, blank lines, and declaration order. Every field can span multiple lines;
+formatted lines wrap at 100 columns with indentation-aligned continuations and no visible
+trailing backslash marker. Blank lines preserve paragraph breaks. Indentation defaults to
+four spaces; `--indent-width` accepts `2` or `4`. Formatting does not repair semantic
+errors.
 
 ## Transaction recovery
 

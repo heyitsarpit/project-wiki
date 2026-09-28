@@ -45,11 +45,17 @@ PlanId         = Identifier ;
      enum; no lifecycle transition rules are settled here.
    - A titled ID has exactly two spaces before its title. Its optional child
      content starts in the title column. Sibling key/value attributes align
-     their values to one column; the formatter preserves multiline prose. *)
+     their values to one column. Every field can span multiple lines. The
+     formatter wraps at 100 columns with indentation-aligned continuation
+     lines and no visible trailing marker. Preserve authored hard line breaks;
+     blank lines preserve paragraph breaks. See BUILD_PLAN.md for details. The
+     default indentation is four spaces; the CLI also supports two. *)
 
 (* A text block belongs to its immediately preceding field/item. All lines at
    its content indentation are literal prose, even if a line resembles a
-   field name. Blank lines are retained; formatting never wraps or reflows. *)
+   field name. The formatter wraps long values at 100 columns using
+   indentation-aligned continuation lines without a visible trailing marker.
+   Blank lines are retained as paragraph breaks. *)
 TextBlock4     = { Indent4, TextLine, Newline | BlankLine } ;
 TextBlock8     = { Indent8, TextLine, Newline | BlankLine } ;
 SingleLineText = { Character - Newline } ;

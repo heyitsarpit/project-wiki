@@ -61,7 +61,7 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
    - Each task belongs to that Epic and phase, has a unique task ID within
      that Epic, and has exactly one title, status, and priority.
    - Every scalar task field occurs at most once. The optional labels field
-     is one single-line array; repeated singular label fields are invalid.
+     is one array-valued field; repeated singular label fields are invalid.
      Dated comment entries may repeat. A tombstone retains its title and requires
      exactly one non-empty deletion_reason field.
    - Each relationship field occurs at most once and contains an ordered
@@ -78,7 +78,13 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
      four spaces under tasks; task fields indent eight spaces; task text blocks
      indent twelve spaces. Epic text blocks indent four spaces.
    - Align sibling key/value values to one column with at least one separator
-     space. Preserve authored multiline text, blank lines, and line breaks. *)
+     space. Every field can span multiple lines; the formatter wraps at 100
+     columns with indentation-aligned continuation lines and no visible
+     trailing marker. Preserve authored hard line breaks; blank lines preserve
+     paragraph breaks. The alternatives above describe field shapes, not
+     sequence; canonical task field order is defined in BUILD_PLAN.md, and
+     repeated dated comments retain authored order. The default indentation
+     is four spaces; the CLI also supports two. *)
 
 TaskStatus       = "draft" | "open" | "in_progress" | "review" | "done" | "tombstone" ; (* enforced values *)
 EpicStatus       = NonEmptyStatusValue ; (* proposal value, not an enforced enum *)

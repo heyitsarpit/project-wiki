@@ -9,7 +9,11 @@ SpecHeader     = "spec", Space, SpecId, Newline ;
    in column zero. Repeated declaration IDs and their child content indent
    under the section that owns them. *)
 SpecRootField  = "status", AlignedSpace, SpecStatus, Newline
-               | "derives_from", AlignedSpace, ReferenceArray, Newline ;
+               | "basis", AlignedSpace, SingleLineText, Newline
+               | "location", AlignedSpace, SingleLineText, Newline
+               | "realized_by", AlignedSpace, SingleLineText, Newline
+               | "derives_from", AlignedSpace, ReferenceArray, Newline
+               | "provides", AlignedSpace, SingleLineText, Newline ;
 SpecStatus     = "proposed" | "accepted" | "superseded" ;
 
 (* Owner sections are repeatable top-level service declarations. Each names a
@@ -61,7 +65,11 @@ SpecObjectId   = StableSpecObjectId ;
 
 (* Titled declarations use exactly two spaces between the ID and title; child
    content begins in the title column. Key/value attributes align sibling
-   values to one column. Content and blank lines are never wrapped or reflowed. *)
+   values to one column. Every field can span multiple lines. The formatter
+   wraps at 100 columns with indentation-aligned continuation lines and no
+   visible trailing marker. Preserve authored hard line breaks; blank lines
+   preserve paragraph breaks. The default indentation is four spaces; the CLI
+   also supports two. See BUILD_PLAN.md for details. *)
 TitledDeclaration = Indent4, StableSpecObjectId, TwoSpaces, SingleLineText, Newline,
                     [ TextBlock8 ] ;
 
