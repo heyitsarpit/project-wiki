@@ -121,6 +121,62 @@ test("task ID rename previews and atomically updates task and spec references", 
   );
 });
 
+test("task rename admits each changed artifact through one observed codec analysis", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-t2d-task-codec-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/epic.task",
+    "epic Demo\n    title Demo\n    status active\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/P1.task",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority medium\n            parent [@task.Demo.T1]\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/Demo/P2.task",
+    "phase P2\n    title Verify\n    tasks\n        T3\n            title Third\n            status open\n            priority low\n            blocked_by [@task.Demo.T1]\n",
+  );
+  await writeFixture(
+    root,
+    "workflow/tasks/Consumer/epic.task",
+    "epic Consumer\n    title Consumer\n    status active\n    blocked_by [@task.Demo.T1]\n",
+  );
+  await writeFixture(
+    root,
+    "specs/demo.spec",
+    "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@task.Demo.T1]\n",
+  );
+
+  const layoutParses: string[] = [];
+  const schemaAdmissions: string[] = [];
+  const result = await renameLogicalId(
+    root,
+    { kind: "task", epicId: "Demo", oldId: "T1", newId: "T1A", dryRun: true },
+    {
+      onLayoutParse: (kind) => layoutParses.push(kind),
+      onSchemaDecode: (kind) => schemaAdmissions.push(kind),
+    },
+  );
+
+  assert.deepEqual(result.diagnostics, []);
+  assert.equal(result.written, false);
+  assert.deepEqual(layoutParses, [
+    "phase-tasks",
+    "phase-tasks",
+    "epic",
+    "spec",
+  ]);
+  assert.deepEqual(schemaAdmissions, [
+    "phase-tasks",
+    "phase-tasks",
+    "epic",
+    "spec",
+  ]);
+});
+
 test("plan ID rename previews a path move and updates typed references without touching Markdown surroundings", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2b-plan-rename-"));
   t.after(async () => rm(root, { recursive: true, force: true }));

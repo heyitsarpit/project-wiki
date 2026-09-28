@@ -1,6 +1,7 @@
 import { lstat, readFile, readdir, rmdir } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 
+import { analyzeSpecArtifact } from "./formatter.js";
 import { parseDocument, validateDocument } from "./document.js";
 import { applyFileTransaction, type FileChange } from "./file-transaction.js";
 import { validateRepository } from "./repository-graph.js";
@@ -19,15 +20,25 @@ import { parseReferenceArray } from "./spec-references.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import type { SpecModel } from "./spec-model.js";
 import {
-  parsePlan,
-  parseEpicTask,
-  parsePhaseTasks,
+  analyzeEpicArtifact,
+  analyzePhaseTasksArtifact,
+  analyzePlanArtifact,
   type EpicModel,
   type PlanModel,
   type PhaseTasksModel,
+  type WorkflowArtifactCodecObserver,
   type WorkflowPlanReference,
   type WorkflowTaskReference,
 } from "./workflow-artifacts.js";
+
+export interface MutationArtifactCodecObserver extends WorkflowArtifactCodecObserver {
+  readonly onLayoutParse?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+  readonly onSchemaDecode?: (
+    kind: "spec" | "plan" | "epic" | "phase-tasks",
+  ) => void;
+}
 
 export type LogicalIdRenameRequest =
   | {
@@ -540,6 +551,7 @@ function replaceProposedArtifacts(
     readonly path: string;
     readonly model: SpecModel;
   }[],
+  observer?: MutationArtifactCodecObserver,
 ): RepositoryDiscovery {
   const plans: DiscoveredArtifact<PlanModel>[] = [];
   const seenPlanPaths = new Set<string>();
@@ -550,7 +562,11 @@ function replaceProposedArtifacts(
     if (change?.content === undefined) {
       plans.push(artifact);
     } else {
-      const parsed = parsePlan(change.content, artifact.path);
+      const parsed = analyzePlanArtifact(
+        change.content,
+        artifact.path,
+        observer,
+      );
       plans.push({
         path: artifact.path,
         model: parsed.model,
@@ -570,7 +586,7 @@ function replaceProposedArtifacts(
     ) {
       continue;
     }
-    const parsed = parsePlan(change.content, change.path);
+    const parsed = analyzePlanArtifact(change.content, change.path, observer);
     plans.push({
       path: change.path,
       model: parsed.model,
@@ -590,7 +606,11 @@ function replaceProposedArtifacts(
       phases.push(artifact);
       continue;
     }
-    const parsed = parsePhaseTasks(change.content, artifact.path);
+    const parsed = analyzePhaseTasksArtifact(
+      change.content,
+      artifact.path,
+      observer,
+    );
     phases.push({
       path: artifact.path,
       model: parsed.model,
@@ -610,7 +630,11 @@ function replaceProposedArtifacts(
     ) {
       continue;
     }
-    const parsed = parsePhaseTasks(change.content, change.path);
+    const parsed = analyzePhaseTasksArtifact(
+      change.content,
+      change.path,
+      observer,
+    );
     phases.push({
       path: change.path,
       model: parsed.model,
@@ -630,7 +654,7 @@ function replaceProposedArtifacts(
       epics.push(artifact);
       continue;
     }
-    const parsed = parseEpicTask(change.content, artifact.path);
+    const parsed = analyzeEpicArtifact(change.content, artifact.path, observer);
     epics.push({
       path: artifact.path,
       model: parsed.model,
@@ -649,7 +673,7 @@ function replaceProposedArtifacts(
     ) {
       continue;
     }
-    const parsed = parseEpicTask(change.content, change.path);
+    const parsed = analyzeEpicArtifact(change.content, change.path, observer);
     epics.push({
       path: change.path,
       model: parsed.model,
@@ -667,8 +691,10 @@ function replaceProposedArtifacts(
       continue;
     }
     if (change.content === null) continue;
-    const document = parseDocument(change.content, "spec");
-    const parsed = validateDocument(document);
+    const parsed = analyzeSpecArtifact(change.content, {
+      filePath: artifact.path,
+      ...observer,
+    });
     specs.push({
       path: artifact.path,
       model: parsed.model,
@@ -711,6 +737,7 @@ async function renamePlanId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
   request: PlanRenameRequest,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
   const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
   if (
@@ -809,7 +836,12 @@ async function renamePlanId(
     );
   }
 
-  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposed = replaceProposedArtifacts(
+    discovery,
+    changes,
+    markdownSpecs,
+    observer,
+  );
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return {
@@ -832,6 +864,7 @@ async function renamePlanObjectId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
   request: PlanObjectRenameRequest,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
   const plans = discovery.plans.filter(
     ({ model }) => model.id === request.planId,
@@ -936,7 +969,12 @@ async function renamePlanObjectId(
     );
   }
 
-  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposed = replaceProposedArtifacts(
+    discovery,
+    changes,
+    markdownSpecs,
+    observer,
+  );
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return {
@@ -959,6 +997,7 @@ async function renameEpicId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
   request: EpicRenameRequest,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
   const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
   const sourceEpics = discovery.epics.filter(
@@ -1207,7 +1246,12 @@ async function renameEpicId(
     );
   }
 
-  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposed = replaceProposedArtifacts(
+    discovery,
+    changes,
+    markdownSpecs,
+    observer,
+  );
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return {
@@ -1251,6 +1295,7 @@ async function renamePhaseId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
   request: PhaseRenameRequest,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
   const identityPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
   const sourcePhases = discovery.phases.filter(
@@ -1385,7 +1430,7 @@ async function renamePhaseId(
 
   // The create side of this path move is not in the current discovery snapshot; include it in
   // replaceProposedArtifacts so validation checks the new header against the new filename.
-  const proposed = replaceProposedArtifacts(discovery, changes, []);
+  const proposed = replaceProposedArtifacts(discovery, changes, [], observer);
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return {
@@ -1407,6 +1452,7 @@ async function renamePhaseId(
 async function renameLogicalIdUnlocked(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
   const discovery = await discoverRepository(rootDirectory);
   const currentDiagnostics = validateRepository(discovery);
@@ -1418,13 +1464,13 @@ async function renameLogicalIdUnlocked(
     };
   }
   if (request.kind === "plan")
-    return renamePlanId(rootDirectory, discovery, request);
+    return renamePlanId(rootDirectory, discovery, request, observer);
   if (request.kind === "plan-object")
-    return renamePlanObjectId(rootDirectory, discovery, request);
+    return renamePlanObjectId(rootDirectory, discovery, request, observer);
   if (request.kind === "epic")
-    return renameEpicId(rootDirectory, discovery, request);
+    return renameEpicId(rootDirectory, discovery, request, observer);
   if (request.kind === "phase")
-    return renamePhaseId(rootDirectory, discovery, request);
+    return renamePhaseId(rootDirectory, discovery, request, observer);
   if (
     !/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) ||
     request.oldId === request.newId
@@ -1555,7 +1601,12 @@ async function renameLogicalIdUnlocked(
     );
   }
 
-  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
+  const proposed = replaceProposedArtifacts(
+    discovery,
+    changes,
+    markdownSpecs,
+    observer,
+  );
   const proposedDiagnostics = validateRepository(proposed);
   if (proposedDiagnostics.length > 0) {
     return {
@@ -1578,9 +1629,10 @@ async function renameLogicalIdUnlocked(
 export function renameLogicalId(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
+  observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
   return withRepositoryLock(rootDirectory, () =>
-    renameLogicalIdUnlocked(rootDirectory, request),
+    renameLogicalIdUnlocked(rootDirectory, request, observer),
   );
 }
 
