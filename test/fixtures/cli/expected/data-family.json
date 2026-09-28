@@ -1,6 +1,6 @@
 {
   "status": 2,
   "stdout": "",
-  "stderr": "workflow data is not implemented in this release stage.\n",
+  "stderr": "Usage: workflow data <import|export> ...\nUsage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\nFamilies: check, write, query, repair, data\n",
   "repositoryState": "unchanged"
 }

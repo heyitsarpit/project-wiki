@@ -9,6 +9,12 @@ import { repairSpecIndex } from "./repository.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import { cleanupTombstones } from "./workflow-mutations.js";
 import {
+  exportWorkflowData,
+  importWorkflowData,
+  WorkflowDataEnvelopeSchema,
+  WorkflowDataImportResultSchema,
+} from "./workflow-data.js";
+import {
   executeWorkflowQuery,
   validateWorkflowQueryRequest,
 } from "./workflow-query-service.js";
@@ -109,6 +115,24 @@ const WorkflowRepairMigrateSpecRefsRequestSchema = Schema.Struct({
   }),
 });
 
+const WorkflowDataExportRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.export"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+});
+
+const WorkflowDataImportRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.import"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    envelope: WorkflowDataEnvelopeSchema,
+    dryRun: Schema.optionalKey(Schema.Boolean),
+  }),
+});
+
 /** Request variants are added here as their application routes are integrated. */
 export const WorkflowRequestSchema = Schema.Union([
   WorkflowCheckRequestSchema,
@@ -119,6 +143,8 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowRepairIndexRequestSchema,
   WorkflowRepairCleanupRequestSchema,
   WorkflowRepairMigrateSpecRefsRequestSchema,
+  WorkflowDataExportRequestSchema,
+  WorkflowDataImportRequestSchema,
 ]);
 export type WorkflowRequest = typeof WorkflowRequestSchema.Type;
 export type WorkflowQueryRequest = Extract<
@@ -128,6 +154,10 @@ export type WorkflowQueryRequest = Extract<
 export type WorkflowRepairRequest = Extract<
   WorkflowRequest,
   { readonly op: `repair.${string}` }
+>;
+export type WorkflowDataRequest = Extract<
+  WorkflowRequest,
+  { readonly op: `data.${string}` }
 >;
 
 const CheckDataSchema = Schema.Struct({
@@ -310,6 +340,8 @@ const WorkflowRepairMigrateSpecRefsDataSchema = Schema.Struct({
   cleanupWarnings: Schema.Array(Schema.String),
 });
 
+const WorkflowDataImportDataSchema = WorkflowDataImportResultSchema;
+
 const WorkflowErrorSchema = Schema.Struct({
   code: Schema.Literals([
     "INVALID_JSON",
@@ -320,6 +352,7 @@ const WorkflowErrorSchema = Schema.Struct({
     "QUERY_FAILED",
     "QUERY_NOT_FOUND",
     "REPAIR_FAILED",
+    "DATA_FAILED",
   ]),
   message: Schema.String,
 });
@@ -504,6 +537,51 @@ const WorkflowRepairMigrateSpecRefsErrorSchema = Schema.Struct({
   error: WorkflowErrorSchema,
 });
 
+const WorkflowDataExportSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.export"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowDataEnvelopeSchema,
+});
+
+const WorkflowDataExportErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.export"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
+const WorkflowDataImportSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.import"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowDataImportDataSchema,
+});
+
+const WorkflowDataImportInvalidSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.import"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  data: WorkflowDataImportDataSchema,
+});
+
+const WorkflowDataImportErrorSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("data.import"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: WorkflowErrorSchema,
+});
+
 const WorkflowErrorResponseSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.String,
@@ -535,6 +613,11 @@ export const WorkflowResultSchema = Schema.Union([
   WorkflowRepairMigrateSpecRefsSuccessSchema,
   WorkflowRepairMigrateSpecRefsInvalidSchema,
   WorkflowRepairMigrateSpecRefsErrorSchema,
+  WorkflowDataExportSuccessSchema,
+  WorkflowDataExportErrorSchema,
+  WorkflowDataImportSuccessSchema,
+  WorkflowDataImportInvalidSchema,
+  WorkflowDataImportErrorSchema,
   WorkflowErrorResponseSchema,
 ]);
 export type WorkflowResult = typeof WorkflowResultSchema.Type;
@@ -557,6 +640,10 @@ export type WorkflowRepairCleanupResult = Extract<
 export type WorkflowRepairMigrateSpecRefsResult = Extract<
   WorkflowResult,
   { readonly op: "repair.migrate.spec-refs" }
+>;
+export type WorkflowDataResult = Extract<
+  WorkflowResult,
+  { readonly op: `data.${string}` }
 >;
 export type WorkflowResultForRequest<Request extends WorkflowRequest> = Extract<
   WorkflowResult,
@@ -603,7 +690,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** Shared application behavior for checks, queries, and repair operations. */
+/** Shared application behavior for checks, queries, repair, and data operations. */
 export function createWorkflowApplicationService(
   options: WorkflowApplicationServiceOptions = {},
 ): WorkflowApplicationService {
@@ -728,6 +815,48 @@ export function createWorkflowApplicationService(
             ...requestIdFields(request.requestId),
             ok: false,
             error: { code: "REPAIR_FAILED", message: errorMessage(error) },
+          });
+        }
+      }
+      if (request.op === "data.export") {
+        try {
+          const data = await exportWorkflowData(root);
+          return checkedWorkflowResultFor(request, {
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: true,
+            data,
+          });
+        } catch (error) {
+          return checkedWorkflowResultFor(request, {
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: false,
+            error: { code: "DATA_FAILED", message: errorMessage(error) },
+          });
+        }
+      }
+      if (request.op === "data.import") {
+        try {
+          const data = await importWorkflowData(root, request.input.envelope, {
+            dryRun: request.input.dryRun ?? false,
+          });
+          return checkedWorkflowResultFor(request, {
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: data.diagnostics.length === 0,
+            data,
+          });
+        } catch (error) {
+          return checkedWorkflowResultFor(request, {
+            ...envelope,
+            op: request.op,
+            ...requestIdFields(request.requestId),
+            ok: false,
+            error: { code: "DATA_FAILED", message: errorMessage(error) },
           });
         }
       }
@@ -926,7 +1055,9 @@ export async function runWorkflowJsonProtocol(
     value.op !== "repair.format" &&
     value.op !== "repair.index" &&
     value.op !== "repair.cleanup" &&
-    value.op !== "repair.migrate.spec-refs"
+    value.op !== "repair.migrate.spec-refs" &&
+    value.op !== "data.export" &&
+    value.op !== "data.import"
   ) {
     const response = protocolFailure(
       "UNSUPPORTED_OPERATION",
@@ -975,7 +1106,9 @@ export async function runWorkflowJsonProtocol(
         ? "CHECK_FAILED"
         : decoded.success.op.startsWith("query.")
           ? "QUERY_FAILED"
-          : "REPAIR_FAILED";
+          : decoded.success.op.startsWith("data.")
+            ? "DATA_FAILED"
+            : "REPAIR_FAILED";
     const response = checkedWorkflowResult({
       version: 1,
       ...metadata,

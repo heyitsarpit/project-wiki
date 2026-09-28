@@ -1,15 +1,14 @@
 import { lstat } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 
+import { Schema } from "effect";
+
 import type {
   FileChange,
   FileChangePreview,
   FileTransactionOptions,
 } from "./file-transaction.js";
-import {
-  assertRepositorySourceSnapshot,
-  type RepositoryDiagnostic,
-} from "./repository.js";
+import { assertRepositorySourceSnapshot } from "./repository.js";
 import {
   captureRepositorySourceSnapshot,
   overlayRepositorySourceSnapshot,
@@ -30,16 +29,19 @@ import { withRepositoryLock } from "./repository-lock.js";
 const workflowDataFormat = "code-spec-workflow-data";
 const prunedDirectories = new Set([".git", "node_modules", "dist"]);
 
-export interface WorkflowDataFile {
-  readonly path: string;
-  readonly content: string;
-}
+export const WorkflowDataFileSchema = Schema.Struct({
+  path: Schema.String,
+  content: Schema.String,
+});
 
-export interface WorkflowDataEnvelope {
-  readonly format: "code-spec-workflow-data";
-  readonly version: 1;
-  readonly files: readonly WorkflowDataFile[];
-}
+export const WorkflowDataEnvelopeSchema = Schema.Struct({
+  format: Schema.Literal(workflowDataFormat),
+  version: Schema.Literal(1),
+  files: Schema.Array(WorkflowDataFileSchema),
+});
+
+export type WorkflowDataFile = typeof WorkflowDataFileSchema.Type;
+export type WorkflowDataEnvelope = typeof WorkflowDataEnvelopeSchema.Type;
 
 export interface WorkflowDataExportOptions {
   readonly artifactObserver?: RepositoryArtifactCodecObserver;
@@ -55,12 +57,31 @@ export interface WorkflowDataImportOptions {
   >;
 }
 
-export interface WorkflowDataImportResult {
-  readonly preview: readonly FileChangePreview[];
-  readonly diagnostics: readonly RepositoryDiagnostic[];
-  readonly written: boolean;
-  readonly cleanupWarnings: readonly string[];
-}
+export const WorkflowDataImportResultSchema = Schema.Struct({
+  preview: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      action: Schema.Literals(["create", "update", "delete"]),
+      before: Schema.NullOr(Schema.String),
+      after: Schema.NullOr(Schema.String),
+    }),
+  ),
+  diagnostics: Schema.Array(
+    Schema.Struct({
+      code: Schema.String,
+      filePath: Schema.String,
+      line: Schema.Number,
+      message: Schema.String,
+      start: Schema.optionalKey(Schema.Number),
+      end: Schema.optionalKey(Schema.Number),
+    }),
+  ),
+  written: Schema.Boolean,
+  cleanupWarnings: Schema.Array(Schema.String),
+});
+
+export type WorkflowDataImportResult =
+  typeof WorkflowDataImportResultSchema.Type;
 
 class WorkflowDataRefusal extends Error {
   constructor(readonly diagnostics: WorkflowDataImportResult["diagnostics"]) {

@@ -26,6 +26,9 @@ import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import {
   checkUsage,
   cleanupRepairUsage,
+  dataExportUsage,
+  dataImportUsage,
+  dataUsage,
   formatRepairUsage,
   helpText,
   indexRepairUsage,
@@ -82,7 +85,7 @@ function workflowCommand(
       makeWriteCommand(state, workflowArtifactCodecObserver),
       makeQueryCommand(state, applicationService),
       makeRepairCommand(state, applicationService),
-      makeDataCommand(state),
+      makeDataCommand(state, applicationService),
     ]),
   );
 }
@@ -142,6 +145,11 @@ function usageForPath(path: readonly string[], error: unknown): string {
     if (detail?._tag === "UnknownSubcommand")
       return `${repairUsage}\n${helpText}`;
   }
+  if (family === "data") {
+    if (path[2] === "export") return `${dataExportUsage}\n${helpText}`;
+    if (path[2] === "import") return `${dataImportUsage}\n${helpText}`;
+    return `${dataUsage}\n${helpText}`;
+  }
   return helpText;
 }
 
@@ -151,7 +159,7 @@ function renderParseFailure(error: unknown, args: readonly string[]): number {
   const first = details[0];
   const family = path[1] as (typeof workflowFamilies)[number] | undefined;
   const message = parseErrorMessage(first);
-  if (family === "write" || family === "data") {
+  if (family === "write") {
     process.stderr.write(
       `workflow ${family} is not implemented in this release stage.\n`,
     );

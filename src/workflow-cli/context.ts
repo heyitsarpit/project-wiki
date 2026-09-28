@@ -51,6 +51,11 @@ export const cleanupRepairUsage =
   "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]";
 export const migrateRepairUsage =
   "Usage: workflow repair migrate spec-refs [--dry-run] [--json] [--root <dir>]";
+export const dataUsage = "Usage: workflow data <import|export> ...";
+export const dataExportUsage =
+  "Usage: workflow data export [--output <file>] [--json] [--root <dir>]";
+export const dataImportUsage =
+  "Usage: workflow data import [--dry-run] [--json] [--root <dir>]";
 
 /** Write one command result according to the shared human or JSON stdout contract. */
 export function writeWorkflowResult(

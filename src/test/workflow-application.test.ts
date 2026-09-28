@@ -87,6 +87,153 @@ test("the application service checks one repository and returns diagnostic data"
   assert.equal(invalid.requestId, "invalid-check");
 });
 
+test("data export and import are versioned application operations", async (t) => {
+  const root = await emptyRepository();
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const exported = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "data.export",
+      root,
+      requestId: "export-data",
+    }),
+  );
+  assert.equal(exported.exitCode, 0);
+  assert.deepEqual(exported.response, {
+    version: 1,
+    op: "data.export",
+    root,
+    requestId: "export-data",
+    ok: true,
+    data: {
+      format: "code-spec-workflow-data",
+      version: 1,
+      files: [],
+    },
+  });
+
+  const imported = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "data.import",
+      root,
+      requestId: "import-data",
+      input: {
+        dryRun: false,
+        envelope: {
+          format: "code-spec-workflow-data",
+          version: 1,
+          files: [
+            {
+              path: "specs/Imported.spec",
+              content: [
+                "spec Imported",
+                "status proposed",
+                "basis imported from portability",
+                "location design/imported.spec",
+                "",
+              ].join("\n"),
+            },
+          ],
+        },
+      },
+    }),
+  );
+  assert.equal(imported.exitCode, 0);
+  assert.deepEqual(imported.response as unknown, {
+    version: 1,
+    op: "data.import",
+    root,
+    requestId: "import-data",
+    ok: true,
+    data: {
+      diagnostics: [],
+      preview: [
+        {
+          path: "spec.index",
+          action: "update",
+          before: "",
+          after: "specs/Imported.spec\n",
+        },
+        {
+          path: "specs/Imported.spec",
+          action: "create",
+          before: null,
+          after: [
+            "spec Imported",
+            "status proposed",
+            "basis imported from portability",
+            "location design/imported.spec",
+            "",
+          ].join("\n"),
+        },
+      ],
+      written: true,
+      cleanupWarnings: [],
+    },
+  });
+  assert.deepEqual(
+    Schema.decodeUnknownSync(WorkflowResultSchema)(
+      JSON.parse(encodeWorkflowResult(imported.response)) as unknown,
+    ),
+    imported.response,
+  );
+});
+
+test("data protocol failures preserve root and requestId", async () => {
+  const missingRoot = join(tmpdir(), "workflow-data-root-that-is-missing");
+  const failed = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "data.export",
+      root: missingRoot,
+      requestId: "failed-export",
+    }),
+  );
+  assert.equal(failed.exitCode, 1);
+  assert.equal(failed.response.root, missingRoot);
+  assert.equal(failed.response.requestId, "failed-export");
+  assert.ok("error" in failed.response);
+  if ("error" in failed.response) {
+    assert.equal(failed.response.error.code, "DATA_FAILED");
+  }
+
+  let invocations = 0;
+  const service: WorkflowApplicationService = {
+    async execute<Request extends WorkflowRequest>(
+      request: Request,
+    ): Promise<WorkflowResultForRequest<Request>> {
+      invocations += 1;
+      return workflowApplicationService.execute(request);
+    },
+  };
+  const invalid = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "data.import",
+      root: missingRoot,
+      requestId: "invalid-import",
+      input: {
+        envelope: {
+          format: "code-spec-workflow-data",
+          version: 1,
+          files: [{ path: 7, content: "invalid" }],
+        },
+      },
+    }),
+    service,
+  );
+  assert.equal(invalid.exitCode, 2);
+  assert.equal(invalid.response.root, missingRoot);
+  assert.equal(invalid.response.requestId, "invalid-import");
+  assert.ok("error" in invalid.response);
+  if ("error" in invalid.response) {
+    assert.equal(invalid.response.error.code, "INVALID_REQUEST");
+  }
+  assert.equal(invocations, 0);
+});
+
 test("handled check failures preserve the resolved root and requestId", async () => {
   const missingRoot = join(
     tmpdir(),
