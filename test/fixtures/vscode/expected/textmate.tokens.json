@@ -9,167 +9,365 @@
     "text": "RebuildWorkflow",
     "scope": "entity.name.identifier.workflow"
   },
-  { "line": 2, "text": "status", "scope": "entity.name.field.workflow" },
-  { "line": 2, "text": "active", "scope": "constant.language.status.workflow" },
-  { "line": 3, "text": "goal", "scope": "entity.name.field.workflow" },
-  { "line": 3, "text": "goal", "scope": "meta.multiline.block.workflow" },
+  {
+    "line": 2,
+    "text": "status",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 2,
+    "text": "active",
+    "scope": "constant.language.status.workflow"
+  },
+  {
+    "line": 3,
+    "text": "goal",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 3,
+    "text": "goal",
+    "scope": "meta.multiline.block.workflow"
+  },
   {
     "line": 4,
     "text": "Keep plan text indented.",
     "scope": "string.unquoted.block.workflow"
   },
   {
-    "line": 6,
+    "line": 7,
     "text": "outcomes",
     "scope": "entity.name.section.workflow",
     "notScope": "string.unquoted.block.workflow"
   },
-  { "line": 7, "text": "O1", "scope": "entity.name.identifier.workflow" },
   {
-    "line": 9,
+    "line": 8,
+    "text": "O1",
+    "scope": "entity.name.identifier.workflow"
+  },
+  {
+    "line": 10,
     "text": "epic",
     "scope": "keyword.control.declaration.workflow",
     "notScope": "string.unquoted.block.workflow"
   },
   {
-    "line": 9,
+    "line": 10,
     "text": "RebuildWorkflow",
     "scope": "entity.name.identifier.workflow"
   },
-  { "line": 10, "text": "title", "scope": "entity.name.field.workflow" },
   {
-    "line": 10,
+    "line": 11,
+    "text": "title",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 11,
     "text": "Rebuild workflow",
     "scope": "entity.name.title.workflow"
   },
   {
-    "line": 11,
+    "line": 12,
     "text": "active",
     "scope": "constant.language.status.workflow"
   },
-  { "line": 12, "text": "DERIVES_FROM", "scope": "entity.name.field.workflow" },
   {
-    "line": 12,
+    "line": 13,
+    "text": "DERIVES_FROM",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 13,
     "text": "[",
     "scope": "punctuation.section.brackets.begin.workflow"
   },
   {
-    "line": 12,
+    "line": 13,
     "text": "@plan.RebuildWorkflow.O1",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 12,
+    "line": 13,
     "text": ",",
     "scope": "punctuation.separator.sequence.workflow"
   },
   {
-    "line": 12,
+    "line": 13,
     "text": "@plan.OtherWorkflow.D2",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 12,
+    "line": 13,
     "text": "]",
     "scope": "punctuation.section.brackets.end.workflow"
   },
-  { "line": 13, "text": "description", "scope": "entity.name.field.workflow" },
   {
-    "line": 13,
+    "line": 14,
+    "text": "description",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 14,
     "text": "description",
     "scope": "meta.multiline.block.workflow"
   },
   {
-    "line": 14,
+    "line": 15,
     "text": "Keep epic description text indented.",
     "scope": "string.unquoted.block.workflow"
   },
   {
-    "line": 16,
+    "line": 17,
     "text": "phase",
     "scope": "keyword.control.declaration.workflow",
     "notScope": "string.unquoted.block.workflow"
   },
-  { "line": 16, "text": "P1", "scope": "entity.name.identifier.workflow" },
-  { "line": 17, "text": "title", "scope": "entity.name.field.workflow" },
-  { "line": 17, "text": "Core model", "scope": "entity.name.title.workflow" },
-  { "line": 18, "text": "tasks", "scope": "entity.name.section.workflow" },
-  { "line": 19, "text": "T1A", "scope": "entity.name.identifier.workflow" },
-  { "line": 20, "text": "title", "scope": "entity.name.field.workflow" },
+  {
+    "line": 17,
+    "text": "P1",
+    "scope": "entity.name.identifier.workflow"
+  },
+  {
+    "line": 18,
+    "text": "title",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 18,
+    "text": "Core model",
+    "scope": "entity.name.title.workflow"
+  },
+  {
+    "line": 19,
+    "text": "tasks",
+    "scope": "entity.name.section.workflow"
+  },
   {
     "line": 20,
+    "text": "T1A",
+    "scope": "entity.name.identifier.workflow"
+  },
+  {
+    "line": 21,
+    "text": "title",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 21,
     "text": "Resolve qualified references",
     "scope": "entity.name.title.workflow"
   },
-  { "line": 21, "text": "open", "scope": "constant.language.status.workflow" },
-  { "line": 22, "text": "priority", "scope": "entity.name.field.workflow" },
-  { "line": 22, "text": "P1", "scope": "constant.numeric.priority.workflow" },
-  { "line": 23, "text": "BLOCKED_BY", "scope": "entity.name.field.workflow" },
+  {
+    "line": 22,
+    "text": "open",
+    "scope": "constant.language.status.workflow"
+  },
   {
     "line": 23,
+    "text": "priority",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 23,
+    "text": "P1",
+    "scope": "constant.numeric.priority.workflow"
+  },
+  {
+    "line": 24,
+    "text": "BLOCKED_BY",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 24,
     "text": "[",
     "scope": "punctuation.section.brackets.begin.workflow"
   },
   {
-    "line": 23,
+    "line": 24,
     "text": "@task.RebuildWorkflow.T2A",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 23,
+    "line": 24,
     "text": ",",
     "scope": "punctuation.separator.sequence.workflow"
   },
   {
-    "line": 23,
+    "line": 24,
     "text": "@task.OtherWorkflow.T2B",
     "scope": "variable.other.reference.workflow"
   },
   {
-    "line": 23,
+    "line": 24,
     "text": "]",
     "scope": "punctuation.section.brackets.end.workflow"
   },
-  { "line": 24, "text": "comment", "scope": "keyword.other.comment.workflow" },
-  { "line": 24, "text": "comment", "scope": "meta.comment.entry.workflow" },
   {
-    "line": 24,
+    "line": 25,
+    "text": "comment",
+    "scope": "keyword.other.comment.workflow"
+  },
+  {
+    "line": 25,
+    "text": "comment",
+    "scope": "meta.comment.entry.workflow"
+  },
+  {
+    "line": 25,
     "text": "2026-09-27T10:20:30Z",
     "scope": "constant.other.timestamp.workflow"
   },
   {
-    "line": 25,
+    "line": 26,
     "text": "Preserve the original comment text.",
     "scope": "string.unquoted.comment.workflow"
   },
   {
-    "line": 28,
+    "line": 30,
     "text": "spec",
     "scope": "keyword.control.declaration.workflow",
     "notScope": "string.unquoted.comment.workflow"
   },
   {
-    "line": 28,
+    "line": 30,
     "text": "StableReferences",
     "scope": "entity.name.identifier.workflow"
   },
   {
-    "line": 29,
+    "line": 31,
     "text": "proposed",
     "scope": "constant.language.status.workflow"
   },
   {
-    "line": 30,
+    "line": 32,
     "text": "requirements",
     "scope": "entity.name.section.workflow"
   },
-  { "line": 31, "text": "R1", "scope": "entity.name.identifier.workflow" },
-  { "line": 32, "text": "source", "scope": "entity.name.field.workflow" },
-  { "line": 33, "text": "must", "scope": "entity.name.field.workflow" },
-  { "line": 34, "text": "coverage", "scope": "entity.name.section.workflow" },
+  {
+    "line": 33,
+    "text": "R1",
+    "scope": "entity.name.identifier.workflow"
+  },
+  {
+    "line": 34,
+    "text": "source",
+    "scope": "entity.name.field.workflow"
+  },
   {
     "line": 35,
+    "text": "must",
+    "scope": "entity.name.field.workflow"
+  },
+  {
+    "line": 36,
+    "text": "coverage",
+    "scope": "entity.name.section.workflow"
+  },
+  {
+    "line": 37,
     "text": "@spec.StableReferences.R1",
     "scope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 5,
+    "text": "`@plan.RebuildWorkflow.O1`",
+    "scope": "markup.inline.raw.string.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 5,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown"
+  },
+  {
+    "line": 5,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown",
+    "occurrence": "last"
+  },
+  {
+    "line": 5,
+    "text": "@plan.RebuildWorkflow.O1",
+    "scope": "variable.other.reference.workflow",
+    "occurrence": "last"
+  },
+  {
+    "line": 28,
+    "text": "`@task.RebuildWorkflow.T2A`",
+    "scope": "markup.inline.raw.string.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 28,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown"
+  },
+  {
+    "line": 28,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown",
+    "occurrence": "last"
+  },
+  {
+    "line": 28,
+    "text": "@task.RebuildWorkflow.T2A",
+    "scope": "variable.other.reference.workflow",
+    "occurrence": "last"
+  },
+  {
+    "line": 39,
+    "text": "`@spec.StableReferences.R1`",
+    "scope": "markup.inline.raw.string.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 39,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown"
+  },
+  {
+    "line": 39,
+    "text": "`",
+    "scope": "punctuation.definition.raw.markdown",
+    "occurrence": "last"
+  },
+  {
+    "line": 39,
+    "text": "@spec.StableReferences.R1",
+    "scope": "variable.other.reference.workflow",
+    "occurrence": "last"
+  },
+  {
+    "line": 40,
+    "text": "\\`",
+    "scope": "constant.character.escape.markdown",
+    "notScope": "markup.inline.raw.string.markdown"
+  },
+  {
+    "line": 41,
+    "text": "An unmatched ` opener stays plain @spec.StableReferences.R1.",
+    "notScope": "markup.inline.raw.string.markdown"
+  },
+  {
+    "line": 41,
+    "text": "@spec.StableReferences.R1",
+    "scope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 42,
+    "text": "``code with ` inside``",
+    "scope": "markup.inline.raw.string.markdown",
+    "notScope": "variable.other.reference.workflow"
+  },
+  {
+    "line": 42,
+    "text": "``",
+    "scope": "punctuation.definition.raw.markdown"
+  },
+  {
+    "line": 42,
+    "text": "``",
+    "scope": "punctuation.definition.raw.markdown",
+    "occurrence": "last"
   }
 ]

@@ -13,7 +13,7 @@
     { "include": "#section" },
     { "include": "#field" },
     { "include": "#stable-id" },
-    { "include": "#reference" },
+    { "include": "#inline-prose" },
     { "include": "#array-punctuation" }
   ],
   "repository": {
@@ -32,7 +32,8 @@
         "2": { "name": "keyword.other.comment.workflow" },
         "4": { "name": "constant.other.timestamp.workflow" }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)"
+      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "patterns": [{ "include": "#inline-prose" }]
     },
     "multiline-block": {
       "name": "meta.multiline.block.workflow",
@@ -41,7 +42,8 @@
       "beginCaptures": {
         "2": { "name": "entity.name.field.workflow" }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)"
+      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "patterns": [{ "include": "#inline-prose" }]
     },
     "status-field": {
       "match": "^([ \\t]*)(status)([ \\t]+)([A-Za-z][A-Za-z0-9_-]*)",
@@ -81,6 +83,13 @@
       "captures": {
         "1": { "name": "entity.name.identifier.workflow" }
       }
+    },
+    "inline-prose": {
+      "patterns": [
+        { "include": "text.html.markdown#escape" },
+        { "include": "text.html.markdown#raw" },
+        { "include": "#reference" }
+      ]
     },
     "reference": {
       "name": "variable.other.reference.workflow",

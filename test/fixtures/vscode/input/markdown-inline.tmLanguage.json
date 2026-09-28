@@ -1,0 +1,19 @@
+{
+  "name": "Markdown inline scope fixture",
+  "scopeName": "text.html.markdown",
+  "patterns": [],
+  "repository": {
+    "escape": {
+      "match": "\\\\[-`*_#+.!(){}\\[\\]\\\\>]",
+      "name": "constant.character.escape.markdown"
+    },
+    "raw": {
+      "captures": {
+        "1": { "name": "punctuation.definition.raw.markdown" },
+        "3": { "name": "punctuation.definition.raw.markdown" }
+      },
+      "match": "(`+)((?:[^`]|(?!(?<!`)\\1(?!`))`)*+)(\\1)",
+      "name": "markup.inline.raw.string.markdown"
+    }
+  }
+}
