@@ -11,7 +11,6 @@ import {
   type RepositoryMutationObserver,
 } from "../../repository-mutation.js";
 import { buildRepositoryCheckResult } from "../../repository-check.js";
-import { compareRepositoryText } from "../../repository-order.js";
 import type {
   RepositoryDiagnostic,
   RepositoryDiscovery,
