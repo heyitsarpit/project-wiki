@@ -38,6 +38,11 @@
   },
   { "line": 10, "text": "title", "scope": "entity.name.field.workflow" },
   {
+    "line": 10,
+    "text": "Rebuild workflow",
+    "scope": "entity.name.title.workflow"
+  },
+  {
     "line": 11,
     "text": "active",
     "scope": "constant.language.status.workflow"
@@ -87,9 +92,15 @@
   },
   { "line": 16, "text": "P1", "scope": "entity.name.identifier.workflow" },
   { "line": 17, "text": "title", "scope": "entity.name.field.workflow" },
+  { "line": 17, "text": "Core model", "scope": "entity.name.title.workflow" },
   { "line": 18, "text": "tasks", "scope": "entity.name.section.workflow" },
   { "line": 19, "text": "T1A", "scope": "entity.name.identifier.workflow" },
   { "line": 20, "text": "title", "scope": "entity.name.field.workflow" },
+  {
+    "line": 20,
+    "text": "Resolve qualified references",
+    "scope": "entity.name.title.workflow"
+  },
   { "line": 21, "text": "open", "scope": "constant.language.status.workflow" },
   { "line": 22, "text": "priority", "scope": "entity.name.field.workflow" },
   { "line": 22, "text": "P1", "scope": "constant.numeric.priority.workflow" },

@@ -9,6 +9,7 @@
     { "include": "#multiline-block" },
     { "include": "#status-field" },
     { "include": "#priority-field" },
+    { "include": "#title-value" },
     { "include": "#section" },
     { "include": "#field" },
     { "include": "#stable-id" },
@@ -54,6 +55,13 @@
       "captures": {
         "2": { "name": "entity.name.field.workflow" },
         "4": { "name": "constant.numeric.priority.workflow" }
+      }
+    },
+    "title-value": {
+      "match": "^([ \\t]*)(title)([ \\t]+)(.+)$",
+      "captures": {
+        "2": { "name": "entity.name.field.workflow" },
+        "4": { "name": "entity.name.title.workflow" }
       }
     },
     "section": {
