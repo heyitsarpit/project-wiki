@@ -1168,7 +1168,6 @@ export function getEpicProgressDetail(
   epicId: string,
 ): TaskProgress | undefined {
   const snapshot = checkedRepositoryData(checked);
-  const { discovery } = snapshot;
   const index = queryIndexForCheckedSnapshot(checked, snapshot);
   if (index.epicCounts.get(epicId) !== 1) return undefined;
   const entries = [...index.tasks.values()].filter(
