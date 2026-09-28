@@ -1713,7 +1713,9 @@ function internalPhaseTasks(
       continue;
     }
     tasksCount += 1;
-    sourceFields.push(sourceField(line, "phase", phaseId, field.name));
+    sourceFields.push(
+      sourceField(line, "phase", phaseId, field.name, field.value),
+    );
     tasksIndentation = line.indentation.length;
     tasksIndex = index;
     formatRoles.set(line.number, { indentation: 0, content: "tasks" });

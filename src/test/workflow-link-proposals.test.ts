@@ -332,6 +332,28 @@ test("editing a task relationship preserves an existing local reference", () => 
   assert.ok(!change.content?.includes("@task.Demo.T1"));
 });
 
+test("editing a task relationship preserves trailing field whitespace", () => {
+  const path = "workflow/tasks/Demo/P1.task";
+  const base = fixtureContext();
+  const original = base.sources
+    .get(path)!
+    .replace(
+      "            priority medium\n",
+      "            priority medium\n            blocked_by [@T1]   \n",
+    );
+  const context = fixtureContext(new Map([[path, original]]));
+  const change = proposed(
+    context,
+    request(
+      "blocked-by",
+      { kind: "task", epicId: "Demo", taskId: "T2" },
+      { kind: "task", epicId: "Other", taskId: "T9" },
+    ),
+  );
+
+  assert.ok(change.content?.includes("blocked_by [@T1, @task.Other.T9]   \n"));
+});
+
 test("blocker links reject direct, transitive, and inherited Epic cycles", () => {
   refused(
     fixtureContext(),

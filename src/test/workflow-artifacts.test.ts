@@ -883,6 +883,22 @@ test("task validators enforce required fields, typed arrays, local parent scope,
     "            label cleanup",
     "",
   ].join("\n");
+  const oneLegacyLabelAnalysis = analyzePhaseTasksArtifact(
+    oneLegacyLabel,
+    "workflow/tasks/RebuildWorkflow/P1A.task",
+  );
+  assert.ok(
+    oneLegacyLabelAnalysis.sourceFields?.some(
+      ({ owner, ownerId, name }) =>
+        owner === "task" && ownerId === "T1" && name === "labels",
+    ),
+  );
+  assert.ok(
+    !oneLegacyLabelAnalysis.sourceFields?.some(
+      ({ owner, ownerId, name }) =>
+        owner === "task" && ownerId === "T1" && name === "label",
+    ),
+  );
   assert.match(
     formatPhaseTasks(oneLegacyLabel, "workflow/tasks/RebuildWorkflow/P1A.task"),
     /labels\s+\[cleanup\]/,
@@ -929,6 +945,10 @@ test("tombstone fields, repeated labels, dated comments, and plan/task arrays pr
     ),
   );
   const source = await readFile(file, "utf8");
+  const analysis = analyzePhaseTasksArtifact(
+    source,
+    "workflow/tasks/RebuildWorkflow/P1A.task",
+  );
   const result = parsePhaseTasks(
     source,
     "workflow/tasks/RebuildWorkflow/P1A.task",
@@ -965,6 +985,42 @@ test("tombstone fields, repeated labels, dated comments, and plan/task arrays pr
   );
   assert.equal(tombstone.deletedAt, "2026-09-26T12:05:00Z");
   assert.equal(tombstone.cleanupWhenUnreferenced, true);
+
+  for (const [name, expected] of [
+    [
+      "description",
+      "        description\n" +
+        "            Keep its logical address resolvable until incoming relationships disappear.\n" +
+        "\n" +
+        "            Cleanup can then purge the record.",
+    ],
+    [
+      "acceptance",
+      "        acceptance\n" +
+        "            The retained task satisfies blockers and is excluded from active-work progress.",
+    ],
+    [
+      "comment",
+      "        comment                   2026-09-26T12:00:00+05:30\n" +
+        "            Cleanup was requested after migrating the incoming links.",
+    ],
+    [
+      "deletion_reason",
+      "        deletion_reason\n" +
+        "            Replaced by the stable implementation task T1.",
+    ],
+  ] as const) {
+    const fields = analysis.sourceFields?.filter(
+      (field) =>
+        field.owner === "task" && field.ownerId === "T3" && field.name === name,
+    );
+    assert.equal(fields?.length, 1, `${name} has one source field record`);
+    assert.equal(
+      source.slice(fields?.[0]?.span.start, fields?.[0]?.span.end),
+      expected,
+      `${name} source span includes its full block`,
+    );
+  }
 });
 
 async function fixtureFiles(directory: string): Promise<string[]> {
