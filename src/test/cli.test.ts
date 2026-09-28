@@ -23,7 +23,6 @@ import { runCli } from "../cli.js";
 import { parseDocument } from "../document.js";
 import { formatDocument, formatSpec } from "../formatter.js";
 import { parseLayout } from "../parser.js";
-import { withRepositoryLock } from "../repository-lock.js";
 import { buildSpecModel } from "../spec-model.js";
 
 const fixtureNames = [
