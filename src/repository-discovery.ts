@@ -178,6 +178,7 @@ function immutableContents(
   let proxy: Map<string, string>;
   proxy = new Proxy(contents, {
     get(target, property) {
+      if (property === "valueOf") return () => proxy;
       if (property === "set" || property === "delete" || property === "clear") {
         return () => {
           throw new TypeError("Repository source snapshots are immutable.");
