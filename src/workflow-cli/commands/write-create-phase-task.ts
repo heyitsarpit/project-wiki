@@ -5,17 +5,16 @@ import { dirname, resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Command, Flag } from "effect/unstable/cli";
 
-import { applyFileTransaction } from "../../file-transaction.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationObserver,
+} from "../../repository-mutation.js";
 import { buildRepositoryCheckResult } from "../../repository-check.js";
 import { compareRepositoryText } from "../../repository-order.js";
-import {
-  captureRepositorySourceSnapshot,
-  discoverRepository,
-  type RepositoryDiagnostic,
-  type RepositoryDiscovery,
+import type {
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
 } from "../../repository.js";
-import type { RepositorySourceSnapshot } from "../../repository-discovery.js";
-import { withRepositoryLock } from "../../repository-lock.js";
 import {
   analyzePhaseTasksArtifact,
   type WorkflowArtifactCodecObserver,
@@ -268,59 +267,6 @@ function parsedPhaseEntry(
   };
 }
 
-function sourceSnapshotAssertion(
-  root: string,
-  snapshot: RepositorySourceSnapshot,
-  targetPath: string,
-  targetContent: string,
-  operation: "create" | "update",
-  assertAuxiliaryUnchanged: () => Promise<void>,
-): () => Promise<void> {
-  const expected = new Map(snapshot.contents);
-  const expectedPaths = snapshot.files.map(({ path }) => path);
-  const previousTarget = expected.get(targetPath);
-  return async () => {
-    const current = await captureRepositorySourceSnapshot(root);
-    const currentPaths = current.files.map(({ path }) => path);
-    const targetPresent = current.contents.has(targetPath);
-    const wantedPaths =
-      operation === "create" && targetPresent
-        ? [...expectedPaths, targetPath].sort(compareRepositoryText)
-        : expectedPaths;
-    if (
-      currentPaths.length !== wantedPaths.length ||
-      currentPaths.some((path, index) => path !== wantedPaths[index])
-    ) {
-      throw new Error("Repository source inventory changed after preflight.");
-    }
-    for (const [path, content] of expected) {
-      if (path === targetPath && operation === "update") {
-        const actual = current.contents.get(path);
-        if (actual !== content && actual !== targetContent) {
-          throw new Error(`Repository source changed after preflight: ${path}`);
-        }
-      } else if (current.contents.get(path) !== content) {
-        throw new Error(`Repository source changed after preflight: ${path}`);
-      }
-    }
-    if (
-      operation === "create" &&
-      targetPresent &&
-      current.contents.get(targetPath) !== targetContent
-    ) {
-      throw new Error(
-        `Repository source changed after preflight: ${targetPath}`,
-      );
-    }
-    if (operation === "update" && previousTarget === undefined) {
-      throw new Error(
-        `Repository source changed after preflight: ${targetPath}`,
-      );
-    }
-    await assertAuxiliaryUnchanged();
-  };
-}
-
 function nextKey(prefix: "P" | "T", existingIds: readonly string[]): string {
   const existing = new Set(existingIds);
   let ordinal = 1;
@@ -435,80 +381,90 @@ function existingDiagnostics(
   if (diagnostics.length) refuseWithDiagnostics(diagnostics);
 }
 
-async function createPhase(
+export async function createPhase(
   epicId: string,
   requestedId: string | undefined,
   title: string,
   root: string,
   observer?: WorkflowArtifactCodecObserver,
+  mutationObserver?: RepositoryMutationObserver,
 ): Promise<CreateResult> {
-  return withRepositoryLock(root, async () => {
-    const snapshot = await captureRepositorySourceSnapshot(root);
-    const discovery = await discoverRepository(root, snapshot);
-    const index = await inspectSpecIndex(root, discovery);
-    existingDiagnostics(discovery, index.diagnostics);
+  return executeRepositoryMutation(
+    root,
+    async (context) => {
+      const discovery = context.checkedSnapshot.discovery;
+      if (!context.checkedSnapshot.result.ok) {
+        refuseWithDiagnostics(context.checkedSnapshot.result.diagnostics);
+      }
+      const index = await inspectSpecIndex(root, discovery);
+      existingDiagnostics(discovery, index.diagnostics);
 
-    if (!discovery.epics.some(({ model }) => model.id === epicId)) {
-      process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
-      throw new CreateRefusal();
-    }
-    const phaseIds = discovery.phases
-      .filter(({ model }) => model.epicId === epicId)
-      .map(({ model }) => model.id);
-    const id = requestedId ?? nextKey("P", phaseIds);
-    const existing = discovery.phases.find(
-      ({ model }) => model.epicId === epicId && model.id === id,
-    );
-    if (existing) {
-      process.stderr.write(
-        `Conflict: phase ID ${id} already exists at ${existing.path}.\n`,
+      if (!discovery.epics.some(({ model }) => model.id === epicId)) {
+        process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
+        throw new CreateRefusal();
+      }
+      const phaseIds = discovery.phases
+        .filter(({ model }) => model.epicId === epicId)
+        .map(({ model }) => model.id);
+      const id = requestedId ?? nextKey("P", phaseIds);
+      const existing = discovery.phases.find(
+        ({ model }) => model.epicId === epicId && model.id === id,
       );
-      throw new CreateRefusal();
-    }
+      if (existing) {
+        process.stderr.write(
+          `Conflict: phase ID ${id} already exists at ${existing.path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
 
-    const path = `workflow/tasks/${epicId}/${id}.task`;
-    const target = resolve(root, ...path.split("/"));
-    const parent = dirname(target);
-    const parentDetails = await lstat(parent);
-    if (parentDetails.isSymbolicLink() || !parentDetails.isDirectory()) {
-      throw new Error(
-        `Mutation parent must be a real directory: workflow/tasks/${epicId}`,
-      );
-    }
-    if (await pathExists(target)) {
-      process.stderr.write(`Conflict: phase path already exists at ${path}.\n`);
-      throw new CreateRefusal();
-    }
+      const path = `workflow/tasks/${epicId}/${id}.task`;
+      const target = resolve(root, ...path.split("/"));
+      const parent = dirname(target);
+      const parentDetails = await lstat(parent);
+      if (parentDetails.isSymbolicLink() || !parentDetails.isDirectory()) {
+        throw new Error(
+          `Mutation parent must be a real directory: workflow/tasks/${epicId}`,
+        );
+      }
+      if (await pathExists(target)) {
+        process.stderr.write(
+          `Conflict: phase path already exists at ${path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
 
-    const source = buildPhaseSource(id, title);
-    const { parsed, entry } = parsedPhaseEntry(path, source, observer);
-    if (parsed.diagnostics.length) {
-      refuseWithDiagnostics(entry.diagnostics);
-    }
-    const content = parsed.formatted!;
-    const proposed = { ...discovery, phases: [...discovery.phases, entry] };
-    const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
-    if (diagnostics.length) refuseWithDiagnostics(diagnostics);
+      const source = buildPhaseSource(id, title);
+      const { parsed, entry } = parsedPhaseEntry(path, source, observer);
+      const content = parsed.formatted ?? source;
+      const proposed = { ...discovery, phases: [...discovery.phases, entry] };
+      const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
 
-    const transaction = await applyFileTransaction(
-      root,
-      [{ path, expected: null, content }],
-      {
-        assertReadSnapshot: sourceSnapshotAssertion(
-          root,
-          snapshot,
-          path,
-          content,
-          "create",
-          index.assertUnchanged,
-        ),
-      },
-    );
-    return { id, path, cleanupWarnings: transaction.cleanupWarnings };
-  });
+      return {
+        changes: [{ path, expected: null, content }],
+        assertReadSnapshot: index.assertUnchanged,
+        validate: async () => {
+          if (parsed.diagnostics.length) {
+            refuseWithDiagnostics(entry.diagnostics);
+          }
+          if (diagnostics.length) refuseWithDiagnostics(diagnostics);
+        },
+        postcondition: async (_mutationContext, transaction) => {
+          if (
+            !transaction.preview.some(
+              (change) => change.path === path && change.action === "create",
+            )
+          ) {
+            throw new Error(`Create postcondition failed for ${path}.`);
+          }
+          return { id, path, cleanupWarnings: transaction.cleanupWarnings };
+        },
+      };
+    },
+    mutationObserver ? { observer: mutationObserver } : undefined,
+  );
 }
 
-async function createTask(
+export async function createTask(
   epicId: string,
   phaseId: string,
   requestedId: string | undefined,
@@ -516,101 +472,113 @@ async function createTask(
   files: ReadonlyMap<string, string>,
   root: string,
   observer?: WorkflowArtifactCodecObserver,
+  mutationObserver?: RepositoryMutationObserver,
 ): Promise<CreateResult> {
-  return withRepositoryLock(root, async () => {
-    const snapshot = await captureRepositorySourceSnapshot(root);
-    const discovery = await discoverRepository(root, snapshot);
-    const index = await inspectSpecIndex(root, discovery);
-    existingDiagnostics(discovery, index.diagnostics);
+  return executeRepositoryMutation(
+    root,
+    async (context) => {
+      const discovery = context.checkedSnapshot.discovery;
+      if (!context.checkedSnapshot.result.ok) {
+        refuseWithDiagnostics(context.checkedSnapshot.result.diagnostics);
+      }
+      const index = await inspectSpecIndex(root, discovery);
+      existingDiagnostics(discovery, index.diagnostics);
 
-    if (!discovery.epics.some(({ model }) => model.id === epicId)) {
-      process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
-      throw new CreateRefusal();
-    }
-    const phase = discovery.phases.find(
-      ({ model }) => model.epicId === epicId && model.id === phaseId,
-    );
-    if (!phase) {
-      process.stderr.write(
-        `Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.\n`,
+      if (!discovery.epics.some(({ model }) => model.id === epicId)) {
+        process.stderr.write(`Conflict: Epic ${epicId} does not exist.\n`);
+        throw new CreateRefusal();
+      }
+      const phase = discovery.phases.find(
+        ({ model }) => model.epicId === epicId && model.id === phaseId,
       );
-      throw new CreateRefusal();
-    }
-    const taskIds = discovery.phases
-      .filter(({ model }) => model.epicId === epicId)
-      .flatMap(({ model }) => model.tasks.map(({ id }) => id));
-    const id = requestedId ?? nextKey("T", taskIds);
-    const existingTask = discovery.phases
-      .filter(({ model }) => model.epicId === epicId)
-      .flatMap(({ path, model }) => model.tasks.map((task) => ({ path, task })))
-      .find(({ task }) => task.id === id);
-    if (existingTask) {
-      process.stderr.write(
-        `Conflict: Task ID ${id} already exists in Epic ${epicId} at ${existingTask.path}.\n`,
+      if (!phase) {
+        process.stderr.write(
+          `Conflict: Phase ${phaseId} does not exist in Epic ${epicId}.\n`,
+        );
+        throw new CreateRefusal();
+      }
+      const taskIds = discovery.phases
+        .filter(({ model }) => model.epicId === epicId)
+        .flatMap(({ model }) => model.tasks.map(({ id }) => id));
+      const id = requestedId ?? nextKey("T", taskIds);
+      const existingTask = discovery.phases
+        .filter(({ model }) => model.epicId === epicId)
+        .flatMap(({ path, model }) =>
+          model.tasks.map((task) => ({ path, task })),
+        )
+        .find(({ task }) => task.id === id);
+      if (existingTask) {
+        process.stderr.write(
+          `Conflict: Task ID ${id} already exists in Epic ${epicId} at ${existingTask.path}.\n`,
+        );
+        throw new CreateRefusal();
+      }
+
+      const path = phase.path;
+      const originalContent = context.sourceSnapshot.contents.get(path);
+      if (originalContent === undefined)
+        throw new Error(`Phase source is missing from snapshot: ${path}`);
+      const target = resolve(root, ...path.split("/"));
+      const details = await lstat(target);
+      if (details.isSymbolicLink() || !details.isFile()) {
+        throw new Error(`Mutation target must be a regular file: ${path}`);
+      }
+
+      const taskSource = buildTaskSource(id, fields, files).trimEnd();
+      const nextTask = phase.model.tasks.find(
+        (task) => compareTaskIds(id, task.id) < 0,
       );
-      throw new CreateRefusal();
-    }
-
-    const path = phase.path;
-    const originalContent = snapshot.contents.get(path);
-    if (originalContent === undefined)
-      throw new Error(`Phase source is missing from snapshot: ${path}`);
-    const target = resolve(root, ...path.split("/"));
-    const details = await lstat(target);
-    if (details.isSymbolicLink() || !details.isFile()) {
-      throw new Error(`Mutation target must be a regular file: ${path}`);
-    }
-
-    const taskSource = buildTaskSource(id, fields, files).trimEnd();
-    const nextTask = phase.model.tasks.find(
-      (task) => compareTaskIds(id, task.id) < 0,
-    );
-    let rawContent: string;
-    if (nextTask) {
-      const lines = originalContent.split("\n");
-      const insertionLine = nextTask.line - 1;
-      const before = lines.slice(0, insertionLine).join("\n").trimEnd();
-      const afterLines = lines.slice(insertionLine);
-      while (afterLines[0]?.trim() === "") afterLines.shift();
-      const after = afterLines.join("\n");
-      const separator = phase.model.tasks.some(
-        (task) => task.line < nextTask.line,
-      )
-        ? "\n\n"
-        : "\n";
-      rawContent = `${before}${separator}${taskSource}\n\n${after}`;
-    } else {
-      const separator = phase.model.tasks.length === 0 ? "\n" : "\n\n";
-      rawContent = `${originalContent.trimEnd()}${separator}${taskSource}\n`;
-    }
-    const { parsed, entry } = parsedPhaseEntry(path, rawContent, observer);
-    if (parsed.diagnostics.length) refuseWithDiagnostics(entry.diagnostics);
-    const content = parsed.formatted!;
-    const proposed = {
-      ...discovery,
-      phases: discovery.phases.map((candidate) =>
-        candidate.path === path ? entry : candidate,
-      ),
-    };
-    const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
-    if (diagnostics.length) refuseWithDiagnostics(diagnostics);
-
-    const transaction = await applyFileTransaction(
-      root,
-      [{ path, expected: originalContent, content }],
-      {
-        assertReadSnapshot: sourceSnapshotAssertion(
-          root,
-          snapshot,
-          path,
-          content,
-          "update",
-          index.assertUnchanged,
+      let rawContent: string;
+      if (nextTask) {
+        const lines = originalContent.split("\n");
+        const insertionLine = nextTask.line - 1;
+        const before = lines.slice(0, insertionLine).join("\n").trimEnd();
+        const afterLines = lines.slice(insertionLine);
+        while (afterLines[0]?.trim() === "") afterLines.shift();
+        const after = afterLines.join("\n");
+        const separator = phase.model.tasks.some(
+          (task) => task.line < nextTask.line,
+        )
+          ? "\n\n"
+          : "\n";
+        rawContent = `${before}${separator}${taskSource}\n\n${after}`;
+      } else {
+        const separator = phase.model.tasks.length === 0 ? "\n" : "\n\n";
+        rawContent = `${originalContent.trimEnd()}${separator}${taskSource}\n`;
+      }
+      const { parsed, entry } = parsedPhaseEntry(path, rawContent, observer);
+      const content = parsed.formatted ?? rawContent;
+      const proposed = {
+        ...discovery,
+        phases: discovery.phases.map((candidate) =>
+          candidate.path === path ? entry : candidate,
         ),
-      },
-    );
-    return { id, path, cleanupWarnings: transaction.cleanupWarnings };
-  });
+      };
+      const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
+
+      return {
+        changes: [{ path, expected: originalContent, content }],
+        assertReadSnapshot: index.assertUnchanged,
+        validate: async () => {
+          if (parsed.diagnostics.length) {
+            refuseWithDiagnostics(entry.diagnostics);
+          }
+          if (diagnostics.length) refuseWithDiagnostics(diagnostics);
+        },
+        postcondition: async (_mutationContext, transaction) => {
+          if (
+            !transaction.preview.some(
+              (change) => change.path === path && change.action === "update",
+            )
+          ) {
+            throw new Error(`Create postcondition failed for ${path}.`);
+          }
+          return { id, path, cleanupWarnings: transaction.cleanupWarnings };
+        },
+      };
+    },
+    mutationObserver ? { observer: mutationObserver } : undefined,
+  );
 }
 
 function createFlags() {
