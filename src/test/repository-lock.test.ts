@@ -447,6 +447,7 @@ test("concurrent ID renames validate and commit in lock order", async (t) => {
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
+  await writeRepositoryFile(root, "spec.index", "");
 
   const first = renameLogicalId(root, {
     kind: "task",

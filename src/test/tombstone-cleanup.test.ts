@@ -5,6 +5,8 @@ import { join } from "node:path";
 import test, { after, before } from "node:test";
 
 import { checkRepository } from "../repository-check.js";
+import { listRepositoryFiles } from "../repository-discovery.js";
+import { compareRepositoryText } from "../repository-order.js";
 import { cleanupTombstones } from "../workflow-mutations.js";
 
 const previousStateHome = process.env.XDG_STATE_HOME;
@@ -32,6 +34,16 @@ async function writeFixture(
   const absolutePath = join(root, path);
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
+  if (path !== "spec.index") {
+    const specPaths = (await listRepositoryFiles(root))
+      .map(({ path: candidate }) => candidate)
+      .filter((candidate) => candidate.endsWith(".spec"))
+      .sort(compareRepositoryText);
+    await writeFile(
+      join(root, "spec.index"),
+      specPaths.length ? `${specPaths.join("\n")}\n` : "",
+    );
+  }
 }
 
 test("cleanup validates a Markdown spec only once when removing a tombstone", async (t) => {

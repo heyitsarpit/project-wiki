@@ -7,21 +7,27 @@ import {
   type SpecArtifactCodecObserver,
 } from "./formatter.js";
 import { parseDocument } from "./document.js";
-import { applyFileTransaction, type FileChange } from "./file-transaction.js";
+import {
+  type FileChange,
+  type FileTransactionOptions,
+} from "./file-transaction.js";
 import { validateRepository } from "./repository-graph.js";
 import { applySourceEdits, sourceLineSpan } from "./source-edits.js";
 import {
-  assertRepositorySourceSnapshot,
-  captureRepositorySourceSnapshot,
-  discoverRepository,
   listRepositoryFiles,
   type DiscoveredArtifact,
   type RepositoryDiagnostic,
   type RepositoryDiscovery,
   type RepositorySourceSnapshot,
 } from "./repository.js";
+import {
+  executeRepositoryMutation,
+  type RepositoryMutationContext,
+  type RepositoryMutationObserver,
+  type RepositoryMutationProposal,
+} from "./repository-mutation.js";
+import { compareRepositoryText } from "./repository-order.js";
 import { parseReferenceArray } from "./spec-references.js";
-import { withRepositoryLock } from "./repository-lock.js";
 import type { SpecModel } from "./spec-model.js";
 import {
   analyzeEpicArtifact,
@@ -35,7 +41,8 @@ import {
   type WorkflowTaskReference,
 } from "./workflow-artifacts.js";
 
-export interface MutationArtifactCodecObserver extends WorkflowArtifactCodecObserver {
+export interface MutationArtifactCodecObserver
+  extends WorkflowArtifactCodecObserver, RepositoryMutationObserver {
   readonly onLayoutParse?: (
     kind: "spec" | "plan" | "epic" | "phase-tasks",
   ) => void;
@@ -128,6 +135,102 @@ export interface MutationResult {
 export interface CleanupMutationResult extends MutationResult {
   /** Count already derived from the admitted phase models used to build this cleanup. */
   readonly removedTaskCount?: number;
+}
+
+interface PreparedMutation<Result extends MutationResult = MutationResult> {
+  readonly changes: readonly FileChange[];
+  readonly dryRun?: boolean;
+  readonly transactionOptions?: Omit<
+    FileTransactionOptions,
+    "assertReadSnapshot" | "dryRun"
+  >;
+  readonly assertReadSnapshot?: () => Promise<void>;
+  readonly validate: RepositoryMutationProposal<Result>["validate"];
+  readonly postcondition: RepositoryMutationProposal<Result>["postcondition"];
+}
+
+type MutationOutcome<Result extends MutationResult = MutationResult> =
+  | Result
+  | PreparedMutation<Result>;
+
+class ProposedMutationValidationError extends Error {
+  constructor(readonly diagnostics: readonly RepositoryDiagnostic[]) {
+    super("The complete proposed repository state is invalid.");
+    this.name = "ProposedMutationValidationError";
+  }
+}
+
+function isPreparedMutation<Result extends MutationResult>(
+  outcome: MutationOutcome<Result>,
+): outcome is PreparedMutation<Result> {
+  return "changes" in outcome;
+}
+
+function resultProposal<Result extends MutationResult>(
+  result: Result,
+): RepositoryMutationProposal<Result> {
+  return {
+    changes: [],
+    validate: async () => undefined,
+    postcondition: async () => result,
+  };
+}
+
+async function assertCheckedSpecIndex(
+  context: RepositoryMutationContext,
+): Promise<void> {
+  const indexPath = join(context.root, "spec.index");
+  let details;
+  try {
+    details = await lstat(indexPath);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      throw new Error("Repository source changed after preflight: spec.index");
+    }
+    throw error;
+  }
+  if (details.isSymbolicLink() || !details.isFile()) {
+    throw new Error("Repository source changed after preflight: spec.index");
+  }
+  const expectedPaths = context.checkedSnapshot.discovery.specs
+    .map(({ path }) => path)
+    .sort(compareRepositoryText);
+  const expected = expectedPaths.length ? `${expectedPaths.join("\n")}\n` : "";
+  if ((await readFile(indexPath, "utf8")) !== expected) {
+    throw new Error("Repository source changed after preflight: spec.index");
+  }
+}
+
+function coordinatedMutationProposal<Result extends MutationResult>(
+  context: RepositoryMutationContext,
+  outcome: MutationOutcome<Result>,
+): RepositoryMutationProposal<Result> {
+  if (!isPreparedMutation(outcome)) return resultProposal(outcome);
+  return {
+    changes: outcome.changes,
+    ...(outcome.dryRun === undefined ? {} : { dryRun: outcome.dryRun }),
+    ...(outcome.transactionOptions === undefined
+      ? {}
+      : { transactionOptions: outcome.transactionOptions }),
+    assertReadSnapshot: async () => {
+      await assertCheckedSpecIndex(context);
+      await outcome.assertReadSnapshot?.();
+    },
+    validate: outcome.validate,
+    postcondition: outcome.postcondition,
+  };
+}
+
+function checkedRepositoryFailure(
+  context: RepositoryMutationContext,
+): MutationResult {
+  return {
+    preview: [],
+    diagnostics: mutationDiagnostics(
+      context.checkedSnapshot.result.diagnostics,
+    ),
+    written: false,
+  };
 }
 
 function mutationDiagnostics(
@@ -542,21 +645,6 @@ function markdownFailureDiagnostics(error: unknown): MutationDiagnostic[] {
   return [{ code: "MARKDOWN_SPEC_INVALID", filePath: "", line: 1, message }];
 }
 
-function repositorySnapshotDiagnostics(error: unknown): MutationDiagnostic[] {
-  const message = error instanceof Error ? error.message : String(error);
-  const changedPath = /^Repository source changed after preflight: (.*)$/.exec(
-    message,
-  )?.[1];
-  return [
-    {
-      code: "REPOSITORY_SOURCE_CHANGED",
-      filePath: changedPath ?? "",
-      line: 1,
-      message,
-    },
-  ];
-}
-
 function addFileChange(
   changes: Map<string, FileChange>,
   path: string,
@@ -565,6 +653,16 @@ function addFileChange(
 ): void {
   if (before !== after)
     changes.set(path, { path, expected: before, content: after });
+}
+
+function sourceSnapshotContent(
+  snapshot: RepositorySourceSnapshot,
+  path: string,
+): string {
+  const content = snapshot.contents.get(path);
+  if (content === undefined)
+    throw new Error(`Repository source changed after preflight: ${path}`);
+  return content;
 }
 
 function diagnosticsFromWorkflowArtifact(
@@ -786,9 +884,10 @@ function replaceProposedArtifacts(
 async function renamePlanId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
+  sourceSnapshot: RepositorySourceSnapshot,
   request: PlanRenameRequest,
   observer?: MutationArtifactCodecObserver,
-): Promise<MutationResult> {
+): Promise<MutationOutcome> {
   const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
   if (
     !identityPattern.test(request.newId) ||
@@ -844,7 +943,7 @@ async function renamePlanId(
     ({ model }) => model.id === request.oldId,
   )!;
   const root = resolve(rootDirectory);
-  const source = await readFile(join(root, target.path), "utf8");
+  const source = sourceSnapshotContent(sourceSnapshot, target.path);
   const sourceMode = (await lstat(join(root, target.path))).mode & 0o777;
   const movedSource = replaceLine(source, target.model.line, (line) =>
     line.replace(
@@ -871,7 +970,7 @@ async function renamePlanId(
   const referenceLines = planReferenceLineNumbers(discovery, request.oldId);
   const markdownSpecs = await markdownSpecModels(
     rootDirectory,
-    undefined,
+    sourceSnapshot,
     observer,
   );
   for (const document of markdownSpecs) {
@@ -881,7 +980,7 @@ async function renamePlanId(
   for (const [filePath, lines] of referenceLines) {
     const markdown = markdownSpecs.find(({ path }) => path === filePath);
     const current =
-      markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
+      markdown?.source ?? sourceSnapshotContent(sourceSnapshot, filePath);
     addFileChange(
       changes,
       filePath,
@@ -890,36 +989,35 @@ async function renamePlanId(
     );
   }
 
-  const proposed = replaceProposedArtifacts(
-    discovery,
-    changes,
-    markdownSpecs,
-    observer,
-  );
-  const proposedDiagnostics = validateRepository(proposed);
-  if (proposedDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(proposedDiagnostics),
-      written: false,
-    };
-  }
-  const transaction = await applyFileTransaction(
-    rootDirectory,
-    [...changes.values()],
-    {
-      dryRun: request.dryRun,
+  return {
+    changes: [...changes.values()],
+    dryRun: request.dryRun,
+    validate: async () => {
+      const proposed = replaceProposedArtifacts(
+        discovery,
+        changes,
+        markdownSpecs,
+        observer,
+      );
+      const diagnostics = validateRepository(proposed);
+      if (diagnostics.length > 0)
+        throw new ProposedMutationValidationError(diagnostics);
     },
-  );
-  return { ...transaction, diagnostics: [], written: transaction.written };
+    postcondition: async (_context, transaction) => ({
+      ...transaction,
+      diagnostics: [],
+      written: transaction.written,
+    }),
+  };
 }
 
 async function renamePlanObjectId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
+  sourceSnapshot: RepositorySourceSnapshot,
   request: PlanObjectRenameRequest,
   observer?: MutationArtifactCodecObserver,
-): Promise<MutationResult> {
+): Promise<MutationOutcome> {
   const plans = discovery.plans.filter(
     ({ model }) => model.id === request.planId,
   );
@@ -983,8 +1081,7 @@ async function renamePlanObjectId(
     };
   }
 
-  const root = resolve(rootDirectory);
-  const source = await readFile(join(root, planArtifact!.path), "utf8");
+  const source = sourceSnapshotContent(sourceSnapshot, planArtifact!.path);
   const object = matchingObjects[0]!;
   const updatedPlan = replaceLine(source, object.line, (line) =>
     line.replace(
@@ -1004,7 +1101,7 @@ async function renamePlanObjectId(
   );
   const markdownSpecs = await markdownSpecModels(
     rootDirectory,
-    undefined,
+    sourceSnapshot,
     observer,
   );
   for (const document of markdownSpecs) {
@@ -1018,7 +1115,7 @@ async function renamePlanObjectId(
   for (const [filePath, lines] of referenceLines) {
     const markdown = markdownSpecs.find(({ path }) => path === filePath);
     const current =
-      markdown?.source ?? (await readFile(join(root, filePath), "utf8"));
+      markdown?.source ?? sourceSnapshotContent(sourceSnapshot, filePath);
     addFileChange(
       changes,
       filePath,
@@ -1027,36 +1124,35 @@ async function renamePlanObjectId(
     );
   }
 
-  const proposed = replaceProposedArtifacts(
-    discovery,
-    changes,
-    markdownSpecs,
-    observer,
-  );
-  const proposedDiagnostics = validateRepository(proposed);
-  if (proposedDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(proposedDiagnostics),
-      written: false,
-    };
-  }
-  const transaction = await applyFileTransaction(
-    rootDirectory,
-    [...changes.values()],
-    {
-      dryRun: request.dryRun,
+  return {
+    changes: [...changes.values()],
+    dryRun: request.dryRun,
+    validate: async () => {
+      const proposed = replaceProposedArtifacts(
+        discovery,
+        changes,
+        markdownSpecs,
+        observer,
+      );
+      const diagnostics = validateRepository(proposed);
+      if (diagnostics.length > 0)
+        throw new ProposedMutationValidationError(diagnostics);
     },
-  );
-  return { ...transaction, diagnostics: [], written: transaction.written };
+    postcondition: async (_context, transaction) => ({
+      ...transaction,
+      diagnostics: [],
+      written: transaction.written,
+    }),
+  };
 }
 
 async function renameEpicId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
+  sourceSnapshot: RepositorySourceSnapshot,
   request: EpicRenameRequest,
   observer?: MutationArtifactCodecObserver,
-): Promise<MutationResult> {
+): Promise<MutationOutcome> {
   const identityPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
   const sourceEpics = discovery.epics.filter(
     ({ model }) => model.id === request.oldId,
@@ -1207,7 +1303,7 @@ async function renameEpicId(
   );
   const movedPaths = new Set(movedArtifacts.map(({ path }) => path));
   for (const artifact of movedArtifacts) {
-    const source = await readFile(join(root, artifact.path), "utf8");
+    const source = sourceSnapshotContent(sourceSnapshot, artifact.path);
     const details = await lstat(join(root, artifact.path));
     if (details.isSymbolicLink() || !details.isFile()) {
       return {
@@ -1258,7 +1354,7 @@ async function renameEpicId(
 
   for (const [artifactPath, lines] of referencesByPath) {
     if (movedPaths.has(artifactPath)) continue;
-    const source = await readFile(join(root, artifactPath), "utf8");
+    const source = sourceSnapshotContent(sourceSnapshot, artifactPath);
     addFileChange(
       changes,
       artifactPath,
@@ -1274,7 +1370,7 @@ async function renameEpicId(
   for (const artifact of discovery.specs) {
     const lines = specTaskReferenceLines(artifact.model, request.oldId);
     if (lines.size === 0) continue;
-    const source = await readFile(join(root, artifact.path), "utf8");
+    const source = sourceSnapshotContent(sourceSnapshot, artifact.path);
     addFileChange(
       changes,
       artifact.path,
@@ -1289,7 +1385,7 @@ async function renameEpicId(
   }
   const markdownSpecs = await markdownSpecModels(
     rootDirectory,
-    undefined,
+    sourceSnapshot,
     observer,
   );
   for (const document of markdownSpecs) {
@@ -1308,25 +1404,10 @@ async function renameEpicId(
     );
   }
 
-  const proposed = replaceProposedArtifacts(
-    discovery,
-    changes,
-    markdownSpecs,
-    observer,
-  );
-  const proposedDiagnostics = validateRepository(proposed);
-  if (proposedDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(proposedDiagnostics),
-      written: false,
-    };
-  }
-  const transaction = await applyFileTransaction(
-    rootDirectory,
-    [...changes.values()],
-    {
-      dryRun: request.dryRun,
+  return {
+    changes: [...changes.values()],
+    dryRun: request.dryRun,
+    transactionOptions: {
       createDirectories: [destinationDirectoryRelative],
       createDirectoryMode: sourceDirectoryMode,
       temporarilyWritableDirectory: {
@@ -1334,31 +1415,45 @@ async function renameEpicId(
         expectedMode: sourceDirectoryMode!,
       },
     },
-  );
-  if (!transaction.written)
-    return { ...transaction, diagnostics: [], written: false };
-  const cleanupWarnings = [...transaction.cleanupWarnings];
-  try {
-    await rmdir(sourceDirectory);
-  } catch (error) {
-    cleanupWarnings.push(
-      `Could not remove old Epic directory ${sourceDirectoryRelative}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  return {
-    ...transaction,
-    diagnostics: [],
-    written: true,
-    ...(cleanupWarnings.length > 0 ? { cleanupWarnings } : {}),
+    validate: async () => {
+      const proposed = replaceProposedArtifacts(
+        discovery,
+        changes,
+        markdownSpecs,
+        observer,
+      );
+      const diagnostics = validateRepository(proposed);
+      if (diagnostics.length > 0)
+        throw new ProposedMutationValidationError(diagnostics);
+    },
+    postcondition: async (_context, transaction) => {
+      if (!transaction.written)
+        return { ...transaction, diagnostics: [], written: false };
+      const cleanupWarnings = [...transaction.cleanupWarnings];
+      try {
+        await rmdir(sourceDirectory);
+      } catch (error) {
+        cleanupWarnings.push(
+          `Could not remove old Epic directory ${sourceDirectoryRelative}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      return {
+        ...transaction,
+        diagnostics: [],
+        written: true,
+        ...(cleanupWarnings.length > 0 ? { cleanupWarnings } : {}),
+      };
+    },
   };
 }
 
 async function renamePhaseId(
   rootDirectory: string,
   discovery: RepositoryDiscovery,
+  sourceSnapshot: RepositorySourceSnapshot,
   request: PhaseRenameRequest,
   observer?: MutationArtifactCodecObserver,
-): Promise<MutationResult> {
+): Promise<MutationOutcome> {
   const identityPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
   const sourcePhases = discovery.phases.filter(
     ({ model }) =>
@@ -1467,7 +1562,7 @@ async function renamePhaseId(
       throw error;
   }
 
-  const source = await readFile(sourceAbsolutePath, "utf8");
+  const source = sourceSnapshotContent(sourceSnapshot, sourcePath);
   const phase = sourcePhases[0]!;
   const updated = replaceLine(source, phase.model.line, (line) => {
     const header = new RegExp(
@@ -1492,47 +1587,67 @@ async function renamePhaseId(
 
   // The create side of this path move is not in the current discovery snapshot; include it in
   // replaceProposedArtifacts so validation checks the new header against the new filename.
-  const proposed = replaceProposedArtifacts(discovery, changes, [], observer);
-  const proposedDiagnostics = validateRepository(proposed);
-  if (proposedDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(proposedDiagnostics),
-      written: false,
-    };
-  }
-  const transaction = await applyFileTransaction(
-    rootDirectory,
-    [...changes.values()],
-    {
-      dryRun: request.dryRun,
+  return {
+    changes: [...changes.values()],
+    dryRun: request.dryRun,
+    validate: async () => {
+      const proposed = replaceProposedArtifacts(
+        discovery,
+        changes,
+        [],
+        observer,
+      );
+      const diagnostics = validateRepository(proposed);
+      if (diagnostics.length > 0)
+        throw new ProposedMutationValidationError(diagnostics);
     },
-  );
-  return { ...transaction, diagnostics: [], written: transaction.written };
+    postcondition: async (_context, transaction) => ({
+      ...transaction,
+      diagnostics: [],
+      written: transaction.written,
+    }),
+  };
 }
 
 async function renameLogicalIdUnlocked(
   rootDirectory: string,
   request: LogicalIdRenameRequest,
+  context: RepositoryMutationContext,
   observer?: MutationArtifactCodecObserver,
-): Promise<MutationResult> {
-  const discovery = await discoverRepository(rootDirectory);
-  const currentDiagnostics = validateRepository(discovery);
-  if (currentDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(currentDiagnostics),
-      written: false,
-    };
-  }
+): Promise<MutationOutcome> {
+  const discovery = context.checkedSnapshot.discovery;
   if (request.kind === "plan")
-    return renamePlanId(rootDirectory, discovery, request, observer);
+    return renamePlanId(
+      rootDirectory,
+      discovery,
+      context.sourceSnapshot,
+      request,
+      observer,
+    );
   if (request.kind === "plan-object")
-    return renamePlanObjectId(rootDirectory, discovery, request, observer);
+    return renamePlanObjectId(
+      rootDirectory,
+      discovery,
+      context.sourceSnapshot,
+      request,
+      observer,
+    );
   if (request.kind === "epic")
-    return renameEpicId(rootDirectory, discovery, request, observer);
+    return renameEpicId(
+      rootDirectory,
+      discovery,
+      context.sourceSnapshot,
+      request,
+      observer,
+    );
   if (request.kind === "phase")
-    return renamePhaseId(rootDirectory, discovery, request, observer);
+    return renamePhaseId(
+      rootDirectory,
+      discovery,
+      context.sourceSnapshot,
+      request,
+      observer,
+    );
   if (
     !/^T\d+(?:[A-Za-z]\d*)*$/.test(request.newId) ||
     request.oldId === request.newId
@@ -1604,7 +1719,7 @@ async function renameLogicalIdUnlocked(
     matchingTasks[0]!.path,
     ...referenceLines.keys(),
   ])) {
-    const source = await readFile(join(rootDirectory, filePath), "utf8");
+    const source = sourceSnapshotContent(context.sourceSnapshot, filePath);
     const lines = new Set(referenceLines.get(filePath) ?? []);
     if (filePath === matchingTasks[0]!.path)
       lines.add(matchingTasks[0]!.task.line);
@@ -1633,7 +1748,7 @@ async function renameLogicalIdUnlocked(
       request.oldId,
     );
     if (lines.size === 0) continue;
-    const source = await readFile(join(rootDirectory, artifact.path), "utf8");
+    const source = sourceSnapshotContent(context.sourceSnapshot, artifact.path);
     addFileChange(
       changes,
       artifact.path,
@@ -1644,7 +1759,7 @@ async function renameLogicalIdUnlocked(
 
   const markdownSpecs = await markdownSpecModels(
     rootDirectory,
-    undefined,
+    context.sourceSnapshot,
     observer,
   );
   for (const document of markdownSpecs) {
@@ -1667,29 +1782,26 @@ async function renameLogicalIdUnlocked(
     );
   }
 
-  const proposed = replaceProposedArtifacts(
-    discovery,
-    changes,
-    markdownSpecs,
-    observer,
-  );
-  const proposedDiagnostics = validateRepository(proposed);
-  if (proposedDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(proposedDiagnostics),
-      written: false,
-    };
-  }
-
-  const transaction = await applyFileTransaction(
-    rootDirectory,
-    [...changes.values()],
-    {
-      dryRun: request.dryRun,
+  return {
+    changes: [...changes.values()],
+    dryRun: request.dryRun,
+    validate: async () => {
+      const proposed = replaceProposedArtifacts(
+        discovery,
+        changes,
+        markdownSpecs,
+        observer,
+      );
+      const diagnostics = validateRepository(proposed);
+      if (diagnostics.length > 0)
+        throw new ProposedMutationValidationError(diagnostics);
     },
-  );
-  return { ...transaction, diagnostics: [], written: transaction.written };
+    postcondition: async (_context, transaction) => ({
+      ...transaction,
+      diagnostics: [],
+      written: transaction.written,
+    }),
+  };
 }
 
 export function renameLogicalId(
@@ -1697,9 +1809,30 @@ export function renameLogicalId(
   request: LogicalIdRenameRequest,
   observer?: MutationArtifactCodecObserver,
 ): Promise<MutationResult> {
-  return withRepositoryLock(rootDirectory, () =>
-    renameLogicalIdUnlocked(rootDirectory, request, observer),
-  );
+  return executeRepositoryMutation(
+    rootDirectory,
+    async (context) => {
+      const outcome = context.checkedSnapshot.result.ok
+        ? await renameLogicalIdUnlocked(
+            rootDirectory,
+            request,
+            context,
+            observer,
+          )
+        : checkedRepositoryFailure(context);
+      return coordinatedMutationProposal(context, outcome);
+    },
+    observer ? { observer } : {},
+  ).catch((error: unknown) => {
+    if (error instanceof ProposedMutationValidationError) {
+      return {
+        preview: [],
+        diagnostics: mutationDiagnostics(error.diagnostics),
+        written: false,
+      };
+    }
+    throw error;
+  });
 }
 
 /**
@@ -1708,14 +1841,18 @@ export function renameLogicalId(
  */
 async function cleanupTombstonesUnlocked(
   rootDirectory: string,
-  options: { readonly dryRun?: boolean } = {},
-): Promise<CleanupMutationResult> {
-  const repositorySnapshot =
-    await captureRepositorySourceSnapshot(rootDirectory);
-  const discovery = await discoverRepository(rootDirectory, repositorySnapshot);
+  options: CleanupTombstoneOptions,
+  context: RepositoryMutationContext,
+): Promise<MutationOutcome<CleanupMutationResult>> {
+  const repositorySnapshot = context.sourceSnapshot;
+  const discovery = context.checkedSnapshot.discovery;
   let markdownSpecs: Awaited<ReturnType<typeof markdownSpecModels>>;
   try {
-    markdownSpecs = await markdownSpecModels(rootDirectory, repositorySnapshot);
+    markdownSpecs = await markdownSpecModels(
+      rootDirectory,
+      repositorySnapshot,
+      options.observer,
+    );
   } catch (error) {
     return {
       preview: [],
@@ -1795,16 +1932,6 @@ async function cleanupTombstonesUnlocked(
     taskIdsByPath.set(candidate.path, taskIds);
   }
 
-  try {
-    await assertRepositorySourceSnapshot(rootDirectory, repositorySnapshot);
-  } catch (error) {
-    return {
-      preview: [],
-      diagnostics: repositorySnapshotDiagnostics(error),
-      written: false,
-    };
-  }
-
   const changes = new Map<string, FileChange>();
   for (const [path, taskIds] of taskIdsByPath) {
     try {
@@ -1834,46 +1961,56 @@ async function cleanupTombstonesUnlocked(
     }
   }
 
-  const proposed = replaceProposedArtifacts(discovery, changes, markdownSpecs);
-  const proposedDiagnostics = validateRepository(proposed);
-  if (proposedDiagnostics.length > 0) {
-    return {
-      preview: [],
-      diagnostics: mutationDiagnostics(proposedDiagnostics),
-      written: false,
-    };
-  }
-
-  const transaction = await applyFileTransaction(
-    rootDirectory,
-    [...changes.values()],
-    {
-      dryRun: options.dryRun,
-      // The task phases are transaction targets; their exact expected bytes are checked by the
-      // transaction. Every other source and the complete candidate-path inventory stay guarded.
-      assertReadSnapshot: () =>
-        assertRepositorySourceSnapshot(
-          rootDirectory,
-          repositorySnapshot,
-          new Set(changes.keys()),
-        ),
-    },
-  );
   return {
-    ...transaction,
-    diagnostics: [],
-    written: transaction.written,
-    removedTaskCount: removed.size,
+    changes: [...changes.values()],
+    dryRun: options.dryRun,
+    validate: async () => {
+      const proposed = replaceProposedArtifacts(
+        discovery,
+        changes,
+        markdownSpecs,
+      );
+      const diagnostics = validateRepository(proposed);
+      if (diagnostics.length > 0)
+        throw new ProposedMutationValidationError(diagnostics);
+    },
+    postcondition: async (_context, transaction) => ({
+      ...transaction,
+      diagnostics: [],
+      written: transaction.written,
+      removedTaskCount: removed.size,
+    }),
   };
+}
+
+export interface CleanupTombstoneOptions {
+  readonly dryRun?: boolean;
+  readonly observer?: MutationArtifactCodecObserver;
 }
 
 export function cleanupTombstones(
   rootDirectory: string,
-  options: { readonly dryRun?: boolean } = {},
+  options: CleanupTombstoneOptions = {},
 ): Promise<CleanupMutationResult> {
-  return withRepositoryLock(rootDirectory, () =>
-    cleanupTombstonesUnlocked(rootDirectory, options),
-  );
+  return executeRepositoryMutation(
+    rootDirectory,
+    async (context) => {
+      const outcome = context.checkedSnapshot.result.ok
+        ? await cleanupTombstonesUnlocked(rootDirectory, options, context)
+        : checkedRepositoryFailure(context);
+      return coordinatedMutationProposal(context, outcome);
+    },
+    options.observer ? { observer: options.observer } : {},
+  ).catch((error: unknown) => {
+    if (error instanceof ProposedMutationValidationError) {
+      return {
+        preview: [],
+        diagnostics: mutationDiagnostics(error.diagnostics),
+        written: false,
+      };
+    }
+    throw error;
+  });
 }
 
 function replaceTaskHeading(
