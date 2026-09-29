@@ -414,6 +414,9 @@ function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
     root: snapshot.root,
     endpoint,
     protocolVersion: SPEC_D_PROTOCOL_VERSION,
+    watching:
+      workspace.activeWatcherCount > 0 &&
+      workspace.lastWatcherError === undefined,
     workspaceVersion: snapshot.version,
     indexedArtifacts:
       snapshot.discovery.plans.length +

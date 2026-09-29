@@ -5,7 +5,7 @@ import { Argument, Command } from "effect/unstable/cli";
 
 import {
   validateWorkflowResult,
-  workflowApplicationService,
+  type WorkflowApplicationService,
 } from "../../workflow-application.js";
 import {
   checkUsage,
@@ -34,6 +34,7 @@ function checkHandler(
   input: { readonly path: Option.Option<string> },
   options: WorkflowOptions,
   state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void, never> {
   if (versionOrHelp(options, state, () => checkHelp(options, state)))
     return Effect.void;
@@ -54,7 +55,7 @@ function checkHandler(
   const rootDirectory = resolve(rootFlag ?? positionalPath ?? process.cwd());
   return Effect.tryPromise({
     try: () =>
-      workflowApplicationService.execute({
+      applicationService.execute({
         version: 1,
         op: "check",
         root: rootDirectory,
@@ -106,7 +107,10 @@ function checkHandler(
   );
 }
 
-export function makeCheckCommand(state: CliExecutionState) {
+export function makeCheckCommand(
+  state: CliExecutionState,
+  applicationService: WorkflowApplicationService,
+) {
   return Command.make(
     "check",
     {
@@ -120,7 +124,7 @@ export function makeCheckCommand(state: CliExecutionState) {
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
-        yield* checkHandler(input, options, state);
+        yield* checkHandler(input, options, state, applicationService);
       }),
   ).pipe(
     Command.withDescription(

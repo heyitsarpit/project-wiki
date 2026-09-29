@@ -52,15 +52,15 @@ exposes the most recently received workspace version as
 
 ## Methods
 
-| Method       | Parameters                                                      | Result                                                                                                                                 |
-| ------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | none                                                            | The workspace check result and diagnostics.                                                                                            |
-| `references` | optional `sourcePath`, `target`                                 | Matching references from the current workspace snapshot.                                                                               |
-| `graph`      | none                                                            | The current workflow nodes and edges.                                                                                                  |
-| `definition` | `{ "path": "...", "position": { "line": 0, "character": 0 } }`  | The declaration range resolved at a zero-based UTF-16 cursor position, or `null` when no definition resolves.                          |
-| `status`     | `{ "target": "@task.Epic.T1" }` or `{ "target": "@epic.Epic" }` | Tagged task readiness/status or Epic status/progress from the same checked snapshot.                                                   |
-| `health`     | none                                                            | Daemon readiness, process ID, workspace counts/version, and process memory. This is operational health, separate from domain `status`. |
-| `shutdown`   | none                                                            | Acknowledges shutdown, drains active requests up to the configured deadline, then closes the daemon.                                   |
+| Method       | Parameters                                                      | Result                                                                                                                                                                                    |
+| ------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | none                                                            | The workspace check result and diagnostics.                                                                                                                                               |
+| `references` | optional `sourcePath`, `target`                                 | Matching references from the current workspace snapshot.                                                                                                                                  |
+| `graph`      | none                                                            | The current workflow nodes and edges.                                                                                                                                                     |
+| `definition` | `{ "path": "...", "position": { "line": 0, "character": 0 } }`  | The declaration range resolved at a zero-based UTF-16 cursor position, or `null` when no definition resolves.                                                                             |
+| `status`     | `{ "target": "@task.Epic.T1" }` or `{ "target": "@epic.Epic" }` | Tagged task readiness/status or Epic status/progress from the same checked snapshot.                                                                                                      |
+| `health`     | none                                                            | Daemon readiness, root, protocol version, whether filesystem watching is active, workspace counts/version, and process memory. This is operational health, separate from domain `status`. |
+| `shutdown`   | none                                                            | Acknowledges shutdown, drains active requests up to the configured deadline, then closes the daemon.                                                                                      |
 
 Clients may send the notifications `files/created`, `files/changed`, and
 `files/deleted`, each with `{ "paths": ["root/relative.posix.path"] }`. Paths
@@ -68,6 +68,12 @@ are root-relative POSIX paths; the daemon rereads them from disk. Notifications
 and subsequent requests are serialized per connection, so a later read observes
 earlier file notifications. The client API has matching
 `notifyFilesCreated`, `notifyFilesChanged`, and `notifyFilesDeleted` methods.
+
+The CLI reuses an already-running `specd` only for `workflow check`, and only
+when initialization and health confirm the expected protocol, canonical root,
+and active filesystem watching. It does not start the daemon. A daemon started
+with `--no-watch` is for clients that own file notifications; CLI checks fall
+back to the full one-shot check when that daemon is present.
 
 Standard JSON-RPC errors are used for parse errors (`-32700`), invalid requests
 (`-32600`), unknown methods (`-32601`), invalid parameters (`-32602`), and

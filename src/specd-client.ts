@@ -132,6 +132,7 @@ export class SpecdClient {
     readonly root: string;
     readonly endpoint: string;
     readonly protocolVersion: number;
+    readonly watching: boolean;
     readonly workspaceVersion: number;
     readonly indexedArtifacts: number;
     readonly referenceCount: number;
@@ -149,6 +150,7 @@ export class SpecdClient {
       readonly root: string;
       readonly endpoint: string;
       readonly protocolVersion: number;
+      readonly watching: boolean;
       readonly workspaceVersion: number;
       readonly indexedArtifacts: number;
       readonly referenceCount: number;
@@ -261,12 +263,16 @@ export class SpecdClient {
         });
         if (
           !isRecord(result) ||
-          result.protocolVersion !== SPEC_D_PROTOCOL_VERSION
+          result.protocolVersion !== SPEC_D_PROTOCOL_VERSION ||
+          result.root !== this.root ||
+          !Array.isArray(result.methods) ||
+          !result.methods.includes("check") ||
+          !result.methods.includes("health")
         ) {
           connection.socket.destroy();
           throw new SpecdRpcError(
             -32002,
-            "specd returned an incompatible protocol version.",
+            "specd returned incompatible protocol metadata.",
           );
         }
         return connection;

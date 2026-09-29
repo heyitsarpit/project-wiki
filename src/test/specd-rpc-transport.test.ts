@@ -143,7 +143,7 @@ test("specd preserves an unexplained filesystem entry at its socket endpoint", a
 test("specd serves workspace queries, file notifications, and full check parity", async (t) => {
   const root = await createRepository();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const server = await startSpecdServer(root);
+  const server = await startSpecdServer(root, { startWatching: true });
   t.after(() => server.close());
   const client = await SpecdClient.connect(root);
   t.after(() => client.close());
@@ -152,6 +152,7 @@ test("specd serves workspace queries, file notifications, and full check parity"
 
   const initial = await client.health();
   assert.equal(initial.protocolVersion, SPEC_D_PROTOCOL_VERSION);
+  assert.equal(initial.watching, true);
   assert.equal(initial.workspaceVersion, 1);
   const taskStatus = await client.status({ target: "@task.Build.T1" });
   assert.equal(taskStatus.kind, "task");

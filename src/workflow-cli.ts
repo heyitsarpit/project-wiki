@@ -15,6 +15,7 @@ import {
 import { CliConfig, CliError, CliOutput, Command } from "effect/unstable/cli";
 import { ChildProcessSpawner } from "effect/unstable/process";
 
+import { createSpecdWorkflowApplicationService } from "./specd-workflow-application.js";
 import {
   createWorkflowApplicationService,
   encodeWorkflowResult,
@@ -79,7 +80,7 @@ function workflowCommand(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
-      makeCheckCommand(state),
+      makeCheckCommand(state, applicationService),
       makeWriteCommand(state, applicationService, jsonHelp),
       makeQueryCommand(state, applicationService, jsonHelp),
       makeRepairCommand(state, applicationService),
@@ -247,7 +248,7 @@ export async function runWorkflowCli(
     readonly stdinHasData?: boolean;
   } = {},
 ): Promise<number> {
-  const applicationService =
+  const baseApplicationService =
     options.applicationService ??
     createWorkflowApplicationService({
       ...(options.repairTransactionOptions === undefined
@@ -263,6 +264,9 @@ export async function runWorkflowCli(
               options.workflowArtifactCodecObserver,
           }),
     });
+  const applicationService = options.applicationService
+    ? baseApplicationService
+    : createSpecdWorkflowApplicationService(baseApplicationService);
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
   if (normalized.length === 1 && normalized[0] === "--json") {
     const outcome = await runWorkflowJsonProtocol(
