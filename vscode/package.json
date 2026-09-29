@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -9,7 +9,7 @@
   "publisher": "workflow-spec",
   "files": [
     "dist/**",
-    "icons/**",
+    "icons/*.svg",
     "syntaxes/**",
     "language-configuration.json",
     "package.json",
@@ -22,23 +22,53 @@
       {
         "id": "code-spec",
         "aliases": [
+          "Spec Lang",
           "Workflow",
           "Workflow Spec"
         ],
         "extensions": [
-          ".spec",
-          ".plan",
+          ".spec"
+        ],
+        "icon": {
+          "light": "./icons/spec-dark.svg",
+          "dark": "./icons/spec-dark.svg"
+        },
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "code-plan",
+        "aliases": [
+          "Spec Lang Plan",
+          "Workflow Plan"
+        ],
+        "extensions": [
+          ".plan"
+        ],
+        "icon": {
+          "light": "./icons/plan-dark.svg",
+          "dark": "./icons/plan-dark.svg"
+        },
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "code-task",
+        "aliases": [
+          "Spec Lang Task",
+          "Workflow Task"
+        ],
+        "extensions": [
           ".task"
         ],
         "icon": {
-          "light": "./icons/spec-lang-light.svg",
-          "dark": "./icons/spec-lang-dark.svg"
+          "light": "./icons/task-dark.svg",
+          "dark": "./icons/task-dark.svg"
         },
         "configuration": "./language-configuration.json"
       },
       {
         "id": "workflow-index",
         "aliases": [
+          "Spec Lang Index",
           "Workflow Index"
         ],
         "extensions": [
@@ -48,13 +78,21 @@
           "spec.index"
         ],
         "icon": {
-          "light": "./icons/spec-lang-light.svg",
-          "dark": "./icons/spec-lang-dark.svg"
+          "light": "./icons/index-dark.svg",
+          "dark": "./icons/index-dark.svg"
         }
       }
     ],
     "configurationDefaults": {
       "[code-spec]": {
+        "editor.semanticHighlighting.enabled": true,
+        "editor.defaultFormatter": "workflow-spec.workflow-language-support"
+      },
+      "[code-plan]": {
+        "editor.semanticHighlighting.enabled": true,
+        "editor.defaultFormatter": "workflow-spec.workflow-language-support"
+      },
+      "[code-task]": {
         "editor.semanticHighlighting.enabled": true,
         "editor.defaultFormatter": "workflow-spec.workflow-language-support"
       },
@@ -64,6 +102,18 @@
             "fontStyle": "bold"
           },
           "workflowReference.readonly:code-spec": {
+            "fontStyle": "normal"
+          },
+          "type.declaration:code-plan": {
+            "fontStyle": "bold"
+          },
+          "workflowReference.readonly:code-plan": {
+            "fontStyle": "normal"
+          },
+          "type.declaration:code-task": {
+            "fontStyle": "bold"
+          },
+          "workflowReference.readonly:code-task": {
             "fontStyle": "normal"
           }
         }
@@ -104,6 +154,44 @@
         }
       },
       {
+        "language": "code-plan",
+        "scopes": {
+          "type.declaration": [
+            "entity.name.identifier.workflow"
+          ],
+          "workflowReference.readonly": [
+            "variable.other.reference.workflow"
+          ]
+        }
+      },
+      {
+        "language": "code-task",
+        "scopes": {
+          "type.declaration": [
+            "entity.name.identifier.workflow"
+          ],
+          "workflowReference.readonly": [
+            "variable.other.reference.workflow"
+          ]
+        }
+      },
+      {
+        "language": "code-plan",
+        "scopes": {
+          "string.documentation": [
+            "markup.inline.raw.string.markdown"
+          ]
+        }
+      },
+      {
+        "language": "code-task",
+        "scopes": {
+          "string.documentation": [
+            "markup.inline.raw.string.markdown"
+          ]
+        }
+      },
+      {
         "language": "code-spec",
         "scopes": {
           "string.documentation": [
@@ -136,11 +224,49 @@
           "meta.embedded.block.css": "css",
           "meta.embedded.block.sql": "sql"
         }
+      },
+      {
+        "language": "code-plan",
+        "scopeName": "source.workflow-plan",
+        "path": "./syntaxes/workflow-plan.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.typescriptreact": "typescriptreact",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.jsonc": "jsonc",
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.sql": "sql"
+        }
+      },
+      {
+        "language": "code-task",
+        "scopeName": "source.workflow-task",
+        "path": "./syntaxes/workflow-task.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.typescriptreact": "typescriptreact",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.jsonc": "jsonc",
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.sql": "sql"
+        }
       }
     ]
   },
   "activationEvents": [
+    "onLanguage:code-plan",
     "onLanguage:code-spec",
+    "onLanguage:code-task",
     "onLanguage:workflow-index"
   ],
   "extensionKind": [

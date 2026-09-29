@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Workflow Task",
+  "scopeName": "source.workflow-task",
+  "patterns": [
+    {
+      "include": "source.workflow-artifact"
+    }
+  ]
+}

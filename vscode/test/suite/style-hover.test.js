@@ -118,7 +118,7 @@ suite("Workflow semantic token theme support", () => {
     await extension.activate();
 
     const semanticScopes = extension.packageJSON.contributes.semanticTokenScopes
-      .filter(({ language }) => language === "code-spec")
+      .filter(({ language }) => language === "code-task")
       .flatMap(({ scopes }) => Object.entries(scopes));
     const scopeByToken = new Map(semanticScopes);
     assert.deepEqual(scopeByToken.get("type.declaration"), [

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Workflow Plan",
+  "scopeName": "source.workflow-plan",
+  "patterns": [
+    {
+      "include": "source.workflow-artifact"
+    }
+  ]
+}

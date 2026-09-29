@@ -73,6 +73,10 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
     rules: {
       "type.declaration:code-spec": { fontStyle: "bold" },
       "workflowReference.readonly:code-spec": { fontStyle: "normal" },
+      "type.declaration:code-plan": { fontStyle: "bold" },
+      "workflowReference.readonly:code-plan": { fontStyle: "normal" },
+      "type.declaration:code-task": { fontStyle: "bold" },
+      "workflowReference.readonly:code-task": { fontStyle: "normal" },
     },
   });
 
@@ -82,6 +86,12 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
     ],
     true,
   );
+  for (const language of ["code-plan", "code-task"]) {
+    assert.deepEqual(defaults[`[${language}]`], {
+      "editor.semanticHighlighting.enabled": true,
+      "editor.defaultFormatter": "workflow-spec.workflow-language-support",
+    });
+  }
 
   const semanticScopes = manifest.contributes.semanticTokenScopes?.find(
     ({ language }) => language === "code-spec",
@@ -92,6 +102,16 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
   assert.deepEqual(semanticScopes?.["workflowReference.readonly"], [
     "variable.other.reference.workflow",
   ]);
+  for (const language of ["code-plan", "code-task"]) {
+    const scopes = manifest.contributes.semanticTokenScopes
+      ?.filter((entry) => entry.language === language)
+      .flatMap((entry) => Object.entries(entry.scopes));
+    assert.deepEqual(Object.fromEntries(scopes ?? []), {
+      "type.declaration": ["entity.name.identifier.workflow"],
+      "workflowReference.readonly": ["variable.other.reference.workflow"],
+      "string.documentation": ["markup.inline.raw.string.markdown"],
+    });
+  }
   assert.equal(
     manifest.contributes.semanticTokenTypes?.find(
       ({ id }) => id === "workflowReference",

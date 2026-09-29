@@ -74,7 +74,7 @@ function scopesFor(tokensByLine, lines, text) {
 }
 
 suite("Workflow fenced code grammar integration", () => {
-  test("registers embedded languages and maps Markdown raw scopes", () => {
+  test("registers embedded languages and maps Markdown raw scopes", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
@@ -85,6 +85,26 @@ suite("Workflow fenced code grammar integration", () => {
     );
     assert.ok(grammar, "workflow grammar is contributed");
     assert.deepEqual(grammar.embeddedLanguages, embeddedLanguages);
+    for (const [language, scopeName] of [
+      ["code-plan", "source.workflow-plan"],
+      ["code-task", "source.workflow-task"],
+    ]) {
+      const wrapper = manifest.contributes.grammars.find(
+        (entry) => entry.language === language,
+      );
+      assert.ok(wrapper, `${language} grammar is contributed`);
+      assert.equal(wrapper.scopeName, scopeName);
+      assert.deepEqual(wrapper.embeddedLanguages, embeddedLanguages);
+      const wrapperGrammar = JSON.parse(
+        await readFile(
+          path.join(extension.extensionPath, wrapper.path),
+          "utf8",
+        ),
+      );
+      assert.deepEqual(wrapperGrammar.patterns, [
+        { include: "source.workflow-artifact" },
+      ]);
+    }
 
     const rawScopeMapping = manifest.contributes.semanticTokenScopes.find(
       ({ language, scopes }) =>
@@ -166,6 +186,21 @@ suite("Workflow fenced code grammar integration", () => {
     });
 
     try {
+      for (const scopeName of [
+        "source.workflow-plan",
+        "source.workflow-task",
+      ]) {
+        const wrapper = await registry.loadGrammar(scopeName);
+        assert.ok(wrapper, `${scopeName} resolves the shared artifact grammar`);
+        const tokens = wrapper.tokenizeLine("spec Wrapper").tokens;
+        assert.ok(
+          tokens.some(({ scopes }) =>
+            scopes.includes("entity.name.identifier.workflow"),
+          ),
+          `${scopeName} keeps workflow declaration highlighting`,
+        );
+      }
+
       const grammar = await registry.loadGrammar("source.workflow-artifact");
       assert.ok(grammar);
       const lines = source.split(/\r?\n/);

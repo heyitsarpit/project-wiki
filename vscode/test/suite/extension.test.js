@@ -119,22 +119,26 @@ suite("Workflow language support", () => {
     const fixtures = [
       {
         relativePath: `specs/${probe}.spec`,
+        languageId: "code-spec",
         inputPath: "test/fixtures/input/workflow-formatting.spec",
         expectedPath: "test/fixtures/expected/workflow-formatting.spec",
       },
       {
         relativePath: `workflow/plans/${probe}.plan`,
+        languageId: "code-plan",
         inputPath: "test/fixtures/workflow/input/plans/WrapWidth.plan",
         expectedPath: "test/fixtures/workflow/expected/plans/WrapWidth.plan",
         replaceWorkflowId: true,
       },
       {
         relativePath: `workflow/tasks/${probe}/P1.task`,
+        languageId: "code-task",
         inputPath: "test/fixtures/workflow/input/tasks/WrapWidth/P1.task",
         expectedPath: "test/fixtures/workflow/expected/tasks/WrapWidth/P1.task",
       },
       {
         relativePath: `workflow/tasks/${probe}/epic.task`,
+        languageId: "code-task",
         inputPath: "test/fixtures/workflow/input/tasks/WrapWidth/epic.task",
         expectedPath:
           "test/fixtures/workflow/expected/tasks/WrapWidth/epic.task",
@@ -164,7 +168,7 @@ suite("Workflow language support", () => {
           new TextEncoder().encode(input),
         );
         const document = await vscode.workspace.openTextDocument(uri);
-        assert.equal(document.languageId, "code-spec");
+        assert.equal(document.languageId, fixture.languageId);
         const editor = await vscode.window.showTextDocument(document);
         editor.options = { insertSpaces: true, tabSize: 4 };
         assert.equal(
@@ -220,25 +224,30 @@ suite("Workflow language support", () => {
     }
   });
 
-  test("contributes one Spec Lang Explorer icon for every artifact extension", async () => {
+  test("contributes the matching dark Spec Lang Explorer icon for every artifact extension", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
     assert.ok(extension);
     const contributions = extension.packageJSON.contributes.languages;
-    const codeSpec = contributions.find(({ id }) => id === "code-spec");
-    const workflowIndex = contributions.find(
-      ({ id }) => id === "workflow-index",
-    );
-    assert.ok(codeSpec);
-    assert.ok(workflowIndex);
-    assert.deepEqual(codeSpec.extensions, [".spec", ".plan", ".task"]);
-    assert.deepEqual(workflowIndex.extensions, [".index"]);
-    assert.deepEqual(codeSpec.icon, workflowIndex.icon);
-
-    for (const iconPath of [codeSpec.icon.light, codeSpec.icon.dark]) {
+    const expectedLanguages = [
+      { id: "code-spec", extension: ".spec", icon: "spec-dark.svg" },
+      { id: "code-plan", extension: ".plan", icon: "plan-dark.svg" },
+      { id: "code-task", extension: ".task", icon: "task-dark.svg" },
+      {
+        id: "workflow-index",
+        extension: ".index",
+        icon: "index-dark.svg",
+      },
+    ];
+    for (const expected of expectedLanguages) {
+      const language = contributions.find(({ id }) => id === expected.id);
+      assert.ok(language, `extension contributes ${expected.id}`);
+      assert.deepEqual(language.extensions, [expected.extension]);
+      assert.equal(language.icon.light, language.icon.dark);
+      assert.equal(path.basename(language.icon.dark), expected.icon);
       const icon = vscode.Uri.file(
-        path.join(extension.extensionPath, iconPath),
+        path.join(extension.extensionPath, language.icon.dark),
       );
       assert.equal(
         (await vscode.workspace.fs.stat(icon)).type,
@@ -258,8 +267,8 @@ suite("Workflow language support", () => {
     assert.ok(workspace);
     const iconDocuments = [
       [`SpecLangIconProbe${Date.now()}.spec`, "code-spec"],
-      [`SpecLangIconProbe${Date.now()}.plan`, "code-spec"],
-      [`SpecLangIconProbe${Date.now()}.task`, "code-spec"],
+      [`SpecLangIconProbe${Date.now()}.plan`, "code-plan"],
+      [`SpecLangIconProbe${Date.now()}.task`, "code-task"],
       [`SpecLangIconProbe${Date.now()}.index`, "workflow-index"],
     ].map(([filename, languageId]) => ({
       uri: vscode.Uri.joinPath(workspace.uri, filename),
@@ -1023,6 +1032,10 @@ suite("Workflow language support", () => {
         rules: {
           "type.declaration:code-spec": { fontStyle: "bold" },
           "workflowReference.readonly:code-spec": { fontStyle: "normal" },
+          "type.declaration:code-plan": { fontStyle: "bold" },
+          "workflowReference.readonly:code-plan": { fontStyle: "normal" },
+          "type.declaration:code-task": { fontStyle: "bold" },
+          "workflowReference.readonly:code-task": { fontStyle: "normal" },
         },
       },
       "semantic declarations and references must keep the same role font styles",
@@ -1031,6 +1044,12 @@ suite("Workflow language support", () => {
       defaults["[code-spec]"]["editor.semanticHighlighting.enabled"],
       true,
     );
+    for (const language of ["code-plan", "code-task"]) {
+      assert.deepEqual(defaults[`[${language}]`], {
+        "editor.semanticHighlighting.enabled": true,
+        "editor.defaultFormatter": extension.id,
+      });
+    }
 
     const grammar = JSON.parse(
       await readFile(
@@ -1089,6 +1108,16 @@ suite("Workflow language support", () => {
     assert.deepEqual(semanticScopes["workflowReference.readonly"], [
       "variable.other.reference.workflow",
     ]);
+    for (const language of ["code-plan", "code-task"]) {
+      const scopes = extension.packageJSON.contributes.semanticTokenScopes
+        .filter((entry) => entry.language === language)
+        .flatMap((entry) => Object.entries(entry.scopes));
+      assert.deepEqual(Object.fromEntries(scopes), {
+        "type.declaration": ["entity.name.identifier.workflow"],
+        "workflowReference.readonly": ["variable.other.reference.workflow"],
+        "string.documentation": ["markup.inline.raw.string.markdown"],
+      });
+    }
     assert.ok(
       extension.packageJSON.contributes.semanticTokenTypes.some(
         ({ id, superType }) =>

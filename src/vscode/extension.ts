@@ -27,7 +27,7 @@ export async function activate(
   };
   const clientOptions: import("vscode-languageclient/node").LanguageClientOptions =
     {
-      documentSelector: ["code-spec"],
+      documentSelector: ["code-spec", "code-plan", "code-task"],
       synchronize: { configurationSection: "workflow" },
     };
   client = new LanguageClient(
