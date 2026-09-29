@@ -7,13 +7,17 @@ import {
   readFile,
   readdir,
   rm,
+  unlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { checkRepositoryWithSourceSnapshot } from "../checked-repository.js";
+import {
+  checkProposedRepositoryWithSourceSnapshot,
+  checkRepositoryWithSourceSnapshot,
+} from "../checked-repository.js";
 import {
   assertRepositorySourceChanges,
   captureRepositorySourceSnapshot,
@@ -320,4 +324,179 @@ test("checked source admission accepts only captured snapshots and canonical sin
     /canonical repository source candidate/,
   );
   assert.deepEqual([...snapshot.contents.keys()], []);
+});
+
+test("proposed checks reuse unchanged discovery and fully validate the candidate", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-proposed-reuse-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow", "plans"), { recursive: true });
+  await mkdir(join(root, "workflow", "tasks", "Build"), {
+    recursive: true,
+  });
+  await mkdir(join(root, "specs"), { recursive: true });
+  await writeFile(
+    join(root, "workflow", "plans", "Roadmap.plan"),
+    "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
+    "utf8",
+  );
+  await writeFile(
+    join(root, "workflow", "tasks", "Build", "epic.task"),
+    "epic Build\n    title Build\n    status active\n",
+    "utf8",
+  );
+  const deletedPhasePath = join(root, "workflow", "tasks", "Build", "P1.task");
+  await writeFile(
+    deletedPhasePath,
+    "phase P1\n    title Foundation\n    tasks\n",
+    "utf8",
+  );
+  await writeFile(
+    join(root, "specs", "Actor.spec"),
+    await readFile(
+      new URL(
+        "../../test/fixtures/expected/actor-lifecycle.spec",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+    "utf8",
+  );
+  await writeFile(join(root, "spec.index"), "specs/Actor.spec\n", "utf8");
+
+  const parseCounts = new Map<string, number>();
+  const observer = {
+    onLayoutParse: (kind: string) =>
+      parseCounts.set(kind, (parseCounts.get(kind) ?? 0) + 1),
+  };
+  const source = await captureRepositorySourceSnapshot(root);
+  const checked = await checkRepositoryWithSourceSnapshot(
+    root,
+    source,
+    observer,
+  );
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
+  );
+
+  await unlink(deletedPhasePath);
+  const candidateBase = await captureRepositorySourceSnapshot(root);
+  let candidate = await overlayRepositorySourceSnapshot(
+    root,
+    candidateBase,
+    "workflow/plans/Roadmap.plan",
+    "plan Roadmap\n    title Updated Roadmap\n    goal\n        Rebuild workflow safely\n",
+  );
+  candidate = await overlayRepositorySourceSnapshot(
+    root,
+    candidate,
+    "workflow/plans/Addition.plan",
+    "plan Addition\n    title Addition\n    goal\n        Add a proposal\n",
+  );
+
+  const proposed = await checkProposedRepositoryWithSourceSnapshot(
+    root,
+    candidate,
+    checked,
+    observer,
+  );
+  const coldParseCounts = new Map<string, number>();
+  const cold = await checkRepositoryWithSourceSnapshot(root, candidate, {
+    onLayoutParse: (kind: string) =>
+      coldParseCounts.set(kind, (coldParseCounts.get(kind) ?? 0) + 1),
+  });
+
+  assert.deepEqual(proposed.result, cold.result);
+  assert.deepEqual(
+    proposed.discovery.plans.map(({ path }) => path),
+    ["workflow/plans/Addition.plan", "workflow/plans/Roadmap.plan"],
+  );
+  assert.equal(
+    proposed.discovery.phases.some(({ path }) => path.endsWith("P1.task")),
+    false,
+  );
+  assert.deepEqual(
+    parseCounts,
+    new Map([
+      ["spec", 1],
+      ["plan", 3],
+      ["epic", 1],
+      ["phase-tasks", 1],
+    ]),
+  );
+  assert.deepEqual(
+    coldParseCounts,
+    new Map([
+      ["spec", 1],
+      ["plan", 2],
+      ["epic", 1],
+    ]),
+  );
+});
+
+test("proposed checked-snapshot reuse retains cross-file reference rejection", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-proposed-reference-"));
+  const otherRoot = await mkdtemp(
+    join(tmpdir(), "workflow-proposed-reference-other-root-"),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(otherRoot, { recursive: true, force: true }));
+  await mkdir(join(root, "specs"), { recursive: true });
+  const sourceText = await readFile(
+    new URL(
+      "../../test/fixtures/expected/actor-lifecycle.spec",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  await writeFile(join(root, "specs", "Actor.spec"), sourceText, "utf8");
+  await writeFile(join(root, "spec.index"), "specs/Actor.spec\n", "utf8");
+  const source = await captureRepositorySourceSnapshot(root);
+  const checked = await checkRepositoryWithSourceSnapshot(root, source);
+  assert.equal(
+    checked.result.ok,
+    true,
+    JSON.stringify(checked.result.diagnostics),
+  );
+
+  const changedSpec = sourceText.replace(
+    "provides     dispose",
+    "derives_from  [@plan.Missing.O1]\nprovides     dispose",
+  );
+  const candidate = await overlayRepositorySourceSnapshot(
+    root,
+    source,
+    "specs/Actor.spec",
+    changedSpec,
+  );
+  const proposed = await checkProposedRepositoryWithSourceSnapshot(
+    root,
+    candidate,
+    checked,
+  );
+  const cold = await checkRepositoryWithSourceSnapshot(root, candidate);
+
+  assert.equal(proposed.result.ok, false);
+  assert.ok(
+    proposed.result.diagnostics.some(
+      ({ code }) => code === "UNRESOLVED_PLAN_REFERENCE",
+    ),
+    JSON.stringify(proposed.result.diagnostics),
+  );
+  assert.deepEqual(proposed.result, cold.result);
+
+  await mkdir(join(otherRoot, "specs"), { recursive: true });
+  await writeFile(join(otherRoot, "specs", "Actor.spec"), sourceText, "utf8");
+  await writeFile(join(otherRoot, "spec.index"), "specs/Actor.spec\n", "utf8");
+  const otherSource = await captureRepositorySourceSnapshot(otherRoot);
+  let otherRootParses = 0;
+  const otherRootChecked = await checkProposedRepositoryWithSourceSnapshot(
+    otherRoot,
+    otherSource,
+    checked,
+    { onLayoutParse: () => (otherRootParses += 1) },
+  );
+  assert.equal(otherRootChecked.result.ok, true);
+  assert.equal(otherRootParses, 1);
 });

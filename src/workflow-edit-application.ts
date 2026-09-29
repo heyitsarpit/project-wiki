@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Schema } from "effect";
 
 import type { FileChange, FileTransactionOptions } from "./file-transaction.js";
-import { checkRepositoryWithSourceSnapshot } from "./checked-repository.js";
+import { checkProposedRepositoryWithSourceSnapshot } from "./checked-repository.js";
 import { buildRepositoryCheckResult } from "./repository-check.js";
 import type {
   RepositoryArtifactCodecObserver,
@@ -472,9 +472,10 @@ async function cleanupAwareProposal(
   return {
     changes: cleanup.changes,
     validate: async () => {
-      const checked = await checkRepositoryWithSourceSnapshot(
+      const checked = await checkProposedRepositoryWithSourceSnapshot(
         context.root,
         proposedSnapshot,
+        context.checkedSnapshot,
         artifactObserver,
       );
       if (!checked.result.ok) {

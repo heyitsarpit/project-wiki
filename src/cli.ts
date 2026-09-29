@@ -21,8 +21,9 @@ import {
 import { parseDocument, type SpecDocumentKind } from "./document.js";
 import type { SpecModel } from "./spec-model.js";
 import {
-  checkRepositoryWithSourceSnapshot,
+  checkProposedRepositoryWithSourceSnapshot,
   readCheckedRepositorySnapshot,
+  type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
 import {
   overlayRepositorySourceSnapshot,
@@ -302,6 +303,7 @@ async function validateProposedRepository(
     readonly path: string;
     readonly content: string | null;
   }[],
+  previousCheckedSnapshot: CheckedRepositorySnapshot,
 ): Promise<readonly RepositoryDiagnostic[]> {
   let proposed = snapshot;
   for (const change of changes) {
@@ -313,7 +315,11 @@ async function validateProposedRepository(
       change.content,
     );
   }
-  const checked = await checkRepositoryWithSourceSnapshot(root, proposed);
+  const checked = await checkProposedRepositoryWithSourceSnapshot(
+    root,
+    proposed,
+    previousCheckedSnapshot,
+  );
   return checked.result.diagnostics.filter(
     ({ code }) => !code.startsWith("SPEC_INDEX_"),
   );
@@ -403,6 +409,7 @@ async function runLegacyFormatWrite(
             context.root,
             context.sourceSnapshot,
             proposed,
+            context.checkedSnapshot,
           );
           const prior = new Set(
             context.checkedSnapshot.result.diagnostics

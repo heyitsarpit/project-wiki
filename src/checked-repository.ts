@@ -2,6 +2,7 @@ import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { validateRepository } from "./repository-graph.js";
+import { discoverRepositoryWithCheckedSnapshotReuse } from "./repository-discovery.js";
 import {
   captureRepositorySourceSnapshot,
   discoverRepository,
@@ -55,6 +56,7 @@ interface CheckedSpecIndexResult {
 }
 
 const checkedSnapshots = new WeakMap<object, CheckedRepositorySnapshotData>();
+const checkedImmutableValues = new WeakSet<object>();
 
 function immutableMap(
   value: Map<unknown, unknown>,
@@ -95,7 +97,9 @@ function immutableMap(
     target.set(freezeTree(key, seen), freezeTree(entry, seen));
   }
   Object.freeze(target);
-  return Object.freeze(proxy);
+  Object.freeze(proxy);
+  checkedImmutableValues.add(proxy);
+  return proxy;
 }
 
 function immutableSet(
@@ -133,13 +137,19 @@ function immutableSet(
   seen.set(value, proxy);
   for (const entry of value) target.add(freezeTree(entry, seen));
   Object.freeze(target);
-  return Object.freeze(proxy);
+  Object.freeze(proxy);
+  checkedImmutableValues.add(proxy);
+  return proxy;
 }
 
 function freezeTree<T>(value: T, seen = new WeakMap<object, object>()): T {
   if (typeof value !== "object" || value === null) return value;
   const previous = seen.get(value);
   if (previous) return previous as T;
+  if (checkedImmutableValues.has(value)) {
+    seen.set(value, value);
+    return value;
+  }
   if (value instanceof Map) return immutableMap(value, seen) as T;
   if (value instanceof Set) return immutableSet(value, seen) as T;
 
@@ -160,7 +170,9 @@ function freezeTree<T>(value: T, seen = new WeakMap<object, object>()): T {
       }
     }
   }
-  return Object.freeze(value);
+  Object.freeze(value);
+  checkedImmutableValues.add(value);
+  return value;
 }
 
 /** @internal Keeps the checked snapshot's nested collections immutable at runtime. */
@@ -356,9 +368,32 @@ export async function checkRepositoryWithSourceSnapshot(
   observer?: RepositoryArtifactCodecObserver,
   options: { readonly specIndexContents?: string } = {},
 ): Promise<CheckedRepositorySnapshot> {
+  return checkRepositoryWithSourceSnapshotInternal(
+    rootDirectory,
+    sourceSnapshot,
+    observer,
+    options,
+  );
+}
+
+async function checkRepositoryWithSourceSnapshotInternal(
+  rootDirectory: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  observer?: RepositoryArtifactCodecObserver,
+  options: { readonly specIndexContents?: string } = {},
+  reuse?: CheckedRepositorySnapshotData,
+): Promise<CheckedRepositorySnapshot> {
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
-  const discovery = await discoverRepository(root, sourceSnapshot, observer);
+  const discovery = reuse
+    ? await discoverRepositoryWithCheckedSnapshotReuse(
+        root,
+        sourceSnapshot,
+        reuse.sourceSnapshot,
+        reuse.discovery,
+        observer,
+      )
+    : await discoverRepository(root, sourceSnapshot, observer);
   const specIndex = await checkSpecIndex(
     root,
     discovery.specs.map(({ path }) => path),
@@ -373,6 +408,24 @@ export async function checkRepositoryWithSourceSnapshot(
     result,
     sourceSnapshot,
     specIndex.state,
+  );
+}
+
+/** @internal Check a proposed snapshot against a previously admitted snapshot. */
+export async function checkProposedRepositoryWithSourceSnapshot(
+  rootDirectory: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  previousCheckedSnapshot: CheckedRepositorySnapshot,
+  observer?: RepositoryArtifactCodecObserver,
+  options: { readonly specIndexContents?: string } = {},
+): Promise<CheckedRepositorySnapshot> {
+  const previous = readCheckedRepositorySnapshot(previousCheckedSnapshot);
+  return checkRepositoryWithSourceSnapshotInternal(
+    rootDirectory,
+    sourceSnapshot,
+    observer,
+    options,
+    previous,
   );
 }
 

@@ -516,6 +516,48 @@ export async function discoverRepository(
   sourceSnapshot?: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
 ): Promise<RepositoryDiscovery> {
+  return discoverRepositoryInternal(rootDirectory, sourceSnapshot, observer);
+}
+
+/** @internal Recheck a proposal while reusing only same-root, byte-identical artifacts. */
+export async function discoverRepositoryWithCheckedSnapshotReuse(
+  rootDirectory: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  previousSourceSnapshot: RepositorySourceSnapshot,
+  previousDiscovery: RepositoryDiscovery,
+  observer?: RepositoryArtifactCodecObserver,
+): Promise<RepositoryDiscovery> {
+  const root = resolve(rootDirectory);
+  const candidate = await registeredSnapshot(root, sourceSnapshot);
+  const previous =
+    typeof previousSourceSnapshot === "object" &&
+    previousSourceSnapshot !== null
+      ? registeredSourceSnapshots.get(previousSourceSnapshot)
+      : undefined;
+  const reuse =
+    previous?.root === candidate.root
+      ? {
+          sourceSnapshot: await registeredSourceSnapshot(
+            root,
+            previousSourceSnapshot,
+          ),
+          discovery: previousDiscovery,
+        }
+      : undefined;
+  return discoverRepositoryInternal(root, candidate.snapshot, observer, reuse);
+}
+
+interface ReusableRepositoryDiscovery {
+  readonly sourceSnapshot: RepositorySourceSnapshot;
+  readonly discovery: RepositoryDiscovery;
+}
+
+async function discoverRepositoryInternal(
+  rootDirectory: string,
+  sourceSnapshot?: RepositorySourceSnapshot,
+  observer?: RepositoryArtifactCodecObserver,
+  reuse?: ReusableRepositoryDiscovery,
+): Promise<RepositoryDiscovery> {
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
@@ -532,13 +574,42 @@ export async function discoverRepository(
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
   const specs: DiscoveredArtifact<SpecModel>[] = [];
 
+  const reusablePlans = new Map(
+    (reuse?.discovery.plans ?? []).map((artifact) => [artifact.path, artifact]),
+  );
+  const reusableEpics = new Map(
+    (reuse?.discovery.epics ?? []).map((artifact) => [artifact.path, artifact]),
+  );
+  const reusablePhases = new Map(
+    (reuse?.discovery.phases ?? []).map((artifact) => [
+      artifact.path,
+      artifact,
+    ]),
+  );
+  const reusableSpecs = new Map(
+    (reuse?.discovery.specs ?? []).map((artifact) => [artifact.path, artifact]),
+  );
+
+  function reusedArtifact<T>(
+    file: RepositoryFile,
+    source: string,
+    artifacts: ReadonlyMap<string, DiscoveredArtifact<T>>,
+  ): DiscoveredArtifact<T> | undefined {
+    if (reuse?.sourceSnapshot.contents.get(file.path) !== source) return;
+    return artifacts.get(file.path);
+  }
+
   for (const file of sourceSnapshot?.files ?? (await repositoryFiles(root))) {
     const readSource = async () =>
       sourceSnapshot
         ? sourceSnapshot.contents.get(file.path)!
         : await readFile(file.absolutePath, "utf8");
     if (extname(file.path) === ".spec") {
-      specs.push(discoverSpec(file, await readSource(), observer));
+      const source = await readSource();
+      specs.push(
+        reusedArtifact(file, source, reusableSpecs) ??
+          discoverSpec(file, source, observer),
+      );
       continue;
     }
 
@@ -547,6 +618,11 @@ export async function discoverRepository(
       extname(file.path) === ".plan"
     ) {
       const source = await readSource();
+      const reused = reusedArtifact(file, source, reusablePlans);
+      if (reused) {
+        plans.push(reused);
+        continue;
+      }
       const parsed = analyzeWorkflowArtifactForDiscovery(
         file.path,
         source,
@@ -569,6 +645,11 @@ export async function discoverRepository(
     ) {
       const source = await readSource();
       if (basename(file.path) === "epic.task") {
+        const reused = reusedArtifact(file, source, reusableEpics);
+        if (reused) {
+          epics.push(reused);
+          continue;
+        }
         const parsed = analyzeWorkflowArtifactForDiscovery(
           file.path,
           source,
@@ -585,6 +666,11 @@ export async function discoverRepository(
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
       } else {
+        const reused = reusedArtifact(file, source, reusablePhases);
+        if (reused) {
+          phases.push(reused);
+          continue;
+        }
         const parsed = analyzeWorkflowArtifactForDiscovery(
           file.path,
           source,

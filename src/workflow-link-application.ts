@@ -2,7 +2,7 @@ import { extname, resolve } from "node:path";
 
 import { Schema } from "effect";
 
-import { checkRepositoryWithSourceSnapshot } from "./checked-repository.js";
+import { checkProposedRepositoryWithSourceSnapshot } from "./checked-repository.js";
 import { parseDocument } from "./document.js";
 import { analyzeSpecDocument } from "./formatter.js";
 import { overlayRepositorySourceSnapshot } from "./repository-discovery.js";
@@ -140,8 +140,7 @@ export interface WorkflowLinkApplicationService {
   ) => Promise<WorkflowLinkResult>;
 }
 
-export interface WorkflowLinkExecutionOptions
-  extends ExecuteRepositoryMutationOptions {
+export interface WorkflowLinkExecutionOptions extends ExecuteRepositoryMutationOptions {
   readonly proposalObserver?: WorkflowLinkProposalObserver;
 }
 
@@ -363,9 +362,11 @@ export async function executeWorkflowLinkRequest(
         return {
           changes: cleanupProposal.changes,
           validate: async () => {
-            const checked = await checkRepositoryWithSourceSnapshot(
+            const checked = await checkProposedRepositoryWithSourceSnapshot(
               root,
               proposedSnapshot,
+              context.checkedSnapshot,
+              options.artifactObserver,
             );
             if (!checked.result.ok) {
               throw new WorkflowLinkRefusal(

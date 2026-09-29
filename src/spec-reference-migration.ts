@@ -2,8 +2,9 @@ import { lstat, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
 
 import {
-  checkRepositoryWithSourceSnapshot,
+  checkProposedRepositoryWithSourceSnapshot,
   readCheckedRepositorySnapshot,
+  type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
 import { parseDocument, type SpecDocumentKind } from "./document.js";
 import {
@@ -109,6 +110,7 @@ async function validateProposedRepository(
   root: string,
   snapshot: RepositorySourceSnapshot,
   changes: readonly FileChange[],
+  previousCheckedSnapshot: CheckedRepositorySnapshot,
 ): Promise<readonly RepositoryDiagnostic[]> {
   let proposed = snapshot;
   for (const change of changes) {
@@ -120,7 +122,11 @@ async function validateProposedRepository(
       change.content,
     );
   }
-  const checked = await checkRepositoryWithSourceSnapshot(root, proposed);
+  const checked = await checkProposedRepositoryWithSourceSnapshot(
+    root,
+    proposed,
+    previousCheckedSnapshot,
+  );
   return checked.result.diagnostics.filter(
     ({ code }) => !code.startsWith("SPEC_INDEX_"),
   );
@@ -879,6 +885,7 @@ async function migrateSpecReferencesUnlocked(
               root,
               sourceSnapshot,
               proposed,
+              context.checkedSnapshot,
             );
             const priorDiagnostics = new Set(
               context.checkedSnapshot.result.diagnostics

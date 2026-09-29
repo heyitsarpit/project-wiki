@@ -16,6 +16,7 @@ import {
 } from "./repository-discovery.js";
 import { compareRepositoryText } from "./repository-order.js";
 import {
+  checkProposedRepositoryWithSourceSnapshot,
   checkRepositoryWithSourceSnapshot,
   readCheckedRepositorySnapshot,
   type RepositoryArtifactCodecObserver,
@@ -400,9 +401,10 @@ export async function importWorkflowData(
           dryRun: options.dryRun,
           transactionOptions,
           validate: async () => {
-            const proposed = await checkRepositoryWithSourceSnapshot(
+            const proposed = await checkProposedRepositoryWithSourceSnapshot(
               context.root,
               proposalSnapshot,
+              context.checkedSnapshot,
               options.artifactObserver,
               { specIndexContents: expectedIndex },
             );
