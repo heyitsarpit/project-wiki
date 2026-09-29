@@ -480,6 +480,11 @@ interface ReferenceSyntaxSpan {
   readonly startCharacter: number;
 }
 
+interface LocatedReferenceSyntax {
+  readonly line: SourceLine;
+  readonly syntax: ReferenceSyntaxSpan;
+}
+
 const referenceTokenPattern =
   /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}|@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*/g;
 
@@ -544,13 +549,54 @@ function specReferenceSyntax(
 
 function workflowReferenceSyntax(
   line: SourceLine,
-): ReferenceSyntaxSpan | undefined {
+  lines: readonly SourceLine[],
+): LocatedReferenceSyntax[] {
   const field = /^[A-Za-z][A-Za-z0-9_-]*\s+/.exec(line.content);
-  if (!field) return undefined;
+  if (!field) return [];
   const valueOffset = field[0].length;
-  const value = line.content.slice(valueOffset);
-  if (!expandReferenceArraySyntax(value)) return undefined;
-  return { value, startCharacter: line.indentation.length + valueOffset };
+  const fieldValue = line.content.slice(valueOffset);
+  const fieldLines = [line];
+  if (fieldValue.includes("[") && !fieldValue.includes("]")) {
+    const lineIndex = lines.findIndex(({ number }) => number === line.number);
+    if (lineIndex < 0) return [];
+    for (const continuation of lines.slice(lineIndex + 1)) {
+      fieldLines.push(continuation);
+      if (continuation.content.includes("]")) break;
+    }
+    if (!fieldLines.at(-1)?.content.includes("]")) return [];
+  }
+
+  const values = fieldLines.map((sourceLine, index) =>
+    index === 0 ? sourceLine.content.slice(valueOffset) : sourceLine.content,
+  );
+  if (!expandReferenceArraySyntax(values.join(" "))) return [];
+
+  if (fieldLines.length === 1) {
+    return [
+      {
+        line,
+        syntax: {
+          value: values[0]!,
+          startCharacter: line.indentation.length + valueOffset,
+        },
+      },
+    ];
+  }
+
+  return fieldLines.flatMap((sourceLine, index) => {
+    const value = values[index]!;
+    if (!value.match(referenceTokenPattern)) return [];
+    return [
+      {
+        line: sourceLine,
+        syntax: {
+          value,
+          startCharacter:
+            sourceLine.indentation.length + (index === 0 ? valueOffset : 0),
+        },
+      },
+    ];
+  });
 }
 
 function referencesInSyntax(
@@ -640,19 +686,17 @@ function referencesFor(artifact: ArtifactCodecResult): DocumentReference[] {
     if (!line) continue;
     const targets = new Set(admitted.map(({ value }) => value));
     const fields = new Set(admitted.map(({ field }) => field));
-    const syntaxes =
+    const locatedSyntaxes =
       artifact.artifactKind === "spec"
         ? [...fields].flatMap((field) => {
             if (!field) return [];
             const syntax = specReferenceSyntax(line, field, context);
-            return syntax ? [syntax] : [];
+            return syntax ? [{ line, syntax }] : [];
           })
-        : [workflowReferenceSyntax(line)].filter(
-            (syntax): syntax is ReferenceSyntaxSpan => syntax !== undefined,
-          );
-    for (const syntax of syntaxes) {
+        : workflowReferenceSyntax(line, artifact.layout.lines);
+    for (const { line: syntaxLine, syntax } of locatedSyntaxes) {
       for (const reference of referencesInSyntax(
-        line,
+        syntaxLine,
         syntax,
         context,
         targets,
