@@ -353,6 +353,46 @@ test("workflow repair format supports two- and four-space indentation in check a
   assert.match(invalidWidth.stderr, /indent-width/i);
 });
 
+test("targeted format write preserves exact CLI refusal for an unselected malformed Phase Task", async (t) => {
+  const context = await createContext(t, "repair-cleanup-repository");
+  const selectedPath = join(context.root, "specs/cleanup.spec");
+  const phasePath = join(context.root, "workflow/tasks/Demo/P1.task");
+  const selectedSource = `${(await readFile(selectedPath, "utf8")).trimEnd()}\n\n`;
+  const phaseLine = "            UNKNOWN retained workflow diagnostic";
+  const phaseSource = [
+    "phase P1",
+    "    title Foundation",
+    "    tasks",
+    "        T1",
+    "            title Broken admission",
+    "            status open",
+    "            priority high",
+    phaseLine,
+    "",
+  ].join("\n");
+  await writeFile(selectedPath, selectedSource, "utf8");
+  await writeFile(phasePath, phaseSource, "utf8");
+  const before = await snapshotFiles(context.root);
+
+  const result = runCli(context, [
+    "repair",
+    "format",
+    "--write",
+    "specs/cleanup.spec",
+    "--root",
+    "$ROOT",
+    "--json",
+  ]);
+
+  assert.deepEqual(result, {
+    status: 1,
+    stdout: "",
+    stderr:
+      "workflow/tasks/Demo/P1.task:8: UNKNOWN_TASK_FIELD: Unrecognized task field: UNKNOWN.\n",
+  });
+  assert.deepEqual(await snapshotFiles(context.root), before);
+});
+
 async function assertInvocationCwdUnchanged(
   context: TestContext,
 ): Promise<void> {

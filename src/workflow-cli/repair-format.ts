@@ -32,6 +32,7 @@ import {
   assertRepositorySourceSnapshot,
   captureRepositorySourceSnapshot,
   overlayRepositorySourceSnapshot,
+  type RepositoryDiscovery,
   type RepositoryDiagnostic,
   type RepositorySourceSnapshot,
 } from "../repository-discovery.js";
@@ -293,6 +294,19 @@ function diagnosticText(
     .join("\n");
 }
 
+function workflowDiagnosticsByPath(
+  discovery: RepositoryDiscovery,
+): ReadonlyMap<string, readonly RepositoryDiagnostic[]> {
+  const artifacts = [
+    ...discovery.plans,
+    ...discovery.epics,
+    ...discovery.phases,
+  ];
+  return new Map(
+    artifacts.map(({ path, diagnostics }) => [path, diagnostics] as const),
+  );
+}
+
 export class WorkflowFormatError extends Error {
   constructor(readonly diagnostics: readonly WorkflowFormatDiagnostic[]) {
     super(diagnosticText(diagnostics));
@@ -306,7 +320,12 @@ function formatPlan(
   options: Pick<
     WorkflowFormatOptions,
     "path" | "indentationWidth" | "workflowArtifactCodecObserver"
-  >,
+  > & {
+    readonly checkedWorkflowDiagnostics?: ReadonlyMap<
+      string,
+      readonly RepositoryDiagnostic[]
+    >;
+  },
 ): {
   readonly files: readonly string[];
   readonly changes: readonly FileChange[];
@@ -330,15 +349,36 @@ function formatPlan(
     selectedPath === "" ||
     selectionFailed ||
     !selectedCandidateExists;
-  const candidates = sourceSnapshot.files.map((file) =>
-    formatCandidate(
+  const candidates = sourceSnapshot.files.map((file) => {
+    const source = sourceSnapshot.contents.get(file.path)!;
+    const render = renderAll || file.path === selectedPath;
+    const checkedDiagnostics = options.checkedWorkflowDiagnostics?.get(
       file.path,
-      sourceSnapshot.contents.get(file.path)!,
+    );
+    if (!render && checkedDiagnostics !== undefined) {
+      return {
+        path: file.path,
+        source,
+        diagnostics: checkedDiagnostics.map(
+          ({ code, filePath, line, message, start, end }) => ({
+            code,
+            filePath,
+            line,
+            message,
+            ...(start === undefined ? {} : { start }),
+            ...(end === undefined ? {} : { end }),
+          }),
+        ),
+      };
+    }
+    return formatCandidate(
+      file.path,
+      source,
       options.workflowArtifactCodecObserver,
       options.indentationWidth,
-      renderAll || file.path === selectedPath,
-    ),
-  );
+      render,
+    );
+  });
   const diagnostics = candidates.flatMap((candidate) => candidate.diagnostics);
   if (diagnostics.length > 0) {
     throw new WorkflowFormatError(diagnostics);
@@ -476,13 +516,18 @@ async function formatRepositoryMutation(
     rootDirectory,
     async (context) => {
       const { root, sourceSnapshot } = context;
-      const { files, changes } = formatPlan(root, sourceSnapshot, options);
       const checkedData = readCheckedRepositorySnapshot(
         context.checkedSnapshot,
       );
       if (!checkedData) {
         throw new Error("Mutation coordinator received an unchecked snapshot.");
       }
+      const { files, changes } = formatPlan(root, sourceSnapshot, {
+        ...options,
+        checkedWorkflowDiagnostics: workflowDiagnosticsByPath(
+          checkedData.discovery,
+        ),
+      });
       return {
         changes,
         transactionOptions: options.transactionOptions,
