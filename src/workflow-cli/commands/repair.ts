@@ -23,6 +23,75 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
+const repairDescription = "Repair derived workflow repository files.";
+const formatDescription =
+  "Format workflow artifacts using the repository's formatting rules.";
+const formatPathDescription =
+  "Limit formatting to one artifact path relative to the repository root.";
+const formatIndentWidthDescription =
+  "Set indentation to 2 or 4 spaces (default: 4).";
+const formatExamples = [
+  {
+    command: "workflow repair format --check --root ./repo",
+    description: "Check formatting without writing files.",
+  },
+  {
+    command: "workflow repair format --write --indent-width 2 --root ./repo",
+    description: "Write formatted artifacts with two-space indentation.",
+  },
+] as const;
+const indexDescription = "Rebuild spec.index from repository artifacts.";
+const indexExamples = [
+  {
+    command: "workflow repair index --dry-run --root ./repo",
+    description: "Preview the index changes.",
+  },
+  {
+    command: "workflow repair index --root ./repo",
+    description: "Write the rebuilt index.",
+  },
+] as const;
+const cleanupDescription = "Remove eligible tombstone task artifacts.";
+const cleanupExamples = [
+  {
+    command: "workflow repair cleanup --dry-run --root ./repo",
+    description: "Preview tombstones eligible for removal.",
+  },
+] as const;
+const migrateDescription = "Migrate legacy workflow references.";
+const migrateSpecRefsDescription =
+  "Replace legacy spec references with canonical references.";
+const migrateSpecRefsExamples = [
+  {
+    command: "workflow repair migrate spec-refs --dry-run --root ./repo",
+    description: "Preview canonical reference updates.",
+  },
+] as const;
+
+function commandHelp(
+  usage: string,
+  description: string,
+  parameters: readonly string[],
+  examples: ReadonlyArray<{
+    readonly command: string;
+    readonly description: string;
+  }>,
+): string {
+  return [
+    usage,
+    "",
+    `Description: ${description}`,
+    ...parameters,
+    "",
+    "Examples:",
+    ...examples.map(
+      ({ command, description: exampleDescription }) =>
+        `  ${command} — ${exampleDescription}`,
+    ),
+    "",
+  ].join("\n");
+}
+
 export interface RepairCommandServices {
   readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
   readonly assertIndexReadSnapshot?: () => Promise<void>;
@@ -65,7 +134,7 @@ function repairHelp(
       subcommands: ["format", "index", "cleanup", "migrate"],
     },
     options,
-    `${repairUsage}\n`,
+    commandHelp(repairUsage, repairDescription, [], formatExamples.slice(0, 1)),
   );
 }
 
@@ -81,7 +150,17 @@ function formatHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair format help", usage },
     options,
-    `${formatRepairUsage}\n`,
+    commandHelp(
+      formatRepairUsage,
+      formatDescription,
+      [
+        `Argument: path — ${formatPathDescription}`,
+        `Option: --check — Report formatting differences without writing files.`,
+        `Option: --write — Write formatted artifacts to the repository.`,
+        `Option: --indent-width <2|4> — ${formatIndentWidthDescription}`,
+      ],
+      formatExamples,
+    ),
   );
 }
 
@@ -90,7 +169,12 @@ function indexHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair index help", usage },
     options,
-    `${indexRepairUsage}\n`,
+    commandHelp(
+      indexRepairUsage,
+      indexDescription,
+      ["Option: --dry-run — Show planned index changes without writing."],
+      indexExamples,
+    ),
   );
 }
 
@@ -99,7 +183,14 @@ function cleanupHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair cleanup help", usage },
     options,
-    `${cleanupRepairUsage}\n`,
+    commandHelp(
+      cleanupRepairUsage,
+      cleanupDescription,
+      [
+        "Option: --dry-run — Preview eligible tombstones without removing them.",
+      ],
+      cleanupExamples,
+    ),
   );
 }
 
@@ -111,7 +202,12 @@ function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
       subcommands: ["spec-refs"],
     },
     options,
-    "Usage: workflow repair migrate <spec-refs> ...\n",
+    commandHelp(
+      "Usage: workflow repair migrate <spec-refs> ...",
+      migrateDescription,
+      [],
+      migrateSpecRefsExamples,
+    ),
   );
 }
 
@@ -123,7 +219,12 @@ function migrateSpecRefsHelp(
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair migrate spec-refs help", usage },
     options,
-    `${migrateRepairUsage}\n`,
+    commandHelp(
+      migrateRepairUsage,
+      migrateSpecRefsDescription,
+      ["Option: --dry-run — Preview reference changes without writing."],
+      migrateSpecRefsExamples,
+    ),
   );
 }
 
@@ -303,7 +404,7 @@ function migrateSpecRefsHandler(
 function formatRepairHandler(
   input: {
     readonly path: Option.Option<string>;
-    readonly indentationWidth: readonly string[];
+    readonly indentationWidth: readonly (2 | 4)[];
     readonly check: boolean;
     readonly write: boolean;
   },
@@ -319,20 +420,6 @@ function formatRepairHandler(
       state.exitCode = usageError(formatRepairUsage);
     });
   }
-  const rawIndentWidth = input.indentationWidth[0];
-  if (
-    input.indentationWidth.length > 1 ||
-    (rawIndentWidth !== undefined &&
-      rawIndentWidth !== "2" &&
-      rawIndentWidth !== "4")
-  ) {
-    return Effect.sync(() => {
-      state.exitCode = usageError(
-        "--indent-width accepts only 2 or 4.",
-        formatRepairUsage,
-      );
-    });
-  }
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "") {
     return Effect.sync(() => {
@@ -342,8 +429,7 @@ function formatRepairHandler(
 
   const rootDirectory = resolve(rootFlag ?? process.cwd());
   const path = Option.getOrUndefined(input.path);
-  const indentationWidth =
-    rawIndentWidth === undefined ? undefined : rawIndentWidth === "2" ? 2 : 4;
+  const indentationWidth = input.indentationWidth[0];
   const request: Extract<WorkflowRequest, { readonly op: "repair.format" }> = {
     version: 1,
     op: "repair.format",
@@ -487,44 +573,86 @@ export function makeRepairCommand(
   const repairFormat = Command.make(
     "format",
     {
-      path: Argument.optional(Argument.string("path")),
-      indentationWidth: Flag.string("indent-width").pipe(
+      path: Argument.optional(
+        Argument.string("path").pipe(
+          Argument.withDescription(formatPathDescription),
+        ),
+      ),
+      indentationWidth: Flag.choiceWithValue("indent-width", [
+        ["2", 2],
+        ["4", 4],
+      ] as const).pipe(
         Flag.atMost(1),
         Flag.map((values) => values),
+        Flag.withDescription(formatIndentWidthDescription),
       ),
-      check: Flag.boolean("check").pipe(Flag.withDefault(false)),
-      write: Flag.boolean("write").pipe(Flag.withDefault(false)),
+      check: Flag.boolean("check").pipe(
+        Flag.withDescription(
+          "Report formatting differences without writing files.",
+        ),
+        Flag.withDefault(false),
+      ),
+      write: Flag.boolean("write").pipe(
+        Flag.withDescription("Write formatted artifacts to the repository."),
+        Flag.withDefault(false),
+      ),
     },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* formatRepairHandler(input, options, state, applicationService);
       }),
+  ).pipe(
+    Command.withDescription(formatDescription),
+    Command.withExamples(formatExamples),
   );
 
   const repairIndex = Command.make(
     "index",
-    { dryRun: Flag.boolean("dry-run").pipe(Flag.withDefault(false)) },
+    {
+      dryRun: Flag.boolean("dry-run").pipe(
+        Flag.withDescription("Show planned index changes without writing."),
+        Flag.withDefault(false),
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* indexRepairHandler(input, options, state, applicationService);
       }),
+  ).pipe(
+    Command.withDescription(indexDescription),
+    Command.withExamples(indexExamples),
   );
 
   const repairCleanup = Command.make(
     "cleanup",
-    { dryRun: Flag.boolean("dry-run").pipe(Flag.withDefault(false)) },
+    {
+      dryRun: Flag.boolean("dry-run").pipe(
+        Flag.withDescription(
+          "Preview eligible tombstones without removing them.",
+        ),
+        Flag.withDefault(false),
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* cleanupRepairHandler(input, options, state, applicationService);
       }),
+  ).pipe(
+    Command.withDescription(cleanupDescription),
+    Command.withExamples(cleanupExamples),
   );
 
   const repairMigrateSpecRefs = Command.make(
     "spec-refs",
-    { dryRun: Flag.boolean("dry-run").pipe(Flag.withDefault(false)) },
+    {
+      dryRun: Flag.boolean("dry-run").pipe(
+        Flag.withDescription("Preview reference changes without writing."),
+        Flag.withDefault(false),
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
@@ -535,6 +663,9 @@ export function makeRepairCommand(
           applicationService,
         );
       }),
+  ).pipe(
+    Command.withDescription(migrateSpecRefsDescription),
+    Command.withExamples(migrateSpecRefsExamples),
   );
 
   const repairMigrate = Command.make("migrate", {}, () =>
@@ -546,7 +677,11 @@ export function makeRepairCommand(
         "Usage: workflow repair migrate <spec-refs> ...",
       );
     }),
-  ).pipe(Command.withSubcommands([repairMigrateSpecRefs]));
+  ).pipe(
+    Command.withDescription(migrateDescription),
+    Command.withExamples(migrateSpecRefsExamples),
+    Command.withSubcommands([repairMigrateSpecRefs]),
+  );
 
   return Command.make("repair", {}, () =>
     Effect.gen(function* () {
@@ -554,7 +689,8 @@ export function makeRepairCommand(
       yield* repairHandler(options, state);
     }),
   ).pipe(
-    Command.withDescription("Repair derived repository files."),
+    Command.withDescription(repairDescription),
+    Command.withExamples(formatExamples.slice(0, 1)),
     Command.withSubcommands([
       repairFormat,
       repairIndex,

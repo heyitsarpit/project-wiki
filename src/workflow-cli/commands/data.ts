@@ -22,6 +22,54 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
+const dataDescription = "Import and export portable workflow data.";
+const exportDescription =
+  "Export workflow artifacts as a portable versioned JSON envelope.";
+const exportOutputDescription =
+  "Write the envelope to a file instead of printing it to standard output.";
+const exportExamples = [
+  {
+    command: "workflow data export --root ./repo",
+    description: "Print the workflow data envelope to standard output.",
+  },
+  {
+    command: "workflow data export --output ./backup.json --root ./repo",
+    description: "Write the envelope to a file.",
+  },
+] as const;
+const importDescription =
+  "Import a versioned workflow data envelope from standard input.";
+const importExamples = [
+  {
+    command: "cat backup.json | workflow data import --dry-run --root ./repo",
+    description: "Preview imported files without writing them.",
+  },
+] as const;
+
+function commandHelp(
+  usage: string,
+  description: string,
+  parameters: readonly string[],
+  examples: ReadonlyArray<{
+    readonly command: string;
+    readonly description: string;
+  }>,
+): string {
+  return [
+    usage,
+    "",
+    `Description: ${description}`,
+    ...parameters,
+    "",
+    "Examples:",
+    ...examples.map(
+      ({ command, description: exampleDescription }) =>
+        `  ${command} — ${exampleDescription}`,
+    ),
+    "",
+  ].join("\n");
+}
+
 async function readStandardInput(): Promise<string> {
   process.stdin.setEncoding("utf8");
   const chunks: string[] = [];
@@ -51,7 +99,7 @@ function dataHelp(options: WorkflowOptions, state: CliExecutionState): void {
       subcommands: ["export", "import"],
     },
     options,
-    `${dataUsage}\n`,
+    commandHelp(dataUsage, dataDescription, [], exportExamples.slice(0, 1)),
   );
 }
 
@@ -59,7 +107,12 @@ function exportHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "data export help", usage: dataExportUsage },
     options,
-    `${dataExportUsage}\n`,
+    commandHelp(
+      dataExportUsage,
+      exportDescription,
+      [`Option: --output <file> — ${exportOutputDescription}`],
+      exportExamples,
+    ),
   );
 }
 
@@ -67,7 +120,12 @@ function importHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "data import help", usage: dataImportUsage },
     options,
-    `${dataImportUsage}\n`,
+    commandHelp(
+      dataImportUsage,
+      importDescription,
+      ["Option: --dry-run — Preview changes without writing files."],
+      importExamples,
+    ),
   );
 }
 
@@ -235,22 +293,37 @@ export function makeDataCommand(
 ) {
   const dataExport = Command.make(
     "export",
-    { output: optionalStringFlag("output") },
+    {
+      output: optionalStringFlag("output").pipe(
+        Flag.withDescription(exportOutputDescription),
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* exportHandler(input, options, state, applicationService);
       }),
+  ).pipe(
+    Command.withDescription(exportDescription),
+    Command.withExamples(exportExamples),
   );
 
   const dataImport = Command.make(
     "import",
-    { dryRun: Flag.boolean("dry-run").pipe(Flag.withDefault(false)) },
+    {
+      dryRun: Flag.boolean("dry-run").pipe(
+        Flag.withDescription("Preview changes without writing files."),
+        Flag.withDefault(false),
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* importHandler(input, options, state, applicationService);
       }),
+  ).pipe(
+    Command.withDescription(importDescription),
+    Command.withExamples(importExamples),
   );
 
   return Command.make("data", {}, () =>
@@ -260,7 +333,8 @@ export function makeDataCommand(
       state.exitCode = usageError(dataUsage);
     }),
   ).pipe(
-    Command.withDescription("Import and export workflow data."),
+    Command.withDescription(dataDescription),
+    Command.withExamples(exportExamples.slice(0, 1)),
     Command.withSubcommands([dataExport, dataImport]),
   );
 }
