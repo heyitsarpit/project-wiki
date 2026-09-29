@@ -385,6 +385,21 @@ suite("Workflow fenced code grammar integration", () => {
           "title continuation",
         ).includes("entity.name.function.title.workflow"),
       );
+      const nestedPlanObjectHeading = markerlessLines.findIndex((line) =>
+        line.includes("O1  Outcome declaration"),
+      );
+      assert.notEqual(nestedPlanObjectHeading, -1);
+      const nestedPlanObjectId = markerlessTokens[nestedPlanObjectHeading].find(
+        ({ startIndex, endIndex }) =>
+          markerlessLines[nestedPlanObjectHeading]
+            .slice(startIndex, endIndex)
+            .includes("O1"),
+      );
+      assert.ok(nestedPlanObjectId);
+      assert.ok(
+        nestedPlanObjectId.scopes.includes("entity.name.identifier.workflow"),
+        "nested Plan fixture object headings retain stable ID scopes",
+      );
       assert.ok(
         scopesFor(markerlessTokens, markerlessLines, "high").includes(
           "constant.numeric.priority.workflow",
@@ -425,6 +440,134 @@ suite("Workflow fenced code grammar integration", () => {
         return { lines: generatedLines, tokens: generatedTokens };
       };
 
+      const mixedIndentTaskSource = [
+        "phase P1",
+        "title Mixed field indentation",
+        "tasks",
+        "    T1",
+        "        title First title line",
+        "              title continuation",
+        "            status open",
+        "                priority high",
+        "                labels [first,",
+        "                       second]",
+        "",
+      ].join("\n");
+      const mixedIndentWithSibling = [
+        ...mixedIndentTaskSource.trimEnd().split("\n"),
+        "    T2",
+        "        status open",
+        "            title Second task title",
+        "                priority high",
+        "",
+      ].join("\n");
+      const mixedIndentTokenizations = [
+        [
+          "parser-valid mixed-indent input",
+          tokenizeWorkflow(mixedIndentTaskSource),
+        ],
+        [
+          "parser-valid sibling task with a more-indented title",
+          tokenizeWorkflow(mixedIndentWithSibling),
+        ],
+        [
+          "formatter output from mixed-indent input",
+          tokenizeWorkflow(
+            formatPhaseTasks(
+              mixedIndentTaskSource,
+              "workflow/tasks/MixedIndent/P1.task",
+            ),
+          ),
+        ],
+        [
+          "formatter output with a sibling task declaration",
+          tokenizeWorkflow(
+            formatPhaseTasks(
+              mixedIndentWithSibling,
+              "workflow/tasks/MixedIndent/P1.task",
+            ),
+          ),
+        ],
+      ];
+      for (const [caseName, mixedIndentTokens] of mixedIndentTokenizations) {
+        const scopesOnLine = (needle) => {
+          const linePattern =
+            needle instanceof RegExp
+              ? needle
+              : new RegExp(
+                  needle
+                    .split(/\s+/)
+                    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+                    .join("\\s+"),
+                );
+          const lineIndex = mixedIndentTokens.lines.findIndex((line) =>
+            linePattern.test(line),
+          );
+          assert.notEqual(lineIndex, -1, `${caseName} contains ${needle}`);
+          return mixedIndentTokens.tokens[lineIndex].flatMap(
+            ({ scopes }) => scopes,
+          );
+        };
+        assert.ok(
+          scopesOnLine("title continuation").includes(
+            "entity.name.function.title.workflow",
+          ),
+          `${caseName} keeps title scope when continuation prose begins with the schema key title`,
+        );
+        for (const [fieldLine, fieldPattern] of [
+          ["status open", /^\s*status\s+open(?:\s|$)/],
+          ["priority high", /^\s*priority\s+high(?:\s|$)/],
+          ["labels [first,", /^\s*labels\s+\[first,/],
+        ]) {
+          const scopes = scopesOnLine(fieldPattern);
+          assert.ok(
+            scopes.includes("meta.attribute.workflow"),
+            `${caseName} scopes the sibling ${fieldLine.split(" ")[0]} field`,
+          );
+          assert.ok(
+            !scopes.includes("entity.name.function.title.workflow"),
+            `${caseName} does not inherit title scope on ${fieldLine}`,
+          );
+        }
+        assert.ok(
+          scopesOnLine("labels [first,").includes(
+            "punctuation.section.brackets.begin.workflow",
+          ),
+          `${caseName} retains the labels array opening scope`,
+        );
+        assert.ok(
+          scopesOnLine("second]").includes(
+            "punctuation.section.brackets.end.workflow",
+          ),
+          `${caseName} retains the labels array closing scope`,
+        );
+        if (caseName.includes("sibling task")) {
+          assert.ok(
+            scopesOnLine("T2").includes("entity.name.identifier.workflow"),
+            "a sibling task declaration keeps its identifier scope",
+          );
+          assert.ok(
+            !scopesOnLine("T2").includes("entity.name.function.title.workflow"),
+            "a sibling task declaration does not inherit the previous title scope",
+          );
+          const laterTitleScopes = scopesOnLine(
+            /^\s*title\s+Second task title(?:\s|$)/,
+          );
+          assert.ok(
+            laterTitleScopes.includes("meta.attribute.workflow"),
+            "a more-indented title after status starts its own field scope",
+          );
+          assert.ok(
+            laterTitleScopes.includes("entity.name.function.title.workflow"),
+            "a more-indented title after status gets its title scope",
+          );
+          assert.ok(
+            !laterTitleScopes.includes("constant.language.status.workflow"),
+            "a more-indented title after status does not inherit the status value scope",
+          );
+        }
+      }
+
       const specInput = await readFile(
         path.join(
           repositoryRoot,
@@ -432,49 +575,266 @@ suite("Workflow fenced code grammar integration", () => {
         ),
         "utf8",
       );
-      const longSpecInput = specInput.replace(
-        "the requirements introduce stable local declaration IDs",
-        `the requirements introduce stable local declaration IDs and preserve every authored observation across formatter-created continuation lines ${"additional prose remains live @R1 with **bold** and `inline-code` ".repeat(3)}`,
-      );
-      const parsedSpecOutput = formatSpec(longSpecInput);
-      const parsedSpecTokens = tokenizeWorkflow(parsedSpecOutput);
-      const specContinuation = scopesFor(
-        parsedSpecTokens.tokens,
-        parsedSpecTokens.lines,
-        "additional prose remains live",
-      );
+      const longSpecInput = specInput
+        .replace(
+          "the requirements introduce stable local declaration IDs",
+          `the requirements introduce stable local declaration IDs and preserve every authored observation across formatter-created continuation lines ${"additional prose remains live @R1 with **bold** and `inline-code` ".repeat(3)}`,
+        )
+        .replace(
+          "must    references to those declarations retain their spec qualifier",
+          `must    references to those declarations retain their spec qualifier\n                An authored Spec field break references @R1 and **spec-hard**.`,
+        );
       assert.ok(
-        specContinuation.includes("meta.attribute.workflow"),
-        "Spec parser-produced field wraps retain their field scope",
+        longSpecInput.includes("An authored Spec field break"),
+        "the Spec fixture receives an authored field continuation",
       );
-      assert.ok(
-        !specContinuation.includes("string.unquoted.attribute.workflow"),
-        "Spec parser-produced prose keeps the editor foreground",
+      for (const indentationWidth of [2, 4]) {
+        const parsedSpecOutput = formatSpec(longSpecInput, undefined, {
+          indentationWidth,
+        });
+        const parsedSpecTokens = tokenizeWorkflow(parsedSpecOutput);
+        const continuationLine = parsedSpecTokens.lines.findIndex((line) =>
+          line.includes("additional prose remains live"),
+        );
+        assert.notEqual(continuationLine, -1);
+        const continuationTokens = parsedSpecTokens.tokens[continuationLine];
+        assert.ok(continuationTokens);
+        const specContinuation = continuationTokens.flatMap(
+          ({ scopes }) => scopes,
+        );
+        assert.ok(
+          specContinuation.includes("meta.attribute.workflow"),
+          `Spec parser-produced field wraps retain their field scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          !specContinuation.includes("string.unquoted.attribute.workflow"),
+          "Spec parser-produced prose keeps the editor foreground",
+        );
+        const referenceLine = parsedSpecTokens.lines.findIndex(
+          (line, index) => index >= continuationLine && line.includes("@R1"),
+        );
+        assert.notEqual(referenceLine, -1);
+        const referenceTokens = parsedSpecTokens.tokens[referenceLine];
+        assert.ok(referenceTokens);
+        assert.ok(
+          referenceTokens.some(({ scopes }) =>
+            scopes.includes("variable.other.reference.workflow"),
+          ),
+          `Spec parser-produced continuation references keep their scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            parsedSpecTokens.tokens,
+            parsedSpecTokens.lines,
+            "bold",
+          ).includes("markup.bold.markdown"),
+          "Spec parser-produced continuations preserve Markdown emphasis",
+        );
+        assert.ok(
+          scopesFor(
+            parsedSpecTokens.tokens,
+            parsedSpecTokens.lines,
+            "inline-code",
+          ).includes("markup.inline.raw.string.markdown"),
+          "Spec parser-produced continuations preserve inline-code styling",
+        );
+        const hardBreakLine = parsedSpecTokens.lines.findIndex((line) =>
+          line.includes("An authored Spec field break"),
+        );
+        assert.notEqual(hardBreakLine, -1);
+        const hardBreakScopes = parsedSpecTokens.tokens[hardBreakLine].flatMap(
+          ({ scopes }) => scopes,
+        );
+        assert.ok(
+          hardBreakScopes.includes("meta.attribute.workflow"),
+          `Spec authored hard breaks retain their field scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          hardBreakScopes.includes("variable.other.reference.workflow"),
+          "Spec authored hard breaks retain reference scope",
+        );
+        assert.ok(
+          hardBreakScopes.includes("markup.bold.markdown"),
+          "Spec authored hard breaks retain Markdown emphasis",
+        );
+      }
+
+      for (const spaceCount of [80, 300]) {
+        const overflowValue = `${"x".repeat(83)}${" ".repeat(spaceCount)}tail @R1 with **overflow-bold**`;
+        const overflowInput = specInput.replace(
+          "the requirements introduce stable local declaration IDs",
+          overflowValue,
+        );
+        assert.ok(
+          overflowInput.includes("tail @R1 with **overflow-bold**"),
+          `the ${spaceCount}-space fixture contains resumed reference prose`,
+        );
+        for (const indentationWidth of [2, 4]) {
+          const overflowOutput = formatSpec(overflowInput, undefined, {
+            indentationWidth,
+          });
+          const overflowTokens = tokenizeWorkflow(overflowOutput);
+          const valueLine = overflowTokens.lines.findIndex((line) =>
+            line.includes("x".repeat(40)),
+          );
+          assert.notEqual(valueLine, -1);
+          const valueColumn = /^ *source\s+/.exec(
+            overflowTokens.lines[valueLine],
+          )?.[0].length;
+          assert.ok(valueColumn !== undefined);
+          const tailLine = overflowTokens.lines.findIndex((line) =>
+            line.includes("tail @R1 with **overflow-bold**"),
+          );
+          assert.notEqual(tailLine, -1);
+          assert.equal(
+            /^ */.exec(overflowTokens.lines[tailLine])[0].length,
+            valueColumn,
+            `the ${spaceCount}-space tail resumes at its value column for indentation width ${indentationWidth}`,
+          );
+          const overflowRows = overflowTokens.lines
+            .map((line, index) => ({ line, index }))
+            .filter(
+              ({ line, index }) =>
+                index > valueLine &&
+                index < tailLine &&
+                line.length > 0 &&
+                /^ *$/.test(line),
+            );
+          assert.ok(
+            overflowRows.length > 0,
+            `the ${spaceCount}-space value emits whitespace-only overflow rows at indentation width ${indentationWidth}`,
+          );
+          for (const { index } of overflowRows) {
+            const rowScopes = overflowTokens.tokens[index].flatMap(
+              ({ scopes }) => scopes,
+            );
+            assert.ok(
+              rowScopes.includes("meta.attribute.workflow"),
+              `whitespace-only rows retain the Spec field scope at indentation width ${indentationWidth}`,
+            );
+          }
+          const tailScopes = overflowTokens.tokens[tailLine].flatMap(
+            ({ scopes }) => scopes,
+          );
+          assert.ok(
+            tailScopes.includes("meta.attribute.workflow"),
+            `resumed Spec text retains its field scope at indentation width ${indentationWidth}`,
+          );
+          assert.ok(
+            overflowTokens.tokens[tailLine].some(({ scopes }) =>
+              scopes.includes("variable.other.reference.workflow"),
+            ),
+            `resumed @R1 retains reference scope at indentation width ${indentationWidth}`,
+          );
+          assert.ok(
+            overflowTokens.tokens[tailLine].some(({ scopes }) =>
+              scopes.includes("markup.bold.markdown"),
+            ),
+            `resumed Markdown emphasis retains its scope at indentation width ${indentationWidth}`,
+          );
+        }
+      }
+
+      const specLongToken = "s".repeat(120);
+      const tokenSplitSpecInput = specInput.replace(
+        "references to those declarations retain their spec qualifier",
+        `an unbroken token ${specLongToken} @R1 with **split-token-bold**`,
       );
-      assert.ok(
-        scopesFor(
-          parsedSpecTokens.tokens,
-          parsedSpecTokens.lines,
-          "@R1",
-        ).includes("variable.other.reference.workflow"),
-        "Spec parser-produced local references keep the reference scope",
+      const coverageReferences = Array.from({ length: 24 }, () => "@T1");
+      const wrappedCoverageInput = specInput.replace(
+        "proven_by    [@T1]",
+        `proven_by    [${coverageReferences.join(", ")}]`,
       );
-      assert.ok(
-        scopesFor(
-          parsedSpecTokens.tokens,
-          parsedSpecTokens.lines,
-          "bold",
-        ).includes("markup.bold.markdown"),
-        "Spec parser-produced continuations preserve Markdown emphasis",
-      );
-      assert.ok(
-        scopesFor(
-          parsedSpecTokens.tokens,
-          parsedSpecTokens.lines,
-          "inline-code",
-        ).includes("markup.inline.raw.string.markdown"),
-        "Spec parser-produced continuations preserve inline-code styling",
-      );
+      for (const indentationWidth of [2, 4]) {
+        const tokenSplitSpecOutput = formatSpec(
+          tokenSplitSpecInput,
+          undefined,
+          { indentationWidth },
+        );
+        const tokenSplitSpecTokens = tokenizeWorkflow(tokenSplitSpecOutput);
+        const mustHeader = tokenSplitSpecTokens.lines.find((line) =>
+          /^ *must\s+/.test(line),
+        );
+        assert.ok(mustHeader, "the long-token fixture retains its must field");
+        const valueColumn = /^ *must\s+/.exec(mustHeader)[0].length;
+        const splitReferenceLine = tokenSplitSpecTokens.lines.findIndex(
+          (line) => line.includes("@R1 with **split-token-bold**"),
+        );
+        assert.notEqual(splitReferenceLine, -1);
+        const splitReferenceIndent = /^ */.exec(
+          tokenSplitSpecTokens.lines[splitReferenceLine],
+        )[0].length;
+        assert.equal(
+          splitReferenceIndent,
+          valueColumn + 1,
+          `Spec hard-token wraps move the final continuation one column deeper at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          tokenSplitSpecTokens.tokens[splitReferenceLine].some(({ scopes }) =>
+            scopes.includes("variable.other.reference.workflow"),
+          ),
+          `Spec hard-token continuations retain reference scopes at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          scopesFor(
+            tokenSplitSpecTokens.tokens,
+            tokenSplitSpecTokens.lines,
+            "split-token-bold",
+          ).includes("markup.bold.markdown"),
+          "Spec hard-token continuations retain Markdown emphasis",
+        );
+
+        const wrappedCoverageOutput = formatSpec(
+          wrappedCoverageInput,
+          undefined,
+          { indentationWidth },
+        );
+        const wrappedCoverageTokens = tokenizeWorkflow(wrappedCoverageOutput);
+        const provenByHeader = wrappedCoverageTokens.lines.findIndex((line) =>
+          line.includes("proven_by"),
+        );
+        assert.notEqual(provenByHeader, -1);
+        assert.ok(
+          wrappedCoverageTokens.tokens[provenByHeader].some(({ scopes }) =>
+            scopes.includes("punctuation.section.brackets.begin.workflow"),
+          ),
+          "wrapped coverage arrays retain their opening bracket scope",
+        );
+        const wrappedArrayItem = wrappedCoverageTokens.lines.findIndex(
+          (line, index) => index > provenByHeader && /^\s+@T1,/.test(line),
+        );
+        assert.notEqual(wrappedArrayItem, -1);
+        const wrappedArrayItemTokens =
+          wrappedCoverageTokens.tokens[wrappedArrayItem];
+        assert.ok(
+          wrappedArrayItemTokens.some(({ scopes }) =>
+            scopes.includes("meta.attribute.workflow"),
+          ),
+          `coverage array continuation keeps its field scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          wrappedArrayItemTokens.some(({ scopes }) =>
+            scopes.includes("variable.other.reference.workflow"),
+          ),
+          `coverage array continuation references retain their scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          wrappedArrayItemTokens.some(({ scopes }) =>
+            scopes.includes("punctuation.separator.sequence.workflow"),
+          ),
+          "coverage array continuation commas retain their array scope",
+        );
+        const coverageClose = wrappedCoverageTokens.lines.findIndex(
+          (line, index) => index > wrappedArrayItem && line.trim() === "]",
+        );
+        assert.notEqual(coverageClose, -1);
+        assert.ok(
+          wrappedCoverageTokens.tokens[coverageClose].some(({ scopes }) =>
+            scopes.includes("punctuation.section.brackets.end.workflow"),
+          ),
+          "wrapped coverage arrays retain their closing bracket scope",
+        );
+      }
 
       const planInput = await readFile(
         path.join(
@@ -490,8 +850,12 @@ suite("Workflow fenced code grammar integration", () => {
         )
         .replace(
           "Keep referenced tombstones valid.",
-          `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3)}\n\n        A second paragraph remains inside the plan goal.`,
+          `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3).trimEnd()}\n    An authored hard Plan line references @plan.Workflow.O1 and **plan-hard**.\n\n        A second paragraph remains inside the plan goal.`,
         );
+      assert.ok(
+        longPlanInput.includes("An authored hard Plan line"),
+        "the Plan fixture receives an authored block continuation",
+      );
       for (const indentationWidth of [2, 4]) {
         const parsedPlanOutput = formatPlan(
           longPlanInput,
@@ -523,6 +887,254 @@ suite("Workflow fenced code grammar integration", () => {
           ).includes("meta.multiline.block.workflow"),
           "blank lines keep the parser-produced paragraph inside its block scope",
         );
+        const hardBreakLine = parsedPlanTokens.lines.findIndex((line) =>
+          line.includes("An authored hard Plan line"),
+        );
+        assert.notEqual(hardBreakLine, -1);
+        const hardBreakScopes = parsedPlanTokens.tokens[hardBreakLine].flatMap(
+          ({ scopes }) => scopes,
+        );
+        assert.ok(
+          hardBreakScopes.includes("meta.multiline.block.workflow"),
+          `Plan authored hard breaks retain block scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          hardBreakScopes.includes("variable.other.reference.workflow"),
+          "Plan authored hard breaks retain reference scope",
+        );
+        assert.ok(
+          hardBreakScopes.includes("markup.bold.markdown"),
+          "Plan authored hard breaks retain Markdown emphasis",
+        );
+      }
+
+      const planObjectCases = [
+        ["outcomes", "O1", "Outcome"],
+        ["outcomes", "O12", "Outcome Twelve"],
+        ["outcomes", "O100", "Outcome One Hundred"],
+        ["decisions", "D1", "Decision"],
+        ["constraints", "C1", "Constraint"],
+        ["questions", "Q1", "Question"],
+      ];
+      const sameIndentBodyProse =
+        "Additional same-indent body prose keeps the description readable. "
+          .repeat(3)
+          .trimEnd();
+      for (const indentationWidth of [2, 4]) {
+        const bodyIndent = indentationWidth * 2;
+        const descriptionToken = `${"b".repeat(100 - bodyIndent)}title${"b".repeat(24)}`;
+        const longPlanObjects = [
+          ...new Set(planObjectCases.map(([section]) => section)),
+        ]
+          .map((section) => {
+            const objects = planObjectCases
+              .filter(([objectSection]) => objectSection === section)
+              .map(([, id, label]) => {
+                const title = `A **first-${id}** ${label.toLowerCase()} title mentions @plan.Workflow.${id} and keeps its semantic scope through formatter wraps ${"with descriptive words ".repeat(5)}and finishes with **bold-${id}** and @plan.Workflow.${id}`;
+                const description = `${label} description remains a body block. ${sameIndentBodyProse}\n        ${descriptionToken} @plan.Workflow.${id} with **body-${id}**.`;
+                return `    ${id}  ${title}\n        ${description}`;
+              });
+            return `${section}\n${objects.join("\n")}`;
+          })
+          .join("\n");
+        const planWithWrappedObjects = planInput.replace(
+          "outcomes\n    O1  Cleanup preserves live references.",
+          longPlanObjects,
+        );
+        const wrappedObjectsOutput = formatPlan(
+          planWithWrappedObjects,
+          "workflow/plans/Workflow.plan",
+          { indentationWidth },
+        );
+        const wrappedObjectsTokens = tokenizeWorkflow(wrappedObjectsOutput);
+        for (const [, id, label] of planObjectCases) {
+          const objectHeading = wrappedObjectsTokens.lines.findIndex((line) =>
+            new RegExp(`^ {${indentationWidth}}${id}  `).test(line),
+          );
+          assert.notEqual(objectHeading, -1);
+          const headingScopes = wrappedObjectsTokens.tokens[
+            objectHeading
+          ].flatMap(({ scopes }) => scopes);
+          assert.ok(
+            headingScopes.includes("entity.name.identifier.workflow"),
+            `${id} declaration keeps its identifier scope`,
+          );
+          assert.ok(
+            headingScopes.includes("entity.name.function.title.workflow"),
+            `${id} declaration keeps its title value scope`,
+          );
+          assert.ok(
+            headingScopes.includes("markup.bold.markdown"),
+            `${id} first-line title emphasis is scoped before wrapping`,
+          );
+          assert.ok(
+            headingScopes.includes("variable.other.reference.workflow"),
+            `${id} first-line title reference is scoped before wrapping`,
+          );
+          const titleLine = wrappedObjectsTokens.lines.findIndex((line) =>
+            line.includes(`bold-${id}`),
+          );
+          assert.notEqual(titleLine, -1);
+          const bodyLine = wrappedObjectsTokens.lines.findIndex((line) =>
+            line.includes(`${label} description remains a body block.`),
+          );
+          assert.notEqual(bodyLine, -1);
+          const titleValueColumn = indentationWidth + id.length + 2;
+          const titleContinuationIndent =
+            titleValueColumn === bodyIndent ? bodyIndent + 1 : titleValueColumn;
+          assert.equal(
+            /^ */.exec(wrappedObjectsTokens.lines[titleLine])[0].length,
+            titleContinuationIndent,
+            `${id} title continuations use the distinct formatter column at ${indentationWidth}-space indentation`,
+          );
+          const titleScopes = wrappedObjectsTokens.tokens[titleLine].flatMap(
+            ({ scopes }) => scopes,
+          );
+          assert.ok(
+            titleScopes.includes("entity.name.function.title.workflow"),
+            `${id} title continuation retains title scope`,
+          );
+          assert.ok(
+            titleScopes.includes("markup.bold.markdown"),
+            `${id} title continuation retains Markdown emphasis`,
+          );
+          const titleReferenceLine = wrappedObjectsTokens.lines.findIndex(
+            (line, index) =>
+              index >= titleLine &&
+              index < bodyLine &&
+              line.includes(`@plan.Workflow.${id}`),
+          );
+          assert.notEqual(titleReferenceLine, -1);
+          const titleReferenceScopes = wrappedObjectsTokens.tokens[
+            titleReferenceLine
+          ].flatMap(({ scopes }) => scopes);
+          assert.ok(
+            titleReferenceScopes.includes(
+              "entity.name.function.title.workflow",
+            ),
+            `${id} continuation reference remains title-scoped`,
+          );
+          assert.ok(
+            titleReferenceScopes.includes("variable.other.reference.workflow"),
+            `${id} title continuation retains reference scope`,
+          );
+          assert.equal(
+            /^ */.exec(wrappedObjectsTokens.lines[bodyLine])[0].length,
+            bodyIndent,
+            `${id} description stays at the body column`,
+          );
+          const bodyScopes = wrappedObjectsTokens.tokens[bodyLine].flatMap(
+            ({ scopes }) => scopes,
+          );
+          assert.ok(
+            bodyScopes.includes("meta.multiline.block.workflow"),
+            `${id} description keeps block scope`,
+          );
+          assert.ok(
+            !bodyScopes.includes("entity.name.function.title.workflow"),
+            `${id} description is not mis-scoped as title text`,
+          );
+          const softBodyContinuation = wrappedObjectsTokens.lines.findIndex(
+            (line, index) =>
+              index > bodyLine &&
+              line.includes("Additional same-indent body prose"),
+          );
+          assert.notEqual(softBodyContinuation, -1);
+          assert.equal(
+            /^ */.exec(wrappedObjectsTokens.lines[softBodyContinuation])[0]
+              .length,
+            bodyIndent,
+            `${id} soft-wrapped description keeps the body column`,
+          );
+          const softBodyScopes = wrappedObjectsTokens.tokens[
+            softBodyContinuation
+          ].flatMap(({ scopes }) => scopes);
+          assert.ok(
+            softBodyScopes.includes("meta.multiline.block.workflow"),
+            `${id} same-indent description wrap keeps block scope`,
+          );
+          assert.ok(
+            !softBodyScopes.includes("entity.name.function.title.workflow"),
+            `${id} same-indent description wrap is not title-scoped`,
+          );
+          const bodyContinuation = wrappedObjectsTokens.lines.findIndex(
+            (line) =>
+              line.includes(`@plan.Workflow.${id} with **body-${id}**.`),
+          );
+          assert.notEqual(bodyContinuation, -1);
+          assert.equal(
+            /^ */.exec(wrappedObjectsTokens.lines[bodyContinuation])[0].length,
+            bodyIndent + 1,
+            `${id} hard-token body wraps move one column deeper at ${indentationWidth}-space indentation`,
+          );
+          assert.ok(
+            wrappedObjectsTokens.lines[bodyContinuation]
+              .slice(bodyIndent + 1)
+              .startsWith("title"),
+            `${id} deeper body continuation beginning with title stays prose`,
+          );
+          const bodyContinuationScopes = wrappedObjectsTokens.tokens[
+            bodyContinuation
+          ].flatMap(({ scopes }) => scopes);
+          assert.ok(
+            bodyContinuationScopes.includes("meta.multiline.block.workflow"),
+            `${id} hard-token body continuation keeps block scope`,
+          );
+          assert.ok(
+            bodyContinuationScopes.includes(
+              "variable.other.reference.workflow",
+            ),
+            `${id} hard-token body continuation keeps reference scope`,
+          );
+          assert.ok(
+            bodyContinuationScopes.includes("markup.bold.markdown"),
+            `${id} hard-token body continuation keeps Markdown emphasis`,
+          );
+          assert.ok(
+            !bodyContinuationScopes.includes(
+              "entity.name.function.title.workflow",
+            ),
+            `${id} hard-token body continuation is not title-scoped`,
+          );
+        }
+      }
+
+      const planTitleLongToken = "u".repeat(110);
+      const planWithHardSplitTitle = planInput.replace(
+        "outcomes\n    O1  Cleanup preserves live references.",
+        `outcomes\n    O1  ${planTitleLongToken} **split-bold** @plan.Workflow.O1`,
+      );
+      for (const indentationWidth of [2, 4]) {
+        const hardSplitPlanOutput = formatPlan(
+          planWithHardSplitTitle,
+          "workflow/plans/Workflow.plan",
+          { indentationWidth },
+        );
+        const hardSplitPlanTokens = tokenizeWorkflow(hardSplitPlanOutput);
+        const titleContinuation = hardSplitPlanTokens.lines.findIndex((line) =>
+          line.includes("split-bold"),
+        );
+        assert.notEqual(titleContinuation, -1);
+        assert.equal(
+          /^ */.exec(hardSplitPlanTokens.lines[titleContinuation])[0].length,
+          indentationWidth === 2 ? 7 : 10,
+          `O1 hard-token title wraps use the deeper title column at ${indentationWidth}-space indentation`,
+        );
+        const continuationScopes = hardSplitPlanTokens.tokens[
+          titleContinuation
+        ].flatMap(({ scopes }) => scopes);
+        assert.ok(
+          continuationScopes.includes("entity.name.function.title.workflow"),
+          `O1 hard-token title continuation keeps title scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          continuationScopes.includes("markup.bold.markdown"),
+          "O1 hard-token title continuation keeps Markdown emphasis",
+        );
+        assert.ok(
+          continuationScopes.includes("variable.other.reference.workflow"),
+          "O1 hard-token title continuation keeps its reference scope",
+        );
       }
 
       const taskInput = await readFile(
@@ -549,8 +1161,17 @@ suite("Workflow fenced code grammar integration", () => {
         )
         .replace(
           "It has no incoming references.",
-          `It has no incoming references, and its full deletion explanation remains readable after wrapping. ${"Additional deletion context follows the aligned value column. ".repeat(2)}\n\n                A second deletion paragraph remains in this block.`,
+          `It has no incoming references, and its full deletion explanation remains readable after wrapping. ${"Additional deletion context follows the aligned value column. ".repeat(2).trimEnd()}\n                An authored hard Task line references @task.Demo.T2 and **task-hard**.\n\n                A second deletion paragraph remains in this block.`,
         );
+      assert.ok(
+        longTaskInput.includes("An authored hard Task line"),
+        "the Task fixture receives an authored deletion continuation",
+      );
+      const taskLongToken = "t".repeat(120);
+      const tokenSplitTaskInput = taskInput.replace(
+        "It has no incoming references.",
+        `It has no incoming references ${taskLongToken} @T2 with **task-split-bold**.`,
+      );
       for (const indentationWidth of [2, 4]) {
         const parsedTaskOutput = formatPhaseTasks(
           longTaskInput,
@@ -582,6 +1203,25 @@ suite("Workflow fenced code grammar integration", () => {
           ).includes("meta.multiline.block.workflow"),
           "blank lines keep the parser-produced deletion paragraph in its block scope",
         );
+        const hardBreakLine = parsedTaskTokens.lines.findIndex((line) =>
+          line.includes("An authored hard Task line"),
+        );
+        assert.notEqual(hardBreakLine, -1);
+        const hardBreakScopes = parsedTaskTokens.tokens[hardBreakLine].flatMap(
+          ({ scopes }) => scopes,
+        );
+        assert.ok(
+          hardBreakScopes.includes("meta.multiline.block.workflow"),
+          `Task authored hard breaks retain block scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          hardBreakScopes.includes("variable.other.reference.workflow"),
+          "Task authored hard breaks retain reference scope",
+        );
+        assert.ok(
+          hardBreakScopes.includes("markup.bold.markdown"),
+          "Task authored hard breaks retain Markdown emphasis",
+        );
         assert.ok(
           scopesFor(
             parsedTaskTokens.tokens,
@@ -597,6 +1237,47 @@ suite("Workflow fenced code grammar integration", () => {
             "]",
           ).includes("punctuation.section.brackets.end.workflow"),
           "parser-produced task arrays retain their closing bracket scope",
+        );
+
+        const tokenSplitTaskOutput = formatPhaseTasks(
+          tokenSplitTaskInput,
+          "workflow/tasks/Demo/P1.task",
+          { indentationWidth },
+        );
+        const tokenSplitTaskTokens = tokenizeWorkflow(tokenSplitTaskOutput);
+        const taskReferenceLine = tokenSplitTaskTokens.lines.findIndex((line) =>
+          line.includes("@T2 with **task-split-bold**"),
+        );
+        assert.notEqual(taskReferenceLine, -1);
+        const taskBlockStart = tokenSplitTaskTokens.lines.findIndex((line) =>
+          /^ *It has no incoming references/.test(line),
+        );
+        assert.notEqual(taskBlockStart, -1);
+        const blockIndent = /^ */.exec(
+          tokenSplitTaskTokens.lines[taskBlockStart],
+        )[0].length;
+        const taskReferenceIndent = /^ */.exec(
+          tokenSplitTaskTokens.lines[taskReferenceLine],
+        )[0].length;
+        assert.equal(
+          taskReferenceIndent,
+          blockIndent + 1,
+          `Task hard-token wraps move the final continuation one column deeper at ${indentationWidth}-space indentation`,
+        );
+        const taskReferenceScopes = tokenSplitTaskTokens.tokens[
+          taskReferenceLine
+        ].flatMap(({ scopes }) => scopes);
+        assert.ok(
+          taskReferenceScopes.includes("meta.multiline.block.workflow"),
+          `Task hard-token continuation retains its block scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          taskReferenceScopes.includes("variable.other.reference.workflow"),
+          `Task hard-token continuation retains its reference scope at ${indentationWidth}-space indentation`,
+        );
+        assert.ok(
+          taskReferenceScopes.includes("markup.bold.markdown"),
+          "Task hard-token continuation retains Markdown emphasis",
         );
       }
 

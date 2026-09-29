@@ -59,6 +59,9 @@
       "include": "#title-value"
     },
     {
+      "include": "#plan-object-section"
+    },
+    {
       "include": "#section"
     },
     {
@@ -103,7 +106,7 @@
           "name": "constant.other.timestamp.workflow"
         }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "while": "^(?!\\1[ \\t]+(?:BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t]))(?:\\1[ \\t]+|[ \\t]*$)",
       "patterns": [
         {
           "include": "#fenced-code-javascript"
@@ -154,7 +157,7 @@
           "name": "string.unquoted.attribute.workflow"
         }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "while": "^(?!\\1[ \\t]+(?:BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t]))(?:\\1[ \\t]+|[ \\t]*$)",
       "patterns": [
         {
           "include": "#fenced-code-javascript"
@@ -208,7 +211,7 @@
           "name": "constant.language.status.workflow"
         }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "while": "^(?!\\1[ \\t]+(?:BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t]))(?:\\1[ \\t]+|[ \\t]*$)",
       "patterns": [
         { "include": "#escape" },
         { "include": "#inline-code" },
@@ -227,7 +230,7 @@
           "name": "constant.numeric.priority.workflow"
         }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "while": "^(?!\\1[ \\t]+(?:BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t]))(?:\\1[ \\t]+|[ \\t]*$)",
       "patterns": [
         { "include": "#escape" },
         { "include": "#inline-code" },
@@ -247,12 +250,114 @@
           "name": "entity.name.function.title.workflow"
         }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "while": "^(?!\\1[ \\t]+(?:BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|work-type|work_type)(?=$|[ \\t]))(?:\\1[ \\t]+|[ \\t]*$)",
       "patterns": [
         { "include": "#escape" },
         { "include": "#inline-code" },
         { "include": "#inline-prose" },
         { "include": "#array-punctuation" }
+      ]
+    },
+    "plan-object-section": {
+      "name": "meta.section.plan-object.workflow",
+      "begin": "^()(outcomes|decisions|constraints|questions)(?=$|[ \\t])",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.section.workflow"
+        }
+      },
+      "while": "^(?=\\1[ \\t]+|[ \\t]*$)",
+      "patterns": [
+        { "include": "#plan-object-width-2" },
+        { "include": "#plan-object-width-4" },
+        { "include": "#inline-prose" }
+      ]
+    },
+    "plan-object-width-2": {
+      "name": "meta.plan-object.workflow",
+      "begin": "^( {2})([ODCQ][0-9]+) {2}(?=\\S)",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.identifier.workflow"
+        }
+      },
+      "while": "^(?=\\1[ \\t]+|[ \\t]*$)",
+      "patterns": [
+        { "include": "#plan-object-title-value" },
+        { "include": "#plan-object-title-continuation-width-2" },
+        { "include": "#plan-object-description" },
+        { "include": "#inline-prose" }
+      ]
+    },
+    "plan-object-width-4": {
+      "name": "meta.plan-object.workflow",
+      "begin": "^( {4})([ODCQ][0-9]+) {2}(?=\\S)",
+      "beginCaptures": {
+        "2": {
+          "name": "entity.name.identifier.workflow"
+        }
+      },
+      "while": "^(?=\\1[ \\t]+|[ \\t]*$)",
+      "patterns": [
+        { "include": "#plan-object-title-value" },
+        { "include": "#plan-object-title-continuation-width-4" },
+        { "include": "#plan-object-description" },
+        { "include": "#inline-prose" }
+      ]
+    },
+    "plan-object-title-value": {
+      "contentName": "entity.name.function.title.workflow",
+      "begin": "(?=\\S)",
+      "end": "$",
+      "patterns": [
+        { "include": "#escape" },
+        { "include": "#inline-code" },
+        { "include": "#inline-prose" },
+        { "include": "#array-punctuation" }
+      ]
+    },
+    "plan-object-title-continuation-width-2": {
+      "name": "meta.plan-object.title.continuation.workflow",
+      "contentName": "entity.name.function.title.workflow",
+      "begin": "^ {6,}(?=\\S)",
+      "end": "$",
+      "patterns": [
+        { "include": "#escape" },
+        { "include": "#inline-code" },
+        { "include": "#inline-prose" },
+        { "include": "#array-punctuation" }
+      ]
+    },
+    "plan-object-title-continuation-width-4": {
+      "name": "meta.plan-object.title.continuation.workflow",
+      "contentName": "entity.name.function.title.workflow",
+      "begin": "^ {9,}(?=\\S)",
+      "end": "$",
+      "patterns": [
+        { "include": "#escape" },
+        { "include": "#inline-code" },
+        { "include": "#inline-prose" },
+        { "include": "#array-punctuation" }
+      ]
+    },
+    "plan-object-description": {
+      "name": "meta.multiline.block.workflow",
+      "begin": "^( {4}| {8})(?=\\S)",
+      "while": "^(?:\\1[ \\t]*(?=\\S)|[ \\t]*$)",
+      "patterns": [
+        { "include": "#fenced-code-javascript" },
+        { "include": "#fenced-code-typescript" },
+        { "include": "#fenced-code-typescriptreact" },
+        { "include": "#fenced-code-python" },
+        { "include": "#fenced-code-shell" },
+        { "include": "#fenced-code-json" },
+        { "include": "#fenced-code-jsonc" },
+        { "include": "#fenced-code-yaml" },
+        { "include": "#fenced-code-html" },
+        { "include": "#fenced-code-css" },
+        { "include": "#fenced-code-sql" },
+        { "include": "#fenced-code-unknown" },
+        { "include": "#inline-prose" }
       ]
     },
     "section": {
@@ -271,7 +376,7 @@
           "name": "string.unquoted.attribute.workflow"
         }
       },
-      "while": "^(?:\\1[ \\t]+|[ \\t]*$)",
+      "while": "^(?!\\1[ \\t]+(?:BLOCKED_BY|DERIVES_FROM|PARENT|SATISFIES|acceptance|argument|assignee|assume|basis|blocked-by|blocked_by|cleanup-when-unreferenced|cleanup_when_unreferenced|comment|completes|concurrency|deleted-at|deleted_at|defer-until|defer_until|deletion-reason|deletion_reason|description|derived|derived_from|derives_from|ensures|enforced-by|enforced_by|fails|facts|found-in|found_in|goal|hides|input|interruption|kind|labels|lifetime|location|masking|must|needs|open-by|open_by|ordering|outcome|parent|policy|priority|protocol|proven-by|proven_by|provides|publishes|realized-by|realized_by|reason|requires|returns|reuse|role|satisfies|settlement|source|state|status|supersedes|title|work-type|work_type)(?=$|[ \\t]))(?:\\1[ \\t]+|[ \\t]*$)",
       "patterns": [
         {
           "include": "#escape"
