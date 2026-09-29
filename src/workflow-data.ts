@@ -90,9 +90,12 @@ class WorkflowDataRefusal extends Error {
   }
 }
 
-function isRepositoryPrunedPath(path: string): boolean {
+function isRepositoryPrunedPath(
+  path: string,
+  segments: readonly string[] = path.split("/"),
+): boolean {
   return (
-    path.split("/").some((segment) => prunedDirectories.has(segment)) ||
+    segments.some((segment) => prunedDirectories.has(segment)) ||
     path === "src/language/generated" ||
     path.startsWith("src/language/generated/") ||
     path === "test/fixtures" ||
@@ -100,10 +103,13 @@ function isRepositoryPrunedPath(path: string): boolean {
   );
 }
 
-function isWorkflowArtifactPath(path: string): boolean {
+function isWorkflowArtifactPath(
+  path: string,
+  segments: readonly string[] = path.split("/"),
+): boolean {
   const extension = extname(path);
   return (
-    !isRepositoryPrunedPath(path) &&
+    !isRepositoryPrunedPath(path, segments) &&
     (extension === ".spec" ||
       (path.startsWith("workflow/plans/") && extension === ".plan") ||
       (path.startsWith("workflow/tasks/") && extension === ".task"))
@@ -117,11 +123,16 @@ function validateWorkflowDataPath(path: string): void {
     path.includes("\\") ||
     path.includes("\0") ||
     /^[A-Za-z]:/.test(path) ||
-    path.startsWith("/") ||
-    path
-      .split("/")
-      .some((segment) => !segment || segment === "." || segment === "..") ||
-    !isWorkflowArtifactPath(path)
+    path.startsWith("/")
+  ) {
+    throw new Error(`Unsupported workflow data path: ${path}`);
+  }
+  const segments = path.split("/");
+  if (
+    segments.some(
+      (segment) => !segment || segment === "." || segment === "..",
+    ) ||
+    !isWorkflowArtifactPath(path, segments)
   ) {
     throw new Error(`Unsupported workflow data path: ${path}`);
   }
@@ -131,29 +142,52 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function decodeWorkflowDataFiles(value: unknown): readonly WorkflowDataFile[] {
+interface DecodedWorkflowDataFiles {
+  readonly files: ReadonlyMap<string, string>;
+  readonly conflictPath?: string;
+}
+
+function decodeWorkflowDataFiles(value: unknown): DecodedWorkflowDataFiles {
+  if (!isRecord(value)) {
+    throw new Error("Expected a version 1 code-spec workflow data envelope.");
+  }
+  const format = value.format;
+  const version = value.version;
+  const inputFiles = value.files;
   if (
-    !isRecord(value) ||
-    value.format !== workflowDataFormat ||
-    value.version !== 1 ||
-    !Array.isArray(value.files)
+    format !== workflowDataFormat ||
+    version !== 1 ||
+    !Array.isArray(inputFiles)
   ) {
     throw new Error("Expected a version 1 code-spec workflow data envelope.");
   }
 
-  const files: WorkflowDataFile[] = [];
-  for (const [index, entry] of value.files.entries()) {
-    if (
-      !isRecord(entry) ||
-      typeof entry.path !== "string" ||
-      typeof entry.content !== "string"
-    ) {
+  const files = new Map<string, string>();
+  let conflictPath: string | undefined;
+  for (const [index, entry] of inputFiles.entries()) {
+    if (!isRecord(entry)) {
       throw new Error(`Malformed workflow data file at index ${index}.`);
     }
-    validateWorkflowDataPath(entry.path);
-    files.push({ path: entry.path, content: entry.content });
+    const path = entry.path;
+    const content = entry.content;
+    if (typeof path !== "string" || typeof content !== "string") {
+      throw new Error(`Malformed workflow data file at index ${index}.`);
+    }
+    validateWorkflowDataPath(path);
+    const previous = files.get(path);
+    if (
+      previous !== undefined &&
+      previous !== content &&
+      conflictPath === undefined
+    ) {
+      conflictPath = path;
+    }
+    files.set(path, content);
   }
-  return files;
+  return {
+    files,
+    ...(conflictPath === undefined ? {} : { conflictPath }),
+  };
 }
 
 function diagnostic(
@@ -264,26 +298,21 @@ export async function importWorkflowData(
   envelope: WorkflowDataEnvelope,
   options: WorkflowDataImportOptions = {},
 ): Promise<WorkflowDataImportResult> {
-  const files = decodeWorkflowDataFiles(envelope);
-  const fileByPath = new Map<string, string>();
-  for (const file of files) {
-    const prior = fileByPath.get(file.path);
-    if (prior !== undefined && prior !== file.content) {
-      return refusalResult(
-        importRefusal([
-          diagnostic(
-            "DATA_PATH_CONFLICT",
-            file.path,
-            "The envelope contains different content for the same path.",
-          ),
-        ]),
-        [],
-      );
-    }
-    fileByPath.set(file.path, file.content);
+  const decoded = decodeWorkflowDataFiles(envelope);
+  if (decoded.conflictPath !== undefined) {
+    return refusalResult(
+      importRefusal([
+        diagnostic(
+          "DATA_PATH_CONFLICT",
+          decoded.conflictPath,
+          "The envelope contains different content for the same path.",
+        ),
+      ]),
+      [],
+    );
   }
 
-  const importedFiles = [...fileByPath]
+  const importedFiles = [...decoded.files]
     .map(([path, content]) => ({ path, content }))
     .sort((left, right) => compareRepositoryText(left.path, right.path));
   let proposedChanges: readonly FileChange[] = [];

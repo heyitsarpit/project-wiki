@@ -104,6 +104,33 @@ test("data argv import dry-run leaves multiple missing ancestors absent", async 
   });
 });
 
+test("data argv import rejects malformed file entries before execution", async (t) => {
+  const sandbox = await mkdtemp(join(tmpdir(), "workflow-data-cli-malformed-"));
+  t.after(async () => rm(sandbox, { recursive: true, force: true }));
+  const root = join(sandbox, "repo");
+  await mkdir(root);
+  await writeFile(join(root, "spec.index"), "", "utf8");
+
+  const result = runCli(
+    sandbox,
+    ["data", "import", "--root", root],
+    JSON.stringify({
+      format: "code-spec-workflow-data",
+      version: 1,
+      files: [{ path: "specs/Imported.spec" }],
+    }),
+  );
+
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(
+    result.stderr,
+    "Expected a version 1 code-spec workflow data envelope.\n",
+  );
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+});
+
 test("data argv import uses the shared service, supports dry-run, and exports without spec.index", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-data-cli-"));
   t.after(async () => rm(sandbox, { recursive: true, force: true }));

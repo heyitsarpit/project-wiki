@@ -349,6 +349,49 @@ test("JSON import refuses existing and repeated path-content conflicts", async (
   });
 });
 
+test("JSON import validates and snapshots direct caller file values once", async () => {
+  await withRepository(async (root) => {
+    const content = specSource("Snapshot");
+    let pathReads = 0;
+    let contentReads = 0;
+    const entry = Object.defineProperties(
+      {},
+      {
+        path: {
+          get: () => {
+            pathReads += 1;
+            return pathReads === 1 ? "specs/snapshot.spec" : "../outside.spec";
+          },
+        },
+        content: {
+          get: () => {
+            contentReads += 1;
+            return content;
+          },
+        },
+      },
+    );
+
+    const result = await importWorkflowData(root, {
+      format: "code-spec-workflow-data",
+      version: 1,
+      files: [entry as unknown as WorkflowDataFile],
+    });
+
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(result.written, true);
+    assert.equal(pathReads, 1);
+    assert.equal(contentReads, 1);
+    assert.equal(
+      await readFile(join(root, "specs/snapshot.spec"), "utf8"),
+      content,
+    );
+    await assert.rejects(readFile(join(root, "outside.spec"), "utf8"), {
+      code: "ENOENT",
+    });
+  });
+});
+
 test("JSON import refuses duplicate IDs across the complete proposed repository", async () => {
   await withRepository(async (root) => {
     const existing = specSource("Existing", "duplicate id");

@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { Effect, Option, Result, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Command, Flag } from "effect/unstable/cli";
 
 import type {
@@ -176,11 +176,10 @@ function decodeEnvelope(input: string): WorkflowDataEnvelope {
   } catch {
     throw new Error("Input must contain one JSON workflow data envelope.");
   }
-  const decoded = Schema.decodeUnknownResult(WorkflowDataEnvelopeSchema)(value);
-  if (Result.isFailure(decoded)) {
+  if (!Schema.is(WorkflowDataEnvelopeSchema)(value)) {
     throw new Error("Expected a version 1 code-spec workflow data envelope.");
   }
-  return decoded.success;
+  return value;
 }
 
 function importHandler(
