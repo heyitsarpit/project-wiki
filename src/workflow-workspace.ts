@@ -1075,6 +1075,15 @@ export class WorkflowWorkspace {
     return this.enqueue(() => this.updateFilesNow(paths));
   }
 
+  /** Reconcile source files and spec.index from disk before serving a fresh check. */
+  reconcileFromDisk(): Promise<void> {
+    this.assertOpen();
+    return this.enqueue(async () => {
+      await this.reconcileSnapshotContents();
+      await this.updateFilesNow(["spec.index"]);
+    });
+  }
+
   async startWatching(): Promise<void> {
     this.assertOpen();
     await this.syncWatchers();

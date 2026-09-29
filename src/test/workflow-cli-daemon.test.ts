@@ -193,14 +193,52 @@ test("workflow check falls back for a running daemon without a watcher", async (
   assert.equal(withNoWatchDaemon.stderr, oneShotAfterEdit.stderr);
 });
 
-test("workflow check sees an external edit after specd watcher reconciliation", async (t) => {
-  const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-specd-watch-"));
+test("workflow check reconciles an immediate spec.index edit before replying", async (t) => {
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-cli-specd-index-refresh-"),
+  );
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
-  const specs = join(root, "specs");
-  await mkdir(specs, { recursive: true });
+  await mkdir(join(root, "specs"), { recursive: true });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const server = await startSpecdServer(root, {
+    startWatching: true,
+    workspaceOptions: { watchDebounceMs: 60_000 },
+  });
+  t.after(() => server.close());
+  assert.ok(server.workspace.activeWatcherCount > 0);
+
+  await writeFile(join(root, "spec.index"), "specs/Missing.spec\n", "utf8");
+  const daemon = await invoke(
+    ["check", "--root", root, "--json"],
+    root,
+    join(sandbox, "state"),
+  );
+  assert.equal(daemon.status, 1, daemon.stderr);
+  assert.match(daemon.stdout, /SPEC_INDEX_STALE/);
+  assert.equal(server.workspace.snapshot.result.ok, false);
+
+  await server.close();
+  const oneShot = await invoke(
+    ["check", "--root", root, "--json"],
+    root,
+    join(sandbox, "state"),
+  );
+  assert.equal(daemon.status, oneShot.status);
+  assert.equal(daemon.stdout, oneShot.stdout);
+  assert.equal(daemon.stderr, oneShot.stderr);
+});
+
+test("workflow check reconciles an immediate external spec edit before replying", async (t) => {
+  const sandbox = await mkdtemp(
+    join(tmpdir(), "workflow-cli-specd-spec-refresh-"),
+  );
+  t.after(() => rm(sandbox, { recursive: true, force: true }));
+  const root = join(sandbox, "repo");
+  const specPath = join(root, "specs", "ActorLeaseDisposal.spec");
+  await mkdir(join(root, "specs"), { recursive: true });
   await writeFile(
-    join(specs, "ActorLeaseDisposal.spec"),
+    specPath,
     await readFile(
       new URL(
         "../../test/fixtures/expected/actor-lifecycle.spec",
@@ -211,35 +249,22 @@ test("workflow check sees an external edit after specd watcher reconciliation", 
     "utf8",
   );
   await writeFile(join(root, "spec.index"), "specs/ActorLeaseDisposal.spec\n");
-  const server = await startSpecdServer(root, { startWatching: true });
+  const server = await startSpecdServer(root, {
+    startWatching: true,
+    workspaceOptions: { watchDebounceMs: 60_000 },
+  });
   t.after(() => server.close());
   assert.ok(server.workspace.activeWatcherCount > 0);
 
-  let unsubscribe: (() => void) | undefined;
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const reconciled = new Promise<void>((resolve, reject) => {
-    unsubscribe = server.workspace.subscribe((change) => {
-      if (!change.changedPaths.includes("spec.index")) return;
-      if (timeout) clearTimeout(timeout);
-      unsubscribe?.();
-      resolve();
-    });
-    timeout = setTimeout(() => {
-      unsubscribe?.();
-      reject(new Error("specd did not reconcile the external index edit."));
-    }, 3_000);
-  });
-  await writeFile(join(root, "spec.index"), "specs/Missing.spec\n", "utf8");
-  await reconciled;
-  assert.equal(server.workspace.snapshot.result.ok, false);
-
+  await writeFile(specPath, "not a valid specification\n", "utf8");
   const daemon = await invoke(
     ["check", "--root", root, "--json"],
     root,
     join(sandbox, "state"),
   );
   assert.equal(daemon.status, 1, daemon.stderr);
-  assert.match(daemon.stdout, /SPEC_INDEX_STALE/);
+  assert.equal(JSON.parse(daemon.stdout).ok, false);
+  assert.equal(server.workspace.snapshot.result.ok, false);
 
   await server.close();
   const oneShot = await invoke(

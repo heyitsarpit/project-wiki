@@ -38,6 +38,7 @@ const candidateCodeFiles = [
   "src/test/workflow-cli-daemon.test.ts",
   "src/workflow-cli.ts",
   "src/workflow-cli/commands/check.ts",
+  "src/workflow-workspace.ts",
   "benchmarks/cli/workflow-specd-cli-check-2026-09-30.mjs",
 ];
 
@@ -320,7 +321,8 @@ function renderReport(results) {
     "## Measurement limits",
     "",
     "- This measures one `workflow check --json` fresh-process invocation on one local 69-file fixture. It does not measure daemon startup or make claims for query, graph, status, refs, definition, writes, repairs, or imports/exports.",
-    "- The fallback delta compares c05a108 one-shot code with the candidate's one-attempt local probe followed by the complete existing one-shot path. Daemon timing includes CLI startup, endpoint discovery, initialize, health, check RPC, and output formatting; it excludes daemon startup/indexing.",
+    "- The fallback delta compares c05a108 one-shot code with the candidate's one-attempt local probe followed by the complete existing one-shot path. Daemon timing includes CLI startup, endpoint discovery, initialize, health, disk reconciliation on the check RPC, and output formatting; it excludes daemon startup/indexing.",
+    "- Each daemon-backed check scans the source inventory and reads source contents; unchanged files are not reparsed. The 69-file fixture does not establish scan cost for larger repositories.",
     "- Measurements are local macOS process timings. Windows named-pipe behavior and other machines were not measured.",
     "",
     "## Reproduction",

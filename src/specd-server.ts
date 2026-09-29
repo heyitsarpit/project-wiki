@@ -813,6 +813,7 @@ export async function startSpecdServer(
             -32602,
             "Invalid params: check takes no parameters.",
           );
+        await ownedWorkspace.reconcileFromDisk();
         result = ownedWorkspace.snapshot.result;
       } else if (request.method === "references") {
         const params =

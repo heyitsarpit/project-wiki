@@ -54,7 +54,7 @@ exposes the most recently received workspace version as
 
 | Method       | Parameters                                                      | Result                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | none                                                            | The workspace check result and diagnostics.                                                                                                                                               |
+| `check`      | none                                                            | Reconciles source contents and `spec.index` from disk, then returns current check diagnostics.                                                                                            |
 | `references` | optional `sourcePath`, `target`                                 | Matching references from the current workspace snapshot.                                                                                                                                  |
 | `graph`      | none                                                            | The current workflow nodes and edges.                                                                                                                                                     |
 | `definition` | `{ "path": "...", "position": { "line": 0, "character": 0 } }`  | The declaration range resolved at a zero-based UTF-16 cursor position, or `null` when no definition resolves.                                                                             |
@@ -74,6 +74,12 @@ when initialization and health confirm the expected protocol, canonical root,
 and active filesystem watching. It does not start the daemon. A daemon started
 with `--no-watch` is for clients that own file notifications; CLI checks fall
 back to the full one-shot check when that daemon is present.
+
+Each `check` request reconciles the source inventory and source file contents
+from disk before returning. Unchanged source files are compared by content and
+are not reparsed; `spec.index` is reread explicitly because it is not a source
+candidate. This barrier keeps checks current even when a filesystem event has
+not reached the watcher yet.
 
 Standard JSON-RPC errors are used for parse errors (`-32700`), invalid requests
 (`-32600`), unknown methods (`-32601`), invalid parameters (`-32602`), and
