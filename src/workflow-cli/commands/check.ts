@@ -109,7 +109,14 @@ function checkHandler(
 export function makeCheckCommand(state: CliExecutionState) {
   return Command.make(
     "check",
-    { path: Argument.optional(Argument.string("path")) },
+    {
+      path: Argument.optional(
+        Argument.string("path").pipe(
+          Argument.withMetavar("DIRECTORY"),
+          Argument.withDescription("Repository directory to check."),
+        ),
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
@@ -117,7 +124,17 @@ export function makeCheckCommand(state: CliExecutionState) {
       }),
   ).pipe(
     Command.withDescription(
-      "Check repository artifacts and graph consistency.",
+      "Validate repository artifacts and graph consistency.",
     ),
+    Command.withExamples([
+      {
+        command: "workflow check",
+        description: "Check the current repository.",
+      },
+      {
+        command: "workflow check ./other-repository",
+        description: "Check another repository.",
+      },
+    ]),
   );
 }

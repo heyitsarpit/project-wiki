@@ -30,15 +30,35 @@ export const queryShowUsage =
   "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1> [--tree|--why]\n";
 export const queryNextUsage = "Usage: workflow query next [--epic <id>]\n";
 
-function optionalStringFlag(name: string) {
+const taskPriorityValues = ["low", "medium", "high", "max"] as const;
+
+function optionalStringFlag(
+  name: string,
+  description: string,
+  metavar = name.toUpperCase(),
+) {
   return Flag.string(name).pipe(
+    Flag.withDescription(description),
+    Flag.withMetavar(metavar),
     Flag.atMost(1),
     Flag.map((values) => Option.fromNullishOr(values[0])),
   );
 }
 
-function switchFlag(name: string) {
+function optionalPriorityFlag() {
+  return Flag.choice("priority", taskPriorityValues).pipe(
+    Flag.withDescription(
+      "Filter tasks by priority (low, medium, high, or max).",
+    ),
+    Flag.withMetavar("PRIORITY"),
+    Flag.atMost(1),
+    Flag.map((values) => Option.fromNullishOr(values[0])),
+  );
+}
+
+function switchFlag(name: string, description: string) {
   return Flag.boolean(name).pipe(
+    Flag.withDescription(description),
     Flag.atMost(1),
     Flag.map((values) => values.length > 0),
   );
@@ -193,13 +213,13 @@ function parseShowSelector(value: string): ShowSelector | undefined {
 
 function listHandler(
   input: {
-    readonly kind: Option.Option<string>;
+    readonly kind: Option.Option<"task" | "epic">;
     readonly text: Option.Option<string>;
     readonly status: Option.Option<string>;
     readonly epic: Option.Option<string>;
     readonly phase: Option.Option<string>;
     readonly assignee: Option.Option<string>;
-    readonly priority: Option.Option<string>;
+    readonly priority: Option.Option<(typeof taskPriorityValues)[number]>;
     readonly label: Option.Option<string>;
     readonly ready: boolean;
     readonly blocked: boolean;
@@ -225,14 +245,9 @@ function listHandler(
   }
 
   const kind = Option.getOrUndefined(input.kind);
-  if (kind !== "task" && kind !== "epic") {
+  if (kind === undefined) {
     return Effect.sync(() => {
-      state.exitCode = usageError(
-        kind === undefined
-          ? queryListUsage.trimEnd()
-          : `Unsupported query list kind: ${kind}`,
-        kind === undefined ? queryUsage : queryListUsage,
-      );
+      state.exitCode = usageError(queryListUsage.trimEnd(), queryUsage);
     });
   }
   if (kind === "epic" && (input.ready || input.blocked)) {
@@ -431,16 +446,21 @@ export function makeQueryCommand(
   const list = Command.make(
     "list",
     {
-      kind: Argument.optional(Argument.string("kind")),
-      text: optionalStringFlag("text"),
-      status: optionalStringFlag("status"),
-      epic: optionalStringFlag("epic"),
-      phase: optionalStringFlag("phase"),
-      assignee: optionalStringFlag("assignee"),
-      priority: optionalStringFlag("priority"),
-      label: optionalStringFlag("label"),
-      ready: switchFlag("ready"),
-      blocked: switchFlag("blocked"),
+      kind: Argument.optional(
+        Argument.choice("kind", ["task", "epic"] as const).pipe(
+          Argument.withMetavar("KIND"),
+          Argument.withDescription("Choose tasks or Epics to list."),
+        ),
+      ),
+      text: optionalStringFlag("text", "Search IDs, titles, and descriptions."),
+      status: optionalStringFlag("status", "Match status exactly."),
+      epic: optionalStringFlag("epic", "Limit results to this Epic ID."),
+      phase: optionalStringFlag("phase", "Limit tasks to this phase ID."),
+      assignee: optionalStringFlag("assignee", "Match the assigned person."),
+      priority: optionalPriorityFlag(),
+      label: optionalStringFlag("label", "Match this task label."),
+      ready: switchFlag("ready", "Show only ready tasks."),
+      blocked: switchFlag("blocked", "Show only blocked tasks."),
     },
     (input) =>
       Effect.gen(function* () {
@@ -449,14 +469,35 @@ export function makeQueryCommand(
       }),
   ).pipe(
     Command.withDescription("List workflow artifacts with optional filters."),
+    Command.withExamples([
+      {
+        command: "workflow query list task --ready",
+        description: "List ready tasks.",
+      },
+      {
+        command: "workflow query list task --priority high",
+        description: "List high priority tasks.",
+      },
+      {
+        command: "workflow query list epic --status active",
+        description: "List active Epics.",
+      },
+    ]),
   );
 
   const show = Command.make(
     "show",
     {
-      reference: Argument.optional(Argument.string("reference")),
-      tree: switchFlag("tree"),
-      why: switchFlag("why"),
+      reference: Argument.optional(
+        Argument.string("reference").pipe(
+          Argument.withMetavar("REFERENCE"),
+          Argument.withDescription(
+            "Canonical @task, @epic, or @phase reference to show.",
+          ),
+        ),
+      ),
+      tree: switchFlag("tree", "Show the task relationship tree."),
+      why: switchFlag("why", "Explain why a task is or is not ready."),
     },
     (input) =>
       Effect.gen(function* () {
@@ -467,11 +508,26 @@ export function makeQueryCommand(
     Command.withDescription(
       "Show a workflow artifact or task relationship tree.",
     ),
+    Command.withExamples([
+      {
+        command: "workflow query show @task.Example.T1",
+        description: "Show one task.",
+      },
+      {
+        command: "workflow query show @task.Example.T1 --why",
+        description: "Explain task readiness.",
+      },
+    ]),
   );
 
   const next = Command.make(
     "next",
-    { epic: optionalStringFlag("epic") },
+    {
+      epic: optionalStringFlag(
+        "epic",
+        "Limit the ready task search to this Epic ID.",
+      ),
+    },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
@@ -481,6 +537,16 @@ export function makeQueryCommand(
     Command.withDescription(
       "Show the next ready task by priority and task key.",
     ),
+    Command.withExamples([
+      {
+        command: "workflow query next",
+        description: "Find the next ready task.",
+      },
+      {
+        command: "workflow query next --epic Example",
+        description: "Find the next ready task in one Epic.",
+      },
+    ]),
   );
 
   return Command.make("query", {}, () =>
@@ -490,6 +556,16 @@ export function makeQueryCommand(
     }),
   ).pipe(
     Command.withDescription("Query workflow artifacts and relationships."),
+    Command.withExamples([
+      {
+        command: "workflow query list task --ready",
+        description: "List ready tasks.",
+      },
+      {
+        command: "workflow query show @task.Example.T1 --why",
+        description: "Explain task readiness.",
+      },
+    ]),
     Command.withSubcommands([list, show, next]),
   );
 }
