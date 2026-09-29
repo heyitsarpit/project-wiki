@@ -47,7 +47,7 @@ export interface DocumentReference {
   readonly sourceLine: number;
   /** Member range for a brace group, or the full token range for a scalar reference. */
   readonly range: DocumentRange;
-  /** Full admitted spelling used for the single semantic token. */
+  /** Source span used for semantic highlighting. */
   readonly syntaxRange: DocumentRange;
 }
 
@@ -390,11 +390,7 @@ function coverageReferenceLine(
   field: string,
   value: string,
 ): number | undefined {
-  if (
-    field !== "enforced_by" &&
-    field !== "proven_by" &&
-    field !== "open_by"
-  ) {
+  if (field !== "enforced_by" && field !== "proven_by" && field !== "open_by") {
     return undefined;
   }
 
@@ -407,9 +403,7 @@ function coverageReferenceLine(
   );
   const row = coverage?.children.find((node) => node.line === line);
   const fieldNode = row?.children.find((node) => {
-    const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(
-      node.content,
-    );
+    const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(node.content);
     if (!match || match[1] !== field) return false;
     const references =
       field === "enforced_by"
@@ -477,6 +471,14 @@ function admittedReferences(
 interface ReferenceSyntaxSpan {
   readonly value: string;
   /** Character offset relative to SourceLine.content. */
+  readonly startCharacter: number;
+  readonly segments?: readonly ReferenceSyntaxSegment[];
+}
+
+interface ReferenceSyntaxSegment {
+  readonly line: SourceLine;
+  readonly valueStart: number;
+  readonly valueEnd: number;
   readonly startCharacter: number;
 }
 
@@ -583,20 +585,108 @@ function workflowReferenceSyntax(
     ];
   }
 
-  return fieldLines.flatMap((sourceLine, index) => {
+  let valueStart = 0;
+  const segments = fieldLines.map((sourceLine, index) => {
     const value = values[index]!;
-    if (!value.match(referenceTokenPattern)) return [];
-    return [
-      {
-        line: sourceLine,
-        syntax: {
-          value,
-          startCharacter:
-            sourceLine.indentation.length + (index === 0 ? valueOffset : 0),
-        },
-      },
-    ];
+    const segment = {
+      line: sourceLine,
+      valueStart,
+      valueEnd: valueStart + value.length,
+      startCharacter:
+        sourceLine.indentation.length + (index === 0 ? valueOffset : 0),
+    };
+    valueStart = segment.valueEnd + 1;
+    return segment;
   });
+  return [
+    {
+      line,
+      syntax: {
+        value: values.join("\n"),
+        startCharacter: line.indentation.length + valueOffset,
+        segments,
+      },
+    },
+  ];
+}
+
+function syntaxPosition(
+  syntax: ReferenceSyntaxSpan,
+  line: SourceLine,
+  offset: number,
+  end: boolean,
+): DocumentPosition {
+  const segments = syntax.segments;
+  if (!segments) {
+    return {
+      line: line.number - 1,
+      character: syntax.startCharacter + offset,
+    };
+  }
+
+  for (const segment of segments) {
+    if (
+      offset >= segment.valueStart &&
+      (offset < segment.valueEnd || (end && offset === segment.valueEnd))
+    ) {
+      return {
+        line: segment.line.number - 1,
+        character: segment.startCharacter + offset - segment.valueStart,
+      };
+    }
+  }
+  if (end) {
+    const previous = segments.find(({ valueEnd }) => valueEnd === offset);
+    if (previous) {
+      return {
+        line: previous.line.number - 1,
+        character:
+          previous.startCharacter + previous.valueEnd - previous.valueStart,
+      };
+    }
+  }
+  const next = segments.find(({ valueStart }) => valueStart === offset);
+  if (next) {
+    return {
+      line: next.line.number - 1,
+      character: next.startCharacter,
+    };
+  }
+  let previous: ReferenceSyntaxSegment | undefined;
+  let following: ReferenceSyntaxSegment | undefined;
+  for (const segment of segments) {
+    if (segment.valueEnd < offset) previous = segment;
+    if (segment.valueStart > offset) {
+      following = segment;
+      break;
+    }
+  }
+  if (end && previous) {
+    return {
+      line: previous.line.number - 1,
+      character:
+        previous.startCharacter + previous.valueEnd - previous.valueStart,
+    };
+  }
+  if (following) {
+    return {
+      line: following.line.number - 1,
+      character: following.startCharacter,
+    };
+  }
+  return { line: line.number - 1, character: syntax.startCharacter };
+}
+
+function syntaxRange(
+  syntax: ReferenceSyntaxSpan,
+  line: SourceLine,
+  start: number,
+  length: number,
+): DocumentRange {
+  return {
+    start: syntaxPosition(syntax, line, start, false),
+    end: syntaxPosition(syntax, line, start + length, true),
+  };
 }
 
 function referencesInSyntax(
@@ -608,17 +698,13 @@ function referencesInSyntax(
   const references: DocumentReference[] = [];
   for (const match of syntax.value.matchAll(referenceTokenPattern)) {
     const value = match[0];
+    const matchRange = syntaxRange(syntax, line, match.index, value.length);
     const targets = value.includes(".{")
       ? (parseReferenceArray(value, context) ?? [])
       : [parseReference(value, context)].filter(
           (reference): reference is QualifiedReference =>
             reference !== undefined,
         );
-    const startCharacter = syntax.startCharacter + match.index;
-    const syntaxRange = {
-      start: { line: line.number - 1, character: startCharacter },
-      end: { line: line.number - 1, character: startCharacter + value.length },
-    };
     const group =
       /^(@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*)\.\{([^{}]*)\}$/.exec(
         value,
@@ -641,17 +727,8 @@ function referencesInSyntax(
           : 0;
       const range =
         group && member
-          ? {
-              start: {
-                line: line.number - 1,
-                character: startCharacter + memberOffset,
-              },
-              end: {
-                line: line.number - 1,
-                character: startCharacter + memberOffset + member.length,
-              },
-            }
-          : syntaxRange;
+          ? syntaxRange(syntax, line, match.index + memberOffset, member.length)
+          : matchRange;
       references.push({
         value: target.target,
         scope:
@@ -661,9 +738,11 @@ function referencesInSyntax(
             ? "qualified"
             : "local",
         target,
-        sourceLine: line.number,
+        sourceLine: range.start.line + 1,
         range,
-        syntaxRange,
+        syntaxRange: syntax.segments
+          ? range
+          : syntaxRange(syntax, line, 0, syntax.value.length),
       });
     }
   }

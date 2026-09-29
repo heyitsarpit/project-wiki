@@ -13,6 +13,7 @@ import {
   CodeSpecGeneratedModule,
   CodeSpecGeneratedSharedModule,
 } from "../language/generated/module.js";
+import { analyzePhaseTasksArtifact } from "../workflow-artifacts.js";
 import { CodeSpecLSPModule } from "../vscode/lsp-module.js";
 import { workflowDocumentAnalysisService } from "../vscode/document-analysis.js";
 
@@ -137,20 +138,36 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
 
   const path = "workflow/tasks/WorkflowSystem/P2.task";
   const taskPath = join(root, path);
-  const source = await readFile(taskPath, "utf8");
+  const fixtureSource = await readFile(taskPath, "utf8");
+  const t3cStart = fixtureSource.indexOf("    T3C\n");
+  assert.notEqual(t3cStart, -1, "the T3C fixture task exists");
+  const t3cSource = fixtureSource
+    .slice(t3cStart)
+    .replace(
+      "                    @task.WorkflowSystem.T2B,\n                    @task.WorkflowSystem.T2C,",
+      "                    @task.WorkflowSystem.{T2B,\n                    T2C},",
+    );
+  assert.notEqual(
+    t3cSource,
+    fixtureSource.slice(t3cStart),
+    "T3C fixture entries were replaced",
+  );
+  const source = `${fixtureSource.slice(0, t3cStart)}${t3cSource}`;
+  await writeFile(taskPath, source, "utf8");
   const uri = pathToFileURL(taskPath);
   const lines = source.split(/\r?\n/);
-  const fieldRange = (taskId: string) => {
-    const taskLine = lines.findIndex((line) => line.trim() === taskId);
+  const fixtureLines = fixtureSource.split(/\r?\n/);
+  const fieldRange = (taskId: string, sourceLines = lines) => {
+    const taskLine = sourceLines.findIndex((line) => line.trim() === taskId);
     assert.notEqual(taskLine, -1, `${taskId} declaration exists in P2.task`);
-    const fieldLine = lines.findIndex(
+    const fieldLine = sourceLines.findIndex(
       (line, index) => index > taskLine && /^\s+blocked_by\s+/.test(line),
     );
     assert.notEqual(fieldLine, -1, `${taskId} has a blocked_by field`);
-    const inline = lines[fieldLine]!.includes("]");
+    const inline = sourceLines[fieldLine]!.includes("]");
     const closeLine = inline
       ? fieldLine
-      : lines.findIndex(
+      : sourceLines.findIndex(
           (line, index) => index > fieldLine && line.includes("]"),
         );
     assert.notEqual(closeLine, -1, `${taskId} blocked_by field closes`);
@@ -159,35 +176,48 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
   const referencePosition = (
     field: { start: number; end: number },
     value: string,
+    token = value,
+    sourceLines = lines,
   ) => {
-    const line = lines.findIndex(
+    const line = sourceLines.findIndex(
       (candidate, index) =>
         index >= field.start &&
         index <= field.end &&
         (field.start === field.end
-          ? candidate.includes(value)
-          : candidate.trim().replace(/,$/, "") === value),
+          ? candidate.includes(token)
+          : token === value
+            ? candidate.trim().replace(/,$/, "") === value
+            : candidate.includes(token)),
     );
-    assert.notEqual(line, -1, `${value} is in the selected blocked_by field`);
-    const character = lines[line]!.indexOf(value);
+    assert.notEqual(line, -1, `${token} is in the selected blocked_by field`);
+    const character = sourceLines[line]!.indexOf(token);
     return {
       line,
       character,
       range: {
         start: { line, character },
-        end: { line, character: character + value.length },
+        end: { line, character: character + token.length },
       },
     };
   };
 
   const t3cField = fieldRange("T3C");
-  const t3cValues = [
+  const ordinaryT3cField = fieldRange("T3C", fixtureLines);
+  const ordinaryT3cValues = [
     "@task.WorkflowSystem.T2B",
     "@task.WorkflowSystem.T2C",
     "@task.WorkflowSystem.T2F",
     "@T3",
     "@T3D",
   ];
+  const t3cReferences = [
+    ["@task.WorkflowSystem.T2B", "T2B"],
+    ["@task.WorkflowSystem.T2C", "T2C"],
+    ["@task.WorkflowSystem.T2F", "@task.WorkflowSystem.T2F"],
+    ["@T3", "@T3"],
+    ["@T3D", "@T3D"],
+  ];
+  const t3cValues = t3cReferences.map(([value]) => value);
   const t4Field = fieldRange("T4");
   const t4Values = ["@T3", "@T3A", "@T3B", "@T3C", "@T3D"];
 
@@ -213,15 +243,51 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
     version: 1,
     source,
   });
+  const ordinaryAnalysis = workflowDocumentAnalysisService(shared).analyze({
+    uri: uri.toString(),
+    path,
+    version: 0,
+    source: fixtureSource,
+  });
+  const codec = analyzePhaseTasksArtifact(source, path);
+  assert.deepEqual(codec.diagnostics, [], "the multiline group is codec-valid");
+  assert.deepEqual(
+    codec.model.tasks
+      .find(({ id }) => id === "T3C")
+      ?.blockedBy.map(({ value }) => value),
+    t3cValues,
+    "the core codec expands both members of the multiline shared-prefix group",
+  );
   assert.deepEqual(
     analysis.diagnostics,
     [],
-    "P2.task parses without diagnostics",
+    "P2.task analysis has no diagnostics",
   );
+  const ordinaryReferences = ordinaryAnalysis.references.filter(
+    ({ range }) =>
+      range.start.line >= ordinaryT3cField.start &&
+      range.start.line <= ordinaryT3cField.end,
+  );
+  assert.deepEqual(
+    ordinaryReferences.map(({ value }) => value),
+    ordinaryT3cValues,
+    "ordinary T3C continuation references remain projected",
+  );
+  for (const value of ordinaryT3cValues) {
+    const reference = ordinaryReferences.find(
+      (candidate) => candidate.value === value,
+    );
+    assert.ok(reference, `ordinary T3C projects ${value}`);
+    assert.deepEqual(
+      reference.range,
+      referencePosition(ordinaryT3cField, value, value, fixtureLines).range,
+      `ordinary T3C ${value} range points to the authored token`,
+    );
+  }
 
-  for (const [taskId, field, values] of [
-    ["T3C", t3cField, t3cValues],
-    ["T4", t4Field, t4Values],
+  for (const [taskId, field, expectedReferences] of [
+    ["T3C", t3cField, t3cReferences],
+    ["T4", t4Field, t4Values.map((value) => [value, value])],
   ] as const) {
     const actual = analysis.references.filter(
       ({ range }) =>
@@ -229,30 +295,38 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
     );
     assert.deepEqual(
       actual.map(({ value }) => value),
-      values,
+      expectedReferences.map(([value]) => value),
       `${taskId} blocked_by references are projected like their authored field`,
     );
-    for (const value of values) {
+    for (const [value, token] of expectedReferences) {
       const reference = actual.find((candidate) => candidate.value === value);
       assert.ok(reference, `${taskId} projects ${value}`);
       assert.deepEqual(
         reference.range,
-        referencePosition(field, value).range,
+        referencePosition(field, value, token).range,
         `${taskId} ${value} range points to the authored token`,
       );
     }
   }
 
-  for (const [value, targetPath, targetTask] of [
+  for (const [value, field, token, targetPath, targetTask] of [
     [
       "@task.WorkflowSystem.T2B",
+      t3cField,
+      "T2B",
       "workflow/tasks/WorkflowSystem/P1.task",
       "T2B",
     ],
-    ["@T3", path, "T3"],
+    [
+      "@task.WorkflowSystem.T2C",
+      t3cField,
+      "T2C",
+      "workflow/tasks/WorkflowSystem/P1.task",
+      "T2C",
+    ],
+    ["@T3", t4Field, "@T3", path, "T3"],
   ] as const) {
-    const field = value === "@task.WorkflowSystem.T2B" ? t3cField : t4Field;
-    const position = referencePosition(field, value);
+    const position = referencePosition(field, value, token);
     const hover = await services.lsp.HoverProvider?.getHoverContent(document, {
       textDocument: { uri: uri.toString() },
       position: { line: position.line, character: position.character + 1 },
