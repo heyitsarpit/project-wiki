@@ -3,8 +3,22 @@
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Console, Effect } from "effect";
-import { CliConfig, CliError, Command } from "effect/unstable/cli";
+import {
+  Console,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Stdio,
+  Terminal,
+} from "effect";
+import {
+  CliConfig,
+  CliError,
+  CliOutput,
+  Command,
+} from "effect/unstable/cli";
+import { ChildProcessSpawner } from "effect/unstable/process";
 
 import {
   createWorkflowApplicationService,
@@ -14,33 +28,18 @@ import {
 import type { WorkflowApplicationService } from "./workflow-application.js";
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommand } from "./workflow-cli/commands/data.js";
-import {
-  makeQueryCommand,
-  queryListUsage,
-  queryNextUsage,
-  queryShowUsage,
-  queryUsage,
-} from "./workflow-cli/commands/query.js";
+import { makeQueryCommand } from "./workflow-cli/commands/query.js";
 import { makeRepairCommand } from "./workflow-cli/commands/repair.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
-import { makeWriteCommand, writeUsage } from "./workflow-cli/commands/write.js";
-import { writeEditUsage } from "./workflow-cli/commands/write-edit.js";
-import { writeLinkUsage } from "./workflow-cli/commands/write-link.js";
+import { makeWriteCommand } from "./workflow-cli/commands/write.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import {
-  checkUsage,
-  cleanupRepairUsage,
-  dataExportUsage,
-  dataImportUsage,
-  dataUsage,
-  formatRepairUsage,
   helpText,
-  indexRepairUsage,
-  migrateRepairUsage,
-  repairUsage,
   usageError,
   versionOrHelp,
   workflow,
+  workflowHuman,
+  workflowBuiltIns,
   workflowFamilies,
   workflowVersion,
   writeHelpResult,
@@ -79,8 +78,9 @@ function rootHandler(
 function workflowCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp: boolean,
 ) {
-  return workflow.pipe(
+  return (jsonHelp ? workflow : workflowHuman).pipe(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
@@ -93,18 +93,27 @@ function workflowCommand(
   );
 }
 
+/**
+ * In rc.112, the public `Command.Any` type erases subcommand requirements, so
+ * `runWith` returns an Effect requiring `unknown`. The workflow handlers use
+ * the runner services below plus their captured application service; they do
+ * not request any other Effect services. Narrow only that erased requirement
+ * to `Command.Environment` (FileSystem, Path, Terminal, ChildProcessSpawner,
+ * and Stdio), all provided by `cliRuntimeServices`; CliConfig, CliOutput, and
+ * Console are provided separately.
+ */
+function runWorkflowCommand(
+  command: Command.Command.Any,
+  args: readonly string[],
+): Effect.Effect<void, unknown, Command.Environment> {
+  return Command.runWith(command, {
+    version: workflowVersion,
+    renderErrors: false,
+  })(args) as Effect.Effect<void, unknown, Command.Environment>;
+}
+
 function isShowHelp(error: unknown): error is CliError.ShowHelp {
   return CliError.isCliError(error) && error._tag === "ShowHelp";
-}
-
-function errorDetails(error: unknown): readonly CliError.NonShowHelpErrors[] {
-  if (isShowHelp(error)) return error.errors;
-  if (CliError.isCliError(error) && error._tag !== "ShowHelp") return [error];
-  return [];
-}
-
-function commandPath(error: unknown): readonly string[] {
-  return isShowHelp(error) ? error.commandPath : [];
 }
 
 function parseErrorMessage(
@@ -128,48 +137,97 @@ function parseErrorMessage(
   return undefined;
 }
 
-function usageForPath(path: readonly string[], error: unknown): string {
-  const family = path[1];
-  if (family === "check") return `${checkUsage}\n${helpText}`;
-  if (family === "query") {
-    if (path[2] === "list") return `${queryListUsage}${helpText}`;
-    if (path[2] === "show") return `${queryShowUsage}${helpText}`;
-    if (path[2] === "next") return `${queryNextUsage}${helpText}`;
-    return `${queryUsage}\n${helpText}`;
-  }
-  if (family === "repair") {
-    if (path[2] === "format") return `${formatRepairUsage}\n${helpText}`;
-    if (path[2] === "index") return `${indexRepairUsage}\n${helpText}`;
-    if (path[2] === "cleanup") return `${cleanupRepairUsage}\n${helpText}`;
-    if (path[2] === "migrate" && path[3] === "spec-refs") {
-      return `${migrateRepairUsage}\n${helpText}`;
-    }
-    const detail = errorDetails(error)[0];
-    if (detail?._tag === "UnknownSubcommand")
-      return `${repairUsage}\n${helpText}`;
-  }
-  if (family === "data") {
-    if (path[2] === "export") return `${dataExportUsage}\n${helpText}`;
-    if (path[2] === "import") return `${dataImportUsage}\n${helpText}`;
-    return `${dataUsage}\n${helpText}`;
-  }
-  if (family === "write") {
-    if (path[2] === "edit") return `${writeEditUsage}${helpText}`;
-    if (path[2] === "link") return `${writeLinkUsage}${helpText}`;
-    return `${writeUsage}${helpText}`;
-  }
-  return helpText;
+const defaultCliFormatter = CliOutput.defaultFormatter({ colors: false });
+
+function formatWorkflowHelp(
+  doc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0],
+): string {
+  return defaultCliFormatter.formatHelpDoc(doc);
 }
 
-function renderParseFailure(error: unknown, args: readonly string[]): number {
-  const path = commandPath(error);
-  const details = errorDetails(error);
-  const first = details[0];
-  const message = parseErrorMessage(first);
-  if (details.length === 0 && args[0] === "repair") {
-    return usageError(repairUsage, helpText);
+function makeWorkflowCliFormatter(
+  captureHelpDoc: (doc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0]) => void,
+): CliOutput.Formatter {
+  return {
+    ...defaultCliFormatter,
+    formatHelpDoc: (doc) => {
+      captureHelpDoc(doc);
+      return formatWorkflowHelp(doc);
+    },
+    formatErrors: (errors) => {
+      let output = defaultCliFormatter.formatErrors(errors);
+      for (const error of errors) {
+        const message =
+          error._tag === "ShowHelp" ? undefined : parseErrorMessage(error);
+        if (message) {
+          output = output.replace(
+            defaultCliFormatter.formatCliError(error),
+            message,
+          );
+        }
+      }
+      return output;
+    },
+  };
+}
+
+function renderCliFailure(
+  error: unknown,
+  formatter: CliOutput.Formatter,
+  helpDoc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0] | undefined,
+): number {
+  if (!CliError.isCliError(error)) {
+    process.stderr.write(
+      `${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return 1;
   }
-  return usageError(message, message ? helpText : usageForPath(path, error));
+
+  const details = isShowHelp(error) ? error.errors : [error];
+  const message = formatter.formatErrors(details);
+  if (message.length > 0) process.stderr.write(`${message}\n`);
+
+  if (helpDoc) {
+    process.stderr.write(`${formatter.formatHelpDoc(helpDoc).trimEnd()}\n`);
+  }
+  return 2;
+}
+
+const cliRuntimeServices = Layer.mergeAll(
+  FileSystem.layerNoop({}),
+  Path.layer,
+  Stdio.layerTest({}),
+  Layer.succeed(
+    Terminal.Terminal,
+    Terminal.make({
+      columns: Effect.succeed(80),
+      rows: Effect.succeed(24),
+      readInput: Effect.die("Interactive CLI input is not used."),
+      readLine: Effect.die("Interactive CLI input is not used."),
+      display: () => Effect.void,
+    }),
+  ),
+  Layer.succeed(
+    ChildProcessSpawner.ChildProcessSpawner,
+    ChildProcessSpawner.make(() =>
+      Effect.die("CLI child processes are not used."),
+    ),
+  ),
+);
+
+function cliConsole(args: readonly string[]): Console.Console {
+  const usesBuiltInAction = args.some((arg) =>
+    ["--help", "-h", "--version", "-v", "--completions"].includes(arg),
+  );
+  const write = (stream: NodeJS.WriteStream, values: readonly unknown[]) => {
+    const message = values.map(String).join(" ");
+    if (message.length > 0) stream.write(`${message}\n`);
+  };
+  return Object.assign(Object.create(console), {
+    log: (...values: readonly unknown[]) =>
+      usesBuiltInAction ? write(process.stdout, values) : undefined,
+    error: (...values: readonly unknown[]) => write(process.stderr, values),
+  });
 }
 
 async function readStandardInput(): Promise<string> {
@@ -180,14 +238,6 @@ async function readStandardInput(): Promise<string> {
   }
   return chunks.join("");
 }
-
-const silentCliConsole: Console.Console = Object.assign(
-  Object.create(console),
-  {
-    log: () => undefined,
-    error: () => undefined,
-  },
-);
 
 /** Parse and dispatch the workflow CLI through the Effect v4 CLI command tree. */
 export async function runWorkflowCli(
@@ -225,25 +275,31 @@ export async function runWorkflowCli(
     return outcome.exitCode;
   }
   const state: CliExecutionState = { exitCode: 0 };
-  const command = workflowCommand(state, applicationService);
-  const program = Command.runWith(command, {
-    version: workflowVersion,
-    renderErrors: false,
-  })(normalized).pipe(
+  const jsonHelp =
+    normalized.includes("--json") &&
+    normalized.some((arg) => arg === "--help" || arg === "-h");
+  const command = workflowCommand(state, applicationService, jsonHelp);
+  let helpDoc:
+    | Parameters<CliOutput.Formatter["formatHelpDoc"]>[0]
+    | undefined;
+  const formatter = makeWorkflowCliFormatter((doc) => {
+    helpDoc = doc;
+  });
+  const program = runWorkflowCommand(command, normalized).pipe(
     Effect.match({
       onFailure: (error) => {
-        state.exitCode = renderParseFailure(error, normalized);
+        state.exitCode = renderCliFailure(error, formatter, helpDoc);
       },
       onSuccess: () => undefined,
     }),
-    Effect.provide(CliConfig.layer({ builtIns: [] })),
-    Effect.provideService(Console.Console, silentCliConsole),
+    Effect.provide(CliConfig.layer({ builtIns: workflowBuiltIns(!jsonHelp) })),
+    Effect.provide(CliOutput.layer(formatter)),
+    Effect.provide(cliRuntimeServices),
+    Effect.provideService(Console.Console, cliConsole(normalized)),
   );
 
   try {
-    // rc.112 types reserve Node services for the optional wizard/completions actions.
-    // This command tree disables built-ins and uses direct streams plus checkRepository.
-    await Effect.runPromise(program as Effect.Effect<void, never>);
+    await Effect.runPromise(program);
   } catch (error) {
     process.stderr.write(
       `${error instanceof Error ? error.message : String(error)}\n`,

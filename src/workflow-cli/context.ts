@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { Effect, Option } from "effect";
-import { Command, Flag } from "effect/unstable/cli";
+import { Command, Flag, GlobalFlag } from "effect/unstable/cli";
 
 const packageJson = JSON.parse(
   readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
@@ -118,14 +118,34 @@ const sharedFlags = {
     Flag.atMost(1),
     Flag.map((values) => Option.fromNullishOr(values[0])),
   ),
-  help: uniqueSwitch("help", "h"),
-  version: uniqueSwitch("version", "v"),
+  // These remain parsed for the legacy JSON help contract. Effect's built-in
+  // actions take precedence for human help and version output.
+  help: uniqueSwitch("help", "h").pipe(Flag.withHidden),
+  version: uniqueSwitch("version", "v").pipe(Flag.withHidden),
 };
 
-/** Root command reused to read its shared flags from each family handler. */
-export const workflow = Command.make("workflow").pipe(
+const workflowBase = Command.make("workflow");
+
+/** Root command used by handlers and JSON help dispatch. */
+export const workflow = workflowBase.pipe(
   Command.withSharedFlags(sharedFlags),
 );
+
+/** Human mode reserves --help and --version for Effect's built-in actions. */
+export const workflowHuman = workflowBase.pipe(
+  Command.withSharedFlags({
+    ...sharedFlags,
+    help: uniqueSwitch("workflow-json-help").pipe(Flag.withHidden),
+    version: uniqueSwitch("workflow-json-version").pipe(Flag.withHidden),
+  }),
+);
+
+/** Built-in actions used by the human CLI; JSON help remains application-owned. */
+export function workflowBuiltIns(includeHelp: boolean) {
+  return includeHelp
+    ? [GlobalFlag.Help, GlobalFlag.Version, GlobalFlag.Completions]
+    : [GlobalFlag.Version, GlobalFlag.Completions];
+}
 
 export function unimplementedHandler(
   family: Exclude<WorkflowFamily, "check" | "repair">,
