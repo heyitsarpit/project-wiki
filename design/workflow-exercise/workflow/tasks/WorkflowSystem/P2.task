@@ -3,8 +3,8 @@ title Workflow CLI, built on the core
 
 tasks
     T3
-        title       Implement the first `workflow` routes on the five-family dispatcher (`check`, 
-                    `write`, `query`, `repair`, `data`).
+        title       Implement the first `workflow` routes on the five-family dispatcher 
+                    (check, write, query, repair, data).
         status      done
         priority    medium
         blocked_by  [@task.WorkflowSystem.T2, @task.WorkflowSystem.T2A]
@@ -130,13 +130,7 @@ tasks
         title       Implement CLI mutations for plans, Epics, phases, tasks, and distributed specs.
         status      done
         priority    medium
-        blocked_by  [
-                    @T3,
-                    @task.WorkflowSystem.T2B,
-                    @task.WorkflowSystem.T2C,
-                    @task.WorkflowSystem.T2F,
-                    @T3D
-                    ]
+        blocked_by  [@T3,@task.WorkflowSystem.T2B,@task.WorkflowSystem.T2C,@task.WorkflowSystem.T2F,@T3D]
         satisfies   [@plan.WorkflowSystem.O5]
         description
             Imported from task.md. Original source ID: T3A. Source checkbox was [x]; native status 
@@ -220,8 +214,7 @@ tasks
             “Compact workflow CLI”.
 
     T3C
-        title       Expose tombstone cleanup, spec-reference migration, and one-time JSON 
-                    portability.
+        title       Expose tombstone cleanup, spec-reference migration, and one-time JSON portability.
         status      done
         priority    medium
         blocked_by  [
