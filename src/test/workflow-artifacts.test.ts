@@ -651,6 +651,39 @@ test("legacy word-wrap markers migrate to whitespace cues without re-emission", 
   assert.ok(formatted.split("\n").every((line) => !line.endsWith("\\")));
 });
 
+test("phase analysis scans legacy wrap markers once per artifact", () => {
+  const source = [
+    "phase P1",
+    "    title Phase title",
+    "    tasks",
+    "        T1",
+    `            title ${"A".repeat(84)} word \\`,
+    "            status open",
+    "            priority high",
+    "            work_type feature",
+    "",
+  ].join("\n");
+  const originalExec = RegExp.prototype.exec;
+  const markerPattern = "^(.*[\\t ])(\\\\+)$";
+  let markerPatternExecutions = 0;
+  RegExp.prototype.exec = function (this: RegExp, source: string) {
+    if (this.source === markerPattern) markerPatternExecutions += 1;
+    return originalExec.call(this, source);
+  };
+  try {
+    const parsed = parsePhaseTasks(source, "workflow/tasks/Example/P1.task");
+
+    assert.deepEqual(parsed.diagnostics, []);
+    assert.equal(
+      markerPatternExecutions,
+      2,
+      "one whole-artifact scan plus one decode of the legacy marker",
+    );
+  } finally {
+    RegExp.prototype.exec = originalExec;
+  }
+});
+
 test("block token wraps use a distinct continuation indentation without markers", () => {
   const goal = "unbreakable".repeat(20);
   const source = [

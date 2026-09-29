@@ -145,6 +145,7 @@ function isLegacyWrapMarker(
   line: Pick<SourceLine, "indentation" | "content">,
   next: Pick<SourceLine, "indentation" | "content"> | undefined,
 ): boolean {
+  if (!line.content.endsWith("\\")) return false;
   const marker = /^(.*[\t ])(\\+)$/.exec(line.content);
   if (
     !marker ||
@@ -276,6 +277,7 @@ function blockText(
   lines: readonly SourceLine[],
   start: number,
   minimumIndent: number,
+  legacyWrapMode: boolean,
 ): BlockTextResult {
   const collected: string[] = [];
   const lineNumbers: number[] = [];
@@ -286,8 +288,6 @@ function blockText(
   let pendingLineNumber: number | undefined;
   let pendingContinuationLineNumbers: number[] = [];
   let tokenContinuationIndentation: number | undefined;
-  const legacyWrapMode = hasLegacyWrapMarkers(lines);
-
   const flushPending = () => {
     if (pendingText !== undefined) {
       collected.push(pendingText);
@@ -382,10 +382,10 @@ function foldInlineContinuations(
   start: number,
   indentation: number,
   value: string,
+  legacyWrapMode: boolean,
   stopAtArrayClose = false,
 ): { readonly value: string; readonly next: number } {
   const firstLine = lines[start - 1];
-  const legacyWrapMode = hasLegacyWrapMarkers(lines);
   const decodedInitial = firstLine
     ? decodeLegacyWrapLine(value, firstLine, lines[start], legacyWrapMode)
     : { text: value, softWrap: false };
@@ -689,6 +689,7 @@ function parsePlanInternal(
           consumedNext,
           sourceValueIndentation(line, name),
           value,
+          legacyWrapMode,
         );
         value = folded.value;
         while (consumedNext < folded.next)
@@ -764,6 +765,7 @@ function parsePlanInternal(
           lines,
           index + 1,
           line.indentation.length + sourceWidth,
+          legacyWrapMode,
         );
         goal = block.text;
         if (previous === undefined) {
@@ -931,6 +933,7 @@ function parsePlanInternal(
           lines,
           consumedTitleLines,
           entry.indentation.length + sourceWidth,
+          legacyWrapMode,
         );
         markBlockRoles(
           formatRoles,
@@ -1702,6 +1705,7 @@ function internalEpicTask(
     }),
   );
   const lines = layout.lines;
+  const legacyWrapMode = hasLegacyWrapMarkers(lines);
   const formatRoles = new Map<number, FormatRole>();
   const sourceFields: WorkflowArtifactSourceField[] = [];
   const suppressedLines = new Set<number>();
@@ -1815,6 +1819,7 @@ function internalEpicTask(
         consumedNext,
         sourceValueIndentation(line, field.name),
         fieldValue,
+        legacyWrapMode,
         true,
       );
       fieldValue = folded.value;
@@ -1826,6 +1831,7 @@ function internalEpicTask(
         consumedNext,
         sourceValueIndentation(line, field.name),
         fieldValue,
+        legacyWrapMode,
       );
       fieldValue = folded.value;
       while (consumedNext < folded.next)
@@ -1833,7 +1839,12 @@ function internalEpicTask(
     }
     const block =
       field.name === "description"
-        ? blockText(lines, consumedNext, line.indentation.length + sourceWidth)
+        ? blockText(
+            lines,
+            consumedNext,
+            line.indentation.length + sourceWidth,
+            legacyWrapMode,
+          )
         : undefined;
     if (field.name === "title") {
       titleCount += 1;
@@ -2052,6 +2063,7 @@ function parseTaskRecord(
   sourceFields: WorkflowArtifactSourceField[],
   suppressedLines: Set<number>,
   sourceWidth: IndentationWidth,
+  legacyWrapMode: boolean,
   indentationWidth: IndentationWidth,
 ): {
   readonly task: TaskModel;
@@ -2184,6 +2196,7 @@ function parseTaskRecord(
         consumedNext,
         sourceValueIndentation(line, field.name),
         fieldValue,
+        legacyWrapMode,
         true,
       );
       fieldValue = folded.value;
@@ -2200,6 +2213,7 @@ function parseTaskRecord(
         consumedNext,
         sourceValueIndentation(line, field.name),
         fieldValue,
+        legacyWrapMode,
       );
       fieldValue = folded.value;
       while (consumedNext < folded.next)
@@ -2225,6 +2239,7 @@ function parseTaskRecord(
         lines,
         consumedNext,
         line.indentation.length + sourceWidth,
+        legacyWrapMode,
       );
       const lastBlockLine =
         block.lineNumbers.at(-1) ??
@@ -2590,6 +2605,7 @@ function internalPhaseTasks(
     }),
   );
   const lines = layout.lines;
+  const legacyWrapMode = hasLegacyWrapMarkers(lines);
   const formatRoles = new Map<number, FormatRole>();
   const sourceFields: WorkflowArtifactSourceField[] = [];
   const suppressedLines = new Set<number>();
@@ -2676,6 +2692,7 @@ function internalPhaseTasks(
           consumedNext,
           valueColumn,
           titleValue,
+          legacyWrapMode,
         );
         titleValue = folded.value;
         while (consumedNext < folded.next)
@@ -2788,6 +2805,7 @@ function internalPhaseTasks(
         sourceFields,
         suppressedLines,
         sourceWidth,
+        legacyWrapMode,
         indentationWidth,
       );
       orderedFieldGroups.push(parsed.orderedFieldGroup);
