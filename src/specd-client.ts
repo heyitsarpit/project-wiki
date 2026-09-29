@@ -76,6 +76,13 @@ export class SpecdConnectionError extends Error {
   }
 }
 
+export class SpecdProtocolCompatibilityError extends SpecdConnectionError {
+  constructor(message: string) {
+    super(message);
+    this.name = "SpecdProtocolCompatibilityError";
+  }
+}
+
 /** Small version-negotiating JSON-RPC client with bounded reconnects. */
 export class SpecdClient {
   private connection: ClientConnection | undefined;
@@ -259,6 +266,26 @@ export class SpecdClient {
     await this.close();
   }
 
+  /**
+   * Stop only the daemon reached by this already-open connection, and only
+   * when its health response matches the process identity owned by the caller.
+   * This method never reconnects.
+   */
+  async shutdownIfConnected(expectedPid: number): Promise<boolean> {
+    const connection = this.connection;
+    if (!connection || connection.closed || connection.socket.destroyed)
+      return false;
+    try {
+      const health = await this.sendRequest(connection, "health");
+      if (!isRecord(health) || health.pid !== expectedPid) return false;
+      await this.sendRequest(connection, "shutdown");
+      await this.close();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Close only this client connection. */
   async close(): Promise<void> {
     this.isClosed = true;
@@ -330,18 +357,45 @@ export class SpecdClient {
         const result = await this.sendRequest(connection, "initialize", {
           protocolVersion: SPEC_D_PROTOCOL_VERSION,
         });
-        if (
-          !isRecord(result) ||
-          result.protocolVersion !== SPEC_D_PROTOCOL_VERSION ||
-          result.root !== this.root ||
-          !Array.isArray(result.methods) ||
-          !result.methods.includes("check") ||
-          !result.methods.includes("health")
-        ) {
+        const requiredMethods = [
+          "check",
+          "references",
+          "graph",
+          "definition",
+          "status",
+          "health",
+          "editor/analysis",
+          "editor/definition",
+          "editor/hover",
+          "editor/format",
+          "shutdown",
+        ];
+        const requiredNotifications = [
+          "files/created",
+          "files/changed",
+          "files/deleted",
+          "editor/open",
+          "editor/change",
+          "editor/close",
+        ];
+        const metadata = isRecord(result) ? result : undefined;
+        const methods = Array.isArray(metadata?.methods)
+          ? metadata.methods
+          : [];
+        const notifications = Array.isArray(metadata?.notifications)
+          ? metadata.notifications
+          : [];
+        const compatible =
+          metadata?.protocolVersion === SPEC_D_PROTOCOL_VERSION &&
+          metadata.root === this.root &&
+          requiredMethods.every((method) => methods.includes(method)) &&
+          requiredNotifications.every((method) =>
+            notifications.includes(method),
+          );
+        if (!compatible) {
           connection.socket.destroy();
-          throw new SpecdRpcError(
-            -32002,
-            "specd returned incompatible protocol metadata.",
+          throw new SpecdProtocolCompatibilityError(
+            "specd is live but lacks required editor RPC methods or notifications; the existing daemon was left running.",
           );
         }
         await this.replayEditorDocuments(connection);
@@ -350,6 +404,7 @@ export class SpecdClient {
         latestError = asError(error);
         opening?.socket.destroy();
         if (this.connection?.socket.destroyed) this.connection = undefined;
+        if (error instanceof SpecdProtocolCompatibilityError) throw error;
       }
     }
     throw new SpecdConnectionError(

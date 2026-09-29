@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { connect as connectSocket } from "node:net";
+import { connect as connectSocket, createServer } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
 import {
   mkdtemp,
@@ -124,6 +124,56 @@ test("specd endpoint canonicalizes aliases and is stable for one repository", as
     await specdEndpointForRoot(root),
     await specdEndpointForRoot(root),
   );
+});
+
+test("specd client rejects a live v1 daemon without editor methods", async (t) => {
+  const root = await createRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const canonicalRoot = await realpath(root);
+  const endpoint = await specdEndpointForRoot(root);
+  const legacySockets: import("node:net").Socket[] = [];
+  const legacy = createServer((socket) => {
+    legacySockets.push(socket);
+    let content = "";
+    socket.on("data", (chunk: Buffer) => {
+      content += chunk.toString("utf8");
+      const newline = content.indexOf("\n");
+      if (newline < 0) return;
+      const request = JSON.parse(content.slice(0, newline)) as {
+        readonly id: number;
+      };
+      const workspaceVersion = 1;
+      socket.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: request.id,
+          protocolVersion: SPEC_D_PROTOCOL_VERSION,
+          workspaceVersion,
+          result: {
+            workspaceVersion,
+            data: {
+              protocolVersion: SPEC_D_PROTOCOL_VERSION,
+              root: canonicalRoot,
+              methods: ["check", "health"],
+            },
+          },
+        })}\n`,
+      );
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    legacy.once("error", reject);
+    legacy.listen(endpoint, resolve);
+  });
+  t.after(
+    () =>
+      new Promise<void>((resolve) => {
+        for (const socket of legacySockets) socket.destroy();
+        legacy.close(() => resolve());
+      }),
+  );
+
+  await assert.rejects(SpecdClient.connect(root), /editor RPC methods/);
 });
 
 test("specd preserves an unexplained filesystem entry at its socket endpoint", async (t) => {
@@ -414,6 +464,52 @@ test("standalone daemon process shuts down and restarts with a fresh workspace",
     );
     client = undefined;
   }
+});
+
+test("an exited owner client cannot shut down a replacement daemon", async (t) => {
+  const root = await createRepository();
+  let originalChild: ChildProcess | undefined;
+  let replacementChild: ChildProcess | undefined;
+  let ownerClient: SpecdClient | undefined;
+  let disconnectedOwnerClient: SpecdClient | undefined;
+  let replacementClient: SpecdClient | undefined;
+  t.after(async () => {
+    await ownerClient?.close();
+    await disconnectedOwnerClient?.close();
+    await replacementClient?.close();
+    for (const child of [originalChild, replacementChild]) {
+      if (child && child.exitCode === null && child.signalCode === null)
+        child.kill("SIGTERM");
+      if (child) await waitForExit(child);
+    }
+    await rm(root, { recursive: true, force: true });
+  });
+
+  originalChild = await launchDaemon(root);
+  ownerClient = await SpecdClient.connect(root);
+  disconnectedOwnerClient = await SpecdClient.connect(root);
+  const originalPid = (await ownerClient.health()).pid;
+  originalChild.kill("SIGTERM");
+  await waitForExit(originalChild);
+
+  replacementChild = await launchDaemon(root);
+  replacementClient = await SpecdClient.connect(root);
+  const replacementPid = (await replacementClient.health()).pid;
+  assert.notEqual(replacementPid, originalPid);
+
+  assert.equal((await ownerClient.health()).pid, replacementPid);
+  assert.equal(await ownerClient.shutdownIfConnected(originalPid), false);
+  assert.equal(
+    await disconnectedOwnerClient.shutdownIfConnected(originalPid),
+    false,
+    "an exited original connection is not reconnected for shutdown",
+  );
+  assert.equal((await replacementClient.health()).pid, replacementPid);
+  assert.equal(
+    (await ownerClient.health()).pid,
+    replacementPid,
+    "a live replacement daemon remains available after guarded shutdowns",
+  );
 });
 
 test(

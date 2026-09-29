@@ -50,6 +50,14 @@ extension; `result` is `{ "workspaceVersion": n, "data": ... }`. The client
 exposes the most recently received workspace version as
 `SpecdClient.workspaceVersion`.
 
+`initialize.data.methods` and `initialize.data.notifications` advertise the
+capabilities on that connection. A matching protocol number is not sufficient
+when an older v1 daemon lacks editor RPCs: the VS Code adapter rejects that
+connection before sending editor notifications or requests. It leaves the
+running daemon untouched, warns the user to close or upgrade it, and retries
+on a later editor request. The adapter does not shut down a daemon it did not
+start.
+
 ## Methods
 
 | Method       | Parameters                                                      | Result                                                                                                                                                                                    |
@@ -61,6 +69,12 @@ exposes the most recently received workspace version as
 | `status`     | `{ "target": "@task.Epic.T1" }` or `{ "target": "@epic.Epic" }` | Tagged task readiness/status or Epic status/progress from the same checked snapshot.                                                                                                      |
 | `health`     | none                                                            | Daemon readiness, root, protocol version, whether filesystem watching is active, workspace counts/version, and process memory. This is operational health, separate from domain `status`. |
 | `shutdown`   | none                                                            | Acknowledges shutdown, drains active requests up to the configured deadline, then closes the daemon.                                                                                      |
+
+`shutdown` is for a daemon owner. Other clients should close only their own
+connection. The VS Code adapter sends shutdown only over its existing
+connection after the health response matches the PID of the child process it
+owns; it closes the client without reconnecting when that child has exited or
+the endpoint now belongs to a different process.
 
 Clients may send the notifications `files/created`, `files/changed`, and
 `files/deleted`, each with `{ "paths": ["root/relative.posix.path"] }`. Paths

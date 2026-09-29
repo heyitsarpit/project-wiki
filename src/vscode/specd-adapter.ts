@@ -12,7 +12,11 @@ import { spawn, type ChildProcess } from "node:child_process";
 
 import * as vscode from "vscode";
 
-import { SpecdClient, SpecdConnectionError } from "../specd-client.js";
+import {
+  SpecdClient,
+  SpecdConnectionError,
+  SpecdProtocolCompatibilityError,
+} from "../specd-client.js";
 import type {
   SpecdEditorAnalysis,
   SpecdEditorDocumentInput,
@@ -218,6 +222,9 @@ function hoverFor(result: SpecdEditorHover): vscode.Hover {
 
 export class SpecdEditorAdapter implements vscode.Disposable {
   private readonly sessions = new Map<string, Promise<RootSession>>();
+  private readonly recoveries = new Map<string, Promise<RootSession>>();
+  private readonly recoveryAttempts = new Map<string, number>();
+  private readonly compatibilityWarnings = new Set<string>();
   private readonly contexts = new Map<
     string,
     Promise<EditorDocumentContext | undefined>
@@ -244,93 +251,87 @@ export class SpecdEditorAdapter implements vscode.Disposable {
 
     this.subscriptions.push(
       vscode.languages.registerHoverProvider(artifactSelector, {
-        provideHover: async (document, cursor) => {
-          const context = await this.prepareDocument(document);
-          if (!context) return undefined;
-          const session = await this.sessionFor(context.root);
-          const result = await session.client.editorHover({
-            path: context.path,
-            version: document.version,
-            position: position(cursor),
-          });
-          return result && result.documentVersion === document.version
-            ? hoverFor(result)
-            : undefined;
-        },
+        provideHover: (document, cursor) =>
+          this.withDocumentSession(document, async (context, session) => {
+            const result = await session.client.editorHover({
+              path: context.path,
+              version: document.version,
+              position: position(cursor),
+            });
+            return result && result.documentVersion === document.version
+              ? hoverFor(result)
+              : undefined;
+          }),
       }),
       vscode.languages.registerDefinitionProvider(artifactSelector, {
-        provideDefinition: async (document, cursor) => {
-          const context = await this.prepareDocument(document);
-          if (!context) return undefined;
-          const session = await this.sessionFor(context.root);
-          const result = await session.client.editorDefinition({
-            path: context.path,
-            version: document.version,
-            position: position(cursor),
-          });
-          return result && result.documentVersion === document.version
-            ? [locationLink(context.root, result.target)]
-            : undefined;
-        },
+        provideDefinition: (document, cursor) =>
+          this.withDocumentSession(document, async (context, session) => {
+            const result = await session.client.editorDefinition({
+              path: context.path,
+              version: document.version,
+              position: position(cursor),
+            });
+            return result && result.documentVersion === document.version
+              ? [locationLink(context.root, result.target)]
+              : undefined;
+          }),
       }),
       vscode.languages.registerDocumentSemanticTokensProvider(
         artifactSelector,
         {
-          provideDocumentSemanticTokens: async (document) => {
-            const context = await this.prepareDocument(document);
-            if (!context) return new vscode.SemanticTokens(new Uint32Array());
-            const session = await this.sessionFor(context.root);
-            const analysis = await session.client.editorAnalysis({
-              path: context.path,
-              version: document.version,
-            });
-            if (analysis.documentVersion !== document.version)
-              return new vscode.SemanticTokens(new Uint32Array());
-            const builder = new vscode.SemanticTokensBuilder(semanticLegend);
-            for (const token of analysis.semanticTokens) {
-              builder.push(
-                new vscode.Range(
-                  token.line,
-                  token.character,
-                  token.line,
-                  token.character + token.length,
-                ),
-                token.type,
-                [token.modifier],
-              );
-            }
-            return builder.build();
-          },
+          provideDocumentSemanticTokens: async (document) =>
+            (await this.withDocumentSession(
+              document,
+              async (context, session) => {
+                const analysis = await session.client.editorAnalysis({
+                  path: context.path,
+                  version: document.version,
+                });
+                if (analysis.documentVersion !== document.version)
+                  return new vscode.SemanticTokens(new Uint32Array());
+                const builder = new vscode.SemanticTokensBuilder(
+                  semanticLegend,
+                );
+                for (const token of analysis.semanticTokens) {
+                  builder.push(
+                    new vscode.Range(
+                      token.line,
+                      token.character,
+                      token.line,
+                      token.character + token.length,
+                    ),
+                    token.type,
+                    [token.modifier],
+                  );
+                }
+                return builder.build();
+              },
+            )) ?? new vscode.SemanticTokens(new Uint32Array()),
         },
         semanticLegend,
       ),
       vscode.languages.registerDocumentFormattingEditProvider(
         artifactSelector,
         {
-          provideDocumentFormattingEdits: async (
-            document,
-            formattingOptions,
-          ) => {
-            const context = await this.prepareDocument(document);
-            if (!context) return [];
-            const session = await this.sessionFor(context.root);
-            const result = await session.client.editorFormat({
-              path: context.path,
-              version: document.version,
-              tabSize: formattingOptions.tabSize,
-            });
-            if (result.documentVersion !== document.version) return [];
-            if (result.text === document.getText()) return [];
-            return [
-              vscode.TextEdit.replace(
-                new vscode.Range(
-                  document.positionAt(0),
-                  document.positionAt(document.getText().length),
+          provideDocumentFormattingEdits: (document, formattingOptions) =>
+            this.withDocumentSession(document, async (context, session) => {
+              const result = await session.client.editorFormat({
+                path: context.path,
+                version: document.version,
+                tabSize: formattingOptions.tabSize,
+              });
+              if (result.documentVersion !== document.version) return [];
+              if (result.text === document.getText()) return [];
+              return [
+                vscode.TextEdit.replace(
+                  new vscode.Range(
+                    document.positionAt(0),
+                    document.positionAt(document.getText().length),
+                  ),
+                  result.text,
                 ),
-                result.text,
-              ),
-            ];
-          },
+              ];
+            }).then((edits) => edits ?? []),
         },
       ),
     );
@@ -340,11 +341,16 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   }
 
   async reconnectForTesting(document: vscode.TextDocument): Promise<void> {
-    const context = await this.prepareDocument(document);
-    if (!context) throw new Error("Test document has no repository context.");
-    const session = await this.sessionFor(context.root);
-    await session.client.reconnect();
-    await session.client.health();
+    const result = await this.withDocumentSession(
+      document,
+      async (_context, session) => {
+        await session.client.reconnect();
+        await session.client.health();
+        return true;
+      },
+    );
+    if (result === undefined)
+      throw new Error("Test document has no repository context.");
   }
 
   dispose(): void {
@@ -365,11 +371,14 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       if (item.status !== "fulfilled") continue;
       const session = item.value;
       if (session.ownsChild) {
-        try {
-          await session.client.shutdown();
-        } catch {
-          await session.client.close();
-        }
+        const childPid = session.child?.pid;
+        const stopped =
+          childPid !== undefined && this.ownedChildIsAlive(session.child)
+            ? await session.client
+                .shutdownIfConnected(childPid)
+                .catch(() => false)
+            : false;
+        if (!stopped) await session.client.close();
         await this.stopOwnedChild(session.child);
       } else {
         await session.client.close();
@@ -379,14 +388,35 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   }
 
   private async stopOwnedChild(child: ChildProcess | undefined): Promise<void> {
-    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    if (!child || !this.ownedChildIsAlive(child)) return;
     await Promise.race([
       new Promise<void>((resolveExit) =>
         child.once("exit", () => resolveExit()),
       ),
       new Promise<void>((resolveTimeout) => setTimeout(resolveTimeout, 1_000)),
     ]);
-    if (child.exitCode === null && child.signalCode === null) child.kill();
+    if (this.ownedChildIsAlive(child)) child.kill();
+  }
+
+  private ownedChildIsAlive(child: ChildProcess | undefined): boolean {
+    if (
+      !child ||
+      child.pid === undefined ||
+      child.exitCode !== null ||
+      child.signalCode !== null
+    )
+      return false;
+    try {
+      process.kill(child.pid, 0);
+      return true;
+    } catch (error) {
+      return (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "EPERM"
+      );
+    }
   }
 
   private context(document: vscode.TextDocument) {
@@ -399,12 +429,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     return pending;
   }
 
-  private async prepareDocument(
-    document: vscode.TextDocument,
-  ): Promise<EditorDocumentContext | undefined> {
-    const context = await this.context(document);
-    if (!context) return undefined;
-    const session = await this.sessionFor(context.root);
+  private async syncOpenDocuments(
+    session: RootSession,
+    requestedDocument?: vscode.TextDocument,
+  ): Promise<void> {
     const contexts = await Promise.all(
       vscode.workspace.textDocuments.map(async (openDocument) => ({
         document: openDocument,
@@ -422,8 +450,11 @@ export class SpecdEditorAdapter implements vscode.Disposable {
             : Promise.resolve(),
         ),
     );
-    await this.syncBuffer(session, context, document, false);
-    return context;
+    if (requestedDocument) {
+      const context = await this.context(requestedDocument);
+      if (context?.root === session.root)
+        await this.syncBuffer(session, context, requestedDocument, false);
+    }
   }
 
   private async syncEventDocument(
@@ -433,11 +464,14 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     try {
       const context = await this.context(document);
       if (!context) return;
-      const session = await this.sessionFor(context.root);
-      await this.syncBuffer(session, context, document, opening);
-      if (context.path !== "spec.index") {
-        await this.publishDiagnostics(session, context, document);
-      }
+      await this.withDocumentSession(
+        document,
+        async (currentContext, session) => {
+          await this.syncBuffer(session, currentContext, document, opening);
+          if (currentContext.path !== "spec.index")
+            await this.publishDiagnostics(session, currentContext, document);
+        },
+      );
     } catch (error) {
       this.report("document sync", error);
     }
@@ -547,6 +581,68 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     return pending;
   }
 
+  private async withDocumentSession<T>(
+    document: vscode.TextDocument,
+    operation: (
+      context: EditorDocumentContext,
+      session: RootSession,
+    ) => Promise<T>,
+  ): Promise<T | undefined> {
+    const context = await this.context(document);
+    if (!context) return undefined;
+    let session = await this.sessionFor(context.root);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        await this.syncOpenDocuments(session, document);
+        const result = await operation(context, session);
+        this.recoveryAttempts.delete(session.root);
+        return result;
+      } catch (error) {
+        if (!(error instanceof SpecdConnectionError) || attempt === 1)
+          throw error;
+        session = await this.recoverSession(session);
+      }
+    }
+    return undefined;
+  }
+
+  private recoverSession(failed: RootSession): Promise<RootSession> {
+    const existing = this.recoveries.get(failed.root);
+    if (existing) return existing;
+    const recovery = (async () => {
+      const currentPromise = this.sessions.get(failed.root);
+      const current = await currentPromise?.catch(() => undefined);
+      if (current && current !== failed) return current;
+      if (currentPromise && this.sessions.get(failed.root) === currentPromise)
+        this.sessions.delete(failed.root);
+
+      const attempts = this.recoveryAttempts.get(failed.root) ?? 0;
+      if (attempts >= 1)
+        throw new SpecdConnectionError(
+          `specd recovery for ${failed.root} already used its one restart attempt.`,
+        );
+      this.recoveryAttempts.set(failed.root, attempts + 1);
+      const replacement = await this.sessionFor(failed.root);
+      await this.syncOpenDocuments(replacement);
+      return replacement;
+    })();
+    this.recoveries.set(failed.root, recovery);
+    recovery
+      .finally(() => {
+        if (this.recoveries.get(failed.root) === recovery)
+          this.recoveries.delete(failed.root);
+      })
+      .catch(() => undefined);
+    return recovery;
+  }
+
+  private onOwnedChildFailure(session: RootSession): void {
+    if (this.disposed || this.stopping) return;
+    void this.recoverSession(session).catch((error: unknown) =>
+      this.report("daemon restart", error),
+    );
+  }
+
   private async connectOrStart(root: string): Promise<RootSession> {
     try {
       const client = await SpecdClient.connect(root, {
@@ -560,7 +656,11 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         buffers: new Map(),
         documentQueues: new Map(),
       };
-    } catch {
+    } catch (error) {
+      if (error instanceof SpecdProtocolCompatibilityError) {
+        this.warnIncompatibleDaemon(root);
+        throw error;
+      }
       const entrypoint = resolve(
         this.options.extensionPath,
         "dist",
@@ -576,14 +676,21 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         windowsHide: true,
       });
       let stderr = "";
+      let childFailure: Error | undefined;
+      let ownedSession: RootSession | undefined;
       child.stderr?.on("data", (chunk: Buffer) => {
         stderr = `${stderr}${chunk.toString("utf8")}`.slice(-8_000);
       });
-      child.on("error", (error) => this.report("daemon child", error));
+      child.on("error", (error) => {
+        childFailure = error;
+        this.report("daemon child", error);
+        if (ownedSession) this.onOwnedChildFailure(ownedSession);
+      });
       const deadline = Date.now() + 10_000;
       let lastError: unknown;
       while (Date.now() < deadline) {
-        if (child.exitCode !== null && child.exitCode !== 0) break;
+        if (childFailure || (child.exitCode !== null && child.exitCode !== 0))
+          break;
         try {
           const client = await SpecdClient.connect(root, {
             connectTimeoutMs: 200,
@@ -591,7 +698,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
           });
           const health = await client.health();
           if (health.pid === child.pid) {
-            return {
+            const session: RootSession = {
               root,
               client,
               child,
@@ -599,6 +706,9 @@ export class SpecdEditorAdapter implements vscode.Disposable {
               buffers: new Map(),
               documentQueues: new Map(),
             };
+            ownedSession = session;
+            child.once("exit", () => this.onOwnedChildFailure(session));
+            return session;
           }
           child.kill();
           return {
@@ -619,6 +729,19 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         { cause: lastError },
       );
     }
+  }
+
+  private warnIncompatibleDaemon(root: string): void {
+    if (this.compatibilityWarnings.has(root)) return;
+    this.compatibilityWarnings.add(root);
+    const message =
+      `The running specd daemon for ${root} lacks current editor methods. ` +
+      "Close or upgrade that daemon; Workflow and Spec will retry on the next editor request.";
+    this.options.output.appendLine(message);
+    void vscode.window.showWarningMessage(message).then(
+      () => undefined,
+      () => undefined,
+    );
   }
 
   private report(operation: string, error: unknown): void {

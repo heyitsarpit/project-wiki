@@ -1,9 +1,21 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 import path from "node:path";
 
 import * as vscode from "vscode";
+
+import { SpecdClient } from "../../../dist/specd-client.js";
+import { specdEndpointForRoot } from "../../../dist/specd-endpoint.js";
 
 function definitionUriString(definition) {
   return (
@@ -104,6 +116,20 @@ async function waitForDiagnostics(uri, predicate, timeoutMs = 5000) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   assert.fail(`diagnostics did not reach the expected state for ${uri}`);
+}
+
+async function waitForProcessExit(pid, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error?.code === "ESRCH") return;
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.fail(`specd process ${pid} did not exit within ${timeoutMs}ms`);
 }
 
 suite("Workflow language support", () => {
@@ -875,6 +901,294 @@ suite("Workflow language support", () => {
       !definitionsAfterRestart || definitionsAfterRestart.length === 0,
       "the new specd connection receives the still-open unsaved index",
     );
+  });
+
+  test("restarts an exited owned daemon, resyncs buffers, and serves another session", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const testApi = await extension.activate();
+    assert.ok(testApi?.reconnectSpecdForTesting);
+
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const scratchRoot = await mkdtemp(
+      path.join(repositoryRoot, "test/fixtures/scratch-session-recovery-"),
+    );
+    let secondSession;
+    const indexUri = vscode.Uri.file(path.join(scratchRoot, "spec.index"));
+    const sourceUri = vscode.Uri.file(
+      path.join(scratchRoot, "specs/z/Shared.spec"),
+    );
+    const reference = "@spec.AlphaSpec.R1";
+
+    try {
+      await mkdir(path.join(scratchRoot, "specs/a"), { recursive: true });
+      await mkdir(path.join(scratchRoot, "specs/z"), { recursive: true });
+      await Promise.all([
+        cp(
+          path.join(
+            repositoryRoot,
+            "test/fixtures/vscode/input/repository/specs/a/Shared.spec",
+          ),
+          path.join(scratchRoot, "specs/a/Shared.spec"),
+        ),
+        cp(
+          path.join(
+            repositoryRoot,
+            "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+          ),
+          path.join(scratchRoot, "specs/z/Shared.spec"),
+        ),
+        writeFile(
+          indexUri.fsPath,
+          "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
+        ),
+      ]);
+
+      const source = await vscode.workspace.openTextDocument(sourceUri);
+      const index = await vscode.workspace.openTextDocument(indexUri);
+      await vscode.window.showTextDocument(source);
+      const referenceLineNumber = source
+        .getText()
+        .split(/\r?\n/)
+        .findIndex((line) => line.includes(reference));
+      assert.notEqual(referenceLineNumber, -1);
+      const referenceLine = source.lineAt(referenceLineNumber);
+      const position = new vscode.Position(
+        referenceLineNumber,
+        referenceLine.text.indexOf(reference) + 10,
+      );
+      const queryDefinition = () =>
+        vscode.commands.executeCommand(
+          "vscode.executeDefinitionProvider",
+          source.uri,
+          position,
+        );
+      const initialDefinitions = await queryDefinition();
+      assert.ok(
+        Array.isArray(initialDefinitions) && initialDefinitions.length === 1,
+      );
+
+      secondSession = await SpecdClient.connect(scratchRoot);
+      const originalHealth = await secondSession.health();
+      assert.notEqual(originalHealth.pid, process.pid);
+
+      const indexEdit = new vscode.WorkspaceEdit();
+      indexEdit.replace(
+        indexUri,
+        new vscode.Range(
+          index.positionAt(0),
+          index.positionAt(index.getText().length),
+        ),
+        "specs/z/Shared.spec\n",
+      );
+      assert.equal(await vscode.workspace.applyEdit(indexEdit), true);
+      const overlayDefinitions = await queryDefinition();
+      assert.ok(!overlayDefinitions || overlayDefinitions.length === 0);
+
+      const restartStarted = Date.now();
+      process.kill(originalHealth.pid, "SIGTERM");
+      await waitForProcessExit(originalHealth.pid);
+
+      let ownerRecovered = false;
+      for (let attempt = 0; attempt < 80; attempt += 1) {
+        try {
+          await testApi.reconnectSpecdForTesting(source);
+          ownerRecovered = true;
+          break;
+        } catch {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+      }
+      assert.ok(
+        Date.now() - restartStarted < 5_000,
+        "the owning adapter restarts specd within a bounded interval",
+      );
+      assert.ok(
+        ownerRecovered,
+        "the owning adapter reconnects after the child exits",
+      );
+      const recoveredDefinitions = await queryDefinition();
+      assert.ok(
+        !recoveredDefinitions || recoveredDefinitions.length === 0,
+        "the adapter's unsaved index overlay survives the restart",
+      );
+      const replacementHealth = await secondSession.health();
+      assert.equal(
+        replacementHealth.ready,
+        true,
+        "a second connected session reconnects to the replacement daemon",
+      );
+      assert.notEqual(
+        replacementHealth.pid,
+        originalHealth.pid,
+        "the adapter started a replacement daemon after the owned child exited",
+      );
+      const secondDefinition = await secondSession.editorDefinition({
+        path: "specs/z/Shared.spec",
+        position: { line: referenceLineNumber, character: position.character },
+      });
+      assert.equal(
+        secondDefinition?.target.path,
+        "specs/a/Shared.spec",
+        "the second session retains disk-index semantics after restart",
+      );
+    } finally {
+      await secondSession?.close();
+      await rm(scratchRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("handles a live v1 daemon and recovers after it closes", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const testApi = await extension.activate();
+    assert.ok(testApi?.reconnectSpecdForTesting);
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const scratchRoot = await mkdtemp(
+      path.join(repositoryRoot, "test/fixtures/scratch-legacy-daemon-"),
+    );
+    const endpoint = await specdEndpointForRoot(scratchRoot);
+    const canonicalRoot = await realpath(scratchRoot);
+    const legacySockets = [];
+    let initializeRequests = 0;
+    let shutdownRequests = 0;
+    let legacyClosed = false;
+    const legacy = createServer((socket) => {
+      legacySockets.push(socket);
+      let content = "";
+      socket.on("data", (chunk) => {
+        content += chunk.toString("utf8");
+        let newline = content.indexOf("\n");
+        while (newline >= 0) {
+          const request = JSON.parse(content.slice(0, newline));
+          content = content.slice(newline + 1);
+          if (request.method === "initialize") {
+            initializeRequests += 1;
+            const workspaceVersion = 1;
+            socket.write(
+              `${JSON.stringify({
+                jsonrpc: "2.0",
+                id: request.id,
+                protocolVersion: 1,
+                workspaceVersion,
+                result: {
+                  workspaceVersion,
+                  data: {
+                    protocolVersion: 1,
+                    root: canonicalRoot,
+                    methods: ["check", "health"],
+                  },
+                },
+              })}\n`,
+            );
+          } else {
+            if (request.method === "shutdown") shutdownRequests += 1;
+            socket.write(
+              `${JSON.stringify({
+                jsonrpc: "2.0",
+                id: request.id,
+                protocolVersion: 1,
+                workspaceVersion: 1,
+                result: { accepted: true },
+              })}\n`,
+            );
+          }
+          newline = content.indexOf("\n");
+        }
+      });
+    });
+
+    await mkdir(path.join(scratchRoot, "specs/a"), { recursive: true });
+    await mkdir(path.join(scratchRoot, "specs/z"), { recursive: true });
+    await Promise.all([
+      cp(
+        path.join(
+          repositoryRoot,
+          "test/fixtures/vscode/input/repository/specs/a/Shared.spec",
+        ),
+        path.join(scratchRoot, "specs/a/Shared.spec"),
+      ),
+      cp(
+        path.join(
+          repositoryRoot,
+          "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+        ),
+        path.join(scratchRoot, "specs/z/Shared.spec"),
+      ),
+      writeFile(
+        path.join(scratchRoot, "spec.index"),
+        "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
+      ),
+    ]);
+    await new Promise((resolve, reject) => {
+      legacy.once("error", reject);
+      legacy.listen(endpoint, resolve);
+    });
+
+    try {
+      const source = await vscode.workspace.openTextDocument(
+        vscode.Uri.file(path.join(scratchRoot, "specs/z/Shared.spec")),
+      );
+      let compatibilityError;
+      try {
+        await testApi.reconnectSpecdForTesting(source);
+      } catch (error) {
+        compatibilityError = error;
+      }
+
+      assert.ok(
+        legacy.listening,
+        "the extension leaves the legacy daemon running",
+      );
+      assert.ok(
+        initializeRequests >= 1,
+        "the extension probes the live v1 daemon",
+      );
+      assert.equal(
+        shutdownRequests,
+        0,
+        "the extension never shuts down an unowned daemon",
+      );
+      assert.equal(
+        String(compatibilityError).includes("editor RPC methods"),
+        true,
+        "the extension rejects the live daemon with a capability error",
+      );
+      let blockedDefinitions;
+      let providerError;
+      try {
+        blockedDefinitions = await vscode.commands.executeCommand(
+          "vscode.executeDefinitionProvider",
+          source.uri,
+          new vscode.Position(11, 26),
+        );
+      } catch (error) {
+        providerError = error;
+      }
+      assert.ok(
+        providerError || !blockedDefinitions || blockedDefinitions.length === 0,
+        "the extension does not invoke unsupported methods on the legacy daemon",
+      );
+      for (const socket of legacySockets) socket.destroy();
+      await new Promise((resolve) => legacy.close(resolve));
+      legacyClosed = true;
+      const definition = await definitionAt(source, "@spec.AlphaSpec.R1");
+      assert.equal(
+        definition?.path,
+        path.join(scratchRoot, "specs/a/Shared.spec"),
+        "the next request starts a compatible daemon after the legacy one closes",
+      );
+    } finally {
+      if (!legacyClosed) {
+        for (const socket of legacySockets) socket.destroy();
+        await new Promise((resolve) => legacy.close(resolve));
+      }
+      await rm(scratchRoot, { recursive: true, force: true });
+    }
   });
 
   test("navigates local references from their shared analysis and exact targets", async () => {
