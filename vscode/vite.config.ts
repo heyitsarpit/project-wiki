@@ -14,7 +14,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         extension: "src/vscode/extension.ts",
-        server: "src/vscode/server.ts",
+        "specd-main": "src/specd-main.ts",
       },
       external: ["vscode", "fs-ext"],
       output: {

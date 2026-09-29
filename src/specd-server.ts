@@ -10,6 +10,13 @@ import { extname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readCheckedRepositorySnapshot } from "./checked-repository.js";
+import {
+  SpecdEditorSession,
+  type SpecdEditorDocumentInput,
+  type SpecdEditorFormatInput,
+  type SpecdEditorHoverInput,
+  type SpecdEditorDefinitionInput,
+} from "./specd-editor.js";
 import { WorkflowDocumentAnalysisService } from "./vscode/document-analysis.js";
 import { resolveWorkflowDefinitionFromAnalysis } from "./vscode/definition.js";
 import {
@@ -44,6 +51,7 @@ import {
 interface ConnectionState {
   readonly socket: Socket;
   readonly decoder: JsonLineFrameDecoder;
+  readonly editor: SpecdEditorSession;
   initialized: boolean;
   queue: Promise<void>;
 }
@@ -52,6 +60,8 @@ export interface SpecdServerOptions {
   readonly workspaceOptions?: WorkflowWorkspaceOptions;
   readonly startWatching?: boolean;
   readonly drainTimeoutMs?: number;
+  /** Packaged extension children rely on exclusive endpoint binding, not fs-ext. */
+  readonly extensionChild?: boolean;
 }
 
 export interface SpecdServer {
@@ -272,6 +282,116 @@ function requireString(value: unknown, name: string): string {
   return value;
 }
 
+function editorDocumentInput(value: unknown): SpecdEditorDocumentInput {
+  const params = paramsObject(value);
+  const version = params.version;
+  if (
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 0
+  )
+    throw new SpecdRpcError(
+      -32602,
+      "Invalid params: version must be a non-negative safe integer.",
+    );
+  if (typeof params.text !== "string")
+    throw new SpecdRpcError(-32602, "Invalid params: text must be a string.");
+  return {
+    path: requireString(params.path, "path"),
+    version,
+    text: params.text,
+  };
+}
+
+function editorCloseInput(value: unknown): { path: string; version: number } {
+  const params = paramsObject(value);
+  const version = params.version;
+  if (
+    typeof version !== "number" ||
+    !Number.isSafeInteger(version) ||
+    version < 0
+  )
+    throw new SpecdRpcError(
+      -32602,
+      "Invalid params: version must be a non-negative safe integer.",
+    );
+  return { path: requireString(params.path, "path"), version };
+}
+
+function editorPathAndVersion(value: unknown): {
+  readonly path: string;
+  readonly version?: number;
+} {
+  const params = paramsObject(value);
+  const version = params.version;
+  if (
+    version !== undefined &&
+    (typeof version !== "number" ||
+      !Number.isSafeInteger(version) ||
+      version < 0)
+  )
+    throw new SpecdRpcError(
+      -32602,
+      "Invalid params: version must be a non-negative safe integer.",
+    );
+  return {
+    path: requireString(params.path, "path"),
+    ...(version === undefined ? {} : { version }),
+  };
+}
+
+function editorPosition(value: unknown): {
+  readonly line: number;
+  readonly character: number;
+} {
+  if (!isRecord(value))
+    throw new SpecdRpcError(
+      -32602,
+      "Invalid params: position must contain line and character.",
+    );
+  const { line, character } = value;
+  if (
+    typeof line !== "number" ||
+    !Number.isSafeInteger(line) ||
+    line < 0 ||
+    typeof character !== "number" ||
+    !Number.isSafeInteger(character) ||
+    character < 0
+  )
+    throw new SpecdRpcError(
+      -32602,
+      "Invalid params: position line and character must be non-negative integers.",
+    );
+  return { line, character };
+}
+
+function editorDefinitionInput(value: unknown): SpecdEditorDefinitionInput {
+  const params = paramsObject(value);
+  return {
+    ...editorPathAndVersion(params),
+    position: editorPosition(params.position),
+  };
+}
+
+function editorHoverInput(value: unknown): SpecdEditorHoverInput {
+  return editorDefinitionInput(value);
+}
+
+function editorFormatInput(value: unknown): SpecdEditorFormatInput {
+  const params = paramsObject(value);
+  const tabSize = params.tabSize;
+  if (
+    typeof tabSize !== "number" ||
+    !Number.isSafeInteger(tabSize) ||
+    tabSize < 1
+  )
+    throw new SpecdRpcError(
+      -32602,
+      "Invalid params: tabSize must be a positive safe integer.",
+    );
+  return { ...editorPathAndVersion(params), tabSize };
+}
+
 function requirePaths(value: unknown): readonly string[] {
   const params = paramsObject(value);
   if (!Array.isArray(params.paths) || params.paths.length > 10_000)
@@ -473,11 +593,12 @@ export async function startSpecdServer(
     | undefined;
   let workspace: WorkflowWorkspace | undefined;
   if (endpoint.transport === "unix") {
-    lifetimeLock = await acquireUnixLifetimeLock(endpoint);
+    if (!options.extensionChild)
+      lifetimeLock = await acquireUnixLifetimeLock(endpoint);
     try {
       await removeVerifiedStaleSocket(endpoint);
     } catch (error) {
-      await lifetimeLock.release();
+      await lifetimeLock?.release();
       throw error;
     }
   } else {
@@ -501,6 +622,7 @@ export async function startSpecdServer(
     const connection: ConnectionState = {
       socket,
       decoder: new JsonLineFrameDecoder(),
+      editor: new SpecdEditorSession(ownedWorkspace),
       initialized: false,
       queue: Promise.resolve(),
     };
@@ -768,9 +890,20 @@ export async function startSpecdServer(
               "definition",
               "status",
               "health",
+              "editor/analysis",
+              "editor/definition",
+              "editor/hover",
+              "editor/format",
               "shutdown",
             ],
-            notifications: ["files/created", "files/changed", "files/deleted"],
+            notifications: [
+              "files/created",
+              "files/changed",
+              "files/deleted",
+              "editor/open",
+              "editor/change",
+              "editor/close",
+            ],
             maxFrameBytes: SPEC_D_MAX_FRAME_BYTES,
           },
           currentWorkspaceVersion(ownedWorkspace),
@@ -805,6 +938,30 @@ export async function startSpecdServer(
           );
         const paths = requirePaths(request.params);
         await ownedWorkspace.updateFiles(paths);
+        return undefined;
+      }
+      if (
+        request.method === "editor/open" ||
+        request.method === "editor/change"
+      ) {
+        if (!isNotification)
+          throw new SpecdRpcError(
+            -32600,
+            "Editor document methods must be JSON-RPC notifications.",
+          );
+        const input = editorDocumentInput(request.params);
+        if (request.method === "editor/open") connection.editor.open(input);
+        else connection.editor.change(input);
+        return undefined;
+      }
+      if (request.method === "editor/close") {
+        if (!isNotification)
+          throw new SpecdRpcError(
+            -32600,
+            "Editor document methods must be JSON-RPC notifications.",
+          );
+        const input = editorCloseInput(request.params);
+        connection.editor.close(input.path, input.version);
         return undefined;
       }
       if (request.method === "check") {
@@ -846,6 +1003,20 @@ export async function startSpecdServer(
         result = ownedWorkspace.snapshot.graph;
       } else if (request.method === "definition") {
         result = (await definitionAt(ownedWorkspace, request.params)) ?? null;
+      } else if (request.method === "editor/analysis") {
+        const { path, version } = editorPathAndVersion(request.params);
+        result = await connection.editor.analyze(path, version);
+      } else if (request.method === "editor/definition") {
+        result =
+          (await connection.editor.definition(
+            editorDefinitionInput(request.params),
+          )) ?? null;
+      } else if (request.method === "editor/hover") {
+        result =
+          (await connection.editor.hover(editorHoverInput(request.params))) ??
+          null;
+      } else if (request.method === "editor/format") {
+        result = connection.editor.format(editorFormatInput(request.params));
       } else if (request.method === "status") {
         const params = paramsObject(request.params);
         result = statusForTarget(ownedWorkspace, params.target);

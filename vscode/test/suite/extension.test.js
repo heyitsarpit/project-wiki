@@ -96,6 +96,16 @@ async function definitionAt(document, locator, token = locator) {
   };
 }
 
+async function waitForDiagnostics(uri, predicate, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const diagnostics = vscode.languages.getDiagnostics(uri);
+    if (predicate(diagnostics)) return diagnostics;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail(`diagnostics did not reach the expected state for ${uri}`);
+}
+
 suite("Workflow language support", () => {
   test("normalizes Location and LocationLink URI values", () => {
     const uri = vscode.Uri.file(path.join(process.cwd(), "definition.spec"));
@@ -211,16 +221,132 @@ suite("Workflow language support", () => {
         );
       }
     } finally {
-      await Promise.allSettled(
+      await Promise.all(
         temporaryUris
-          .map((uri) => vscode.workspace.fs.delete(uri, { useTrash: false }))
+          .map((uri) => rm(uri.fsPath, { force: true }))
           .concat([
-            vscode.workspace.fs.delete(
-              vscode.Uri.joinPath(workspace.uri, "workflow", "tasks", probe),
-              { recursive: true, useTrash: false },
+            rm(
+              vscode.Uri.joinPath(workspace.uri, "workflow", "tasks", probe)
+                .fsPath,
+              { recursive: true, force: true },
             ),
           ]),
       );
+    }
+  });
+
+  test("does not treat another .index file as the repository spec.index", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    await extension.activate();
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace);
+    const source = await vscode.workspace.openTextDocument(
+      vscode.Uri.joinPath(workspace.uri, "specs/z/Shared.spec"),
+    );
+    const probe = vscode.Uri.joinPath(
+      workspace.uri,
+      `SpecdIndexProbe${Date.now()}.index`,
+    );
+
+    try {
+      assert.equal(
+        (await definitionAt(source, "@spec.AlphaSpec.R1")).path,
+        vscode.Uri.joinPath(workspace.uri, "specs/a/Shared.spec").fsPath,
+      );
+      await vscode.workspace.fs.writeFile(probe, new Uint8Array());
+      const indexLikeDocument = await vscode.workspace.openTextDocument(probe);
+      assert.equal(indexLikeDocument.languageId, "workflow-index");
+      assert.equal(
+        (await definitionAt(source, "@spec.AlphaSpec.R1")).path,
+        vscode.Uri.joinPath(workspace.uri, "specs/a/Shared.spec").fsPath,
+        "a noncanonical .index filename must not replace the repository index",
+      );
+    } finally {
+      await rm(probe.fsPath, { force: true });
+    }
+  });
+
+  test("publishes source-range diagnostics and clears them after an unsaved edit", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    await extension.activate();
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace);
+    const uri = vscode.Uri.joinPath(
+      workspace.uri,
+      `specs/DiagnosticProbe${Date.now()}.spec`,
+    );
+    const invalid = [
+      "spec DiagnosticProbe",
+      "status proposed",
+      "basis inferred",
+      "location tests",
+      "requirements",
+      "    R1 Requirement title",
+      "        source Observed behavior",
+      "        must Preserve source positions",
+      "",
+    ].join("\n");
+    const fixed = [
+      ...invalid.trimEnd().split("\n"),
+      "coverage",
+      "    @R1",
+      "        enforced_by the source diagnostic provider",
+      "        proven_by [@T1]",
+      "tests",
+      "    T1 proof",
+      "",
+    ].join("\n");
+
+    try {
+      await vscode.workspace.fs.writeFile(
+        uri,
+        new TextEncoder().encode(invalid),
+      );
+      const document = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(document);
+      const initial = await waitForDiagnostics(uri, (diagnostics) =>
+        diagnostics.some(({ code }) => code === "REQUIREMENT_COVERAGE_MISSING"),
+      );
+      const missingCoverage = initial.find(
+        ({ code }) => code === "REQUIREMENT_COVERAGE_MISSING",
+      );
+      assert.equal(missingCoverage.source, "Workflow and Spec");
+      assert.deepEqual(
+        {
+          start: {
+            line: missingCoverage.range.start.line,
+            character: missingCoverage.range.start.character,
+          },
+          end: {
+            line: missingCoverage.range.end.line,
+            character: missingCoverage.range.end.character,
+          },
+        },
+        {
+          start: { line: 5, character: 0 },
+          end: { line: 5, character: invalid.split("\n")[5].length },
+        },
+      );
+
+      const edit = new vscode.WorkspaceEdit();
+      edit.replace(
+        uri,
+        new vscode.Range(
+          document.positionAt(0),
+          document.positionAt(document.getText().length),
+        ),
+        fixed,
+      );
+      assert.equal(await vscode.workspace.applyEdit(edit), true);
+      await waitForDiagnostics(uri, (diagnostics) => diagnostics.length === 0);
+    } finally {
+      await rm(uri.fsPath, { force: true });
     }
   });
 
@@ -281,10 +407,8 @@ suite("Workflow language support", () => {
         assert.equal(document.languageId, languageId);
       }
     } finally {
-      await Promise.allSettled(
-        iconDocuments.map(({ uri }) =>
-          vscode.workspace.fs.delete(uri, { useTrash: false }),
-        ),
+      await Promise.all(
+        iconDocuments.map(({ uri }) => rm(uri.fsPath, { force: true })),
       );
     }
   });
@@ -739,9 +863,9 @@ suite("Workflow language support", () => {
       "the server resolves from the unsaved index buffer",
     );
 
-    const restartLanguageServer = extensionApi?.restartLanguageServerForTesting;
-    assert.equal(typeof restartLanguageServer, "function");
-    await restartLanguageServer();
+    const reconnectSpecd = extensionApi?.reconnectSpecdForTesting;
+    assert.equal(typeof reconnectSpecd, "function");
+    await reconnectSpecd(source);
     const definitionsAfterRestart = await vscode.commands.executeCommand(
       "vscode.executeDefinitionProvider",
       source.uri,
@@ -749,7 +873,7 @@ suite("Workflow language support", () => {
     );
     assert.ok(
       !definitionsAfterRestart || definitionsAfterRestart.length === 0,
-      "the running server receives the still-open unsaved index after restart",
+      "the new specd connection receives the still-open unsaved index",
     );
   });
 

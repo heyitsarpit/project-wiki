@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { startSpecdServer } from "./specd-server.js";
 
 async function main(): Promise<void> {
-  const noWatch = process.argv[2] === "--no-watch";
-  const root = process.argv[noWatch ? 3 : 2];
+  const arguments_ = process.argv.slice(2);
+  const noWatch = arguments_.includes("--no-watch");
+  const extensionChild = arguments_.includes("--extension-child");
+  const root = arguments_.find((argument) => !argument.startsWith("--"));
   if (!root) {
     process.stderr.write(
       "Usage: node dist/specd-main.js [--no-watch] <repository-root>\n",
@@ -14,7 +16,10 @@ async function main(): Promise<void> {
     return;
   }
   try {
-    const server = await startSpecdServer(root, { startWatching: !noWatch });
+    const server = await startSpecdServer(root, {
+      startWatching: !noWatch,
+      extensionChild,
+    });
     process.stdout.write(
       `${JSON.stringify({ ready: true, endpoint: server.endpoint })}\n`,
     );

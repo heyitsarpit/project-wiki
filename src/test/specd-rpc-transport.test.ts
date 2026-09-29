@@ -206,6 +206,136 @@ test("specd serves workspace queries, file notifications, and full check parity"
   assert.equal((await client.health()).workspaceVersion, 4);
 });
 
+test("editor overlays are versioned per connection and never alter disk checks", async (t) => {
+  const root = await createRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const origin = [
+    "spec Origin",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "requirements",
+    "    R2",
+    "        source the origin requirement",
+    "        must retain the target reference",
+    "        supersedes [@spec.Target.R1]",
+    "coverage",
+    "    @R2",
+    "        proven_by [@spec.Target.T1]",
+    "",
+  ].join("\n");
+  const target = [
+    "spec Target",
+    "status accepted",
+    "basis observed",
+    "location tests",
+    "requirements",
+    "    R1",
+    "        source the target requirement",
+    "        must satisfy the target requirement",
+    "tests",
+    "    T1 the target proof",
+    "coverage",
+    "    @R1",
+    "        proven_by [@T1]",
+    "",
+  ].join("\n");
+  await writeFile(join(root, "specs", "Origin.spec"), origin);
+  await writeFile(join(root, "specs", "Target.spec"), target);
+  await writeFile(
+    join(root, "spec.index"),
+    "specs/Origin.spec\nspecs/Target.spec\n",
+  );
+
+  const server = await startSpecdServer(root, { startWatching: false });
+  t.after(() => server.close());
+  const first = await SpecdClient.connect(root);
+  const second = await SpecdClient.connect(root);
+  t.after(() => Promise.all([first.close(), second.close()]));
+  const diskBaseline = await first.check();
+
+  await first.openEditorDocument({
+    path: "workflow/plans/Roadmap.plan",
+    version: 10,
+    text: "not a plan\n",
+  });
+  const unsavedAnalysis = await first.editorAnalysis({
+    path: "workflow/plans/Roadmap.plan",
+    version: 10,
+  });
+  assert.equal(unsavedAnalysis.documentVersion, 10);
+  assert.ok(unsavedAnalysis.diagnostics.length > 0);
+  const isolatedAnalysis = await second.editorAnalysis({
+    path: "workflow/plans/Roadmap.plan",
+  });
+  assert.equal(isolatedAnalysis.documentVersion, null);
+  assert.equal(isolatedAnalysis.diagnostics.length, 0);
+  await first.changeEditorDocument({
+    path: "workflow/plans/Roadmap.plan",
+    version: 11,
+    text: planText("O2"),
+  });
+  assert.equal(
+    (
+      await first.editorAnalysis({
+        path: "workflow/plans/Roadmap.plan",
+        version: 11,
+      })
+    ).diagnostics.length,
+    0,
+  );
+  await assert.rejects(
+    first.editorAnalysis({ path: "workflow/plans/Roadmap.plan", version: 10 }),
+    /stale document version/,
+  );
+
+  await first.openEditorDocument({
+    path: "spec.index",
+    version: 4,
+    text: "specs/Origin.spec\n",
+  });
+  const position = { line: 8, character: 27 };
+  assert.equal(
+    await first.editorDefinition({
+      path: "specs/Origin.spec",
+      position,
+    }),
+    undefined,
+    "the first connection resolves against its unsaved spec.index",
+  );
+  assert.equal(
+    (
+      await second.editorDefinition({
+        path: "specs/Origin.spec",
+        position,
+      })
+    )?.target.path,
+    "specs/Target.spec",
+    "the second connection still resolves against the disk spec.index",
+  );
+
+  await first.reconnect();
+  assert.equal(
+    await first.editorDefinition({ path: "specs/Origin.spec", position }),
+    undefined,
+    "a reconnect replays this connection's unsaved overlays",
+  );
+  await first.closeEditorDocument({ path: "spec.index", version: 4 });
+  assert.equal(
+    (await first.editorDefinition({ path: "specs/Origin.spec", position }))
+      ?.target.path,
+    "specs/Target.spec",
+    "closing the overlay restores the disk index",
+  );
+
+  assert.equal(
+    JSON.stringify(await first.check()),
+    JSON.stringify(diskBaseline),
+    "CLI-style checks remain disk-only",
+  );
+  assert.deepEqual(await second.check(), diskBaseline);
+});
+
 test("concurrent daemon starts preserve the winning endpoint and reconnect after restart", async (t) => {
   const root = await createRepository();
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -231,6 +361,33 @@ test("concurrent daemon starts preserve the winning endpoint and reconnect after
   t.after(() => restarted.close());
   await client.reconnect();
   assert.equal((await client.health()).workspaceVersion, 1);
+});
+
+test("simultaneous packaged extension starts keep one daemon endpoint owner", async (t) => {
+  const root = await createRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const starts = await Promise.allSettled([
+    startSpecdServer(root, { extensionChild: true, startWatching: false }),
+    startSpecdServer(root, { extensionChild: true, startWatching: false }),
+  ]);
+  const servers = starts.flatMap((start) =>
+    start.status === "fulfilled" ? [start.value] : [],
+  );
+  assert.equal(
+    servers.length,
+    1,
+    "only one extension child binds the endpoint",
+  );
+  const server = servers[0]!;
+  t.after(() => server.close());
+  assert.equal(
+    starts.filter((start) => start.status === "rejected").length,
+    1,
+    "the competing start reports the existing owner",
+  );
+  const client = await SpecdClient.connect(root);
+  t.after(() => client.close());
+  assert.equal((await client.health()).pid, process.pid);
 });
 
 test("standalone daemon process shuts down and restarts with a fresh workspace", async (t) => {

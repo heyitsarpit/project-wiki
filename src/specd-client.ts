@@ -7,6 +7,16 @@ import type {
 } from "./workflow-workspace.js";
 import type { WorkflowDefinitionTarget } from "./vscode/definition.js";
 import type { TaskProgress } from "./repository-graph.js";
+import type {
+  SpecdEditorAnalysis,
+  SpecdEditorDefinition,
+  SpecdEditorDefinitionInput,
+  SpecdEditorDocumentInput,
+  SpecdEditorFormatInput,
+  SpecdEditorFormatResult,
+  SpecdEditorHover,
+  SpecdEditorHoverInput,
+} from "./specd-editor.js";
 import {
   JsonLineFrameDecoder,
   SpecdRpcError,
@@ -73,6 +83,10 @@ export class SpecdClient {
   private nextId = 1;
   private isClosed = false;
   private currentWorkspaceVersion: number | undefined;
+  private readonly editorDocuments = new Map<
+    string,
+    SpecdEditorDocumentInput
+  >();
 
   private constructor(
     readonly root: string,
@@ -120,6 +134,61 @@ export class SpecdClient {
   }): Promise<WorkflowDefinitionTarget | undefined> {
     const result = await this.request("definition", input);
     return result === null ? undefined : (result as WorkflowDefinitionTarget);
+  }
+
+  openEditorDocument(input: SpecdEditorDocumentInput): Promise<void> {
+    this.editorDocuments.set(input.path, input);
+    return this.notify("editor/open", input);
+  }
+
+  changeEditorDocument(input: SpecdEditorDocumentInput): Promise<void> {
+    const current = this.editorDocuments.get(input.path);
+    if (!current || input.version >= current.version)
+      this.editorDocuments.set(input.path, input);
+    return this.notify("editor/change", input);
+  }
+
+  closeEditorDocument(input: {
+    readonly path: string;
+    readonly version: number;
+  }): Promise<void> {
+    const current = this.editorDocuments.get(input.path);
+    if (!current || input.version >= current.version)
+      this.editorDocuments.delete(input.path);
+    return this.notify("editor/close", input);
+  }
+
+  async editorAnalysis(input: {
+    readonly path: string;
+    readonly version?: number;
+  }): Promise<SpecdEditorAnalysis> {
+    return (await this.request(
+      "editor/analysis",
+      input,
+    )) as SpecdEditorAnalysis;
+  }
+
+  async editorDefinition(
+    input: SpecdEditorDefinitionInput,
+  ): Promise<SpecdEditorDefinition | undefined> {
+    const result = await this.request("editor/definition", input);
+    return result === null ? undefined : (result as SpecdEditorDefinition);
+  }
+
+  async editorHover(
+    input: SpecdEditorHoverInput,
+  ): Promise<SpecdEditorHover | undefined> {
+    const result = await this.request("editor/hover", input);
+    return result === null ? undefined : (result as SpecdEditorHover);
+  }
+
+  async editorFormat(
+    input: SpecdEditorFormatInput,
+  ): Promise<SpecdEditorFormatResult> {
+    return (await this.request(
+      "editor/format",
+      input,
+    )) as SpecdEditorFormatResult;
   }
 
   async status(input: { readonly target: string }): Promise<SpecdStatus> {
@@ -275,6 +344,7 @@ export class SpecdClient {
             "specd returned incompatible protocol metadata.",
           );
         }
+        await this.replayEditorDocuments(connection);
         return connection;
       } catch (error) {
         latestError = asError(error);
@@ -288,6 +358,19 @@ export class SpecdClient {
         cause: latestError,
       },
     );
+  }
+
+  private async replayEditorDocuments(
+    connection: ClientConnection,
+  ): Promise<void> {
+    for (const document of this.editorDocuments.values()) {
+      await this.write(connection, {
+        jsonrpc: "2.0",
+        protocolVersion: SPEC_D_PROTOCOL_VERSION,
+        method: "editor/open",
+        params: document,
+      });
+    }
   }
 
   private openConnection(): Promise<ClientConnection> {
