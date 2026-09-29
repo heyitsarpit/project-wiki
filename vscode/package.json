@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -9,6 +9,7 @@
   "publisher": "workflow-spec",
   "files": [
     "dist/**",
+    "icons/**",
     "syntaxes/**",
     "language-configuration.json",
     "package.json",
@@ -29,6 +30,10 @@
           ".plan",
           ".task"
         ],
+        "icon": {
+          "light": "./icons/spec-lang-light.svg",
+          "dark": "./icons/spec-lang-dark.svg"
+        },
         "configuration": "./language-configuration.json"
       },
       {
@@ -36,14 +41,22 @@
         "aliases": [
           "Workflow Index"
         ],
+        "extensions": [
+          ".index"
+        ],
         "filenames": [
           "spec.index"
-        ]
+        ],
+        "icon": {
+          "light": "./icons/spec-lang-light.svg",
+          "dark": "./icons/spec-lang-dark.svg"
+        }
       }
     ],
     "configurationDefaults": {
       "[code-spec]": {
-        "editor.semanticHighlighting.enabled": true
+        "editor.semanticHighlighting.enabled": true,
+        "editor.defaultFormatter": "workflow-spec.workflow-language-support"
       },
       "editor.semanticTokenColorCustomizations": {
         "rules": {

@@ -105,6 +105,181 @@ suite("Workflow language support", () => {
     assert.equal(definitionUriString({ uri }), expected);
   });
 
+  test("formats Spec, Plan, and Task files through VS Code Format Document", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    await extension.activate();
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace, "fixture repository is the active workspace");
+
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const probe = `FormatProvider${Date.now()}`;
+    const fixtures = [
+      {
+        relativePath: `specs/${probe}.spec`,
+        inputPath: "test/fixtures/input/workflow-formatting.spec",
+        expectedPath: "test/fixtures/expected/workflow-formatting.spec",
+      },
+      {
+        relativePath: `workflow/plans/${probe}.plan`,
+        inputPath: "test/fixtures/workflow/input/plans/WrapWidth.plan",
+        expectedPath: "test/fixtures/workflow/expected/plans/WrapWidth.plan",
+        replaceWorkflowId: true,
+      },
+      {
+        relativePath: `workflow/tasks/${probe}/P1.task`,
+        inputPath: "test/fixtures/workflow/input/tasks/WrapWidth/P1.task",
+        expectedPath: "test/fixtures/workflow/expected/tasks/WrapWidth/P1.task",
+      },
+      {
+        relativePath: `workflow/tasks/${probe}/epic.task`,
+        inputPath: "test/fixtures/workflow/input/tasks/WrapWidth/epic.task",
+        expectedPath:
+          "test/fixtures/workflow/expected/tasks/WrapWidth/epic.task",
+        replaceWorkflowId: true,
+      },
+    ];
+    const temporaryUris = fixtures.map(({ relativePath }) =>
+      vscode.Uri.joinPath(workspace.uri, relativePath),
+    );
+
+    try {
+      for (let index = 0; index < fixtures.length; index += 1) {
+        const fixture = fixtures[index];
+        const uri = temporaryUris[index];
+        assert.ok(fixture && uri);
+        await vscode.workspace.fs.createDirectory(
+          vscode.Uri.file(path.dirname(uri.fsPath)),
+        );
+        let input = await readFile(
+          path.join(repositoryRoot, fixture.inputPath),
+          "utf8",
+        );
+        if (fixture.replaceWorkflowId)
+          input = input.replaceAll("WrapWidth", probe);
+        await vscode.workspace.fs.writeFile(
+          uri,
+          new TextEncoder().encode(input),
+        );
+        const document = await vscode.workspace.openTextDocument(uri);
+        assert.equal(document.languageId, "code-spec");
+        const editor = await vscode.window.showTextDocument(document);
+        editor.options = { insertSpaces: true, tabSize: 4 };
+        assert.equal(
+          vscode.workspace
+            .getConfiguration("editor", {
+              uri: document.uri,
+              languageId: document.languageId,
+            })
+            .get("defaultFormatter"),
+          extension.id,
+        );
+        const edits = await vscode.commands.executeCommand(
+          "vscode.executeFormatDocumentProvider",
+          document.uri,
+          { insertSpaces: true, tabSize: 4 },
+        );
+        assert.ok(
+          Array.isArray(edits) && edits.length > 0,
+          "VS Code resolves the extension's formatting provider",
+        );
+        const workspaceEdit = new vscode.WorkspaceEdit();
+        workspaceEdit.set(uri, edits);
+        assert.equal(await vscode.workspace.applyEdit(workspaceEdit), true);
+        let expected = await readFile(
+          path.join(repositoryRoot, fixture.expectedPath),
+          "utf8",
+        );
+        if (fixture.replaceWorkflowId)
+          expected = expected.replaceAll("WrapWidth", probe);
+        let formattedDocument = await vscode.workspace.openTextDocument(uri);
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          if (formattedDocument.getText() === expected) break;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+          formattedDocument = await vscode.workspace.openTextDocument(uri);
+        }
+        assert.equal(
+          formattedDocument.getText(),
+          expected,
+          `VS Code's formatter canonicalizes ${path.extname(uri.fsPath)} files`,
+        );
+      }
+    } finally {
+      await Promise.allSettled(
+        temporaryUris
+          .map((uri) => vscode.workspace.fs.delete(uri, { useTrash: false }))
+          .concat([
+            vscode.workspace.fs.delete(
+              vscode.Uri.joinPath(workspace.uri, "workflow", "tasks", probe),
+              { recursive: true, useTrash: false },
+            ),
+          ]),
+      );
+    }
+  });
+
+  test("contributes one Spec Lang Explorer icon for every artifact extension", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const contributions = extension.packageJSON.contributes.languages;
+    const codeSpec = contributions.find(({ id }) => id === "code-spec");
+    const workflowIndex = contributions.find(
+      ({ id }) => id === "workflow-index",
+    );
+    assert.ok(codeSpec);
+    assert.ok(workflowIndex);
+    assert.deepEqual(codeSpec.extensions, [".spec", ".plan", ".task"]);
+    assert.deepEqual(workflowIndex.extensions, [".index"]);
+    assert.deepEqual(codeSpec.icon, workflowIndex.icon);
+
+    for (const iconPath of [codeSpec.icon.light, codeSpec.icon.dark]) {
+      const icon = vscode.Uri.file(
+        path.join(extension.extensionPath, iconPath),
+      );
+      assert.equal(
+        (await vscode.workspace.fs.stat(icon)).type,
+        vscode.FileType.File,
+      );
+    }
+
+    const configurationDefaults =
+      extension.packageJSON.contributes.configurationDefaults;
+    assert.equal(
+      Object.hasOwn(configurationDefaults, "workbench.iconTheme"),
+      false,
+      "installing the extension does not replace the active icon theme",
+    );
+
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace);
+    const iconDocuments = [
+      [`SpecLangIconProbe${Date.now()}.spec`, "code-spec"],
+      [`SpecLangIconProbe${Date.now()}.plan`, "code-spec"],
+      [`SpecLangIconProbe${Date.now()}.task`, "code-spec"],
+      [`SpecLangIconProbe${Date.now()}.index`, "workflow-index"],
+    ].map(([filename, languageId]) => ({
+      uri: vscode.Uri.joinPath(workspace.uri, filename),
+      languageId,
+    }));
+    try {
+      for (const { uri, languageId } of iconDocuments) {
+        await vscode.workspace.fs.writeFile(uri, new Uint8Array());
+        const document = await vscode.workspace.openTextDocument(uri);
+        assert.equal(document.languageId, languageId);
+      }
+    } finally {
+      await Promise.allSettled(
+        iconDocuments.map(({ uri }) =>
+          vscode.workspace.fs.delete(uri, { useTrash: false }),
+        ),
+      );
+    }
+  });
+
   test("provides resolved-reference and enum hovers through VS Code's Hover API", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
