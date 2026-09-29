@@ -1040,6 +1040,12 @@ export class WorkflowWorkspace {
     return this.currentSnapshot;
   }
 
+  /** Current immutable checked view for read adapters that share this workspace. */
+  getCheckedRepositorySnapshot(): CheckedRepositorySnapshot {
+    this.assertOpen();
+    return this.checked;
+  }
+
   get activeWatcherCount(): number {
     return this.watchers.size;
   }

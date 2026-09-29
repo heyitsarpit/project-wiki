@@ -7,6 +7,9 @@ The repository-native Plan/Task/Spec workflow commands are documented in the
 [workflow CLI inventory](docs/workflow-cli.md), including each route's
 capabilities, limits, JSON output, and typed stdin protocol.
 
+The persistent local `specd` workspace daemon is documented in the
+[JSON-RPC transport guide](docs/specd-rpc.md).
+
 Commands accept a raw `.spec` file or a Markdown file with exactly one fenced
 `spec` block. Markdown text outside that block is preserved byte-for-byte.
 

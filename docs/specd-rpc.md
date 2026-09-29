@@ -1,0 +1,94 @@
+# `specd` JSON-RPC transport
+
+`specd` keeps one `WorkflowWorkspace` open for a repository and serves it over a
+local IPC endpoint. It uses a Unix-domain socket on macOS/Linux and a Windows
+named pipe on Windows. It does not use stdio, TCP, SQLite, or worker threads.
+
+Build the repository, then start the standalone daemon:
+
+```sh
+nub run build
+node dist/specd-main.js /path/to/repository
+```
+
+The process prints one JSON `ready` record with its endpoint after indexing. The
+daemon watches repository files and also accepts explicit client notifications.
+The TypeScript API is `SpecdClient.connect(root)` from `src/specd-client.ts`.
+Pass `--no-watch` before the root when an embedding client owns file notifications.
+
+## Framing and negotiation
+
+Each JSON-RPC 2.0 message is one UTF-8 JSON object or batch array terminated by LF. CRLF is
+accepted. Frames may arrive split across socket reads or several frames may
+share one read. The 16 MiB frame cap includes the LF terminator; CRLF counts
+both bytes. An oversized frame closes the connection. An unterminated final
+frame is a parse error. Responses echo the
+request `id`, including explicit `null`; a request with no `id` is a
+notification and receives no response.
+
+Batch arrays are processed in order and return one response array containing
+only requests that had an `id`. Invalid elements receive an `-32600` response
+with `id: null`. An empty batch receives one `-32600` response object, and a
+batch containing only notifications produces no response frame. Batches are
+limited to 1024 elements. To keep per-request oversized-result fallbacks within
+the frame cap, the sum of JSON-serialized response IDs is limited to the frame
+size minus 256 bytes per batch element; an over-budget batch receives one
+`-32600` response with a null ID.
+
+For a single request, a JSON-serialized ID may use at most 16 MiB minus 256
+bytes. A larger ID is rejected before method dispatch with one `-32600`
+response whose ID is null. This reserve keeps bounded error responses within
+the frame cap; oversized method errors or results are replaced with a concise
+`-32603` response that echoes an ID within the limit. Finite numeric IDs are
+measured after JSON serialization, so their compact wire form remains small.
+
+Every request carries the `protocolVersion` extension with value `1`. Each
+connection first calls `initialize` with `{ "protocolVersion": 1 }`. The server
+rejects a missing or unsupported version with JSON-RPC error `-32002`. Successful
+responses include the negotiated protocol version and a `workspaceVersion`
+extension; `result` is `{ "workspaceVersion": n, "data": ... }`. The client
+exposes the most recently received workspace version as
+`SpecdClient.workspaceVersion`.
+
+## Methods
+
+| Method       | Parameters                                                      | Result                                                                                                                                 |
+| ------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`      | none                                                            | The workspace check result and diagnostics.                                                                                            |
+| `references` | optional `sourcePath`, `target`                                 | Matching references from the current workspace snapshot.                                                                               |
+| `graph`      | none                                                            | The current workflow nodes and edges.                                                                                                  |
+| `definition` | `{ "path": "...", "position": { "line": 0, "character": 0 } }`  | The declaration range resolved at a zero-based UTF-16 cursor position, or `null` when no definition resolves.                          |
+| `status`     | `{ "target": "@task.Epic.T1" }` or `{ "target": "@epic.Epic" }` | Tagged task readiness/status or Epic status/progress from the same checked snapshot.                                                   |
+| `health`     | none                                                            | Daemon readiness, process ID, workspace counts/version, and process memory. This is operational health, separate from domain `status`. |
+| `shutdown`   | none                                                            | Acknowledges shutdown, drains active requests up to the configured deadline, then closes the daemon.                                   |
+
+Clients may send the notifications `files/created`, `files/changed`, and
+`files/deleted`, each with `{ "paths": ["root/relative.posix.path"] }`. Paths
+are root-relative POSIX paths; the daemon rereads them from disk. Notifications
+and subsequent requests are serialized per connection, so a later read observes
+earlier file notifications. The client API has matching
+`notifyFilesCreated`, `notifyFilesChanged`, and `notifyFilesDeleted` methods.
+
+Standard JSON-RPC errors are used for parse errors (`-32700`), invalid requests
+(`-32600`), unknown methods (`-32601`), invalid parameters (`-32602`), and
+internal failures (`-32603`). Daemon-specific errors use `-32000` for lifecycle
+state, `-32001` for an already-owned endpoint, `-32002` for protocol version
+mismatch, and `-32004` for an unresolved status target.
+
+## Endpoint ownership and platform notes
+
+The endpoint key hashes the canonical `realpath` of the repository, so symlink
+aliases share one daemon. Unix sockets live in a private mode-0700 per-user
+directory under the system temporary directory, with a conservative 103-byte
+path limit. A persistent per-root `flock` file is held for the daemon lifetime.
+Only while holding that lock may startup probe and remove a stale socket, and it
+removes only a same-user socket whose inode remains unchanged across the probe.
+Shutdown likewise removes only the socket inode created by that server.
+
+Windows uses flat, root-hashed named-pipe paths for both the RPC endpoint and a
+separate lifetime startup reservation. The reservation prevents two daemon
+starts for the same root from racing; pipe names provide endpoint uniqueness,
+not an authentication guarantee, and this slice does not claim a Windows ACL
+policy. The test suite is written to use named pipes on Windows, but this
+implementation was executed on macOS only. Windows pipe behavior and ACL policy
+still need verification on a Windows runtime.
