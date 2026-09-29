@@ -33,8 +33,9 @@ Commit rows show commit time; benchmark rows show run start when recorded, other
 
 | Date       | Local time (IST) | Work                         | Status                                                                                                    | Speedup |
 | ---------- | ---------------: | ---------------------------- | --------------------------------------------------------------------------------------------------------- | ------: |
-| 2026-09-29 |            17:16 | CLI matrix coverage          | 215 cases defined; 14 task-details routes need fixture setup and parity validation; no timing run yet     | pending |
-| 2026-09-29 |            17:16 | Proposed snapshot reuse      | TDD implementation active; retain candidate graph, index, and drift checks                               | pending |
+| 2026-09-29 |            17:29 | CLI matrix coverage          | 215/215 validate; adding human-output variants and finishing exact-output parity/review; timing held       | pending |
+| 2026-09-29 |            17:29 | Proposed snapshot reuse      | Build passes; focused batch 105/112; baseline check on seven failures before timing                        | pending |
+| 2026-09-29 |            17:29 | Prior-slice integration audit | Checking main-tree patch equivalence and evidence; read-only, no duplicate cherry-picks                    | pending |
 
 ## Measurement controls
 
