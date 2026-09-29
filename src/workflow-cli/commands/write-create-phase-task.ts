@@ -566,7 +566,11 @@ function createFlags(kind: Kind) {
     ),
     phase: Flag.string("phase").pipe(
       Flag.withMetavar("PHASE_ID"),
-      Flag.withDescription("Existing phase that owns the new task."),
+      Flag.withDescription(
+        kind === "task"
+          ? "Existing phase that owns the new task."
+          : "Task-only; existing phase that owns the new task.",
+      ),
       Flag.atMost(1),
       Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
@@ -579,14 +583,22 @@ function createFlags(kind: Kind) {
     set: Flag.atLeast(
       Flag.string("set").pipe(
         Flag.withMetavar("FIELD=VALUE"),
-        Flag.withDescription(`Set a ${kind} field.`),
+        Flag.withDescription(
+          kind === "phase"
+            ? "Set the phase title."
+            : "Set task title, status, priority, references, or metadata.",
+        ),
       ),
       0,
     ),
     file: Flag.atLeast(
       Flag.string("file").pipe(
         Flag.withMetavar("FIELD=PATH|-"),
-        Flag.withDescription("Read task text from a file or stdin."),
+        Flag.withDescription(
+          kind === "phase"
+            ? "Task-only; read task description or acceptance text from a file or stdin."
+            : "Read task description or acceptance text from a file or stdin.",
+        ),
       ),
       0,
     ),
