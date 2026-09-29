@@ -34,7 +34,8 @@
     "routeOrder": "sequential round-robin; no concurrent samples",
     "timing": "fresh Node process, spawn through exit; disposable write-fixture copy excluded",
     "writeFixtureRoot": "/tmp/workflow-cli-bench-target-write-checked-snapshot-cold-63bc1a5",
-    "comparison": "Sequential paired run against the same fixture, compiled checkout, and routes; two warmups and twenty measured samples per route."
+    "comparison": "Sequential paired run against the same fixture, compiled checkout, and routes; two warmups and twenty measured samples per route.",
+    "statisticsDefinition": "medianMs is the arithmetic median (mean of the middle pair for even n); p95Ms uses the nearest-rank percentile."
   },
   "fixture": {
     "files": 69,
@@ -58,7 +59,7 @@
       "statistics": {
         "n": 20,
         "minMs": 278.955,
-        "medianMs": 285.879,
+        "medianMs": 286.174,
         "p95Ms": 304.206,
         "maxMs": 304.436
       },
@@ -92,7 +93,7 @@
       "statistics": {
         "n": 20,
         "minMs": 242.664,
-        "medianMs": 251.626,
+        "medianMs": 252.0015,
         "p95Ms": 282.956,
         "maxMs": 319.75
       },
@@ -125,7 +126,7 @@
       "statistics": {
         "n": 20,
         "minMs": 664.341,
-        "medianMs": 676.723,
+        "medianMs": 678.9025,
         "p95Ms": 736.48,
         "maxMs": 740.339
       },
@@ -159,7 +160,7 @@
       "statistics": {
         "n": 20,
         "minMs": 423.508,
-        "medianMs": 438.495,
+        "medianMs": 438.741,
         "p95Ms": 470.619,
         "maxMs": 482.765
       },
