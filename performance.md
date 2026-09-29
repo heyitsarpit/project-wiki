@@ -1,9 +1,10 @@
 # CLI performance
 
-Commit rows show commit time; benchmark rows show run start when recorded, otherwise the JSON capture time; active rows show latest status. All times are IST. Speedup is baseline time ÷ current time; baseline rows are `1.00x`.
+Commit rows show commit time; benchmark rows show run start when recorded, otherwise the JSON capture time; audit-only rows show audit time; active rows show latest status. All times are IST. Speedup is baseline time ÷ current time; baseline rows are `1.00x`.
 
 | Date       | Local time (IST) | Commit / run          | Slice                                   | Measurement                                                                                      |                Speedup | Limit                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ---------------: | --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-09-29 |         18:45:51 | `6e18569` (audit at 18:45:51 IST) | CLI action matrix, 310-case validation  | Timing unmeasured; no paired pre-/post-snapshot medians or samples recovered                     |                   n/a  | 310/310 cases were validated and independently reviewed. Exact timed revisions and sampling evidence are absent; no speedup is claimed. [closeout status](benchmarks/cli/workflow-cli-action-matrix-closeout-2026-09-29.md) |
 | 2026-09-29 |         17:35:30 | `5c6f501` / `d960d21` | Reuse checked discovery for proposed writes | Targeted write 438.741 → 343.221 ms; full write 678.903 → 622.870 ms                              | 1.278x / 1.090x        | 69-file fixture, 20 samples/route, arithmetic median, nearest-rank p95, exact output parity; supports 21.8% targeted and 8.3% full-write reduction, not 10×. [report and raw data](benchmarks/cli/workflow-proposed-snapshot-reuse-2026-09-29.md) |
 | 2026-09-29 |         16:56:46 | `4ec9b1f` / `5739510` | Reuse checked diagnostics on targeted format writes | Targeted Spec write 448.580 → 392.2565 ms; controls: checks +1.20%/+1.36%, full write -0.16% | 1.144x targeted write | 69-file fixture, 20 samples/route, exact output parity. JSON capture time; baseline binary provenance not independently verified. [report and raw data](benchmarks/cli/workflow-targeted-write-preflight-reuse-2026-09-29.md) |
 | 2026-09-29 |         16:33:00 | `6199851` / `5f1cf1d` | Full and targeted formatter CPU profiles | Profiled median real/user: full 0.74/0.78 s; targeted 0.47/0.62 s; `discoverRepository` inclusive 21.2%/34.6% | n/a (profile only) | CLI SHA byte-matched a later build at `6199851`; six `--cpu-prof` runs on the fixed 69-file fixture; profiler overhead included, not unprofiled latency. [profile report and raw data](benchmarks/cli/workflow-format-write-profile-2026-09-29.md) |
@@ -29,12 +30,6 @@ Commit rows show commit time; benchmark rows show run start when recorded, other
 | 2026-09-29 |         13:38:39 | `28c6ebe` | Format check / targeted check        | 1,114.0 / 1,082.1 ms |   1.00x |
 | 2026-09-29 |         13:38:39 | `28c6ebe` | Format write / targeted write        | 3,111.6 / 2,856.1 ms |   1.00x |
 | 2026-09-29 |         13:38:39 | `28c6ebe` | Link add; data import write          | 2,033.1 / 2,010.1 ms |   1.00x |
-
-## In progress
-
-| Date       | Local time (IST) | Work                | Status                                                                                         | Speedup |
-| ---------- | ---------------: | ------------------- | ---------------------------------------------------------------------------------------------- | ------: |
-| 2026-09-29 |            18:00 | CLI action matrix   | 310/310 cases validated and independently reviewed; paired pre-/post-snapshot timing running  | pending |
 
 ## Measurement controls
 
