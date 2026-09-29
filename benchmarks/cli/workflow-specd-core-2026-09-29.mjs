@@ -28,6 +28,7 @@ const candidateCodeFiles = [
   "src/workflow-workspace-validation.ts",
   "src/workflow-workspace.ts",
   "src/test/workflow-workspace.test.ts",
+  "src/test/workspace-delta-map.test.ts",
   "benchmarks/cli/workflow-specd-core-2026-09-29.mjs",
 ];
 
@@ -474,6 +475,7 @@ ${details}
 - The baseline is the current full one-shot checker on the same fixture and runtime, not a matched pre-optimization 28c6ebe daemon route; these measurements do not establish cumulative 10× speedup.
 - Workspace update timing excludes lazy full snapshot materialization; that cost is measured separately. A consumer that requests a full flattened snapshot after every event pays that additional cost.
 - Workspace and validation indexes use copy-on-write map/set deltas, avoiding whole-index clones on each update. They materialize after 32 update generations; the 65-update route crosses two compaction boundaries and reports p50/p95 per update plus compaction counts. Sorted public \`RepositoryDiscovery\` arrays are still merged/materialized on update; parsing and semantic validation are limited to changed files and affected dependents.
+- Each changed candidate is overlaid into the source snapshot by copying all captured \`contents\` entries and mapping all captured \`files\`; deletes similarly copy the map and filter the file list. This is O(N) source-snapshot work per changed path and is included in the measured update latencies; the 100-file route pays it for each changed path.
 - Restart measurement is same-process close/reopen and re-index, not process startup or socket reconnect.
 - Memory values are retained deltas over a fresh Node child baseline after forced GC, not total machine or daemon memory under editor load.
 
@@ -483,7 +485,7 @@ At the measured source commit above, run \`nub run build\` followed by \`node be
 
 ## Verification
 
-- At this measured source commit, \`nub run build\` and \`node --test dist/test/workflow-workspace.test.js\` passed; the workspace suite covers 17 cases, including final full-check parity after the 65-update compaction workload.
+- At this measured source commit, \`nub run build\` and \`node --test dist/test/workflow-workspace.test.js dist/test/workspace-delta-map.test.js\` passed all 20 tests, including empty-spec identity parity, delete/reinsert iteration order, and final full-check parity after the 65-update compaction workload.
 - \`node --check benchmarks/cli/workflow-specd-core-2026-09-29.mjs\`, focused formatting checks, and \`git diff --check\` passed. \`nub run lint\` exited 0 with no warnings in changed code; remaining warnings were in unchanged CLI, benchmark, and VS Code files.
 - The full \`nub run test\` suite was not rerun after repair. A previous broad attempt was stopped after eight minutes while CPU-bound in \`workflow-artifacts.test.js\`, without a final total. Its two earlier failures were separately reproduced read-only on baseline \`3db36635ac93c226af76ce7c281ef7f22735ccf8\`: \`node --test --test-name-pattern='preflight rejects an existing local reference with the wrong source scope' dist/test/spec-reference-migration.test.js\` (expected \`false\`, got \`true\`) and \`node --test --test-name-pattern='Spec serialized keys reject uppercase and hyphenated aliases' dist/test/validator.test.js\` (\`blocked-by\` was accepted).
 `;

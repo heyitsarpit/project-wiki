@@ -338,7 +338,7 @@ function identityEntriesForPath(
   const plan = source?.plan?.model;
   if (plan) add("plan", plan.id, plan.line);
   const spec = source?.spec?.model;
-  if (spec) {
+  if (spec?.name) {
     const headerLine =
       spec.roots.find(({ content }) => /^spec\s+/.test(content.trim()))?.line ??
       1;

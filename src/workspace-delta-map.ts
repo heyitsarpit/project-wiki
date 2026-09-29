@@ -23,6 +23,7 @@ export class WorkspaceDeltaMap<K, V>
   implements MutableWorkspaceDeltaMap<K, V>, WorkspaceDeltaCompaction
 {
   private readonly changes = new Map<K, DeltaMapValue<V>>();
+  private readonly reinserted = new Set<K>();
   private readonly depth: number;
   private readonly parent: ReadonlyMap<K, V>;
   readonly didCompact: boolean;
@@ -61,6 +62,10 @@ export class WorkspaceDeltaMap<K, V>
   }
 
   set(key: K, value: V): this {
+    if (this.changes.get(key) === deletedValue) {
+      this.changes.delete(key);
+      this.reinserted.add(key);
+    }
     this.changes.set(key, value);
     return this;
   }
@@ -100,7 +105,10 @@ export class WorkspaceDeltaMap<K, V>
     for (const layer of layers) {
       for (const [key, value] of layer.changes) {
         if (value === deletedValue) result.delete(key);
-        else result.set(key, value);
+        else {
+          if (layer.reinserted.has(key)) result.delete(key);
+          result.set(key, value);
+        }
       }
     }
     return result;
@@ -121,6 +129,7 @@ export class WorkspaceDeltaSet<T>
   implements MutableWorkspaceDeltaSet<T>, WorkspaceDeltaCompaction
 {
   private readonly changes = new Map<T, DeltaSetValue>();
+  private readonly reinserted = new Set<T>();
   private readonly depth: number;
   private readonly parent: ReadonlySet<T>;
   readonly didCompact: boolean;
@@ -152,6 +161,10 @@ export class WorkspaceDeltaSet<T>
   }
 
   add(value: T): this {
+    if (this.changes.get(value) === deletedValue) {
+      this.changes.delete(value);
+      this.reinserted.add(value);
+    }
     this.changes.set(value, true);
     return this;
   }
@@ -191,7 +204,10 @@ export class WorkspaceDeltaSet<T>
     for (const layer of layers) {
       for (const [value, present] of layer.changes) {
         if (present === deletedValue) result.delete(value);
-        else result.add(value);
+        else {
+          if (layer.reinserted.has(value)) result.delete(value);
+          result.add(value);
+        }
       }
     }
     return result;

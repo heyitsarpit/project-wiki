@@ -197,6 +197,37 @@ test("workspace recomputes duplicate identity groups without changing checker di
   );
 });
 
+test("incremental identity validation skips empty parsed spec IDs", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const firstPath = "specs/Empty.spec";
+  const emptyIdentitySpec = "status proposed\nbasis inferred\nlocation tests\n";
+  await writeFile(join(root, firstPath), emptyIdentitySpec);
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  assert.ok(
+    !workspace.snapshot.diagnostics.some(
+      ({ code }) => code === "DUPLICATE_SPEC_ID",
+    ),
+  );
+
+  const secondPath = "specs/AlsoEmpty.spec";
+  await writeFile(join(root, secondPath), emptyIdentitySpec);
+  const update = await workspace.updateFiles([secondPath]);
+  assert.ok(update);
+  const fullCheck = await checkRepositoryWithDiscovery(root);
+
+  assert.deepEqual(
+    workspace.snapshot.diagnostics,
+    fullCheck.result.diagnostics,
+  );
+  assert.ok(
+    !workspace.snapshot.diagnostics.some(
+      ({ code }) => code === "DUPLICATE_SPEC_ID",
+    ),
+  );
+});
+
 test("workspace rechecks only a changed task graph component and matches full cycle diagnostics", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
