@@ -3421,6 +3421,37 @@ const CLI_USAGE =
   "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
   "Families: check, write, query, repair, data\n";
 
+function assertEffectHelpDoc(
+  output: string,
+  command: "workflow" | "workflow check",
+): void {
+  assert.match(output, /^DESCRIPTION\n/);
+  assert.match(output, /\nUSAGE\n/);
+  assert.match(output, /\nGLOBAL FLAGS\n/);
+  assert.match(output, /--help, -h/);
+  assert.match(output, /--version, -v/);
+  assert.match(output, /--completions <bash\|zsh\|fish\|sh>/);
+  if (command === "workflow") {
+    assert.match(output, /Inspect and manage workflow repositories\./);
+    assert.match(output, /workflow <subcommand> \[flags\]/);
+    assert.match(output, /\nFLAGS\n/);
+    assert.match(output, /--json\s+Emit command results as JSON\./);
+    assert.match(output, /--root DIR\s+Use this repository root/);
+    assert.match(output, /\nSUBCOMMANDS\n/);
+    for (const subcommand of ["check", "write", "query", "repair", "data"]) {
+      assert.match(output, new RegExp(`\\n  ${subcommand}\\s`));
+    }
+  } else {
+    assert.match(
+      output,
+      /Validate repository artifacts and graph consistency\./,
+    );
+    assert.match(output, /workflow check \[flags\] \[<path>\]/);
+    assert.match(output, /\nARGUMENTS\n/);
+    assert.match(output, /\nFLAGS\n/);
+  }
+}
+
 export async function sameCanonicalPathIdentity(
   leftPath: string,
   rightPath: string,
@@ -3464,19 +3495,43 @@ async function assertCliScenarioResult(
       true,
       "diagnostic root and invalid root identify the same canonical path",
     );
-  } else {
+  } else if (
+    scenario.mode === 2 ||
+    scenario.mode === 3 ||
+    scenario.mode === 6
+  ) {
     assert.equal(result.stdout, "");
     const diagnostic =
       scenario.mode === 2
-        ? "--root requires a directory path.\n"
+        ? "--root requires a directory path."
         : scenario.mode === 3
-          ? "--root may be specified once.\n"
-          : scenario.mode === 6
-            ? "--json may be specified once.\n"
-            : scenario.mode === 7
-              ? "Usage: workflow check [path] [--json] [--root <dir>]\n"
-              : "";
-    assert.equal(result.stderr, `${diagnostic}${CLI_USAGE}`);
+          ? "--root may be specified once."
+          : "--json may be specified once.";
+    const errorPrefix = `\nERROR\n  ${diagnostic}\n`;
+    assert.ok(result.stderr.startsWith(errorPrefix));
+    assertEffectHelpDoc(
+      result.stderr.slice(errorPrefix.length),
+      "workflow check",
+    );
+    assert.ok(result.stderr.endsWith("\n"));
+  } else if (scenario.mode === 4) {
+    assert.equal(result.stdout, "");
+    const errorPrefix =
+      '\nERROR\n  Unknown subcommand "unknown-family" for "workflow"\n';
+    assert.ok(result.stderr.startsWith(errorPrefix));
+    assertEffectHelpDoc(result.stderr.slice(errorPrefix.length), "workflow");
+    assert.ok(result.stderr.endsWith("\n"));
+  } else if (scenario.mode === 5) {
+    assert.equal(result.stderr, "");
+    assertEffectHelpDoc(result.stdout, "workflow");
+  } else {
+    assert.equal(result.stdout, "");
+    assert.ok(
+      result.stderr.startsWith(
+        "Usage: workflow check [path] [--json] [--root <dir>]\n",
+      ),
+    );
+    assert.ok(result.stderr.endsWith(CLI_USAGE));
   }
 }
 
@@ -3500,6 +3555,13 @@ async function cliScenarioStillFails(
   ) {
     return false;
   }
+  const expectedExitCode =
+    scenario.mode === 0 || scenario.mode === 5
+      ? 0
+      : scenario.mode === 1
+        ? 1
+        : 2;
+  if (scenario.expectedExitCode !== expectedExitCode) return false;
   const normalizedRootAlias = scenario.rootAlias.replaceAll(
     "$ROOT/repo space Ω",
     root,
@@ -3616,7 +3678,7 @@ async function cliArgvPathCase(context: FuzzCaseContext): Promise<void> {
       .map((argument) => argument.replaceAll(invalidRoot, "$INVALID_ROOT")),
     rootAlias: rootAlias.replaceAll(root, "$ROOT/repo space Ω"),
     invalidRoot: "$INVALID_ROOT",
-    expectedExitCode: mode === 0 ? 0 : mode === 1 ? 1 : 2,
+    expectedExitCode: mode === 0 || mode === 5 ? 0 : mode === 1 ? 1 : 2,
   };
   context.captureInput(scenario, (candidate) =>
     cliScenarioStillFails(candidate, root, invalidRoot),

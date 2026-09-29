@@ -13,14 +13,18 @@ node dist/workflow-cli.js --version
 
 The root families are `check`, `write`, `query`, `repair`, and `data`. Commands
 use the current directory as the repository root unless a route accepts
-`--root <dir>`. App-defined shared controls include `--help`/`-h`,
-`--version`/`-v`, and `--json`; each may be supplied at most once. Effect's built-in
-`--completions <bash|zsh|fish>` prints a shell completion script. Repository
-routes also accept `--root <dir>` at most once. Root help lists the families;
-use the route forms below for subcommand syntax. The package-installed
+`--root <dir>`. Human `--help`/`-h` and `--version`/`-v` use Effect's built-in
+global actions. Help is rendered from command metadata and examples through
+Effect's [`HelpDoc`](https://effect.website/docs/v4/api/effect/cli/HelpDoc);
+`workflow <command> --help` shows each route's details. `--json` is the
+application-defined shared output flag, and JSON `--json --help` keeps the
+structured help response. Effect's built-in `--completions <bash|zsh|fish|sh>`
+prints a shell completion script; `sh` is an alias for Bash output. Repository
+routes also accept `--root <dir>` at most once. The package-installed
 `workflow` executable is the entry point. A plain repository build emits
 `dist/workflow-cli.js`; `nub run prepack` is the
 package path that assembles the declared `workflow` bin before publishing.
+Running `workflow` with no arguments displays the top-level help.
 
 For most commands, `--json` selects JSON result output. `data export` without
 `--output` is an exception: it prints the raw JSON data envelope to stdout even
@@ -32,7 +36,8 @@ generally exit 1, and a successful read or write exits 0.
 After installing the package so `workflow` is on `PATH`, generate a static
 completion script on stdout from the command tree's declared subcommands, flags,
 aliases, arguments, and choices. The script does not inspect workflow repository
-data.
+data. Effect's [`GlobalFlag`](https://effect.website/docs/v4/api/effect/cli/GlobalFlag)
+provides the built-in command-line switch.
 Effect documents the built-in [`--completions` global flag](https://effect.website/docs/v4/api/effect/cli/GlobalFlag)
 and its [completion script generator](https://effect.website/docs/v4/api/effect/cli/Completions).
 

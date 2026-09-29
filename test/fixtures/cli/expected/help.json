@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\nFamilies: check, write, query, repair, data\n",
+  "stdout": "DESCRIPTION\n  Inspect and manage workflow repositories.\n\nUSAGE\n  workflow <subcommand> [flags]\n\nFLAGS\n  --json        Emit command results as JSON.\n  --root DIR    Use this repository root instead of the current directory.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nSUBCOMMANDS\n  check     Validate repository artifacts and graph consistency.\n  write     Create, edit, and link workflow artifacts.\n  query     Query workflow artifacts and relationships.\n  repair    Repair derived workflow repository files.\n  data      Import and export portable workflow data.\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

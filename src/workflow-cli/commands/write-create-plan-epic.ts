@@ -94,6 +94,32 @@ function parseFieldEntries(
   return { values: entries, errors };
 }
 
+function stringFlag(
+  name: string,
+  metavar: string,
+  description: string,
+  required: boolean,
+): Flag.Flag<Option.Option<string>> {
+  const base = Flag.string(name).pipe(
+    Flag.withMetavar(metavar),
+    Flag.withDescription(description),
+  );
+  if (required) {
+    return Flag.between<string>(
+      1,
+      1,
+    )(base).pipe(
+      Flag.map((items): Option.Option<string> => Option.some(items[0]!)),
+    );
+  }
+  return Flag.between<string>(
+    0,
+    1,
+  )(base).pipe(
+    Flag.map((items): Option.Option<string> => Option.fromNullishOr(items[0])),
+  );
+}
+
 function usage(kind: Kind): string {
   return kind === "plan" ? planUsage : epicUsage;
 }
@@ -486,29 +512,36 @@ function writeOptions(
   kind: Kind,
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
   const fields = {
-    id: Flag.string("id").pipe(
-      Flag.withMetavar("ID"),
-      Flag.withDescription(`Stable identifier for the new ${kind}.`),
-      Flag.atMost(1),
-      Flag.map((values) => Option.fromNullishOr(values[0])),
+    id: stringFlag(
+      "id",
+      "ID",
+      `Required stable identifier for the new ${kind}.`,
+      !jsonHelp,
     ),
     set: Flag.atLeast(
       Flag.string("set").pipe(
         Flag.withMetavar("FIELD=VALUE"),
-        Flag.withDescription(`Set a ${kind} header field.`),
+        Flag.withDescription(
+          kind === "plan"
+            ? "Set plan fields; title is required."
+            : "Set Epic fields; title and status are required.",
+        ),
       ),
-      0,
+      jsonHelp ? 0 : 1,
     ),
     file: Flag.atLeast(
       Flag.string("file").pipe(
         Flag.withMetavar("FIELD=PATH|-"),
         Flag.withDescription(
-          `Read a multiline ${kind} field from a file or stdin.`,
+          kind === "plan"
+            ? "Read the required plan goal from a file or stdin."
+            : "Read an optional Epic description from a file or stdin.",
         ),
       ),
-      0,
+      !jsonHelp && kind === "plan" ? 1 : 0,
     ),
   };
   return Command.make(kind, fields, (input) =>
@@ -730,21 +763,24 @@ function handleCreate(
 export function makeCreatePlanCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
-  return writeOptions("plan", state, applicationService);
+  return writeOptions("plan", state, applicationService, jsonHelp);
 }
 
 export function makeCreateEpicCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
-  return writeOptions("epic", state, applicationService);
+  return writeOptions("epic", state, applicationService, jsonHelp);
 }
 
 export function makeCreatePlanEpicCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
   additionalSubcommands: readonly CliCommand.Any[] = [],
+  jsonHelp = false,
 ) {
   return Command.make("create", {}, () =>
     Effect.gen(function* () {
@@ -786,8 +822,8 @@ export function makeCreatePlanEpicCommand(
       },
     ]),
     Command.withSubcommands([
-      makeCreatePlanCommand(state, applicationService),
-      makeCreateEpicCommand(state, applicationService),
+      makeCreatePlanCommand(state, applicationService, jsonHelp),
+      makeCreateEpicCommand(state, applicationService, jsonHelp),
       ...additionalSubcommands,
     ]),
   );

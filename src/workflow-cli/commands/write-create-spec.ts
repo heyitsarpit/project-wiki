@@ -79,6 +79,32 @@ function parseFields(
   return { values: fields, errors };
 }
 
+function stringFlag(
+  name: string,
+  metavar: string,
+  description: string,
+  required: boolean,
+): Flag.Flag<Option.Option<string>> {
+  const base = Flag.string(name).pipe(
+    Flag.withMetavar(metavar),
+    Flag.withDescription(description),
+  );
+  if (required) {
+    return Flag.between<string>(
+      1,
+      1,
+    )(base).pipe(
+      Flag.map((items): Option.Option<string> => Option.some(items[0]!)),
+    );
+  }
+  return Flag.between<string>(
+    0,
+    1,
+  )(base).pipe(
+    Flag.map((items): Option.Option<string> => Option.fromNullishOr(items[0])),
+  );
+}
+
 function failUsage(state: CliExecutionState, message: string): void {
   state.exitCode = usageError(message, `${usage}\n`);
 }
@@ -417,34 +443,37 @@ export async function createSpec(
 export function makeCreateSpecCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
   return Command.make(
     "spec",
     {
-      id: Flag.string("id").pipe(
-        Flag.withMetavar("ID"),
-        Flag.withDescription("Stable identifier for the new specification."),
-        Flag.atMost(1),
-        Flag.map((values) => Option.fromNullishOr(values[0])),
+      id: stringFlag(
+        "id",
+        "ID",
+        "Required stable identifier for the new specification.",
+        !jsonHelp,
       ),
-      path: Flag.string("path").pipe(
-        Flag.withMetavar("PATH"),
-        Flag.withDescription("Repository-relative path ending in .spec."),
-        Flag.atMost(1),
-        Flag.map((values) => Option.fromNullishOr(values[0])),
+      path: stringFlag(
+        "path",
+        "PATH",
+        "Required repository-relative path ending in .spec.",
+        !jsonHelp,
       ),
       set: Flag.atLeast(
         Flag.string("set").pipe(
           Flag.withMetavar("FIELD=VALUE"),
-          Flag.withDescription("Set a specification header field."),
+          Flag.withDescription(
+            "Set specification fields; status, basis, and location are required.",
+          ),
         ),
-        0,
+        jsonHelp ? 0 : 1,
       ),
       file: Flag.atLeast(
         Flag.string("file").pipe(
           Flag.withMetavar("body=PATH|-"),
           Flag.withDescription(
-            "Read the specification body from a file or stdin.",
+            "Read an optional specification body from a file or stdin.",
           ),
         ),
         0,

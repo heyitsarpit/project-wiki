@@ -556,27 +556,61 @@ export async function createTask(
   );
 }
 
-function createFlags(kind: Kind) {
-  return {
-    epic: Flag.string("epic").pipe(
-      Flag.withMetavar("EPIC_ID"),
-      Flag.withDescription("Epic that owns the phase or task."),
-      Flag.atMost(1),
-      Flag.map((values) => Option.fromNullishOr(values[0])),
-    ),
-    phase: Flag.string("phase").pipe(
-      Flag.withMetavar("PHASE_ID"),
+function stringFlag(
+  name: string,
+  metavar: string,
+  description: string,
+  required: boolean,
+): Flag.Flag<Option.Option<string>> {
+  const base = Flag.string(name).pipe(
+    Flag.withMetavar(metavar),
+    Flag.withDescription(description),
+  );
+  if (required) {
+    return Flag.between<string>(
+      1,
+      1,
+    )(base).pipe(
+      Flag.map((items): Option.Option<string> => Option.some(items[0]!)),
+    );
+  }
+  return Flag.between<string>(
+    0,
+    1,
+  )(base).pipe(
+    Flag.map((items): Option.Option<string> => Option.fromNullishOr(items[0])),
+  );
+}
+
+function createFlags(kind: Kind, jsonHelp: boolean) {
+  const phase = stringFlag(
+    "phase",
+    "PHASE_ID",
+    "Required existing phase that owns the new task.",
+    kind === "task" && !jsonHelp,
+  );
+  const file = Flag.atLeast(
+    Flag.string("file").pipe(
+      Flag.withMetavar("FIELD=PATH|-"),
       Flag.withDescription(
-        kind === "task"
-          ? "Existing phase that owns the new task."
-          : "Task-only; existing phase that owns the new task.",
+        "Read optional task description or acceptance text from a file or stdin.",
       ),
-      Flag.atMost(1),
-      Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
+    0,
+  );
+  return {
+    epic: stringFlag(
+      "epic",
+      "EPIC_ID",
+      `Required Epic that owns the new ${kind}.`,
+      !jsonHelp,
+    ),
+    phase: kind === "phase" ? Flag.withHidden(phase) : phase,
     id: Flag.string("id").pipe(
       Flag.withMetavar("ID"),
-      Flag.withDescription(`Optional requested ${kind} identifier.`),
+      Flag.withDescription(
+        `Optional requested ${kind} identifier; generated automatically if omitted.`,
+      ),
       Flag.atMost(1),
       Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
@@ -585,23 +619,13 @@ function createFlags(kind: Kind) {
         Flag.withMetavar("FIELD=VALUE"),
         Flag.withDescription(
           kind === "phase"
-            ? "Set the phase title."
-            : "Set task title, status, priority, references, or metadata.",
+            ? "Set phase fields; title is required."
+            : "Set task fields; title, status, and priority are required.",
         ),
       ),
-      0,
+      jsonHelp ? 0 : 1,
     ),
-    file: Flag.atLeast(
-      Flag.string("file").pipe(
-        Flag.withMetavar("FIELD=PATH|-"),
-        Flag.withDescription(
-          kind === "phase"
-            ? "Task-only; read task description or acceptance text from a file or stdin."
-            : "Read task description or acceptance text from a file or stdin.",
-        ),
-      ),
-      0,
-    ),
+    file: kind === "phase" ? Flag.withHidden(file) : file,
   };
 }
 
@@ -822,8 +846,9 @@ function makeCreateCommand(
   kind: Kind,
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp: boolean,
 ) {
-  return Command.make(kind, createFlags(kind), (input) =>
+  return Command.make(kind, createFlags(kind, jsonHelp), (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
       yield* handleCreate(kind, input, options, state, applicationService);
@@ -857,13 +882,15 @@ function makeCreateCommand(
 export function makeCreatePhaseCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
-  return makeCreateCommand("phase", state, applicationService);
+  return makeCreateCommand("phase", state, applicationService, jsonHelp);
 }
 
 export function makeCreateTaskCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
-  return makeCreateCommand("task", state, applicationService);
+  return makeCreateCommand("task", state, applicationService, jsonHelp);
 }

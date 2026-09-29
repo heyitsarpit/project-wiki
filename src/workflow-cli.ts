@@ -12,12 +12,7 @@ import {
   Stdio,
   Terminal,
 } from "effect";
-import {
-  CliConfig,
-  CliError,
-  CliOutput,
-  Command,
-} from "effect/unstable/cli";
+import { CliConfig, CliError, CliOutput, Command } from "effect/unstable/cli";
 import { ChildProcessSpawner } from "effect/unstable/process";
 
 import {
@@ -85,8 +80,8 @@ function workflowCommand(
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
       makeCheckCommand(state),
-      makeWriteCommand(state, applicationService),
-      makeQueryCommand(state, applicationService),
+      makeWriteCommand(state, applicationService, jsonHelp),
+      makeQueryCommand(state, applicationService, jsonHelp),
       makeRepairCommand(state, applicationService),
       makeDataCommand(state, applicationService),
     ]),
@@ -146,7 +141,9 @@ function formatWorkflowHelp(
 }
 
 function makeWorkflowCliFormatter(
-  captureHelpDoc: (doc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0]) => void,
+  captureHelpDoc: (
+    doc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0],
+  ) => void,
 ): CliOutput.Formatter {
   return {
     ...defaultCliFormatter,
@@ -247,6 +244,7 @@ export async function runWorkflowCli(
     readonly repairIndexSnapshot?: RepairCommandServices["assertIndexReadSnapshot"];
     readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
     readonly applicationService?: WorkflowApplicationService;
+    readonly stdinHasData?: boolean;
   } = {},
 ): Promise<number> {
   const applicationService =
@@ -274,18 +272,24 @@ export async function runWorkflowCli(
     process.stdout.write(`${encodeWorkflowResult(outcome.response)}\n`);
     return outcome.exitCode;
   }
+  let commandArgs = normalized;
+  if (normalized.length === 0) {
+    // Keep the native no-argument help for interactive invocation, while
+    // preserving the CLI contract that piped input alone does not choose a
+    // command or implicitly enable the JSON protocol.
+    if (options.stdinHasData) return usageError();
+    commandArgs = ["--help"];
+  }
   const state: CliExecutionState = { exitCode: 0 };
   const jsonHelp =
-    normalized.includes("--json") &&
-    normalized.some((arg) => arg === "--help" || arg === "-h");
+    commandArgs.includes("--json") &&
+    commandArgs.some((arg) => arg === "--help" || arg === "-h");
   const command = workflowCommand(state, applicationService, jsonHelp);
-  let helpDoc:
-    | Parameters<CliOutput.Formatter["formatHelpDoc"]>[0]
-    | undefined;
+  let helpDoc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0] | undefined;
   const formatter = makeWorkflowCliFormatter((doc) => {
     helpDoc = doc;
   });
-  const program = runWorkflowCommand(command, normalized).pipe(
+  const program = runWorkflowCommand(command, commandArgs).pipe(
     Effect.match({
       onFailure: (error) => {
         state.exitCode = renderCliFailure(error, formatter, helpDoc);
@@ -295,7 +299,7 @@ export async function runWorkflowCli(
     Effect.provide(CliConfig.layer({ builtIns: workflowBuiltIns(!jsonHelp) })),
     Effect.provide(CliOutput.layer(formatter)),
     Effect.provide(cliRuntimeServices),
-    Effect.provideService(Console.Console, cliConsole(normalized)),
+    Effect.provideService(Console.Console, cliConsole(commandArgs)),
   );
 
   try {
@@ -313,7 +317,14 @@ if (
   process.argv[1] &&
   resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
 ) {
-  runWorkflowCli(process.argv.slice(2))
+  const args = process.argv.slice(2);
+  const normalized = args[0] === "--" ? args.slice(1) : args;
+  const stdinHasData =
+    normalized.length === 0 && !process.stdin.isTTY
+      ? readStandardInput().then((stdin) => stdin.length > 0)
+      : Promise.resolve(false);
+  stdinHasData
+    .then((hasData) => runWorkflowCli(args, { stdinHasData: hasData }))
     .then((exitCode) => {
       process.exitCode = exitCode;
     })

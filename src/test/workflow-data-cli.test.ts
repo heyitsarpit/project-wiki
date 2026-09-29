@@ -293,7 +293,11 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
   ]);
   assert.equal(invalidUsage.status, 2);
   assert.equal(invalidUsage.stdout, "");
-  assert.ok(invalidUsage.stderr.includes("Usage: workflow data import"));
+  assert.match(
+    invalidUsage.stderr,
+    /Unexpected positional argument: "extra-argument"/,
+  );
+  assert.match(invalidUsage.stderr, /USAGE\n  workflow data import/);
 });
 
 test("top-level workflow --json stdin dispatch routes data export and import", async (t) => {

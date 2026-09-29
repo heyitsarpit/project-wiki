@@ -246,6 +246,8 @@ function listHandler(
 
   const kind = Option.getOrUndefined(input.kind);
   if (kind === undefined) {
+    // The legacy JSON-help command tree retains optional positionals so its
+    // application-owned help handler can run without the normal input value.
     return Effect.sync(() => {
       state.exitCode = usageError(queryListUsage.trimEnd(), queryUsage);
     });
@@ -337,6 +339,8 @@ function showHandler(
 
   const reference = Option.getOrUndefined(input.reference);
   if (!reference) {
+    // The legacy JSON-help command tree retains optional positionals so its
+    // application-owned help handler can run without the normal input value.
     return Effect.sync(() => {
       state.exitCode = usageError(queryShowUsage.trimEnd(), queryUsage);
     });
@@ -442,16 +446,27 @@ function queryRootHandler(
 export function makeQueryCommand(
   state: CliExecutionState,
   service: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
+  const listKindArgument = Argument.choice("kind", [
+    "task",
+    "epic",
+  ] as const).pipe(
+    Argument.withMetavar("KIND"),
+    Argument.withDescription("Choose tasks or Epics to list."),
+  );
+  const showReferenceArgument = Argument.string("reference").pipe(
+    Argument.withMetavar("REFERENCE"),
+    Argument.withDescription(
+      "Canonical @task, @epic, or @phase reference to show.",
+    ),
+  );
   const list = Command.make(
     "list",
     {
-      kind: Argument.optional(
-        Argument.choice("kind", ["task", "epic"] as const).pipe(
-          Argument.withMetavar("KIND"),
-          Argument.withDescription("Choose tasks or Epics to list."),
-        ),
-      ),
+      kind: jsonHelp
+        ? Argument.optional(listKindArgument)
+        : listKindArgument.pipe(Argument.map((kind) => Option.some(kind))),
       text: optionalStringFlag("text", "Search IDs, titles, and descriptions."),
       status: optionalStringFlag("status", "Match status exactly."),
       epic: optionalStringFlag("epic", "Limit results to this Epic ID."),
@@ -488,14 +503,11 @@ export function makeQueryCommand(
   const show = Command.make(
     "show",
     {
-      reference: Argument.optional(
-        Argument.string("reference").pipe(
-          Argument.withMetavar("REFERENCE"),
-          Argument.withDescription(
-            "Canonical @task, @epic, or @phase reference to show.",
+      reference: jsonHelp
+        ? Argument.optional(showReferenceArgument)
+        : showReferenceArgument.pipe(
+            Argument.map((reference) => Option.some(reference)),
           ),
-        ),
-      ),
       tree: switchFlag("tree", "Show the task relationship tree."),
       why: switchFlag("why", "Explain why a task is or is not ready."),
     },

@@ -32,13 +32,21 @@ const linkKinds = [
   "spec-trace",
 ] as const;
 
-function optionalLinkTypeFlag() {
-  return Flag.choice("type", linkKinds).pipe(
+function linkTypeFlag(jsonHelp: boolean) {
+  const flag = Flag.choice("type", linkKinds).pipe(
     Flag.withMetavar("TYPE"),
-    Flag.withDescription("Relationship type to add or remove."),
-    Flag.atMost(1),
-    Flag.map((values) => Option.fromNullishOr(values[0])),
+    Flag.withDescription("Required relationship type to add or remove."),
   );
+  return jsonHelp
+    ? flag.pipe(Flag.optional)
+    : flag.pipe(
+        Flag.between(1, 1),
+        Flag.map((values) => values[0]!),
+      );
+}
+
+function optionalInput<A>(value: A | Option.Option<A>): A | undefined {
+  return Option.isOption(value) ? Option.getOrUndefined(value) : value;
 }
 
 function failUsage(state: CliExecutionState, message?: string): void {
@@ -104,9 +112,11 @@ function writeLinkResult(
 function handleLink(
   operation: WorkflowLinkRequest["input"]["operation"],
   input: {
-    readonly source: Option.Option<string>;
-    readonly target: Option.Option<string>;
-    readonly type: Option.Option<WorkflowLinkRequest["input"]["kind"]>;
+    readonly source: string | Option.Option<string>;
+    readonly target: string | Option.Option<string>;
+    readonly type:
+      | WorkflowLinkRequest["input"]["kind"]
+      | Option.Option<WorkflowLinkRequest["input"]["kind"]>;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -130,9 +140,9 @@ function handleLink(
   const root = linkRoot(options, state);
   if (!root) return Effect.void;
 
-  const sourceText = Option.getOrUndefined(input.source);
-  const targetText = Option.getOrUndefined(input.target);
-  const kind = Option.getOrUndefined(input.type);
+  const sourceText = optionalInput(input.source);
+  const targetText = optionalInput(input.target);
+  const kind = optionalInput(input.type);
   if (sourceText === undefined || targetText === undefined) {
     failUsage(state, "A source and target reference are required.");
     return Effect.void;
@@ -206,27 +216,25 @@ function handleLink(
 export function makeWriteLinkCommand(
   state: CliExecutionState,
   service: WorkflowLinkApplicationService,
+  jsonHelp = false,
 ) {
+  const sourceArgument = Argument.string("source").pipe(
+    Argument.withMetavar("SOURCE"),
+    Argument.withDescription("Compact reference for the relationship source."),
+  );
+  const targetArgument = Argument.string("target").pipe(
+    Argument.withMetavar("TARGET"),
+    Argument.withDescription("Compact reference for the relationship target."),
+  );
+  const source = jsonHelp ? Argument.optional(sourceArgument) : sourceArgument;
+  const target = jsonHelp ? Argument.optional(targetArgument) : targetArgument;
+
   const add = Command.make(
     "add",
     {
-      source: Argument.optional(
-        Argument.string("source").pipe(
-          Argument.withMetavar("SOURCE"),
-          Argument.withDescription(
-            "Compact reference for the relationship source.",
-          ),
-        ),
-      ),
-      target: Argument.optional(
-        Argument.string("target").pipe(
-          Argument.withMetavar("TARGET"),
-          Argument.withDescription(
-            "Compact reference for the relationship target.",
-          ),
-        ),
-      ),
-      type: optionalLinkTypeFlag(),
+      source,
+      target,
+      type: linkTypeFlag(jsonHelp),
     },
     (input) =>
       Effect.gen(function* () {
@@ -247,23 +255,9 @@ export function makeWriteLinkCommand(
   const remove = Command.make(
     "remove",
     {
-      source: Argument.optional(
-        Argument.string("source").pipe(
-          Argument.withMetavar("SOURCE"),
-          Argument.withDescription(
-            "Compact reference for the relationship source.",
-          ),
-        ),
-      ),
-      target: Argument.optional(
-        Argument.string("target").pipe(
-          Argument.withMetavar("TARGET"),
-          Argument.withDescription(
-            "Compact reference for the relationship target.",
-          ),
-        ),
-      ),
-      type: optionalLinkTypeFlag(),
+      source,
+      target,
+      type: linkTypeFlag(jsonHelp),
     },
     (input) =>
       Effect.gen(function* () {

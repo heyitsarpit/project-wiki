@@ -23,10 +23,6 @@ const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const fixtureRoot = fileURLToPath(
   new URL("../../test/fixtures/cli/", import.meta.url),
 );
-const helpText =
-  "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
-  "Families: check, write, query, repair, data\n";
-
 type RepairResult =
   | Awaited<ReturnType<typeof cleanupTombstones>>
   | Awaited<ReturnType<typeof migrateSpecReferences>>;
@@ -226,7 +222,8 @@ test("workflow repair format supports two- and four-space indentation in check a
   const context = await createContext(t, "repair-cleanup-repository");
   const help = runCli(context, ["repair", "format", "--help"]);
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /--indent-width <2\|4>/);
+  assert.match(help.stdout, /--indent-width choice/);
+  assert.match(help.stdout, /choices: 2, 4/);
   const planPath = join(context.root, "workflow/plans/Workflow.plan");
   const specPath = join(context.root, "specs/cleanup.spec");
   const markdownPath = join(context.root, "notes.md");
@@ -868,23 +865,27 @@ test("cleanup and migration reject extra positional arguments with usage status 
     {
       name: "cleanup",
       args: ["repair", "cleanup", "extra", "--root", "$ROOT"],
-      usage:
-        "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]\n",
+      usage: "workflow repair cleanup [flags]",
     },
     {
       name: "spec-reference migration",
       args: ["repair", "migrate", "spec-refs", "extra", "--root", "$ROOT"],
-      usage:
-        "Usage: workflow repair migrate spec-refs [--dry-run] [--json] [--root <dir>]\n",
+      usage: "workflow repair migrate spec-refs [flags]",
     },
   ] as const;
 
   for (const scenario of cases) {
     const actual = runCli(context, scenario.args);
-    assertCliOutput(
-      actual,
-      { status: 2, stdout: "", stderr: scenario.usage + helpText },
-      `${scenario.name} usage error`,
+    assert.equal(actual.status, 2, `${scenario.name} exit status`);
+    assert.equal(actual.stdout, "", `${scenario.name} stdout`);
+    assert.match(
+      actual.stderr,
+      /ERROR\n  Unexpected positional argument: "extra"/,
+      `${scenario.name} structured parser error`,
+    );
+    assert.ok(
+      actual.stderr.includes(`USAGE\n  ${scenario.usage}`),
+      `${scenario.name} command HelpDoc`,
     );
   }
   await assertInvocationCwdUnchanged(context);

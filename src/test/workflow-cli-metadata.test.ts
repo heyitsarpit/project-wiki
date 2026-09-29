@@ -63,26 +63,38 @@ test("repair format rejects unsupported indentation before service execution", a
 
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /Usage: workflow repair format/);
+  assert.match(
+    result.stderr,
+    /Invalid value for flag --indent-width: "3"\. Expected: "2" \| "4"/,
+  );
   assert.equal(serviceCalls, 0);
 });
 
-test("repair and data help keep their existing human and JSON contracts", () => {
+test("repair and data help use Effect metadata and preserve JSON help", () => {
   const repair = runCli(["repair", "format", "--help"]);
   assert.equal(repair.status, 0, repair.stderr);
-  assert.equal(
+  assert.equal(repair.stderr, "");
+  assert.match(repair.stdout, /DESCRIPTION/);
+  assert.match(
     repair.stdout,
-    "Usage: workflow repair format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]\n",
+    /Format workflow artifacts using the repository's formatting rules/,
   );
+  assert.match(repair.stdout, /--indent-width/);
+  assert.match(repair.stdout, /choices: 2, 4/);
+  assert.match(repair.stdout, /EXAMPLES/);
 
   const human = runCli(["data", "export", "--help"]);
 
   assert.equal(human.status, 0, human.stderr);
   assert.equal(human.stderr, "");
-  assert.equal(
+  assert.match(human.stdout, /DESCRIPTION/);
+  assert.match(
     human.stdout,
-    "Usage: workflow data export [--output <file>] [--json] [--root <dir>]\n",
+    /Export workflow artifacts as a portable versioned JSON envelope/,
   );
+  assert.match(human.stdout, /--output string/);
+  assert.match(human.stdout, /GLOBAL FLAGS/);
+  assert.match(human.stdout, /EXAMPLES/);
 
   const json = runCli(["data", "export", "--help", "--json"]);
   assert.equal(json.status, 0, json.stderr);

@@ -78,15 +78,15 @@ test("write link rejects unsupported relationship types in CLI parsing", async (
     assert.equal(status, 2);
     assert.equal(stdout, "");
     assert.equal(serviceCalled, false);
-    assert.doesNotMatch(stderr, /Unsupported link type/);
-    assert.match(stderr, /Usage: workflow write link/);
+    assert.match(stderr, /Invalid value for flag --type/);
+    assert.match(stderr, /"parent" \| "blocked-by"/);
   } finally {
     process.stdout.write = originalStdoutWrite;
     process.stderr.write = originalStderrWrite;
   }
 });
 
-test("phase creation help marks task-only flags and phase fields accurately", async () => {
+test("phase creation help omits task-only flags and documents phase fields", async () => {
   const service: WorkflowApplicationService = {
     async execute<Request extends WorkflowRequest>(
       _request: Request,
@@ -104,19 +104,19 @@ test("phase creation help marks task-only flags and phase fields accurately", as
 
   assert.match(
     phaseHelp,
-    /--phase PHASE_ID\s+Task-only; existing phase that owns the new task\./,
+    /--epic EPIC_ID\s+Required Epic that owns the new phase\./,
   );
-  assert.match(phaseHelp, /--set FIELD=VALUE\s+Set the phase title\./);
   assert.match(
     phaseHelp,
-    /--file FIELD=PATH\|-\s+Task-only; read task description or acceptance text from a file or stdin\./,
+    /--set FIELD=VALUE\s+Set phase fields; title is required\./,
+  );
+  assert.doesNotMatch(phaseHelp, /--phase|--file/);
+  assert.match(
+    taskHelp,
+    /--phase PHASE_ID\s+Required existing phase that owns the new task\./,
   );
   assert.match(
     taskHelp,
-    /--phase PHASE_ID\s+Existing phase that owns the new task\./,
-  );
-  assert.match(
-    taskHelp,
-    /--file FIELD=PATH\|-\s+Read task description or acceptance text from a file or stdin\./,
+    /--file FIELD=PATH\|-\s+Read optional task description or acceptance text from a file or stdin\./,
   );
 });

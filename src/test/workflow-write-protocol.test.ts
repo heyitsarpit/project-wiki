@@ -464,7 +464,27 @@ test("write root help lists supported command families", async () => {
   );
 
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /workflow write <create\|edit\|link>/);
+  assert.match(
+    result.stdout,
+    /^DESCRIPTION\n  Create, edit, and link workflow artifacts\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^USAGE\n  workflow write <subcommand> \[flags\]$/m,
+  );
+  assert.match(result.stdout, /^SUBCOMMANDS$/m);
+  assert.match(
+    result.stdout,
+    /^  create\s+Create a plan, epic, phase, task, or specification\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^  edit\s+Edit one addressed workflow artifact\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^  link\s+Add or remove one typed workflow relationship\.$/m,
+  );
   assert.equal(result.stderr, "");
 });
 

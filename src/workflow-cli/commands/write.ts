@@ -24,6 +24,7 @@ export const writeUsage =
 export function makeWriteCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
+  jsonHelp = false,
 ) {
   return Command.make("write", {}, () =>
     Effect.gen(function* () {
@@ -59,13 +60,18 @@ export function makeWriteCommand(
       },
     ]),
     Command.withSubcommands([
-      makeCreatePlanEpicCommand(state, applicationService, [
-        makeCreatePhaseCommand(state, applicationService),
-        makeCreateTaskCommand(state, applicationService),
-        makeCreateSpecCommand(state, applicationService),
-      ]),
+      makeCreatePlanEpicCommand(
+        state,
+        applicationService,
+        [
+          makeCreatePhaseCommand(state, applicationService, jsonHelp),
+          makeCreateTaskCommand(state, applicationService, jsonHelp),
+          makeCreateSpecCommand(state, applicationService, jsonHelp),
+        ],
+        jsonHelp,
+      ),
       makeWriteEditCommand(state, applicationService),
-      makeWriteLinkCommand(state, applicationService),
+      makeWriteLinkCommand(state, applicationService, jsonHelp),
     ]),
   );
 }

@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "Usage: workflow check [path] [--json] [--root <dir>]\n",
+  "stdout": "DESCRIPTION\n  Validate repository artifacts and graph consistency.\n\nUSAGE\n  workflow check [flags] [<path>]\n\nARGUMENTS\n  path DIRECTORY    Repository directory to check. (optional)\n\nFLAGS\n  --json        Emit command results as JSON.\n  --root DIR    Use this repository root instead of the current directory.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Check the current repository.\n  workflow check\n\n  # Check another repository.\n  workflow check ./other-repository\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

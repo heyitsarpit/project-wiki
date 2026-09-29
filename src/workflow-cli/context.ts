@@ -103,8 +103,15 @@ export function versionOrHelp(
   return false;
 }
 
-function uniqueSwitch(name: string, alias?: string): Flag.Flag<boolean> {
-  const flag = Flag.boolean(name);
+function uniqueSwitch(
+  name: string,
+  alias?: string,
+  description?: string,
+): Flag.Flag<boolean> {
+  const base = Flag.boolean(name);
+  const flag = description
+    ? base.pipe(Flag.withDescription(description))
+    : base;
   const aliased = alias ? flag.pipe(Flag.withAlias(alias)) : flag;
   return aliased.pipe(
     Flag.atMost(1),
@@ -112,9 +119,43 @@ function uniqueSwitch(name: string, alias?: string): Flag.Flag<boolean> {
   );
 }
 
+function uniqueBuiltInAction(
+  builtIn: GlobalFlag.Action<boolean>,
+  name: "help" | "version",
+  alias: "h" | "v",
+  description: string,
+): GlobalFlag.Action<boolean> {
+  return GlobalFlag.action({
+    flag: Flag.boolean(name).pipe(
+      Flag.withAlias(alias),
+      Flag.withDescription(description),
+      Flag.atMost(1),
+      Flag.map((values) => values.length > 0),
+    ),
+    run: (enabled, context) => builtIn.run(enabled, context),
+  });
+}
+
+const helpAction = uniqueBuiltInAction(
+  GlobalFlag.Help,
+  "help",
+  "h",
+  "Show help information",
+);
+const versionAction = uniqueBuiltInAction(
+  GlobalFlag.Version,
+  "version",
+  "v",
+  "Show version information",
+);
+
 const sharedFlags = {
-  json: uniqueSwitch("json"),
+  json: uniqueSwitch("json", undefined, "Emit command results as JSON."),
   root: Flag.string("root").pipe(
+    Flag.withDescription(
+      "Use this repository root instead of the current directory.",
+    ),
+    Flag.withMetavar("DIR"),
     Flag.atMost(1),
     Flag.map((values) => Option.fromNullishOr(values[0])),
   ),
@@ -127,9 +168,7 @@ const sharedFlags = {
 const workflowBase = Command.make("workflow");
 
 /** Root command used by handlers and JSON help dispatch. */
-export const workflow = workflowBase.pipe(
-  Command.withSharedFlags(sharedFlags),
-);
+export const workflow = workflowBase.pipe(Command.withSharedFlags(sharedFlags));
 
 /** Human mode reserves --help and --version for Effect's built-in actions. */
 export const workflowHuman = workflowBase.pipe(
@@ -143,8 +182,8 @@ export const workflowHuman = workflowBase.pipe(
 /** Built-in actions used by the human CLI; JSON help remains application-owned. */
 export function workflowBuiltIns(includeHelp: boolean) {
   return includeHelp
-    ? [GlobalFlag.Help, GlobalFlag.Version, GlobalFlag.Completions]
-    : [GlobalFlag.Version, GlobalFlag.Completions];
+    ? [helpAction, versionAction, GlobalFlag.Completions]
+    : [versionAction, GlobalFlag.Completions];
 }
 
 export function unimplementedHandler(

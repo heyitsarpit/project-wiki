@@ -15,11 +15,32 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.equal(version.stdout, "workflow v0.1.0\n");
   assert.equal(version.stderr, "");
 
-  for (const shell of ["bash", "zsh", "fish"] as const) {
+  const completionScripts = new Map<string, string>();
+  for (const shell of ["bash", "zsh", "fish", "sh"] as const) {
     const completions = invoke("--completions", shell);
     assert.equal(completions.status, 0, completions.stderr);
     assert.equal(completions.stderr, "");
     assert.match(completions.stdout, /workflow/);
+    completionScripts.set(shell, completions.stdout);
+  }
+  assert.equal(completionScripts.get("sh"), completionScripts.get("bash"));
+  for (const shell of ["bash", "zsh", "fish"] as const) {
+    const script = completionScripts.get(shell)!;
+    for (const expected of [
+      "query",
+      "--priority",
+      "low",
+      "medium",
+      "high",
+      "max",
+      "blocked-by",
+      "spec-trace",
+    ]) {
+      assert.ok(
+        script.includes(expected),
+        `${shell} completions include ${expected}`,
+      );
+    }
   }
 
   const rootHelp = invoke("--help");
@@ -29,6 +50,16 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.match(rootHelp.stdout, /Inspect and manage workflow repositories/);
   assert.match(rootHelp.stdout, /SUBCOMMANDS/);
   assert.match(rootHelp.stdout, /check/);
+  assert.match(rootHelp.stdout, /--json\s+Emit command results as JSON\./);
+  assert.match(
+    rootHelp.stdout,
+    /--root DIR\s+Use this repository root instead of the current directory\./,
+  );
+
+  const noArguments = invoke();
+  assert.equal(noArguments.status, 0, noArguments.stderr);
+  assert.equal(noArguments.stderr, "");
+  assert.match(noArguments.stdout, /Inspect and manage workflow repositories/);
 
   const queryHelp = invoke("query", "list", "--help");
   assert.equal(queryHelp.status, 0, queryHelp.stderr);
@@ -55,5 +86,17 @@ test("workflow CLI parser errors retain Effect details and command help", () => 
   assert.equal(invalid.stdout, "");
   assert.match(invalid.stderr, /Unrecognized flag: --bogus/);
   assert.match(invalid.stderr, /List workflow artifacts with optional filters/);
-  assert.match(invalid.stderr, /--text string/);
+  assert.match(invalid.stderr, /--text TEXT/);
+});
+
+test("workflow CLI rejects repeated native help and version flags", () => {
+  for (const args of [
+    ["--help", "-h"],
+    ["--version", "--version"],
+  ] as const) {
+    const result = invoke(...args);
+    assert.equal(result.status, 2, args.join(" "));
+    assert.equal(result.stdout, "", args.join(" "));
+    assert.match(result.stderr, /may be specified once/, args.join(" "));
+  }
 });

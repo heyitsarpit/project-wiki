@@ -15,7 +15,7 @@
     {
       "name": "create-spec-help-documents-all-set-fields",
       "status": 0,
-      "stdout": "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
+      "stdout": "DESCRIPTION\n  Create one specification file and update spec.index atomically.\n\nUSAGE\n  workflow write create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  workflow write create spec --id Runtime --path specs/runtime/Runtime.spec --set status=active --set basis=contract --set location=runtime\n",
       "stderr": "",
       "repositoryState": "unchanged"
     },

@@ -11,13 +11,13 @@ tasks
         title        Validate output
         status       open
         priority     high
-        labels       [cli, references]
         parent       [@T1]
         blocked_by   [@T1]
         derives_from [@plan.Roadmap.O1]
         satisfies    [@plan.Roadmap.O1]
         work_type    implementation
         assignee     Arpit
+        labels       [cli, references]
         defer_until  2026-10-01
         description
             Add creation routes for workflow phases and tasks.
