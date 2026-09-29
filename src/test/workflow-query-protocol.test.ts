@@ -16,6 +16,7 @@ import {
   workflowApplicationService,
 } from "../workflow-application.js";
 import type { WorkflowApplicationService } from "../workflow-application.js";
+import { executeWorkflowQueryBatch } from "../workflow-query-service.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -47,6 +48,45 @@ async function queryRepository(): Promise<string> {
   await writeFile(
     join(root, "workflow", "tasks", "Demo", "P1.task"),
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
+    "utf8",
+  );
+  return root;
+}
+
+async function unorderedTaskQueryRepository(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "workflow-query-order-"));
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  const directory = join(root, "workflow", "tasks", "Demo");
+  await mkdir(directory, { recursive: true });
+  await writeFile(
+    join(directory, "epic.task"),
+    "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n",
+    "utf8",
+  );
+  const task = (id: string, title: string, parent?: string) =>
+    `        ${id}\n            title ${title}\n            status open\n            priority high\n${parent ? `            parent [@task.Demo.${parent}]\n` : ""}`;
+  await writeFile(
+    join(directory, "P2.task"),
+    [
+      "phase P2",
+      "    title Second phase",
+      "    tasks",
+      task("T10", "Keep ten", "T2"),
+      task("T02", "Keep zero two", "T2"),
+      task("T2", "Keep two"),
+      task("T3", "Drop three"),
+    ].join("\n"),
+    "utf8",
+  );
+  await writeFile(
+    join(directory, "P10.task"),
+    [
+      "phase P10",
+      "    title Tenth phase",
+      "    tasks",
+      task("T1", "Keep one"),
+      task("T5", "Drop five"),
+    ].join("\n"),
     "utf8",
   );
   return root;
@@ -92,6 +132,137 @@ test("stdin query.list returns tasks from the shared checked view", async (t) =>
       ],
     },
   });
+});
+
+test("task list and show sort only matching records while preserving natural order", async (t) => {
+  const root = await unorderedTaskQueryRepository();
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const originalSort = Array.prototype.sort;
+  const taskRecordSortLengths: number[] = [];
+  Array.prototype.sort = function <Value>(
+    this: Value[],
+    compareFunction?: (left: Value, right: Value) => number,
+  ): Value[] {
+    const first = this[0];
+    if (
+      typeof first === "object" &&
+      first !== null &&
+      "epicId" in first &&
+      "phaseId" in first &&
+      "filePath" in first &&
+      "task" in first
+    ) {
+      taskRecordSortLengths.push(this.length);
+    }
+    return originalSort.call(this, compareFunction);
+  };
+
+  let results;
+  try {
+    results = await executeWorkflowQueryBatch([
+      {
+        version: 1,
+        op: "query.list",
+        root,
+        input: { kind: "task", text: "keep" },
+      },
+      {
+        version: 1,
+        op: "query.show",
+        root,
+        input: { reference: "@task.Demo.T10" },
+      },
+      {
+        version: 1,
+        op: "query.show",
+        root,
+        input: { reference: "@task.Demo.T2", tree: true },
+      },
+    ]);
+  } finally {
+    Array.prototype.sort = originalSort;
+  }
+
+  assert.deepEqual(taskRecordSortLengths, [4, 1, 6, 2]);
+  assert.equal(results[0]?.kind, "success");
+  assert.equal(results[1]?.kind, "success");
+  assert.equal(results[2]?.kind, "success");
+  if (
+    results[0]?.kind !== "success" ||
+    results[1]?.kind !== "success" ||
+    results[2]?.kind !== "success"
+  ) {
+    throw new Error("Expected list and show queries to succeed.");
+  }
+  const tasks = results[0].data.tasks as readonly Record<string, unknown>[];
+  assert.deepEqual(
+    tasks.map(({ phaseId, id }) => [phaseId, id]),
+    [
+      ["P2", "T02"],
+      ["P2", "T2"],
+      ["P2", "T10"],
+      ["P10", "T1"],
+    ],
+  );
+  const selected = results[1].data.task as Record<string, unknown>;
+  assert.deepEqual([selected.phaseId, selected.id], ["P2", "T10"]);
+  const tree = results[2].data.tree as Record<string, unknown>;
+  const children = tree.children as readonly Record<string, unknown>[];
+  assert.deepEqual(
+    children.map(({ id }) => id),
+    ["T02", "T10"],
+  );
+});
+
+test("task queries reject duplicate task IDs before returning partial results", async (t) => {
+  const root = await queryRepository();
+  await writeFile(
+    join(root, "workflow", "tasks", "Demo", "P2.task"),
+    "phase P2\n    title Second phase\n    tasks\n        T1\n            title Duplicate task\n            status open\n            priority high\n",
+    "utf8",
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+
+  const results = await executeWorkflowQueryBatch([
+    {
+      version: 1,
+      op: "query.list",
+      root,
+      input: { kind: "task", text: "First task" },
+    },
+    {
+      version: 1,
+      op: "query.list",
+      root,
+      input: { kind: "task", ready: true },
+    },
+    {
+      version: 1,
+      op: "query.show",
+      root,
+      input: { reference: "@task.Demo.T1" },
+    },
+    {
+      version: 1,
+      op: "query.show",
+      root,
+      input: { reference: "@task.Demo.T1", tree: true },
+    },
+    { version: 1, op: "query.next", root, input: {} },
+  ]);
+
+  assert.deepEqual(
+    results.map(({ kind }) => kind),
+    Array(5).fill("invalid"),
+  );
+  for (const result of results) {
+    assert.equal(result.kind, "invalid");
+    if (result.kind !== "invalid") continue;
+    assert.ok(
+      result.diagnostics.some(({ code }) => code === "DUPLICATE_TASK_ID"),
+    );
+  }
 });
 
 test("query.batch matches standalone query results and checks one repository snapshot", async (t) => {

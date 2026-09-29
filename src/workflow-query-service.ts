@@ -84,22 +84,27 @@ function compareIntegerSegments(left: string, right: string): number {
 }
 
 function taskRecords(discovery: RepositoryDiscovery): TaskRecord[] {
-  return discovery.phases
-    .flatMap(({ path, model }) =>
-      model.tasks.map((task) => ({
-        epicId: model.epicId,
-        phaseId: model.id,
-        filePath: path,
-        task,
-      })),
-    )
-    .sort(
-      (left, right) =>
-        compareRepositoryText(left.epicId, right.epicId) ||
-        compareNaturalId(left.phaseId, right.phaseId) ||
-        compareNaturalId(left.task.id, right.task.id) ||
-        compareRepositoryText(left.filePath, right.filePath),
-    );
+  return discovery.phases.flatMap(({ path, model }) =>
+    model.tasks.map((task) => ({
+      epicId: model.epicId,
+      phaseId: model.id,
+      filePath: path,
+      task,
+    })),
+  );
+}
+
+function compareTaskRecords(left: TaskRecord, right: TaskRecord): number {
+  return (
+    compareRepositoryText(left.epicId, right.epicId) ||
+    compareNaturalId(left.phaseId, right.phaseId) ||
+    compareNaturalId(left.task.id, right.task.id) ||
+    compareRepositoryText(left.filePath, right.filePath)
+  );
+}
+
+function sortTaskRecords(records: TaskRecord[]): TaskRecord[] {
+  return records.sort(compareTaskRecords);
 }
 
 function taskIdentity(epicId: string, taskId: string): string {
@@ -274,6 +279,7 @@ function listQuery(
   }
 
   const records = taskRecords(discovery);
+  const text = input.text?.toLowerCase();
   const summaries =
     input.ready || input.blocked
       ? getTaskReadinessSummaries(checked)
@@ -286,18 +292,17 @@ function listQuery(
         ]),
       )
     : undefined;
-  const tasks: ReturnType<typeof projectTask>[] = [];
-  for (const record of records) {
+  const matchingRecords = records.filter((record) => {
     const task = record.task;
     const searchable =
       `${task.id} ${task.title} ${task.description ?? ""}`.toLowerCase();
-    if (input.text && !searchable.includes(input.text.toLowerCase())) continue;
-    if (input.status && task.status !== input.status) continue;
-    if (input.epic && record.epicId !== input.epic) continue;
-    if (input.phase && record.phaseId !== input.phase) continue;
-    if (input.assignee && task.assignee !== input.assignee) continue;
-    if (input.priority && task.priority !== input.priority) continue;
-    if (input.label && !task.labels.includes(input.label)) continue;
+    if (text && !searchable.includes(text)) return false;
+    if (input.status && task.status !== input.status) return false;
+    if (input.epic && record.epicId !== input.epic) return false;
+    if (input.phase && record.phaseId !== input.phase) return false;
+    if (input.assignee && task.assignee !== input.assignee) return false;
+    if (input.priority && task.priority !== input.priority) return false;
+    if (input.label && !task.labels.includes(input.label)) return false;
 
     const readiness = readinessByTask?.get(
       taskIdentity(record.epicId, task.id),
@@ -307,11 +312,18 @@ function listQuery(
         `Task ${taskKey(record)} disappeared during readiness query.`,
       );
     }
-    if (input.ready && !readiness?.ready) continue;
-    if (input.blocked && !readiness?.blocked) continue;
-    tasks.push(projectTask(record, readiness));
-  }
-  return { tasks };
+    if (input.ready && !readiness?.ready) return false;
+    if (input.blocked && !readiness?.blocked) return false;
+    return true;
+  });
+  return {
+    tasks: sortTaskRecords(matchingRecords).map((record) =>
+      projectTask(
+        record,
+        readinessByTask?.get(taskIdentity(record.epicId, record.task.id)),
+      ),
+    ),
+  };
 }
 
 type ShowSelector =
@@ -382,10 +394,12 @@ function showQuery(
 
   if (selector.kind === "task") {
     const records = taskRecords(discovery);
-    const selected = records.find(
-      (record) =>
-        record.epicId === selector.epicId && record.task.id === selector.id,
+    const matchesSelector = (record: TaskRecord) =>
+      record.epicId === selector.epicId && record.task.id === selector.id;
+    const selectedRecords = sortTaskRecords(
+      input.tree ? records : records.filter(matchesSelector),
     );
+    const selected = selectedRecords.find(matchesSelector);
     if (!selected) {
       return {
         notFound: `Task reference ${input.reference} does not resolve.`,
@@ -397,7 +411,7 @@ function showQuery(
     if (input.tree) {
       return {
         data: {
-          tree: taskSubtree(selected, buildChildrenByTask(records)),
+          tree: taskSubtree(selected, buildChildrenByTask(selectedRecords)),
         },
       };
     }
