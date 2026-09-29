@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -435,6 +435,194 @@ suite("Workflow language support", () => {
         "- `superseded` — replaced by a newer spec",
       ].join("\n"),
     );
+  });
+
+  test("navigates actual P2 T3C multiline and T4 inline blocked_by references", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension, "extension is installed in the Extension Host");
+    await extension.activate();
+
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace, "fixture repository is the active workspace");
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const fixtureRoot = path.join(repositoryRoot, "design/workflow-exercise");
+    const temporaryRoot = await mkdtemp(
+      path.join(workspace.uri.fsPath, ".workflow-t3c-extension-host-"),
+    );
+    await cp(fixtureRoot, temporaryRoot, { recursive: true });
+
+    const p1Path = path.join(
+      temporaryRoot,
+      "workflow/tasks/WorkflowSystem/P1.task",
+    );
+    const p2Path = path.join(
+      temporaryRoot,
+      "workflow/tasks/WorkflowSystem/P2.task",
+    );
+
+    try {
+      const p2 = await vscode.workspace.openTextDocument(p2Path);
+      assert.equal(p2.languageId, "code-task");
+      await vscode.window.showTextDocument(p2);
+      const p1 = await vscode.workspace.openTextDocument(p1Path);
+
+      const blockedByPosition = (document, taskId, token) => {
+        const lines = document.getText().split(/\r?\n/);
+        const taskLine = lines.findIndex((line) => line.trim() === taskId);
+        assert.notEqual(taskLine, -1, `${taskId} exists in the copied P2.task`);
+        const fieldLine = lines.findIndex(
+          (line, index) => index > taskLine && /^\s+blocked_by\s+/.test(line),
+        );
+        assert.notEqual(fieldLine, -1, `${taskId} has blocked_by`);
+        const endLine = lines[fieldLine].includes("]")
+          ? fieldLine
+          : lines.findIndex(
+              (line, index) => index > fieldLine && line.includes("]"),
+            );
+        assert.notEqual(endLine, -1, `${taskId} blocked_by closes`);
+        const line = lines.findIndex(
+          (candidate, index) =>
+            index >= fieldLine && index <= endLine && candidate.includes(token),
+        );
+        assert.notEqual(line, -1, `${taskId} blocked_by contains ${token}`);
+        const character = lines[line].indexOf(token);
+        return {
+          position: new vscode.Position(
+            line,
+            character + Math.floor(token.length / 2),
+          ),
+          range: {
+            start: { line, character },
+            end: { line, character: character + token.length },
+          },
+        };
+      };
+
+      const assertNavigation = async (
+        sourceDocument,
+        sourceTaskId,
+        reference,
+        targetDocument,
+        targetTaskId,
+        targetPath,
+        expectedHoverText,
+      ) => {
+        const origin = blockedByPosition(
+          sourceDocument,
+          sourceTaskId,
+          reference,
+        );
+        const hovers = await vscode.commands.executeCommand(
+          "vscode.executeHoverProvider",
+          sourceDocument.uri,
+          origin.position,
+        );
+        assert.ok(Array.isArray(hovers) && hovers.length === 1);
+        const hover = hovers[0];
+        assert.deepEqual(
+          {
+            start: {
+              line: hover.range.start.line,
+              character: hover.range.start.character,
+            },
+            end: {
+              line: hover.range.end.line,
+              character: hover.range.end.character,
+            },
+          },
+          origin.range,
+          `${sourceTaskId} hover retains the authored reference range`,
+        );
+        const hoverText = hover.contents
+          .map((content) =>
+            typeof content === "string" ? content : content.value,
+          )
+          .join("\n");
+        assert.ok(
+          hoverText.includes(expectedHoverText),
+          `${reference} hover resolves ${targetTaskId}`,
+        );
+
+        let definitions;
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          definitions = await vscode.commands.executeCommand(
+            "vscode.executeDefinitionProvider",
+            sourceDocument.uri,
+            origin.position,
+          );
+          if (Array.isArray(definitions) && definitions.length === 1) break;
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        assert.ok(
+          Array.isArray(definitions) && definitions.length === 1,
+          `${reference} has one VS Code definition`,
+        );
+        const definition = definitions[0];
+        const targetRange =
+          "targetSelectionRange" in definition
+            ? definition.targetSelectionRange
+            : definition.range;
+        assert.equal(
+          definitionUriString(definition),
+          vscode.Uri.file(targetPath).toString(),
+        );
+        const targetLine = targetDocument
+          .getText()
+          .split(/\r?\n/)
+          .findIndex((line) => line.trim() === targetTaskId);
+        assert.notEqual(
+          targetLine,
+          -1,
+          `${targetTaskId} is declared in its target`,
+        );
+        const targetStart = targetDocument
+          .lineAt(targetLine)
+          .text.indexOf(targetTaskId);
+        assert.deepEqual(
+          {
+            start: {
+              line: targetRange.start.line,
+              character: targetRange.start.character,
+            },
+            end: {
+              line: targetRange.end.line,
+              character: targetRange.end.character,
+            },
+          },
+          {
+            start: { line: targetLine, character: targetStart },
+            end: {
+              line: targetLine,
+              character: targetStart + targetTaskId.length,
+            },
+          },
+          `${reference} definition selects the target declaration`,
+        );
+      };
+
+      await assertNavigation(
+        p2,
+        "T3C",
+        "@task.WorkflowSystem.T2C",
+        p1,
+        "T2C",
+        p1Path,
+        "Harden semantic admission",
+      );
+      await assertNavigation(
+        p2,
+        "T4",
+        "@T3",
+        p2,
+        "T3",
+        p2Path,
+        "Implement the first `workflow` routes",
+      );
+    } finally {
+      await rm(temporaryRoot, { recursive: true, force: true });
+    }
   });
 
   test("activates and navigates an indexed @spec reference to its declaration", async () => {
