@@ -59,6 +59,7 @@ interface RegisteredRepositorySourceSnapshot {
   readonly root: string;
   readonly pathRoot: string;
   readonly snapshot: RepositorySourceSnapshot;
+  readonly filesByPath: ReadonlyMap<string, RepositoryFile>;
 }
 
 const registeredSourceSnapshots = new WeakMap<
@@ -211,7 +212,12 @@ function registerSourceSnapshot(
     files: Object.freeze(files.map((file) => Object.freeze({ ...file }))),
     contents,
   }) as RepositorySourceSnapshot;
-  registeredSourceSnapshots.set(snapshot, { root, pathRoot, snapshot });
+  registeredSourceSnapshots.set(snapshot, {
+    root,
+    pathRoot,
+    snapshot,
+    filesByPath: new Map(snapshot.files.map((file) => [file.path, file])),
+  });
   return snapshot;
 }
 
@@ -231,19 +237,6 @@ async function registeredSnapshot(
   const root = await realpath(resolve(rootDirectory));
   if (registered.root !== root) {
     throw new Error("Repository source snapshot belongs to another root.");
-  }
-  for (const file of registered.snapshot.files) {
-    if (
-      canonicalCandidatePath(registered.pathRoot, file.path) !==
-      file.absolutePath
-    ) {
-      throw new Error(`Non-canonical repository source path: ${file.path}`);
-    }
-    if (!registered.snapshot.contents.has(file.path)) {
-      throw new Error(
-        `Repository source snapshot is missing bytes: ${file.path}`,
-      );
-    }
   }
   return registered;
 }
@@ -286,7 +279,7 @@ export async function overlayRepositorySourceSnapshot(
   const registered = await registeredSnapshot(root, snapshot);
   const captured = registered.snapshot;
   const absolutePath = canonicalCandidatePath(registered.pathRoot, path);
-  const existing = captured.files.find((file) => file.path === path);
+  const existing = registered.filesByPath.get(path);
   if (existing && existing.absolutePath !== absolutePath) {
     throw new Error(`Non-canonical repository source path: ${path}`);
   }
@@ -303,6 +296,31 @@ export async function overlayRepositorySourceSnapshot(
     registered.root,
     registered.pathRoot,
     files,
+    immutableContents(contents),
+  );
+}
+
+/** Remove one source candidate from a captured repository snapshot. */
+export async function removeRepositorySourceSnapshot(
+  rootDirectory: string,
+  snapshot: RepositorySourceSnapshot,
+  path: string,
+): Promise<RepositorySourceSnapshot> {
+  const root = resolve(rootDirectory);
+  const registered = await registeredSnapshot(root, snapshot);
+  const captured = registered.snapshot;
+  const absolutePath = canonicalCandidatePath(registered.pathRoot, path);
+  const existing = registered.filesByPath.get(path);
+  if (!existing) return captured;
+  if (existing.absolutePath !== absolutePath) {
+    throw new Error(`Non-canonical repository source path: ${path}`);
+  }
+  const contents = new Map(captured.contents);
+  contents.delete(path);
+  return registerSourceSnapshot(
+    registered.root,
+    registered.pathRoot,
+    captured.files.filter((file) => file.path !== path),
     immutableContents(contents),
   );
 }
@@ -545,6 +563,39 @@ export async function discoverRepositoryWithCheckedSnapshotReuse(
         }
       : undefined;
   return discoverRepositoryInternal(root, candidate.snapshot, observer, reuse);
+}
+
+/** Parse only changed source candidates, leaving snapshot assembly to the caller. */
+export async function discoverRepositoryPaths(
+  rootDirectory: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  paths: readonly string[],
+  observer?: RepositoryArtifactCodecObserver,
+): Promise<RepositoryDiscovery> {
+  const root = resolve(rootDirectory);
+  const registered = await registeredSnapshot(root, sourceSnapshot);
+  const files = [...new Set(paths)]
+    .flatMap((path) => {
+      const file = registered.filesByPath.get(path);
+      return file ? [file] : [];
+    })
+    .sort((left, right) => compareRepositoryText(left.path, right.path));
+  const contents = new Map<string, string>();
+  for (const file of files) {
+    const content = registered.snapshot.contents.get(file.path);
+    if (content === undefined)
+      throw new Error(
+        `Repository source snapshot is missing bytes: ${file.path}`,
+      );
+    contents.set(file.path, content);
+  }
+  const changedSnapshot = registerSourceSnapshot(
+    registered.root,
+    registered.pathRoot,
+    files,
+    immutableContents(contents),
+  );
+  return discoverRepositoryInternal(root, changedSnapshot, observer);
 }
 
 interface ReusableRepositoryDiscovery {

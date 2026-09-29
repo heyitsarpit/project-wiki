@@ -63,6 +63,31 @@ function planObjects(plan: PlanModel): ReadonlySet<string> {
   );
 }
 
+export interface RepositoryReferenceTargetIndex {
+  readonly planObjectIdsById: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly tasksById: ReadonlySet<string>;
+  readonly taskPathsById: ReadonlyMap<string, string>;
+}
+
+export function buildRepositoryReferenceTargetIndex(
+  discovery: RepositoryDiscovery,
+): RepositoryReferenceTargetIndex {
+  const planObjectIdsById = new Map<string, ReadonlySet<string>>();
+  for (const [planId, plan] of indexBy(discovery.plans, (model) => model.id)) {
+    planObjectIdsById.set(planId, planObjects(plan));
+  }
+  const tasksById = new Set<string>();
+  const taskPathsById = new Map<string, string>();
+  for (const phase of discovery.phases) {
+    for (const task of phase.model.tasks) {
+      const taskKey = key(phase.model.epicId, task.id);
+      tasksById.add(taskKey);
+      if (!taskPathsById.has(taskKey)) taskPathsById.set(taskKey, phase.path);
+    }
+  }
+  return { planObjectIdsById, tasksById, taskPathsById };
+}
+
 function addPlanReferenceDiagnostics(
   reference: WorkflowPlanReference | QualifiedReference,
   source: SourceLocation,
@@ -570,30 +595,29 @@ function validateCycles(
 
 function validateReferences(
   discovery: RepositoryDiscovery,
+  sourcePaths?: ReadonlySet<string>,
+  includeArtifactDiagnostics = true,
+  includeGlobalDiagnostics = true,
+  targetIndex?: RepositoryReferenceTargetIndex,
 ): RepositoryDiagnostic[] {
   const diagnostics = [
-    ...artifactDiagnostics(discovery.plans),
-    ...artifactDiagnostics(discovery.epics),
-    ...artifactDiagnostics(discovery.phases),
-    ...artifactDiagnostics(discovery.specs),
-    ...validateIdentities(discovery),
-    ...validateCycles(discovery),
+    ...(includeArtifactDiagnostics
+      ? [
+          ...artifactDiagnostics(discovery.plans),
+          ...artifactDiagnostics(discovery.epics),
+          ...artifactDiagnostics(discovery.phases),
+          ...artifactDiagnostics(discovery.specs),
+        ]
+      : []),
+    ...(includeGlobalDiagnostics
+      ? [...validateIdentities(discovery), ...validateCycles(discovery)]
+      : []),
   ];
-  const planObjectIdsById = new Map<string, ReadonlySet<string>>();
-  for (const [planId, plan] of indexBy(discovery.plans, (model) => model.id)) {
-    planObjectIdsById.set(planId, planObjects(plan));
-  }
-  const tasksById = new Set<string>();
-  const taskPathsById = new Map<string, string>();
-  for (const phase of discovery.phases) {
-    for (const task of phase.model.tasks) {
-      const taskKey = key(phase.model.epicId, task.id);
-      tasksById.add(taskKey);
-      if (!taskPathsById.has(taskKey)) taskPathsById.set(taskKey, phase.path);
-    }
-  }
+  const { planObjectIdsById, tasksById, taskPathsById } =
+    targetIndex ?? buildRepositoryReferenceTargetIndex(discovery);
 
   for (const { path, model } of discovery.epics) {
+    if (sourcePaths && !sourcePaths.has(path)) continue;
     for (const reference of model.derivesFrom) {
       addPlanReferenceDiagnostics(
         reference,
@@ -614,6 +638,7 @@ function validateReferences(
   }
 
   for (const { path, model } of discovery.phases) {
+    if (sourcePaths && !sourcePaths.has(path)) continue;
     for (const task of model.tasks) {
       for (const reference of task.derivesFrom) {
         addPlanReferenceDiagnostics(
@@ -644,6 +669,7 @@ function validateReferences(
   }
 
   for (const { path, model } of discovery.specs) {
+    if (sourcePaths && !sourcePaths.has(path)) continue;
     for (const { reference, line } of specDerivesFrom(model)) {
       const source = { filePath: path, line };
       if (reference.artifactKind === "plan") {
@@ -673,6 +699,50 @@ export function validateRepository(
   discovery: RepositoryDiscovery,
 ): RepositoryDiagnostic[] {
   return validateReferences(discovery);
+}
+
+/** Validate repository-wide identifier uniqueness and phase-to-Epic ownership. */
+export function validateRepositoryIdentities(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
+  return validateIdentities(discovery);
+}
+
+/** Validate cross-artifact references only for the requested source files. */
+export function validateRepositoryReferencesForPaths(
+  discovery: RepositoryDiscovery,
+  sourcePaths: ReadonlySet<string>,
+  targetIndex?: RepositoryReferenceTargetIndex,
+): RepositoryDiagnostic[] {
+  return validateReferences(discovery, sourcePaths, false, false, targetIndex);
+}
+
+/** Recompute task-cycle diagnostics for a selected connected component. */
+export function validateRepositoryCyclesForTasks(
+  discovery: RepositoryDiscovery,
+  taskIds: ReadonlySet<string>,
+): RepositoryDiagnostic[] {
+  if (taskIds.size === 0) return [];
+  const epicIds = new Set(
+    [...taskIds]
+      .map((id) => /^@task\.([^.]+)\./.exec(id)?.[1])
+      .filter((value): value is string => value !== undefined),
+  );
+  const phases = discovery.phases.flatMap((phase) => {
+    const tasks = phase.model.tasks.filter((task) =>
+      taskIds.has(`@task.${phase.model.epicId}.${task.id}`),
+    );
+    return tasks.length === 0
+      ? []
+      : [{ ...phase, model: { ...phase.model, tasks } }];
+  });
+  const selected: RepositoryDiscovery = {
+    plans: [],
+    specs: [],
+    epics: discovery.epics.filter(({ model }) => epicIds.has(model.id)),
+    phases,
+  };
+  return validateCycles(selected);
 }
 
 export class InvalidRepositoryError extends Error {

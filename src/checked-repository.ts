@@ -2,7 +2,10 @@ import { lstat, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { validateRepository } from "./repository-graph.js";
-import { discoverRepositoryWithCheckedSnapshotReuse } from "./repository-discovery.js";
+import {
+  discoverRepositoryPaths,
+  discoverRepositoryWithCheckedSnapshotReuse,
+} from "./repository-discovery.js";
 import {
   captureRepositorySourceSnapshot,
   discoverRepository,
@@ -199,12 +202,29 @@ export function buildRepositoryCheckResult(
   discovery: RepositoryDiscovery,
   repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
 ): RepositoryCheckResult {
-  const diagnostics = [
-    ...validateRepository(discovery),
-    ...repositoryDiagnostics,
-  ].sort(compareDiagnostics);
+  return buildRepositoryCheckResultFromValidation(
+    discovery,
+    validateRepository(discovery),
+    repositoryDiagnostics,
+  );
+}
+
+/** Combine cached or incrementally recomputed graph diagnostics with artifact diagnostics. */
+export function buildRepositoryCheckResultFromValidation(
+  discovery: RepositoryDiscovery,
+  validationDiagnostics: readonly RepositoryDiagnostic[],
+  repositoryDiagnostics: readonly RepositoryDiagnostic[] = [],
+): RepositoryCheckResult {
+  const diagnostics = [...validationDiagnostics, ...repositoryDiagnostics].sort(
+    compareDiagnostics,
+  );
   return { ok: diagnostics.length === 0, diagnostics };
 }
+
+export type RepositorySnapshotValidator = (
+  discovery: RepositoryDiscovery,
+  changedArtifacts?: RepositoryDiscovery,
+) => readonly RepositoryDiagnostic[];
 
 function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
@@ -366,7 +386,10 @@ export async function checkRepositoryWithSourceSnapshot(
   rootDirectory: string,
   sourceSnapshot: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
-  options: { readonly specIndexContents?: string } = {},
+  options: {
+    readonly specIndexContents?: string;
+    readonly validate?: RepositorySnapshotValidator;
+  } = {},
 ): Promise<CheckedRepositorySnapshot> {
   return checkRepositoryWithSourceSnapshotInternal(
     rootDirectory,
@@ -380,7 +403,10 @@ async function checkRepositoryWithSourceSnapshotInternal(
   rootDirectory: string,
   sourceSnapshot: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
-  options: { readonly specIndexContents?: string } = {},
+  options: {
+    readonly specIndexContents?: string;
+    readonly validate?: RepositorySnapshotValidator;
+  } = {},
   reuse?: CheckedRepositorySnapshotData,
 ): Promise<CheckedRepositorySnapshot> {
   const root = resolve(rootDirectory);
@@ -399,10 +425,16 @@ async function checkRepositoryWithSourceSnapshotInternal(
     discovery.specs.map(({ path }) => path),
     options.specIndexContents,
   );
-  const result = buildRepositoryCheckResult(
-    discovery,
-    specIndex.diagnostic ? [specIndex.diagnostic] : [],
-  );
+  const repositoryDiagnostics = specIndex.diagnostic
+    ? [specIndex.diagnostic]
+    : [];
+  const result = options.validate
+    ? buildRepositoryCheckResultFromValidation(
+        discovery,
+        options.validate(discovery),
+        repositoryDiagnostics,
+      )
+    : buildRepositoryCheckResult(discovery, repositoryDiagnostics);
   return registerCheckedRepositorySnapshot(
     discovery,
     result,
@@ -417,7 +449,10 @@ export async function checkProposedRepositoryWithSourceSnapshot(
   sourceSnapshot: RepositorySourceSnapshot,
   previousCheckedSnapshot: CheckedRepositorySnapshot,
   observer?: RepositoryArtifactCodecObserver,
-  options: { readonly specIndexContents?: string } = {},
+  options: {
+    readonly specIndexContents?: string;
+    readonly validate?: RepositorySnapshotValidator;
+  } = {},
 ): Promise<CheckedRepositorySnapshot> {
   const previous = readCheckedRepositorySnapshot(previousCheckedSnapshot);
   return checkRepositoryWithSourceSnapshotInternal(
@@ -426,6 +461,108 @@ export async function checkProposedRepositoryWithSourceSnapshot(
     observer,
     options,
     previous,
+  );
+}
+
+function mergeChangedArtifacts<T extends { readonly path: string }>(
+  previous: readonly T[],
+  changed: readonly T[],
+  changedPaths: ReadonlySet<string>,
+): readonly T[] {
+  return [
+    ...previous.filter(({ path }) => !changedPaths.has(path)),
+    ...changed,
+  ].sort((left, right) => compareRepositoryText(left.path, right.path));
+}
+
+/** Update a checked workspace snapshot from explicit file events without rediscovering the root. */
+export async function updateRepositoryWithSourceSnapshot(
+  rootDirectory: string,
+  sourceSnapshot: RepositorySourceSnapshot,
+  previousCheckedSnapshot: CheckedRepositorySnapshot,
+  changedPaths: readonly string[],
+  observer?: RepositoryArtifactCodecObserver,
+  options: {
+    readonly specIndexContents?: string;
+    readonly validate?: RepositorySnapshotValidator;
+  } = {},
+): Promise<CheckedRepositorySnapshot> {
+  const root = resolve(rootDirectory);
+  await assertRootDirectory(root);
+  const previous = readCheckedRepositorySnapshot(previousCheckedSnapshot);
+  if (!previous)
+    throw new TypeError(
+      "Workspace update needs a checked repository snapshot.",
+    );
+  const changed = new Set(changedPaths);
+  const updated = await discoverRepositoryPaths(
+    root,
+    sourceSnapshot,
+    changedPaths,
+    observer,
+  );
+  const discovery: RepositoryDiscovery = {
+    plans: mergeChangedArtifacts(
+      previous.discovery.plans,
+      updated.plans,
+      changed,
+    ),
+    epics: mergeChangedArtifacts(
+      previous.discovery.epics,
+      updated.epics,
+      changed,
+    ),
+    phases: mergeChangedArtifacts(
+      previous.discovery.phases,
+      updated.phases,
+      changed,
+    ),
+    specs: mergeChangedArtifacts(
+      previous.discovery.specs,
+      updated.specs,
+      changed,
+    ),
+  };
+  const specMembershipChanged = changedPaths.some(
+    (path) =>
+      path.endsWith(".spec") &&
+      previous.sourceSnapshot.contents.has(path) !==
+        sourceSnapshot.contents.has(path),
+  );
+  const specIndexChanged = changedPaths.includes("spec.index");
+  let specIndexState = previous.specIndex;
+  let repositoryDiagnostics = previous.result.diagnostics.filter(
+    (diagnostic) => diagnostic.filePath === "spec.index",
+  );
+  if (specMembershipChanged || specIndexChanged) {
+    const expectedSpecs = new Set(previous.specIndex.expectedPaths);
+    if (specMembershipChanged) {
+      for (const path of changedPaths) {
+        if (!path.endsWith(".spec")) continue;
+        if (sourceSnapshot.contents.has(path)) expectedSpecs.add(path);
+        else expectedSpecs.delete(path);
+      }
+    }
+    const specIndex = await checkSpecIndex(
+      root,
+      [...expectedSpecs],
+      options.specIndexContents,
+    );
+    specIndexState = specIndex.state;
+    repositoryDiagnostics = specIndex.diagnostic ? [specIndex.diagnostic] : [];
+  }
+  const result = options.validate
+    ? buildRepositoryCheckResultFromValidation(
+        discovery,
+        options.validate(discovery, updated),
+        repositoryDiagnostics,
+      )
+    : buildRepositoryCheckResult(discovery, repositoryDiagnostics);
+  return registerCheckedRepositorySnapshot(
+    discovery,
+    result,
+    sourceSnapshot,
+    specIndexState,
   );
 }
 
