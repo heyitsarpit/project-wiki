@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 1,
+  "label": "slice2-before",
+  "capturedAt": "2026-09-29T14:04:47.406Z",
+  "revision": "e9ba7b5c6ca4363f0b577a906e4250a82c810da1",
+  "codeState": {
+    "sourcePaths": [
+      "src/workflow-artifacts.ts",
+      "src/test/workflow-artifacts.test.ts"
+    ],
+    "stagedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "unstagedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "runtime": {
+    "node": "v24.21.0",
+    "platform": "darwin",
+    "release": "24.6.0",
+    "arch": "arm64",
+    "cpuModel": "Apple M4 Pro",
+    "logicalCpuCount": 12
+  },
+  "parameters": {
+    "warmupsPerRoute": 2,
+    "measuredSamplesPerRoute": 20,
+    "routeOrder": "sequential round-robin; no concurrent samples",
+    "timing": "fresh Node process, spawn through exit; disposable write-fixture copy excluded",
+    "writeFixtureRoot": "/tmp/workflow-cli-bench-target-write-slice2-before"
+  },
+  "fixture": {
+    "files": 69,
+    "sha256": "35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33",
+    "unchangedDuringRun": true
+  },
+  "routes": [
+    {
+      "id": "repair-format-check-all",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "--check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "expectedExitCode": 1,
+      "statistics": {
+        "n": 20,
+        "minMs": 291.334,
+        "medianMs": 294.781,
+        "p95Ms": 300.434,
+        "maxMs": 301.302
+      },
+      "samplesMs": [
+        291.334,
+        291.76,
+        296.246,
+        291.668,
+        301.302,
+        292.856,
+        294.781,
+        292.497,
+        293.886,
+        291.417,
+        297.225,
+        295.162,
+        292.068,
+        294.552,
+        297.196,
+        300.434,
+        296.795,
+        296.185,
+        298.268,
+        298.406
+      ],
+      "output": {
+        "exitCode": 1,
+        "stdoutBytes": 868,
+        "stderrBytes": 0,
+        "stdoutSha256": "735fdb6c0b8245daa956180f508fb447a7c7fdb3fccdcdca3897a57c1f9c4b76",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "repair-format-check-targeted-spec",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "specs/BenchSpec000A.spec",
+        "--check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "expectedExitCode": 1,
+      "statistics": {
+        "n": 20,
+        "minMs": 254.578,
+        "medianMs": 259.388,
+        "p95Ms": 262.242,
+        "maxMs": 262.57
+      },
+      "samplesMs": [
+        257.483,
+        259.054,
+        257.91,
+        258.57,
+        256.387,
+        259.587,
+        254.578,
+        259.195,
+        258.608,
+        261.934,
+        260.316,
+        259.388,
+        260.91,
+        260.82,
+        262.242,
+        262.57,
+        258.335,
+        259.479,
+        261.581,
+        260.883
+      ],
+      "output": {
+        "exitCode": 1,
+        "stdoutBytes": 92,
+        "stderrBytes": 0,
+        "stdoutSha256": "cfb2a2535f0539b323bf29a04ae932b61f124bced8f4771d0079c033cfcd7fcb",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "repair-format-write-all",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "--write",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench-target-write-slice2-before"
+      ],
+      "expectedExitCode": 0,
+      "statistics": {
+        "n": 20,
+        "minMs": 645.378,
+        "medianMs": 652.258,
+        "p95Ms": 656.768,
+        "maxMs": 657.071
+      },
+      "samplesMs": [
+        650.709,
+        652.917,
+        657.071,
+        652.554,
+        653.494,
+        656.768,
+        645.378,
+        650.875,
+        652.481,
+        652.258,
+        648.831,
+        654.895,
+        654.229,
+        648.709,
+        652.011,
+        654.286,
+        649.863,
+        653.537,
+        647.971,
+        651.971
+      ],
+      "output": {
+        "exitCode": 0,
+        "stdoutBytes": 866,
+        "stderrBytes": 0,
+        "stdoutSha256": "2cc105a18b8f4fe5f8dd3e67f24027c5405b4b7f13f5c2fbdf4e800f7c48a183",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    },
+    {
+      "id": "repair-format-write-targeted-spec",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "specs/BenchSpec000A.spec",
+        "--write",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench-target-write-slice2-before"
+      ],
+      "expectedExitCode": 0,
+      "statistics": {
+        "n": 20,
+        "minMs": 318.329,
+        "medianMs": 323.581,
+        "p95Ms": 327.851,
+        "maxMs": 329.923
+      },
+      "samplesMs": [
+        318.329,
+        323.357,
+        325.084,
+        324.436,
+        323.061,
+        322.64,
+        321.743,
+        319.211,
+        323.313,
+        329.923,
+        323.114,
+        327.415,
+        323.581,
+        327.851,
+        326.697,
+        324.617,
+        325.701,
+        327.474,
+        327.466,
+        322.891
+      ],
+      "output": {
+        "exitCode": 0,
+        "stdoutBytes": 90,
+        "stderrBytes": 0,
+        "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+        "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    }
+  ]
+}

@@ -195,7 +195,7 @@ const result = {
   codeState: {
     sourcePaths: [
       "src/workflow-artifacts.ts",
-      "src/test/workflow-repair-format.test.ts",
+      "src/test/workflow-artifacts.test.ts",
     ],
     stagedDiffSha256: digest(
       execFileSync(
@@ -206,7 +206,7 @@ const result = {
           "--binary",
           "--",
           "src/workflow-artifacts.ts",
-          "src/test/workflow-repair-format.test.ts",
+          "src/test/workflow-artifacts.test.ts",
         ],
         {
           cwd: repo,
@@ -222,7 +222,7 @@ const result = {
           "--binary",
           "--",
           "src/workflow-artifacts.ts",
-          "src/test/workflow-repair-format.test.ts",
+          "src/test/workflow-artifacts.test.ts",
         ],
         {
           cwd: repo,

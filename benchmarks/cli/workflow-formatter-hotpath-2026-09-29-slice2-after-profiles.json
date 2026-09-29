@@ -1,0 +1,5061 @@
+{
+  "schemaVersion": 1,
+  "label": "workflow-formatter-hotpath-2026-09-29-slice2-after",
+  "capturedAt": "2026-09-29T14:14:28.188Z",
+  "revision": "e9ba7b5c6ca4363f0b577a906e4250a82c810da1",
+  "codeState": {
+    "runSuffix": "slice2-after",
+    "stagedDiffSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "unstagedDiffSha256": "bf9989a713d7ee9dd229c112e3d4c035d584cd59b2708d3bac23ff2dfa52548b"
+  },
+  "fixture": {
+    "files": 69,
+    "sha256": "35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33"
+  },
+  "entry": {
+    "path": "dist/workflow-cli.js",
+    "importedBeforeProfilerStart": true,
+    "profiler": "V8 CPU Profiler through node:inspector",
+    "samplingIntervalMicros": 250,
+    "scope": "runWorkflowCli call only; process startup and module import excluded"
+  },
+  "profiles": [
+    {
+      "route": "repair-format-check-all",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "--check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 1,
+      "profiledWallMs": 137.209,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-repair-format-check-all.cpuprofile",
+      "sampleCount": 383,
+      "sampleDeltaTotalMs": 168.334,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:inspector",
+          "function": "post",
+          "generatedLine": 115,
+          "generatedColumn": 7,
+          "sampledMs": 30.959,
+          "samples": 0
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 12.25,
+          "samples": 32
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 7.25,
+          "samples": 19
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 6.874,
+          "samples": 18
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(idle)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 5.541,
+          "samples": 15
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/value-converter.js",
+          "function": "runConverter",
+          "generatedLine": 24,
+          "generatedColumn": 17,
+          "sampledMs": 3.375,
+          "samples": 9
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 3.126,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "assignMandatoryProperties",
+          "generatedLine": 216,
+          "generatedColumn": 42,
+          "sampledMs": 3.082,
+          "samples": 8
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/SchemaAST.js",
+          "function": "onItem",
+          "generatedLine": 1886,
+          "generatedColumn": 9,
+          "sampledMs": 2.959,
+          "samples": 7
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(program)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 2.625,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "canonicalLocalReferences",
+          "generatedLine": 61,
+          "generatedColumn": 34,
+          "sampledMs": 2.625,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "formatArtifactLine",
+          "generatedLine": 1928,
+          "generatedColumn": 28,
+          "sampledMs": 2.416,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.376,
+          "samples": 6
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "CompositeCstNodeImpl",
+          "generatedLine": 254,
+          "generatedColumn": 16,
+          "sampledMs": 2.292,
+          "samples": 6
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "(anonymous)",
+          "generatedLine": 17,
+          "generatedColumn": 31,
+          "sampledMs": 1.875,
+          "samples": 5
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/scan/lexer_public.js",
+          "function": "tokenizeInternal",
+          "generatedLine": 263,
+          "generatedColumn": 21,
+          "sampledMs": 1.834,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "expandReferenceArraySyntax",
+          "generatedLine": 150,
+          "generatedColumn": 43,
+          "sampledMs": 1.582,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "addHiddenNodes",
+          "generatedLine": 119,
+          "generatedColumn": 19,
+          "sampledMs": 1.542,
+          "samples": 4
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/record.js",
+          "function": "assignProperty",
+          "generatedLine": 2,
+          "generatedColumn": 31,
+          "sampledMs": 1.542,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 1.542,
+          "samples": 4
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 168.334,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 58.458,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 53.792,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 45.917,
+          "samples": 0
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/parse/parser/traits/recognizer_engine.js",
+          "function": "invokeRuleWithTryCst",
+          "generatedLine": 128,
+          "generatedColumn": 61,
+          "sampledMs": 38.331,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 178,
+          "generatedColumn": 16,
+          "sampledMs": 37.914,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "runProfiles",
+          "generatedLine": 361,
+          "generatedColumn": 27,
+          "sampledMs": 36.792,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "parse",
+          "generatedLine": 128,
+          "generatedColumn": 10,
+          "sampledMs": 35,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "formatSpec",
+          "generatedLine": 949,
+          "generatedColumn": 27,
+          "sampledMs": 31.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:inspector",
+          "function": "post",
+          "generatedLine": 115,
+          "generatedColumn": 7,
+          "sampledMs": 30.959,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 22,
+          "sampledMs": 30.959,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "inspectorPost",
+          "generatedLine": 158,
+          "generatedColumn": 23,
+          "sampledMs": 30.959,
+          "samples": 0
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "(anonymous)",
+          "generatedLine": 881,
+          "generatedColumn": 124,
+          "sampledMs": 28.835,
+          "samples": 2
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "fromIteratorEagerUnsafe",
+          "generatedLine": 890,
+          "generatedColumn": 33,
+          "sampledMs": 28.044,
+          "samples": 0
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "(anonymous)",
+          "generatedLine": 2010,
+          "generatedColumn": 10,
+          "sampledMs": 27.501,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecArtifact",
+          "generatedLine": 898,
+          "generatedColumn": 36,
+          "sampledMs": 26.833,
+          "samples": 0
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 6.874,
+          "samples": 18
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 3.126,
+          "samples": 8
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "canonicalLocalReferences",
+          "generatedLine": 61,
+          "generatedColumn": 34,
+          "sampledMs": 2.625,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "formatArtifactLine",
+          "generatedLine": 1928,
+          "generatedColumn": 28,
+          "sampledMs": 2.416,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.376,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "expandReferenceArraySyntax",
+          "generatedLine": 150,
+          "generatedColumn": 43,
+          "sampledMs": 1.582,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 1.542,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "isBlank",
+          "generatedLine": 66,
+          "generatedColumn": 17,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "foldSoftWrapContinuations",
+          "generatedLine": 169,
+          "generatedColumn": 42,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2032,
+          "generatedColumn": 48,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 1.083,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 1,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 652,
+          "generatedColumn": 33,
+          "sampledMs": 0.917,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2036,
+          "generatedColumn": 23,
+          "sampledMs": 0.833,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "formatArtifact",
+          "generatedLine": 1940,
+          "generatedColumn": 24,
+          "sampledMs": 0.833,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "wrapArtifactLine",
+          "generatedLine": 861,
+          "generatedColumn": 26,
+          "sampledMs": 0.792,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "lineTree",
+          "generatedLine": 64,
+          "generatedColumn": 18,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "parseQualifiedReference",
+          "generatedLine": 65,
+          "generatedColumn": 40,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "fieldText",
+          "generatedLine": 417,
+          "generatedColumn": 19,
+          "sampledMs": 0.75,
+          "samples": 2
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 104.874,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 58.458,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 53.792,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 45.917,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "formatSpec",
+          "generatedLine": 949,
+          "generatedColumn": 27,
+          "sampledMs": 31.374,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecArtifact",
+          "generatedLine": 898,
+          "generatedColumn": 36,
+          "sampledMs": 26.833,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 18.664,
+          "samples": 18
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 13.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpec",
+          "generatedLine": 511,
+          "generatedColumn": 29,
+          "sampledMs": 12.958,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 9.5,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePlanArtifact",
+          "generatedLine": 665,
+          "generatedColumn": 36,
+          "sampledMs": 8.208,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 7.833,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeProjection",
+          "generatedLine": 130,
+          "generatedColumn": 26,
+          "sampledMs": 6.045,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeWorkflowModelProjection",
+          "generatedLine": 147,
+          "generatedColumn": 46,
+          "sampledMs": 6.045,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "runWorkflowCli",
+          "generatedLine": 141,
+          "generatedColumn": 37,
+          "sampledMs": 5.833,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "projectSpecModel",
+          "generatedLine": 457,
+          "generatedColumn": 26,
+          "sampledMs": 5.335,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "get formatted",
+          "generatedLine": 877,
+          "generatedColumn": 22,
+          "sampledMs": 4.541,
+          "samples": 1
+        }
+      ]
+    },
+    {
+      "route": "repair-format-check-targeted-spec",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "specs/BenchSpec000A.spec",
+        "--check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 1,
+      "profiledWallMs": 58.213,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-repair-format-check-targeted-spec.cpuprofile",
+      "sampleCount": 159,
+      "sampleDeltaTotalMs": 97.375,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:inspector",
+          "function": "post",
+          "generatedLine": 115,
+          "generatedColumn": 7,
+          "sampledMs": 38.917,
+          "samples": 0
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(idle)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 5.166,
+          "samples": 15
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.416,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 2.958,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "addHiddenNodes",
+          "generatedLine": 119,
+          "generatedColumn": 19,
+          "sampledMs": 2.667,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.541,
+          "samples": 7
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(program)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 2.25,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 1.791,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "(anonymous)",
+          "generatedLine": 17,
+          "generatedColumn": 31,
+          "sampledMs": 1.501,
+          "samples": 4
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/record.js",
+          "function": "assignProperty",
+          "generatedLine": 2,
+          "generatedColumn": 31,
+          "sampledMs": 1.5,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueIndentation",
+          "generatedLine": 838,
+          "generatedColumn": 32,
+          "sampledMs": 1.416,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "consume",
+          "generatedLine": 213,
+          "generatedColumn": 12,
+          "sampledMs": 1.251,
+          "samples": 3
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "runSequential",
+          "generatedLine": 1999,
+          "generatedColumn": 25,
+          "sampledMs": 1.209,
+          "samples": 3
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/syntax-tree.js",
+          "function": "isInstance",
+          "generatedLine": 60,
+          "generatedColumn": 15,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/value-converter.js",
+          "function": "runConverter",
+          "generatedLine": 24,
+          "generatedColumn": 17,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/scan/lexer_public.js",
+          "function": "tokenizeInternal",
+          "generatedLine": 263,
+          "generatedColumn": 21,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseLabelArray",
+          "generatedLine": 728,
+          "generatedColumn": 25,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/SchemaAST.js",
+          "function": "onItem",
+          "generatedLine": 1886,
+          "generatedColumn": 9,
+          "sampledMs": 1.124,
+          "samples": 3
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/value-converter.js",
+          "function": "convert",
+          "generatedLine": 9,
+          "generatedColumn": 12,
+          "sampledMs": 1.084,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 1.084,
+          "samples": 3
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 97.375,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 42.418,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 42.418,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 42.043,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 42.043,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "runProfiles",
+          "generatedLine": 361,
+          "generatedColumn": 27,
+          "sampledMs": 40.375,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:inspector",
+          "function": "post",
+          "generatedLine": 115,
+          "generatedColumn": 7,
+          "sampledMs": 39.125,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 22,
+          "sampledMs": 39.125,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "inspectorPost",
+          "generatedLine": 158,
+          "generatedColumn": 23,
+          "sampledMs": 39.125,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "validateWorkflowCandidate",
+          "generatedLine": 68,
+          "generatedColumn": 35,
+          "sampledMs": 36.418,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 31.918,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePhaseTasks",
+          "generatedLine": 2065,
+          "generatedColumn": 32,
+          "sampledMs": 31.918,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 178,
+          "generatedColumn": 16,
+          "sampledMs": 27.292,
+          "samples": 1
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/parse/parser/traits/recognizer_engine.js",
+          "function": "invokeRuleWithTryCst",
+          "generatedLine": 128,
+          "generatedColumn": 61,
+          "sampledMs": 27.292,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 23.918,
+          "samples": 3
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "fromIteratorEagerUnsafe",
+          "generatedLine": 890,
+          "generatedColumn": 33,
+          "sampledMs": 21.921,
+          "samples": 3
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "(anonymous)",
+          "generatedLine": 881,
+          "generatedColumn": 124,
+          "sampledMs": 21.921,
+          "samples": 0
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "(anonymous)",
+          "generatedLine": 2010,
+          "generatedColumn": 10,
+          "sampledMs": 21.003,
+          "samples": 2
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "parse",
+          "generatedLine": 128,
+          "generatedColumn": 10,
+          "sampledMs": 20.293,
+          "samples": 0
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "runSequential",
+          "generatedLine": 1999,
+          "generatedColumn": 25,
+          "sampledMs": 20.211,
+          "samples": 3
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.541,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 1.791,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueIndentation",
+          "generatedLine": 838,
+          "generatedColumn": 32,
+          "sampledMs": 1.416,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseLabelArray",
+          "generatedLine": 728,
+          "generatedColumn": 25,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 1.084,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "matches",
+          "generatedLine": 437,
+          "generatedColumn": 17,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "hasLegacyWrapMarkers",
+          "generatedLine": 48,
+          "generatedColumn": 30,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/repository-order.ts",
+          "generatedPath": "dist/repository-order.js",
+          "function": "compareRepositoryText",
+          "generatedLine": 2,
+          "generatedColumn": 38,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "assertRepositorySourceSnapshot",
+          "generatedLine": 169,
+          "generatedColumn": 53,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "registeredSnapshot",
+          "generatedLine": 116,
+          "generatedColumn": 34,
+          "sampledMs": 0.416,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "localReferenceSyntax",
+          "generatedLine": 6,
+          "generatedColumn": 30,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "projectSpecModel",
+          "generatedLine": 457,
+          "generatedColumn": 26,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "(anonymous)",
+          "generatedLine": 483,
+          "generatedColumn": 49,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateRecordSyntax",
+          "generatedLine": 266,
+          "generatedColumn": 30,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "lineField",
+          "generatedLine": 26,
+          "generatedColumn": 19,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "isTokenSplitContinuation",
+          "generatedLine": 16,
+          "generatedColumn": 34,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "validateWorkflowCandidate",
+          "generatedLine": 68,
+          "generatedColumn": 35,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "hasContinuation",
+          "generatedLine": 251,
+          "generatedColumn": 29,
+          "sampledMs": 0.375,
+          "samples": 1
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 42.418,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 42.418,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 42.043,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 42.043,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "validateWorkflowCandidate",
+          "generatedLine": 68,
+          "generatedColumn": 35,
+          "sampledMs": 36.418,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 31.918,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePhaseTasks",
+          "generatedLine": 2065,
+          "generatedColumn": 32,
+          "sampledMs": 31.918,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 23.918,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 6.207,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 5.292,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "validateSpecArtifact",
+          "generatedLine": 903,
+          "generatedColumn": 37,
+          "sampledMs": 5.208,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpec",
+          "generatedLine": 511,
+          "generatedColumn": 29,
+          "sampledMs": 4.917,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeProjection",
+          "generatedLine": 130,
+          "generatedColumn": 26,
+          "sampledMs": 4.334,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeWorkflowModelProjection",
+          "generatedLine": 147,
+          "generatedColumn": 46,
+          "sampledMs": 4.334,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 3.75,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlan",
+          "generatedLine": 688,
+          "generatedColumn": 26,
+          "sampledMs": 3.75,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 3.126,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.541,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "decodeSpecModelProjection",
+          "generatedLine": 821,
+          "generatedColumn": 42,
+          "sampledMs": 1.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpecWithAdmission",
+          "generatedLine": 492,
+          "generatedColumn": 35,
+          "sampledMs": 1.791,
+          "samples": 0
+        }
+      ]
+    },
+    {
+      "route": "repository-check",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 0,
+      "profiledWallMs": 82.163,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-repository-check.cpuprofile",
+      "sampleCount": 229,
+      "sampleDeltaTotalMs": 121,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:inspector",
+          "function": "post",
+          "generatedLine": 115,
+          "generatedColumn": 7,
+          "sampledMs": 38.709,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 6.208,
+          "samples": 16
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 6.082,
+          "samples": 16
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 5.541,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 4.75,
+          "samples": 12
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.458,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "addHiddenNodes",
+          "generatedLine": 119,
+          "generatedColumn": 19,
+          "sampledMs": 3,
+          "samples": 8
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "expandReferenceArraySyntax",
+          "generatedLine": 150,
+          "generatedColumn": 43,
+          "sampledMs": 2.957,
+          "samples": 8
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 2.709,
+          "samples": 7
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(idle)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 2.626,
+          "samples": 8
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/scan/lexer_public.js",
+          "function": "matchLength",
+          "generatedLine": 652,
+          "generatedColumn": 16,
+          "sampledMs": 2.167,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 2.123,
+          "samples": 6
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "consume",
+          "generatedLine": 213,
+          "generatedColumn": 12,
+          "sampledMs": 1.875,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 1.875,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueIndentation",
+          "generatedLine": 838,
+          "generatedColumn": 32,
+          "sampledMs": 1.501,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseLabelArray",
+          "generatedLine": 728,
+          "generatedColumn": 25,
+          "sampledMs": 1.5,
+          "samples": 4
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/parse/parser/traits/recognizer_engine.js",
+          "function": "optionInternalLogic",
+          "generatedLine": 208,
+          "generatedColumn": 24,
+          "sampledMs": 1.209,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "canonicalReferenceArray",
+          "generatedLine": 799,
+          "generatedColumn": 33,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/internal/effect.js",
+          "function": "fromIteratorEagerUnsafe",
+          "generatedLine": 890,
+          "generatedColumn": 33,
+          "sampledMs": 1.166,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "locateWorkflowDiagnostics",
+          "generatedLine": 1978,
+          "generatedColumn": 35,
+          "sampledMs": 1.126,
+          "samples": 3
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 121,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverRepositoryInternal",
+          "generatedLine": 348,
+          "generatedColumn": 42,
+          "sampledMs": 63.167,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "decodeArtifact",
+          "generatedLine": 17,
+          "generatedColumn": 24,
+          "sampledMs": 57.251,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "analyzeWorkflowArtifactForDiscovery",
+          "generatedLine": 96,
+          "generatedColumn": 52,
+          "sampledMs": 57.251,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 50.168,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 46.459,
+          "samples": 1
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "runProfiles",
+          "generatedLine": 361,
+          "generatedColumn": 27,
+          "sampledMs": 39.834,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:inspector",
+          "function": "post",
+          "generatedLine": 115,
+          "generatedColumn": 7,
+          "sampledMs": 38.709,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 22,
+          "sampledMs": 38.709,
+          "samples": 0
+        },
+        {
+          "generatedPath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-profile.mjs",
+          "function": "inspectorPost",
+          "generatedLine": 158,
+          "generatedColumn": 23,
+          "sampledMs": 38.709,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 31.879,
+          "samples": 12
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/parse/parser/traits/recognizer_engine.js",
+          "function": "invokeRuleWithTryCst",
+          "generatedLine": 128,
+          "generatedColumn": 61,
+          "sampledMs": 29.005,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 178,
+          "generatedColumn": 16,
+          "sampledMs": 28.963,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 28.167,
+          "samples": 6
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "parse",
+          "generatedLine": 128,
+          "generatedColumn": 10,
+          "sampledMs": 26.044,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 21.081,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 18.584,
+          "samples": 16
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/parse/parser/traits/recognizer_engine.js",
+          "function": "manyInternal",
+          "generatedLine": 304,
+          "generatedColumn": 17,
+          "sampledMs": 15.961,
+          "samples": 1
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/chevrotain@13.2.0-148e7f45434d6c9a/node_modules/chevrotain/lib/src/parse/parser/traits/recognizer_api.js",
+          "function": "many",
+          "generatedLine": 30,
+          "generatedColumn": 9,
+          "sampledMs": 15.961,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "wrapMany",
+          "generatedLine": 637,
+          "generatedColumn": 13,
+          "sampledMs": 15.961,
+          "samples": 0
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 6.208,
+          "samples": 16
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 5.541,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 4.75,
+          "samples": 12
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "expandReferenceArraySyntax",
+          "generatedLine": 150,
+          "generatedColumn": 43,
+          "sampledMs": 2.957,
+          "samples": 8
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 2.709,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 2.123,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 1.875,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueIndentation",
+          "generatedLine": 838,
+          "generatedColumn": 32,
+          "sampledMs": 1.501,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseLabelArray",
+          "generatedLine": 728,
+          "generatedColumn": 25,
+          "sampledMs": 1.5,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "canonicalReferenceArray",
+          "generatedLine": 799,
+          "generatedColumn": 33,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "locateWorkflowDiagnostics",
+          "generatedLine": 1978,
+          "generatedColumn": 35,
+          "sampledMs": 1.126,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "phaseFormatRoles",
+          "generatedLine": 2026,
+          "generatedColumn": 26,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateCycles",
+          "generatedLine": 209,
+          "generatedColumn": 24,
+          "sampledMs": 1.042,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "cycles",
+          "generatedLine": 148,
+          "generatedColumn": 16,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateReferences",
+          "generatedLine": 343,
+          "generatedColumn": 28,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2036,
+          "generatedColumn": 23,
+          "sampledMs": 0.667,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "cycleDiagnostics",
+          "generatedLine": 198,
+          "generatedColumn": 26,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 0.416,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverSpec",
+          "generatedLine": 303,
+          "generatedColumn": 22,
+          "sampledMs": 0.375,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "localReferenceSyntax",
+          "generatedLine": 6,
+          "generatedColumn": 30,
+          "sampledMs": 0.375,
+          "samples": 1
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverRepositoryInternal",
+          "generatedLine": 348,
+          "generatedColumn": 42,
+          "sampledMs": 63.167,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "decodeArtifact",
+          "generatedLine": 17,
+          "generatedColumn": 24,
+          "sampledMs": 57.251,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "analyzeWorkflowArtifactForDiscovery",
+          "generatedLine": 96,
+          "generatedColumn": 52,
+          "sampledMs": 57.251,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 50.168,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 46.459,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 31.879,
+          "samples": 12
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 28.167,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 21.081,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 18.584,
+          "samples": 16
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "checkRepositoryWithSourceSnapshotInternal",
+          "generatedLine": 266,
+          "generatedColumn": 57,
+          "sampledMs": 9.208,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverSpec",
+          "generatedLine": 303,
+          "generatedColumn": 22,
+          "sampledMs": 4.917,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeCheckedRepositoryValue",
+          "generatedLine": 106,
+          "generatedColumn": 45,
+          "sampledMs": 4.75,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "registerCheckedRepositorySnapshot",
+          "generatedLine": 243,
+          "generatedColumn": 43,
+          "sampledMs": 4.75,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateReferences",
+          "generatedLine": 343,
+          "generatedColumn": 28,
+          "sampledMs": 4.458,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateRepository",
+          "generatedLine": 401,
+          "generatedColumn": 35,
+          "sampledMs": 4.458,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "buildRepositoryCheckResult",
+          "generatedLine": 118,
+          "generatedColumn": 43,
+          "sampledMs": 4.458,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 4.166,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePlanArtifact",
+          "generatedLine": 665,
+          "generatedColumn": 36,
+          "sampledMs": 4.166,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeProjection",
+          "generatedLine": 130,
+          "generatedColumn": 26,
+          "sampledMs": 3.416,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeWorkflowModelProjection",
+          "generatedLine": 147,
+          "generatedColumn": 46,
+          "sampledMs": 3.416,
+          "samples": 0
+        }
+      ]
+    }
+  ],
+  "fullProcessProfileScope": "Node --cpu-prof in a fresh process; includes Node startup, CLI imports, and command execution",
+  "fullProcessSamplingIntervalMicros": 250,
+  "fullProcessProfiles": [
+    {
+      "route": "repair-format-check-all",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "--check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 1,
+      "profiledWallMs": 339.56,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-repair-format-check-all-full-process.cpuprofile",
+      "sampleCount": 854,
+      "sampleDeltaTotalMs": 306.834,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/utils",
+          "function": "compileSourceTextModule",
+          "generatedLine": 317,
+          "generatedColumn": 33,
+          "sampledMs": 48.836,
+          "samples": 132
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 12.247,
+          "samples": 32
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(program)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 9.209,
+          "samples": 9
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 9,
+          "samples": 23
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(idle)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 7.416,
+          "samples": 22
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "internalModuleStat",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 6.75,
+          "samples": 18
+        },
+        {
+          "generatedPath": "node:internal/bootstrap/realm",
+          "function": "compileForInternalLoader",
+          "generatedLine": 383,
+          "generatedColumn": 27,
+          "sampledMs": 6.709,
+          "samples": 18
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 6.125,
+          "samples": 16
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "open",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 5.376,
+          "samples": 14
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "parse",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 4.208,
+          "samples": 11
+        },
+        {
+          "generatedPath": "node:internal/modules/package_json_reader",
+          "function": "get",
+          "generatedLine": 80,
+          "generatedColumn": 10,
+          "sampledMs": 4.125,
+          "samples": 11
+        },
+        {
+          "generatedPath": "node:fs",
+          "function": "realpathSync",
+          "generatedLine": 2781,
+          "generatedColumn": 22,
+          "sampledMs": 3.959,
+          "samples": 10
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "addHiddenNodes",
+          "generatedLine": 119,
+          "generatedColumn": 19,
+          "sampledMs": 3.959,
+          "samples": 10
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.958,
+          "samples": 11
+        },
+        {
+          "generatedPath": "node:internal/modules/cjs/loader",
+          "function": "wrapSafe",
+          "generatedLine": 1819,
+          "generatedColumn": 18,
+          "sampledMs": 3.875,
+          "samples": 10
+        },
+        {
+          "generatedPath": "node:internal/modules/package_json_reader",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 222,
+          "generatedColumn": 31,
+          "sampledMs": 3.79,
+          "samples": 10
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 3.081,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "consume",
+          "generatedLine": 213,
+          "generatedColumn": 12,
+          "sampledMs": 2.958,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "resolveSync",
+          "generatedLine": 741,
+          "generatedColumn": 14,
+          "sampledMs": 2.833,
+          "samples": 7
+        },
+        {
+          "generatedPath": "node:internal/deps/undici/undici",
+          "function": "__require",
+          "generatedLine": 5,
+          "generatedColumn": 49,
+          "sampledMs": 2.749,
+          "samples": 7
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "getOrCreateModuleJob",
+          "generatedLine": 600,
+          "generatedColumn": 23,
+          "sampledMs": 885.554,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "afterResolve",
+          "generatedLine": 610,
+          "generatedColumn": 26,
+          "sampledMs": 843.304,
+          "samples": 2
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 842.929,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "syncLink",
+          "generatedLine": 260,
+          "generatedColumn": 11,
+          "sampledMs": 766.928,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "link",
+          "generatedLine": 377,
+          "generatedColumn": 7,
+          "sampledMs": 766.928,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "ModuleJob",
+          "generatedLine": 346,
+          "generatedColumn": 14,
+          "sampledMs": 766.928,
+          "samples": 0
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 306.834,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "(anonymous)",
+          "generatedLine": 632,
+          "generatedColumn": 34,
+          "sampledMs": 120.96,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/main/run_main_module",
+          "function": "(anonymous)",
+          "generatedLine": 1,
+          "generatedColumn": 1,
+          "sampledMs": 120.669,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:diagnostics_channel",
+          "function": "tracePromise",
+          "generatedLine": 360,
+          "generatedColumn": 15,
+          "sampledMs": 120.585,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "import",
+          "generatedLine": 631,
+          "generatedColumn": 15,
+          "sampledMs": 120.585,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "runEntryPointWithESMLoader",
+          "generatedLine": 122,
+          "generatedColumn": 36,
+          "sampledMs": 120.21,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "executeUserEntryPoint",
+          "generatedLine": 140,
+          "generatedColumn": 31,
+          "sampledMs": 120.21,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 32,
+          "sampledMs": 119.835,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "asyncRunEntryPointWithESMLoader",
+          "generatedLine": 89,
+          "generatedColumn": 47,
+          "sampledMs": 119.835,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 109.001,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 108.584,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 108.334,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 108.334,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "loadAndTranslate",
+          "generatedLine": 496,
+          "generatedColumn": 19,
+          "sampledMs": 72.92,
+          "samples": 0
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 9,
+          "samples": 23
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 1.959,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "canonicalLocalReferences",
+          "generatedLine": 61,
+          "generatedColumn": 34,
+          "sampledMs": 1.957,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "wrapSoftMarkedInlineLine",
+          "generatedLine": 1008,
+          "generatedColumn": 34,
+          "sampledMs": 1.917,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2036,
+          "generatedColumn": 23,
+          "sampledMs": 1.792,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "localStableReferences",
+          "generatedLine": 379,
+          "generatedColumn": 31,
+          "sampledMs": 1.542,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "get formatted",
+          "generatedLine": 877,
+          "generatedColumn": 22,
+          "sampledMs": 1.5,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpecWithAdmission",
+          "generatedLine": 492,
+          "generatedColumn": 35,
+          "sampledMs": 1.25,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "splitReferenceArrayItems",
+          "generatedLine": 111,
+          "generatedColumn": 34,
+          "sampledMs": 1.126,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "canonicalize",
+          "generatedLine": 215,
+          "generatedColumn": 22,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2032,
+          "generatedColumn": 48,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 49,
+          "generatedColumn": 23,
+          "sampledMs": 1.084,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "phaseFormatRoles",
+          "generatedLine": 2026,
+          "generatedColumn": 26,
+          "sampledMs": 0.999,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseLabelArray",
+          "generatedLine": 728,
+          "generatedColumn": 25,
+          "sampledMs": 0.918,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 0.833,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 0.792,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "isBlank",
+          "generatedLine": 66,
+          "generatedColumn": 17,
+          "sampledMs": 0.791,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "workflowCommand",
+          "generatedLine": 29,
+          "generatedColumn": 25,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 0.75,
+          "samples": 2
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 109.001,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 108.584,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 108.334,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 108.334,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 60.917,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 55.375,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 47.247,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "formatSpec",
+          "generatedLine": 949,
+          "generatedColumn": 27,
+          "sampledMs": 33.249,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecArtifact",
+          "generatedLine": 898,
+          "generatedColumn": 36,
+          "sampledMs": 27.5,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 20.711,
+          "samples": 23
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 13.207,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpec",
+          "generatedLine": 511,
+          "generatedColumn": 29,
+          "sampledMs": 12.791,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 9.625,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePlanArtifact",
+          "generatedLine": 665,
+          "generatedColumn": 36,
+          "sampledMs": 8.208,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 7.833,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "runWorkflowCli",
+          "generatedLine": 141,
+          "generatedColumn": 37,
+          "sampledMs": 5.917,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "(anonymous)",
+          "generatedLine": 202,
+          "generatedColumn": 15,
+          "sampledMs": 5.917,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "get formatted",
+          "generatedLine": 877,
+          "generatedColumn": 22,
+          "sampledMs": 5.749,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "formattedSpec",
+          "generatedLine": 891,
+          "generatedColumn": 23,
+          "sampledMs": 5.749,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "projectSpecModel",
+          "generatedLine": 457,
+          "generatedColumn": 26,
+          "sampledMs": 5.126,
+          "samples": 1
+        }
+      ],
+      "profileScope": "fresh Node process; includes Node startup, CLI module imports, and command execution",
+      "stdoutBytes": 868,
+      "stderrBytes": 0,
+      "stdoutSha256": "735fdb6c0b8245daa956180f508fb447a7c7fdb3fccdcdca3897a57c1f9c4b76",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "route": "repair-format-check-targeted-spec",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "repair",
+        "format",
+        "specs/BenchSpec000A.spec",
+        "--check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 1,
+      "profiledWallMs": 321.806,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-repair-format-check-targeted-spec-full-process.cpuprofile",
+      "sampleCount": 797,
+      "sampleDeltaTotalMs": 285.541,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/utils",
+          "function": "compileSourceTextModule",
+          "generatedLine": 317,
+          "generatedColumn": 33,
+          "sampledMs": 51.998,
+          "samples": 142
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 11.419,
+          "samples": 30
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(program)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 7.749,
+          "samples": 5
+        },
+        {
+          "generatedPath": "node:internal/bootstrap/realm",
+          "function": "compileForInternalLoader",
+          "generatedLine": 383,
+          "generatedColumn": 27,
+          "sampledMs": 7.71,
+          "samples": 21
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "internalModuleStat",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 7.333,
+          "samples": 21
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(idle)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 6.04,
+          "samples": 18
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 5.291,
+          "samples": 14
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 5.167,
+          "samples": 14
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "open",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 4.711,
+          "samples": 12
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 4.665,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node:internal/modules/package_json_reader",
+          "function": "get",
+          "generatedLine": 80,
+          "generatedColumn": 10,
+          "sampledMs": 4.375,
+          "samples": 12
+        },
+        {
+          "generatedPath": "node:fs",
+          "function": "realpathSync",
+          "generatedLine": 2781,
+          "generatedColumn": 22,
+          "sampledMs": 4.333,
+          "samples": 12
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 3.583,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node:internal/modules/cjs/loader",
+          "function": "wrapSafe",
+          "generatedLine": 1819,
+          "generatedColumn": 18,
+          "sampledMs": 3.375,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "(anonymous)",
+          "generatedLine": 17,
+          "generatedColumn": 31,
+          "sampledMs": 3.375,
+          "samples": 9
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "parse",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.333,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node:internal/modules/package_json_reader",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 222,
+          "generatedColumn": 31,
+          "sampledMs": 3.126,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node:path",
+          "function": "normalizeString",
+          "generatedLine": 92,
+          "generatedColumn": 25,
+          "sampledMs": 2.958,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "consume",
+          "generatedLine": 213,
+          "generatedColumn": 12,
+          "sampledMs": 2.584,
+          "samples": 7
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "addHiddenNodes",
+          "generatedLine": 119,
+          "generatedColumn": 19,
+          "sampledMs": 2.541,
+          "samples": 7
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "getOrCreateModuleJob",
+          "generatedLine": 600,
+          "generatedColumn": 23,
+          "sampledMs": 960.949,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 914.949,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "afterResolve",
+          "generatedLine": 610,
+          "generatedColumn": 26,
+          "sampledMs": 914.949,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "ModuleJob",
+          "generatedLine": 346,
+          "generatedColumn": 14,
+          "sampledMs": 837.283,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "link",
+          "generatedLine": 377,
+          "generatedColumn": 7,
+          "sampledMs": 836.908,
+          "samples": 2
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "syncLink",
+          "generatedLine": 260,
+          "generatedColumn": 11,
+          "sampledMs": 836.158,
+          "samples": 4
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 285.541,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "(anonymous)",
+          "generatedLine": 632,
+          "generatedColumn": 34,
+          "sampledMs": 127.582,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/main/run_main_module",
+          "function": "(anonymous)",
+          "generatedLine": 1,
+          "generatedColumn": 1,
+          "sampledMs": 127.498,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:diagnostics_channel",
+          "function": "tracePromise",
+          "generatedLine": 360,
+          "generatedColumn": 15,
+          "sampledMs": 127.207,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "import",
+          "generatedLine": 631,
+          "generatedColumn": 15,
+          "sampledMs": 127.207,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "executeUserEntryPoint",
+          "generatedLine": 140,
+          "generatedColumn": 31,
+          "sampledMs": 127.123,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 32,
+          "sampledMs": 126.748,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "asyncRunEntryPointWithESMLoader",
+          "generatedLine": 89,
+          "generatedColumn": 47,
+          "sampledMs": 126.748,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "runEntryPointWithESMLoader",
+          "generatedLine": 122,
+          "generatedColumn": 36,
+          "sampledMs": 126.748,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "loadAndTranslate",
+          "generatedLine": 496,
+          "generatedColumn": 19,
+          "sampledMs": 72.584,
+          "samples": 1
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 3.583,
+          "samples": 9
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.126,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 1.833,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "projectSpecModel",
+          "generatedLine": 457,
+          "generatedColumn": 26,
+          "sampledMs": 1.166,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "parseField",
+          "generatedLine": 107,
+          "generatedColumn": 20,
+          "sampledMs": 1.166,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "validateWorkflowCandidate",
+          "generatedLine": 68,
+          "generatedColumn": 35,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "scalarField",
+          "generatedLine": 825,
+          "generatedColumn": 21,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueIndentation",
+          "generatedLine": 838,
+          "generatedColumn": 32,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "get formatted",
+          "generatedLine": 877,
+          "generatedColumn": 22,
+          "sampledMs": 0.708,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 49,
+          "generatedColumn": 23,
+          "sampledMs": 0.5,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 0.459,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli/commands/repair.ts",
+          "generatedPath": "dist/workflow-cli/commands/repair.js",
+          "function": "try",
+          "generatedLine": 256,
+          "generatedColumn": 14,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "(anonymous)",
+          "generatedLine": 438,
+          "generatedColumn": 26,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateRecordSyntax",
+          "generatedLine": 266,
+          "generatedColumn": 30,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateRecordFields",
+          "generatedLine": 29,
+          "generatedColumn": 30,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlan",
+          "generatedLine": 688,
+          "generatedColumn": 26,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "decodeLegacyWrapLine",
+          "generatedLine": 51,
+          "generatedColumn": 30,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "typedReferenceArray",
+          "generatedLine": 812,
+          "generatedColumn": 29,
+          "sampledMs": 0.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "foldInlineContinuations",
+          "generatedLine": 230,
+          "generatedColumn": 33,
+          "sampledMs": 0.417,
+          "samples": 1
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatCandidate",
+          "generatedLine": 104,
+          "generatedColumn": 25,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "(anonymous)",
+          "generatedLine": 227,
+          "generatedColumn": 49,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatPlan",
+          "generatedLine": 209,
+          "generatedColumn": 20,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "formatRepositoryUnlocked",
+          "generatedLine": 333,
+          "generatedColumn": 40,
+          "sampledMs": 83.959,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/repair-format.ts",
+          "generatedPath": "dist/workflow-cli/repair-format.js",
+          "function": "validateWorkflowCandidate",
+          "generatedLine": 68,
+          "generatedColumn": 35,
+          "sampledMs": 53.667,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 50.21,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 44.791,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePhaseTasks",
+          "generatedLine": 2065,
+          "generatedColumn": 32,
+          "sampledMs": 44.791,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "validateSpecArtifact",
+          "generatedLine": 903,
+          "generatedColumn": 37,
+          "sampledMs": 27.334,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpec",
+          "generatedLine": 511,
+          "generatedColumn": 29,
+          "sampledMs": 12.833,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 12.833,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 11.333,
+          "samples": 9
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 10.625,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlan",
+          "generatedLine": 688,
+          "generatedColumn": 26,
+          "sampledMs": 7.792,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 7.375,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "runWorkflowCli",
+          "generatedLine": 141,
+          "generatedColumn": 37,
+          "sampledMs": 5.958,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "(anonymous)",
+          "generatedLine": 202,
+          "generatedColumn": 15,
+          "sampledMs": 5.958,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "decodeSpecModelProjection",
+          "generatedLine": 821,
+          "generatedColumn": 42,
+          "sampledMs": 5.626,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "projectSpecModel",
+          "generatedLine": 457,
+          "generatedColumn": 26,
+          "sampledMs": 4.999,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-schema.ts",
+          "generatedPath": "dist/workflow-schema.js",
+          "function": "decodeProjection",
+          "generatedLine": 130,
+          "generatedColumn": 26,
+          "sampledMs": 3.124,
+          "samples": 0
+        }
+      ],
+      "profileScope": "fresh Node process; includes Node startup, CLI module imports, and command execution",
+      "stdoutBytes": 92,
+      "stderrBytes": 0,
+      "stdoutSha256": "cfb2a2535f0539b323bf29a04ae932b61f124bced8f4771d0079c033cfcd7fcb",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "route": "repository-check",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "check",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 0,
+      "profiledWallMs": 341.154,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-repository-check-full-process.cpuprofile",
+      "sampleCount": 844,
+      "sampleDeltaTotalMs": 309.041,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/utils",
+          "function": "compileSourceTextModule",
+          "generatedLine": 317,
+          "generatedColumn": 33,
+          "sampledMs": 44.54,
+          "samples": 119
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 17.251,
+          "samples": 42
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(program)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 9.999,
+          "samples": 12
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "internalModuleStat",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 6.96,
+          "samples": 19
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 6.042,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 5.75,
+          "samples": 15
+        },
+        {
+          "generatedPath": "node:internal/bootstrap/realm",
+          "function": "compileForInternalLoader",
+          "generatedLine": 383,
+          "generatedColumn": 27,
+          "sampledMs": 5.374,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 4.792,
+          "samples": 12
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 4.669,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 4.626,
+          "samples": 13
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/cst-node-builder.js",
+          "function": "addHiddenNodes",
+          "generatedLine": 119,
+          "generatedColumn": 19,
+          "sampledMs": 4.458,
+          "samples": 12
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "parse",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 4.334,
+          "samples": 14
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 4.165,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node:internal/modules/package_json_reader",
+          "function": "get",
+          "generatedLine": 80,
+          "generatedColumn": 10,
+          "sampledMs": 4.084,
+          "samples": 11
+        },
+        {
+          "generatedPath": "node:internal/modules/package_json_reader",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 222,
+          "generatedColumn": 31,
+          "sampledMs": 4.041,
+          "samples": 11
+        },
+        {
+          "generatedPath": "node:fs",
+          "function": "realpathSync",
+          "generatedLine": 2781,
+          "generatedColumn": 22,
+          "sampledMs": 3.833,
+          "samples": 10
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/langium-parser.js",
+          "function": "consume",
+          "generatedLine": 213,
+          "generatedColumn": 12,
+          "sampledMs": 3.583,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node:internal/deps/undici/undici",
+          "function": "__require",
+          "generatedLine": 5,
+          "generatedColumn": 49,
+          "sampledMs": 3.292,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node:internal/modules/cjs/loader",
+          "function": "wrapSafe",
+          "generatedLine": 1819,
+          "generatedColumn": 18,
+          "sampledMs": 3.249,
+          "samples": 9
+        },
+        {
+          "generatedPath": "node:path",
+          "function": "resolve",
+          "generatedLine": 1245,
+          "generatedColumn": 10,
+          "sampledMs": 3.082,
+          "samples": 8
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "getOrCreateModuleJob",
+          "generatedLine": 600,
+          "generatedColumn": 23,
+          "sampledMs": 935.544,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "afterResolve",
+          "generatedLine": 610,
+          "generatedColumn": 26,
+          "sampledMs": 881.457,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 881.124,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "ModuleJob",
+          "generatedLine": 346,
+          "generatedColumn": 14,
+          "sampledMs": 815.92,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "syncLink",
+          "generatedLine": 260,
+          "generatedColumn": 11,
+          "sampledMs": 815.545,
+          "samples": 4
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "link",
+          "generatedLine": 377,
+          "generatedColumn": 7,
+          "sampledMs": 815.545,
+          "samples": 0
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 309.041,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/main/run_main_module",
+          "function": "(anonymous)",
+          "generatedLine": 1,
+          "generatedColumn": 1,
+          "sampledMs": 123.208,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "(anonymous)",
+          "generatedLine": 632,
+          "generatedColumn": 34,
+          "sampledMs": 122.791,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "executeUserEntryPoint",
+          "generatedLine": 140,
+          "generatedColumn": 31,
+          "sampledMs": 122.749,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:diagnostics_channel",
+          "function": "tracePromise",
+          "generatedLine": 360,
+          "generatedColumn": 15,
+          "sampledMs": 122.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "import",
+          "generatedLine": 631,
+          "generatedColumn": 15,
+          "sampledMs": 122.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 32,
+          "sampledMs": 122.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "asyncRunEntryPointWithESMLoader",
+          "generatedLine": 89,
+          "generatedColumn": 47,
+          "sampledMs": 122.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "runEntryPointWithESMLoader",
+          "generatedLine": 122,
+          "generatedColumn": 36,
+          "sampledMs": 122.374,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverRepositoryInternal",
+          "generatedLine": 348,
+          "generatedColumn": 42,
+          "sampledMs": 100.833,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "decodeArtifact",
+          "generatedLine": 17,
+          "generatedColumn": 24,
+          "sampledMs": 95.832,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "analyzeWorkflowArtifactForDiscovery",
+          "generatedLine": 96,
+          "generatedColumn": 52,
+          "sampledMs": 95.832,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "loadAndTranslate",
+          "generatedLine": 496,
+          "generatedColumn": 19,
+          "sampledMs": 59.956,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 58.999,
+          "samples": 0
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 5.75,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 4.792,
+          "samples": 12
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 4.626,
+          "samples": 13
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.667,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 2.542,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "phaseFormatRoles",
+          "generatedLine": 2026,
+          "generatedColumn": 26,
+          "sampledMs": 2.208,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "expandReferenceArraySyntax",
+          "generatedLine": 150,
+          "generatedColumn": 43,
+          "sampledMs": 2,
+          "samples": 5
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 1.625,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2032,
+          "generatedColumn": 48,
+          "sampledMs": 1.541,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 1.499,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateReferences",
+          "generatedLine": 343,
+          "generatedColumn": 28,
+          "sampledMs": 1.458,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 1.292,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "splitReferenceArrayItems",
+          "generatedLine": 111,
+          "generatedColumn": 34,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateCycles",
+          "generatedLine": 209,
+          "generatedColumn": 24,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "parseQualifiedReference",
+          "generatedLine": 65,
+          "generatedColumn": 40,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "locateWorkflowDiagnostics",
+          "generatedLine": 1978,
+          "generatedColumn": 35,
+          "sampledMs": 1.083,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 49,
+          "generatedColumn": 23,
+          "sampledMs": 0.999,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanAddress",
+          "generatedLine": 767,
+          "generatedColumn": 26,
+          "sampledMs": 0.875,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpecWithAdmission",
+          "generatedLine": 492,
+          "generatedColumn": 35,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "foldInlineContinuations",
+          "generatedLine": 230,
+          "generatedColumn": 33,
+          "sampledMs": 0.75,
+          "samples": 2
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverRepositoryInternal",
+          "generatedLine": 348,
+          "generatedColumn": 42,
+          "sampledMs": 100.833,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "decodeArtifact",
+          "generatedLine": 17,
+          "generatedColumn": 24,
+          "sampledMs": 95.832,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "analyzeWorkflowArtifactForDiscovery",
+          "generatedLine": 96,
+          "generatedColumn": 52,
+          "sampledMs": 95.832,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 58.999,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 53.375,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 49.168,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 29.912,
+          "samples": 12
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverSpec",
+          "generatedLine": 303,
+          "generatedColumn": 22,
+          "sampledMs": 27.208,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecArtifact",
+          "generatedLine": 898,
+          "generatedColumn": 36,
+          "sampledMs": 24.999,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 18.71,
+          "samples": 15
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 16.253,
+          "samples": 13
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpec",
+          "generatedLine": 511,
+          "generatedColumn": 29,
+          "sampledMs": 11.749,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 11.749,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePlanArtifact",
+          "generatedLine": 665,
+          "generatedColumn": 36,
+          "sampledMs": 10.667,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 9.875,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 9.542,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "checkRepositoryWithSourceSnapshotInternal",
+          "generatedLine": 266,
+          "generatedColumn": 57,
+          "sampledMs": 9.375,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "runWorkflowCli",
+          "generatedLine": 141,
+          "generatedColumn": 37,
+          "sampledMs": 5.417,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-cli.ts",
+          "generatedPath": "dist/workflow-cli.js",
+          "function": "(anonymous)",
+          "generatedLine": 202,
+          "generatedColumn": 15,
+          "sampledMs": 5.417,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "phaseFormatRoles",
+          "generatedLine": 2026,
+          "generatedColumn": 26,
+          "sampledMs": 4.916,
+          "samples": 6
+        }
+      ],
+      "profileScope": "fresh Node process; includes Node startup, CLI module imports, and command execution",
+      "stdoutBytes": 87,
+      "stderrBytes": 0,
+      "stdoutSha256": "720cc41f104f39c34018e5e4fdc5dc7fefaa169b9508547d4fa013c1286f8339",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "route": "query-list-task",
+      "argv": [
+        "node",
+        "dist/workflow-cli.js",
+        "query",
+        "list",
+        "task",
+        "--json",
+        "--root",
+        "/tmp/workflow-cli-bench.R2NpxP"
+      ],
+      "exitCode": 0,
+      "profiledWallMs": 347.929,
+      "profilePath": "benchmarks/cli/workflow-formatter-hotpath-2026-09-29-slice2-after-query-list-task-full-process.cpuprofile",
+      "sampleCount": 882,
+      "sampleDeltaTotalMs": 316.583,
+      "topSelfTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/utils",
+          "function": "compileSourceTextModule",
+          "generatedLine": 317,
+          "generatedColumn": 33,
+          "sampledMs": 43.334,
+          "samples": 118
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(garbage collector)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 13.002,
+          "samples": 34
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(program)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 11.624,
+          "samples": 16
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 8.5,
+          "samples": 21
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "internalModuleStat",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 6.748,
+          "samples": 18
+        },
+        {
+          "generatedPath": "node:internal/bootstrap/realm",
+          "function": "compileForInternalLoader",
+          "generatedLine": 383,
+          "generatedColumn": 27,
+          "sampledMs": 6.166,
+          "samples": 16
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/utils/ast-utils.js",
+          "function": "linkContentToContainer",
+          "generatedLine": 13,
+          "generatedColumn": 39,
+          "sampledMs": 5.916,
+          "samples": 16
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 5.082,
+          "samples": 14
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 4.623,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 4.209,
+          "samples": 11
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "getPackageScopeConfig",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 4.084,
+          "samples": 12
+        },
+        {
+          "generatedPath": "node:fs",
+          "function": "realpathSync",
+          "generatedLine": 2781,
+          "generatedColumn": 22,
+          "sampledMs": 3.833,
+          "samples": 10
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "open",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.667,
+          "samples": 10
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "parse",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.666,
+          "samples": 10
+        },
+        {
+          "generatedPath": "node:internal/modules/cjs/loader",
+          "function": "wrapSafe",
+          "generatedLine": 1819,
+          "generatedColumn": 18,
+          "sampledMs": 3.375,
+          "samples": 9
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(idle)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 3.083,
+          "samples": 9
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "pathToFileURL",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 2.792,
+          "samples": 8
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 2.709,
+          "samples": 7
+        },
+        {
+          "generatedPath": "../../../../.cache/nub/pm/store/effect@4.0.0-rc.112-7b0e6875d077612f/node_modules/effect/dist/SchemaAST.js",
+          "function": "isTree",
+          "generatedLine": 3295,
+          "generatedColumn": 16,
+          "sampledMs": 2.668,
+          "samples": 8
+        },
+        {
+          "generatedPath": "node_modules/.store/langium@4.4.0/node_modules/langium/lib/parser/value-converter.js",
+          "function": "runConverter",
+          "generatedLine": 24,
+          "generatedColumn": 17,
+          "sampledMs": 2.625,
+          "samples": 7
+        }
+      ],
+      "topInclusiveTime": [
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "getOrCreateModuleJob",
+          "generatedLine": 600,
+          "generatedColumn": 23,
+          "sampledMs": 895.272,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "afterResolve",
+          "generatedLine": 610,
+          "generatedColumn": 26,
+          "sampledMs": 850.65,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "#getOrCreateModuleJobAfterResolve",
+          "generatedLine": 526,
+          "generatedColumn": 36,
+          "sampledMs": 850.4,
+          "samples": 7
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "link",
+          "generatedLine": 377,
+          "generatedColumn": 7,
+          "sampledMs": 777.064,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "ModuleJob",
+          "generatedLine": 346,
+          "generatedColumn": 14,
+          "sampledMs": 777.064,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/module_job",
+          "function": "syncLink",
+          "generatedLine": 260,
+          "generatedColumn": 11,
+          "sampledMs": 776.689,
+          "samples": 3
+        },
+        {
+          "generatedPath": "script:0",
+          "function": "(root)",
+          "generatedLine": 0,
+          "generatedColumn": 0,
+          "sampledMs": 316.583,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/main/run_main_module",
+          "function": "(anonymous)",
+          "generatedLine": 1,
+          "generatedColumn": 1,
+          "sampledMs": 121.832,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "executeUserEntryPoint",
+          "generatedLine": 140,
+          "generatedColumn": 31,
+          "sampledMs": 121.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "(anonymous)",
+          "generatedLine": 632,
+          "generatedColumn": 34,
+          "sampledMs": 121.374,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:diagnostics_channel",
+          "function": "tracePromise",
+          "generatedLine": 360,
+          "generatedColumn": 15,
+          "sampledMs": 120.999,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "import",
+          "generatedLine": 631,
+          "generatedColumn": 15,
+          "sampledMs": 120.999,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "(anonymous)",
+          "generatedLine": 159,
+          "generatedColumn": 32,
+          "sampledMs": 120.999,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "asyncRunEntryPointWithESMLoader",
+          "generatedLine": 89,
+          "generatedColumn": 47,
+          "sampledMs": 120.999,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/run_main",
+          "function": "runEntryPointWithESMLoader",
+          "generatedLine": 122,
+          "generatedColumn": 36,
+          "sampledMs": 120.999,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverRepositoryInternal",
+          "generatedLine": 348,
+          "generatedColumn": 42,
+          "sampledMs": 97.042,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "decodeArtifact",
+          "generatedLine": 17,
+          "generatedColumn": 24,
+          "sampledMs": 91.585,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "analyzeWorkflowArtifactForDiscovery",
+          "generatedLine": 96,
+          "generatedColumn": 52,
+          "sampledMs": 91.585,
+          "samples": 0
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "loadAndTranslate",
+          "generatedLine": 496,
+          "generatedColumn": 19,
+          "sampledMs": 67.17,
+          "samples": 1
+        },
+        {
+          "generatedPath": "node:internal/modules/esm/loader",
+          "function": "afterLoad",
+          "generatedLine": 499,
+          "generatedColumn": 23,
+          "sampledMs": 55.334,
+          "samples": 2
+        }
+      ],
+      "topAppSelfTime": [
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 8.5,
+          "samples": 21
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 5.082,
+          "samples": 14
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 4.209,
+          "samples": 11
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 2.709,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/workflow-query-service.ts",
+          "generatedPath": "dist/workflow-query-service.js",
+          "function": "escapeTerminalControls",
+          "generatedLine": 449,
+          "generatedColumn": 32,
+          "sampledMs": 2.458,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "(anonymous)",
+          "generatedLine": 6,
+          "generatedColumn": 42,
+          "sampledMs": 2.334,
+          "samples": 6
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "(anonymous)",
+          "generatedLine": 2036,
+          "generatedColumn": 23,
+          "sampledMs": 1.917,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "phaseFormatRoles",
+          "generatedLine": 2026,
+          "generatedColumn": 26,
+          "sampledMs": 1.5,
+          "samples": 4
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 1.209,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "blockText",
+          "generatedLine": 140,
+          "generatedColumn": 19,
+          "sampledMs": 1.208,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-cli/context.ts",
+          "generatedPath": "dist/workflow-cli/context.js",
+          "function": "writeWorkflowResult",
+          "generatedLine": 25,
+          "generatedColumn": 36,
+          "sampledMs": 1.167,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/spec-references.ts",
+          "generatedPath": "dist/spec-references.js",
+          "function": "splitReferenceArrayItems",
+          "generatedLine": 111,
+          "generatedColumn": 34,
+          "sampledMs": 1.125,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "cycles",
+          "generatedLine": 148,
+          "generatedColumn": 16,
+          "sampledMs": 1,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "decodeSpecModelProjection",
+          "generatedLine": 821,
+          "generatedColumn": 42,
+          "sampledMs": 0.833,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "fieldText",
+          "generatedLine": 417,
+          "generatedColumn": 19,
+          "sampledMs": 0.792,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePlanArtifact",
+          "generatedLine": 665,
+          "generatedColumn": 36,
+          "sampledMs": 0.791,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "sourceValueSpan",
+          "generatedLine": 829,
+          "generatedColumn": 25,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "referenceArray",
+          "generatedLine": 781,
+          "generatedColumn": 24,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/repository-graph.ts",
+          "generatedPath": "dist/repository-graph.js",
+          "function": "validateCycles",
+          "generatedLine": 209,
+          "generatedColumn": 24,
+          "sampledMs": 0.75,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-query-service.ts",
+          "generatedPath": "dist/workflow-query-service.js",
+          "function": "projectTask",
+          "generatedLine": 60,
+          "generatedColumn": 21,
+          "sampledMs": 0.75,
+          "samples": 2
+        }
+      ],
+      "topAppInclusiveTime": [
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverRepositoryInternal",
+          "generatedLine": 348,
+          "generatedColumn": 42,
+          "sampledMs": 97.042,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "decodeArtifact",
+          "generatedLine": 17,
+          "generatedColumn": 24,
+          "sampledMs": 91.585,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-codec-analysis.ts",
+          "generatedPath": "dist/workflow-codec-analysis.js",
+          "function": "analyzeWorkflowArtifactForDiscovery",
+          "generatedLine": 96,
+          "generatedColumn": 52,
+          "sampledMs": 91.585,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePhaseTasksArtifact",
+          "generatedLine": 2057,
+          "generatedColumn": 42,
+          "sampledMs": 55.085,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "internalPhaseTasks",
+          "generatedLine": 1731,
+          "generatedColumn": 28,
+          "sampledMs": 51.168,
+          "samples": 7
+        },
+        {
+          "sourcePath": "src/parser.ts",
+          "generatedPath": "dist/parser.js",
+          "function": "parseLayout",
+          "generatedLine": 3,
+          "generatedColumn": 28,
+          "sampledMs": 46.753,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "discoverSpec",
+          "generatedLine": 303,
+          "generatedColumn": 22,
+          "sampledMs": 28.708,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "freezeTree",
+          "generatedLine": 70,
+          "generatedColumn": 20,
+          "sampledMs": 28.047,
+          "samples": 11
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecArtifact",
+          "generatedLine": 898,
+          "generatedColumn": 36,
+          "sampledMs": 27.292,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/repository-discovery.ts",
+          "generatedPath": "dist/repository-discovery.js",
+          "function": "copyCodecModel",
+          "generatedLine": 269,
+          "generatedColumn": 24,
+          "sampledMs": 21.288,
+          "samples": 14
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parseTaskRecord",
+          "generatedLine": 1364,
+          "generatedColumn": 25,
+          "sampledMs": 17.373,
+          "samples": 21
+        },
+        {
+          "sourcePath": "src/validator.ts",
+          "generatedPath": "dist/validator.js",
+          "function": "validateSpec",
+          "generatedLine": 511,
+          "generatedColumn": 29,
+          "sampledMs": 11.958,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/formatter.ts",
+          "generatedPath": "dist/formatter.js",
+          "function": "analyzeSpecLayout",
+          "generatedLine": 859,
+          "generatedColumn": 27,
+          "sampledMs": 11.958,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-cli/commands/query.ts",
+          "generatedPath": "dist/workflow-cli/commands/query.js",
+          "function": "onSuccess",
+          "generatedLine": 60,
+          "generatedColumn": 20,
+          "sampledMs": 9.584,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/spec-model.ts",
+          "generatedPath": "dist/spec-model.js",
+          "function": "buildSpecModelWithDiagnostics",
+          "generatedLine": 840,
+          "generatedColumn": 46,
+          "sampledMs": 9.415,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/checked-repository.ts",
+          "generatedPath": "dist/checked-repository.js",
+          "function": "checkRepositoryWithSourceSnapshotInternal",
+          "generatedLine": 266,
+          "generatedColumn": 57,
+          "sampledMs": 8.584,
+          "samples": 1
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "analyzePlanArtifact",
+          "generatedLine": 665,
+          "generatedColumn": 36,
+          "sampledMs": 8.416,
+          "samples": 2
+        },
+        {
+          "sourcePath": "src/workflow-artifacts.ts",
+          "generatedPath": "dist/workflow-artifacts.js",
+          "function": "parsePlanInternal",
+          "generatedLine": 353,
+          "generatedColumn": 27,
+          "sampledMs": 7.625,
+          "samples": 3
+        },
+        {
+          "sourcePath": "src/workflow-query-service.ts",
+          "generatedPath": "dist/workflow-query-service.js",
+          "function": "renderWorkflowQueryHuman",
+          "generatedLine": 508,
+          "generatedColumn": 41,
+          "sampledMs": 7.625,
+          "samples": 0
+        },
+        {
+          "sourcePath": "src/workflow-query-service.ts",
+          "generatedPath": "dist/workflow-query-service.js",
+          "function": "(anonymous)",
+          "generatedLine": 518,
+          "generatedColumn": 36,
+          "sampledMs": 6.625,
+          "samples": 0
+        }
+      ],
+      "profileScope": "fresh Node process; includes Node startup, CLI module imports, and command execution",
+      "stdoutBytes": 849325,
+      "stderrBytes": 0,
+      "stdoutSha256": "f5b5fb4fa878ead79bcd726773e989455c27fd020f657fe37514de925f01ecef",
+      "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

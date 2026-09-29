@@ -138,6 +138,65 @@ test("a plan formatter soft-wraps long block lines without changing authored bre
   assert.equal(formatPlan(formatted, path), formatted);
 });
 
+test("plan block wrapping preserves exact Unicode width boundaries", () => {
+  const path = "workflow/plans/BlockWidth.plan";
+  const sourceFor = (count: number) =>
+    [
+      "plan BlockWidth",
+      "    title Block width",
+      "    status proposed",
+      "    goal",
+      `        ${"🧪".repeat(count)}`,
+      "outcomes",
+      "    O1  Outcome",
+      "",
+    ].join("\n");
+  const expectedFor = (count: number) =>
+    [
+      "plan BlockWidth",
+      "title   Block width",
+      "status  proposed",
+      "goal",
+      `    ${"🧪".repeat(Math.min(count, 48))}`,
+      ...(count === 49 ? ["     🧪"] : []),
+      "outcomes",
+      "    O1  Outcome",
+      "",
+    ].join("\n");
+
+  for (const count of [47, 48, 49]) {
+    const formatted = formatPlan(sourceFor(count), path);
+    assert.equal(formatted, expectedFor(count));
+    assert.equal(formatPlan(formatted, path), formatted);
+  }
+});
+
+test("plan block wrapping retains code-unit width for wide CJK text", () => {
+  const cjk = "界".repeat(60);
+  const source = [
+    "plan CjkWidth",
+    "    title CJK width",
+    "    status proposed",
+    "    goal",
+    `        ${cjk}`,
+    "outcomes",
+    "    O1  Outcome",
+    "",
+  ].join("\n");
+  const expected = [
+    "plan CjkWidth",
+    "title   CJK width",
+    "status  proposed",
+    "goal",
+    `    ${cjk}`,
+    "outcomes",
+    "    O1  Outcome",
+    "",
+  ].join("\n");
+
+  assert.equal(formatPlan(source, "workflow/plans/CjkWidth.plan"), expected);
+});
+
 test("plan inline values wrap onto aligned lines without markers", () => {
   const title = `${"a long plan title  ".repeat(8)}keeps its full value after wrapping`;
   const source = [

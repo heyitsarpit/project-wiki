@@ -1658,6 +1658,9 @@ function wrapSoftMarkedTokenLine(line: string): string[] {
 }
 
 function wrapBlockTextLine(line: string, indentation: number): string[] {
+  // The formatter measures physical lines by JavaScript string length.
+  if (line.length <= artifactPrintWidth) return [line];
+
   const content = line.slice(indentation);
   const output: string[] = [];
   let remaining = Array.from(content);
