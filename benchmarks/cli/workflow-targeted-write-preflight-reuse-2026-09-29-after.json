@@ -41,7 +41,7 @@
         "--check",
         "--json",
         "--root",
-        "/tmp/workflow-targeted-write-preflight-after"
+        "/tmp/workflow-cli-bench.R2NpxP"
       ],
       "expectedExitCode": 1,
       "statistics": {
@@ -256,7 +256,7 @@
         "--check",
         "--json",
         "--root",
-        "/tmp/workflow-targeted-write-preflight-after"
+        "/tmp/workflow-cli-bench.R2NpxP"
       ],
       "expectedExitCode": 1,
       "statistics": {
