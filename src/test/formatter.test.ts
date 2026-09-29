@@ -8,6 +8,7 @@ import {
   formatSpec,
   SpecSyntaxError,
   SpecValidationError,
+  validateSpecArtifact,
 } from "../formatter.js";
 import { parseLayout } from "../parser.js";
 import { buildSpecModel, foldSoftWrapContinuations } from "../spec-model.js";
@@ -97,6 +98,38 @@ test("Spec analysis maps domain diagnostics to repository paths and source range
       `${line.indentation}${line.content}`,
     );
   }
+});
+
+test("Spec validation analysis preserves diagnostics without rendering output", async () => {
+  const source = await readFile(
+    fixture("workflow-formatting", "input"),
+    "utf8",
+  );
+  let layoutParses = 0;
+  let schemaDecodes = 0;
+  const observer = {
+    onLayoutParse: (kind: "spec") => {
+      assert.equal(kind, "spec");
+      layoutParses += 1;
+    },
+    onSchemaDecode: (kind: "spec") => {
+      assert.equal(kind, "spec");
+      schemaDecodes += 1;
+    },
+  };
+
+  const formatted = analyzeSpecArtifact(source);
+  const validated = validateSpecArtifact(source, observer);
+
+  assert.equal(formatted.formatted === undefined, false);
+  assert.equal(validated.formatted, undefined);
+  assert.deepEqual(
+    validated.layout.syntaxIssues,
+    formatted.layout.syntaxIssues,
+  );
+  assert.deepEqual(validated.diagnostics, formatted.diagnostics);
+  assert.equal(layoutParses, 1);
+  assert.equal(schemaDecodes, 1);
 });
 
 function semanticProjection(source: string) {

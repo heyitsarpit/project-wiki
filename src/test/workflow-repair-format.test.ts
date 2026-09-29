@@ -12,7 +12,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { formatWorkflowRepository } from "../workflow-cli/repair-format.js";
+import {
+  formatWorkflowRepository,
+  WorkflowFormatError,
+} from "../workflow-cli/repair-format.js";
 
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
@@ -167,6 +170,28 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
   ]);
   assert.deepEqual(layoutParses, expected);
   assert.deepEqual(schemaDecodes, expected);
+
+  const targetedLayoutParses = new Map<string, number>();
+  const targetedSchemaDecodes = new Map<string, number>();
+  await formatWorkflowRepository(root, {
+    path: "specs/Actor.spec",
+    write: false,
+    workflowArtifactCodecObserver: {
+      onLayoutParse: (kind) =>
+        targetedLayoutParses.set(
+          kind,
+          (targetedLayoutParses.get(kind) ?? 0) + 1,
+        ),
+      onSchemaDecode: (kind) =>
+        targetedSchemaDecodes.set(
+          kind,
+          (targetedSchemaDecodes.get(kind) ?? 0) + 1,
+        ),
+    },
+  });
+
+  assert.deepEqual(targetedLayoutParses, expected);
+  assert.deepEqual(targetedSchemaDecodes, expected);
   assert.equal(result.written, false);
   assert.equal(
     await readFile(join(root, "specs/Actor.md"), "utf8"),
@@ -254,4 +279,61 @@ test("format repair diagnostics retain Spec and workflow source offsets", async 
       expected.line,
     );
   }
+});
+
+test("targeted format preserves diagnostics from unselected artifacts", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-format-target-diagnostics-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const validSpec = await readFile(
+    fixture("input/actor-lifecycle.spec"),
+    "utf8",
+  );
+  const files: Readonly<Record<string, string>> = {
+    "specs/Target.spec": validSpec,
+    "specs/Unselected.spec": `${validSpec.trimEnd()}\nunexpectedRoot retained diagnostic\n`,
+    "workflow/tasks/Build/P1.task": [
+      "phase P1",
+      "    title Foundation",
+      "    tasks",
+      "        T1",
+      "            title Broken admission",
+      "            status open",
+      "            priority high",
+      "            UNKNOWN retained workflow diagnostic",
+      "",
+    ].join("\n"),
+  };
+  for (const [path, source] of Object.entries(files)) {
+    const target = join(root, path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, source, "utf8");
+  }
+
+  const diagnosticsFor = async (
+    options: Parameters<typeof formatWorkflowRepository>[1],
+  ) => {
+    const error = await formatWorkflowRepository(root, options).then(
+      () => undefined,
+      (failure: unknown) => failure,
+    );
+    assert.ok(error instanceof WorkflowFormatError);
+    return error.diagnostics;
+  };
+  const full = await diagnosticsFor({ write: false });
+  const targeted = await diagnosticsFor({
+    path: "specs/Target.spec",
+    write: false,
+  });
+
+  assert.deepEqual(targeted, full);
+  assert.ok(
+    targeted.some(({ filePath }) => filePath === "specs/Unselected.spec"),
+  );
+  assert.ok(
+    targeted.some(
+      ({ filePath }) => filePath === "workflow/tasks/Build/P1.task",
+    ),
+  );
 });

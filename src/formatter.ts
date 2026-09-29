@@ -1202,6 +1202,7 @@ function analyzeSpecLayout(
   layout: ParsedLayout,
   observer?: SpecArtifactCodecObserver,
   options?: FormattingOptions,
+  render = true,
 ): SpecArtifactAnalysis {
   const indentationWidth = resolveIndentationWidth(options);
   const { model, diagnostics } = validateSpec(layout, observer?.onSchemaDecode);
@@ -1215,7 +1216,9 @@ function analyzeSpecLayout(
     };
   });
   const formatted =
-    layout.syntaxIssues.length === 0 && locatedDiagnostics.length === 0
+    render &&
+    layout.syntaxIssues.length === 0 &&
+    locatedDiagnostics.length === 0
       ? canonicalize(layout, model, indentationWidth)
       : undefined;
   return { layout, model, diagnostics: locatedDiagnostics, formatted };
@@ -1238,13 +1241,23 @@ export function analyzeSpecArtifact(
   return analyzeSpecLayout(parseLayout(source), observer, options);
 }
 
+/** Validate one Spec artifact and retain its source model without rendering text. */
+export function validateSpecArtifact(
+  source: string,
+  observer?: SpecArtifactCodecObserver,
+): SpecArtifactAnalysis {
+  observer?.onLayoutParse?.("spec");
+  return analyzeSpecLayout(parseLayout(source), observer, undefined, false);
+}
+
 /** Analyze a Spec document by reusing its existing Langium layout and Markdown envelope. */
-export function analyzeSpecDocument(
+function analyzeSpecDocumentLayout(
   document: SpecDocument,
   observer?: SpecArtifactCodecObserver,
   options?: FormattingOptions,
+  render = true,
 ): SpecDocumentAnalysis {
-  const spec = analyzeSpecLayout(document.layout, observer, options);
+  const spec = analyzeSpecLayout(document.layout, observer, options, render);
   const documentDiagnostics: Diagnostic[] = document.documentIssues.map(
     ({ code, line, message }) => ({
       code,
@@ -1256,7 +1269,7 @@ export function analyzeSpecDocument(
   );
   const diagnostics = [...documentDiagnostics, ...spec.diagnostics];
   const formatted =
-    documentDiagnostics.length === 0 && spec.formatted !== undefined
+    render && documentDiagnostics.length === 0 && spec.formatted !== undefined
       ? `${document.prefix}${spec.formatted}${document.suffix}`
       : undefined;
   return {
@@ -1265,6 +1278,23 @@ export function analyzeSpecDocument(
     diagnostics,
     formatted,
   };
+}
+
+/** Analyze a Spec document by reusing its existing Langium layout and Markdown envelope. */
+export function analyzeSpecDocument(
+  document: SpecDocument,
+  observer?: SpecArtifactCodecObserver,
+  options?: FormattingOptions,
+): SpecDocumentAnalysis {
+  return analyzeSpecDocumentLayout(document, observer, options);
+}
+
+/** Validate a Spec document and retain its source model without rendering text. */
+export function validateSpecDocument(
+  document: SpecDocument,
+  observer?: SpecArtifactCodecObserver,
+): SpecDocumentAnalysis {
+  return analyzeSpecDocumentLayout(document, observer, undefined, false);
 }
 
 export function formatLayout(

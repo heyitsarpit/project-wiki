@@ -15,8 +15,11 @@ import {
   SpecSyntaxError,
   SpecValidationError,
   type SpecArtifactCodecObserver,
+  validateSpecArtifact,
+  validateSpecDocument,
 } from "../formatter.js";
 import { parseDocument } from "../document.js";
+import { parseLayout } from "../parser.js";
 import {
   type FileChange,
   type FileTransactionOptions,
@@ -41,6 +44,9 @@ import {
   analyzeEpicArtifact,
   analyzePhaseTasksArtifact,
   analyzePlanArtifact,
+  parseEpicTask,
+  parsePhaseTasks,
+  parsePlan,
   WorkflowArtifactFormatError,
 } from "../workflow-artifacts.js";
 import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
@@ -139,27 +145,77 @@ function specObserver(
   };
 }
 
+function validateWorkflowCandidate(
+  path: string,
+  source: string,
+  observer?: RepositoryArtifactCodecObserver,
+): FormattedCandidate {
+  const extension = extname(path);
+  let kind: "plan" | "epic" | "phase-tasks";
+  let diagnostics: ReturnType<typeof parsePlan>["diagnostics"];
+  if (path.startsWith("workflow/plans/") && extension === ".plan") {
+    kind = "plan";
+    observer?.onLayoutParse?.(kind);
+    diagnostics = parsePlan(source, path).diagnostics;
+  } else if (
+    path.startsWith("workflow/tasks/") &&
+    extension === ".task" &&
+    basename(path) === "epic.task"
+  ) {
+    kind = "epic";
+    observer?.onLayoutParse?.(kind);
+    diagnostics = parseEpicTask(source, path).diagnostics;
+  } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
+    kind = "phase-tasks";
+    observer?.onLayoutParse?.(kind);
+    diagnostics = parsePhaseTasks(source, path).diagnostics;
+  } else {
+    return { path, source, diagnostics: [] };
+  }
+  observer?.onSchemaDecode?.(kind);
+  if (diagnostics.length > 0) {
+    const lineByNumber = new Map(
+      parseLayout(source).lines.map((line) => [line.number, line]),
+    );
+    throw new WorkflowArtifactFormatError(
+      diagnostics.map((diagnostic) => {
+        const line = lineByNumber.get(diagnostic.line);
+        return line
+          ? { ...diagnostic, start: line.span.start, end: line.span.end }
+          : diagnostic;
+      }),
+    );
+  }
+  return { path, source, diagnostics: [] };
+}
+
 function formatCandidate(
   path: string,
   source: string,
   observer?: RepositoryArtifactCodecObserver,
   indentationWidth: 2 | 4 = 4,
+  render = true,
 ): FormattedCandidate {
   try {
     const extension = extname(path);
     let formatted: string | undefined;
     if (extension === ".spec") {
       const sourceObserver = specObserver(path, observer);
-      formatted = formatSpec(
-        source,
-        {
-          ...sourceObserver,
-          ...(observer?.onLayoutParse
-            ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
-            : {}),
-        },
-        { indentationWidth },
-      );
+      const codecObserver = {
+        ...sourceObserver,
+        ...(observer?.onLayoutParse
+          ? { onLayoutParse: () => observer.onLayoutParse!("spec") }
+          : {}),
+      };
+      if (render) {
+        formatted = formatSpec(source, codecObserver, { indentationWidth });
+      } else {
+        const analysis = validateSpecArtifact(source, codecObserver);
+        if (analysis.layout.syntaxIssues.length)
+          throw new SpecSyntaxError(analysis.layout.syntaxIssues);
+        if (analysis.diagnostics.length)
+          throw new SpecValidationError(analysis.diagnostics);
+      }
     } else if (extension === ".md") {
       if (!/^```spec[ \t]*$/m.test(source)) {
         return { path, source, diagnostics: [] };
@@ -172,10 +228,21 @@ function formatCandidate(
           ? () => observer.onLayoutParse!("spec")
           : undefined,
       );
-      formatted = formatDocument(document, sourceObserver, {
-        indentationWidth,
-      });
+      if (render) {
+        formatted = formatDocument(document, sourceObserver, {
+          indentationWidth,
+        });
+      } else {
+        if (document.documentIssues.length)
+          throw new SpecDocumentError(document.documentIssues);
+        const analysis = validateSpecDocument(document, sourceObserver);
+        if (analysis.layout.syntaxIssues.length)
+          throw new SpecSyntaxError(analysis.layout.syntaxIssues);
+        if (analysis.diagnostics.length)
+          throw new SpecValidationError(analysis.diagnostics);
+      }
     } else if (path.startsWith("workflow/plans/") && extension === ".plan") {
+      if (!render) return validateWorkflowCandidate(path, source, observer);
       const analysis = analyzePlanArtifact(source, path, observer, {
         indentationWidth,
       });
@@ -183,6 +250,7 @@ function formatCandidate(
         throw new WorkflowArtifactFormatError(analysis.diagnostics);
       formatted = analysis.formatted!;
     } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
+      if (!render) return validateWorkflowCandidate(path, source, observer);
       const analysis =
         basename(path) === "epic.task"
           ? analyzeEpicArtifact(source, path, observer, { indentationWidth })
@@ -240,23 +308,39 @@ function formatPlan(
   readonly files: readonly string[];
   readonly changes: readonly FileChange[];
 } {
+  let selectedPath: string | undefined;
+  let selectionError: unknown;
+  let selectionFailed = false;
+  if (options.path !== undefined) {
+    try {
+      selectedPath = normalizedRelativePath(root, options.path);
+    } catch (error) {
+      selectionFailed = true;
+      selectionError = error;
+    }
+  }
+  const selectedCandidateExists = sourceSnapshot.files.some(
+    ({ path }) => path === selectedPath,
+  );
+  const renderAll =
+    selectedPath === undefined ||
+    selectedPath === "" ||
+    selectionFailed ||
+    !selectedCandidateExists;
   const candidates = sourceSnapshot.files.map((file) =>
     formatCandidate(
       file.path,
       sourceSnapshot.contents.get(file.path)!,
       options.workflowArtifactCodecObserver,
       options.indentationWidth,
+      renderAll || file.path === selectedPath,
     ),
   );
   const diagnostics = candidates.flatMap((candidate) => candidate.diagnostics);
   if (diagnostics.length > 0) {
     throw new WorkflowFormatError(diagnostics);
   }
-
-  const selectedPath =
-    options.path === undefined
-      ? undefined
-      : normalizedRelativePath(root, options.path);
+  if (selectionFailed) throw selectionError;
   const selected =
     selectedPath === undefined || selectedPath === ""
       ? candidates
