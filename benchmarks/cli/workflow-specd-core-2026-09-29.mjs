@@ -438,7 +438,7 @@ function buildReport(results) {
   const details = rows
     .map(([name, data]) => {
       const summary = data.summary;
-      return `| ${name} | ${formatMs(summary.baselineMedianMs)} | ${formatMs(summary.candidateMedianMs)} | ${summary.rawSpeedup.toFixed(3)}× | ${summary.samples} |`;
+      return `- **${name}:** ${formatMs(summary.baselineMedianMs)} → ${formatMs(summary.candidateMedianMs)}; ${summary.rawSpeedup.toFixed(3)}× speedup (${summary.samples} paired samples).`;
     })
     .join("\n");
   return `# Persistent workspace core benchmark
@@ -452,8 +452,8 @@ function buildReport(results) {
 - Sampling: ${warmupCount} warmups + ${sampleCount} measured paired samples; candidate-first and baseline-first order alternate; arithmetic median and nearest-rank p95; raw speedup is median baseline ÷ median candidate.
 - Parity: all ${results.parityPairs} recorded one-call/final-sequence comparisons matched exact repository check results. The repeated route also records 65 paired latency timings per sample; its full-result parity comparison is at the end of each 65-update sequence.
 
-| Workload | One-shot baseline median | Persistent workspace median | Raw speedup | Samples |
-| --- | ---: | ---: | ---: | ---: |
+## Paired results
+
 ${details}
 
 ## Additional measurements
