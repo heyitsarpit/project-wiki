@@ -1,5 +1,5 @@
-import { constants } from "node:fs";
-import { chmod, lstat, open, unlink } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { chmod, lstat, unlink } from "node:fs/promises";
 import {
   createServer,
   createConnection,
@@ -60,7 +60,7 @@ export interface SpecdServerOptions {
   readonly workspaceOptions?: WorkflowWorkspaceOptions;
   readonly startWatching?: boolean;
   readonly drainTimeoutMs?: number;
-  /** Packaged extension children rely on exclusive endpoint binding, not fs-ext. */
+  /** Compatibility flag used by packaged extension launchers. */
   readonly extensionChild?: boolean;
 }
 
@@ -75,6 +75,11 @@ interface LifetimeLock {
   release(): Promise<void>;
 }
 
+export interface SpecdServerStartupDependencies {
+  readonly acquireUnixLifetimeLock: typeof acquireUnixLifetimeLock;
+  readonly removeVerifiedStaleSocket: typeof removeVerifiedStaleSocket;
+}
+
 function nodeCode(error: unknown): string | undefined {
   return typeof error === "object" && error !== null && "code" in error
     ? String(error.code)
@@ -85,70 +90,119 @@ function isMissing(error: unknown): boolean {
   return nodeCode(error) === "ENOENT";
 }
 
-function isLockContended(error: unknown): boolean {
-  return nodeCode(error) === "EAGAIN" || nodeCode(error) === "EWOULDBLOCK";
-}
-
 async function acquireUnixLifetimeLock(
   endpoint: ResolvedSpecdEndpoint,
 ): Promise<LifetimeLock> {
-  const lockPath = endpoint.lockPath;
-  if (!lockPath) throw new Error("Unix daemon lock path is missing.");
-  const noFollow = constants.O_NOFOLLOW ?? 0;
-  const handle = await open(
-    lockPath,
-    constants.O_CREAT | constants.O_RDWR | noFollow,
-    0o600,
-  );
-  const details = await lstat(lockPath);
-  if (
-    details.isSymbolicLink() ||
-    !details.isFile() ||
-    (process.getuid && details.uid !== process.getuid())
-  ) {
-    await handle.close();
-    throw new Error(
-      "specd ownership lock must be a regular file owned by the current user.",
-    );
-  }
-  await chmod(lockPath, 0o600);
-  try {
-    const { flock } = await import("fs-ext");
-    await new Promise<void>((resolve, reject) => {
-      flock(handle.fd, "exnb", (error) => (error ? reject(error) : resolve()));
+  const userIdentity =
+    process.getuid?.().toString() ?? process.env.USERNAME ?? "user";
+  const ownerKey = createHash("sha256")
+    .update(userIdentity)
+    .update("\0")
+    .update(endpoint.root)
+    .digest("hex");
+  const portBase = 49_152;
+  const portCount = 16_384;
+  const maxCandidates = 256;
+  const firstPort = Number.parseInt(ownerKey.slice(0, 4), 16) % portCount;
+
+  for (let offset = 0; offset < maxCandidates; offset += 1) {
+    const port = portBase + ((firstPort + offset) % portCount);
+    const lockServer = createServer((socket) => {
+      socket.end(`${ownerKey}\n`);
     });
-  } catch (error) {
-    await handle.close();
-    if (isLockContended(error)) {
-      if (await probeEndpoint(endpoint.address))
+    try {
+      await listenOnLoopback(lockServer, port);
+    } catch (error) {
+      if (nodeCode(error) !== "EADDRINUSE") throw error;
+      const probe = await probeUnixLifetimeLock(port);
+      if (probe.kind === "owner" && probe.ownerKey === ownerKey)
         throw new SpecdRpcError(
           -32001,
-          "A specd daemon is live at this repository endpoint.",
+          "A specd daemon or startup owns this repository endpoint.",
         );
-      throw new SpecdRpcError(
-        -32001,
-        "A specd startup owns this repository endpoint; preserving it.",
-      );
+      if (probe.kind === "unidentified")
+        throw new Error(
+          "Could not identify the existing loopback specd reservation; preserving the endpoint.",
+        );
+      // A different endpoint owns this candidate, or it became vacant while probing.
+      continue;
     }
-    throw error;
-  }
-  let released = false;
-  return {
-    async release() {
-      if (released) return;
-      released = true;
-      try {
-        const { flock } = await import("fs-ext");
-        await new Promise<void>((resolve, reject) => {
-          flock(handle.fd, "un", (error) =>
-            error ? reject(error) : resolve(),
-          );
+    let released = false;
+    return {
+      async release() {
+        if (released) return;
+        released = true;
+        await new Promise<void>((resolve) => {
+          if (!lockServer.listening) return resolve();
+          lockServer.close(() => resolve());
         });
-      } finally {
-        await handle.close();
+      },
+    };
+  }
+
+  throw new Error(
+    "Could not reserve a loopback port for specd endpoint ownership.",
+  );
+}
+
+function listenOnLoopback(server: Server, port: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const onError = (error: Error) => {
+      server.off("listening", onListening);
+      reject(error);
+    };
+    const onListening = () => {
+      server.off("error", onError);
+      resolve();
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    server.listen({ host: "127.0.0.1", port, exclusive: true });
+  });
+}
+
+type UnixLifetimeLockProbe =
+  | { readonly kind: "owner"; readonly ownerKey: string }
+  | { readonly kind: "unidentified" }
+  | { readonly kind: "vacant" };
+
+function probeUnixLifetimeLock(port: number): Promise<UnixLifetimeLockProbe> {
+  return new Promise((resolve) => {
+    const socket = createConnection({ host: "127.0.0.1", port });
+    let completed = false;
+    let response = "";
+    const finish = (result: UnixLifetimeLockProbe) => {
+      if (completed) return;
+      completed = true;
+      clearTimeout(timer);
+      socket.destroy();
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish({ kind: "unidentified" }), 250);
+    socket.setEncoding("utf8");
+    socket.on("data", (chunk) => {
+      response += chunk;
+      const lineEnd = response.indexOf("\n");
+      if (lineEnd >= 0) {
+        const ownerKey = response.slice(0, lineEnd);
+        finish(
+          /^[a-f0-9]{64}$/.test(ownerKey)
+            ? { kind: "owner", ownerKey }
+            : { kind: "unidentified" },
+        );
+      } else if (response.length > 128) {
+        finish({ kind: "unidentified" });
       }
-    },
-  };
+    });
+    socket.once("error", (error) => {
+      const code = nodeCode(error);
+      finish(
+        code === "ECONNREFUSED" || code === "ENOENT"
+          ? { kind: "vacant" }
+          : { kind: "unidentified" },
+      );
+    });
+  });
 }
 
 async function acquirePipeLifetimeLock(
@@ -582,9 +636,27 @@ function serializedIdBytes(id: JsonRpcId): number {
   return Buffer.byteLength(JSON.stringify(id) ?? "null", "utf8");
 }
 
-export async function startSpecdServer(
+const defaultStartupDependencies: SpecdServerStartupDependencies = {
+  acquireUnixLifetimeLock,
+  removeVerifiedStaleSocket,
+};
+
+export function startSpecdServer(
   rootDirectory: string,
   options: SpecdServerOptions = {},
+): Promise<SpecdServer> {
+  return startSpecdServerWithDependencies(
+    rootDirectory,
+    options,
+    defaultStartupDependencies,
+  );
+}
+
+/** Internal ownership seam used to verify stale-socket startup ordering. */
+export async function startSpecdServerWithDependencies(
+  rootDirectory: string,
+  options: SpecdServerOptions,
+  dependencies: SpecdServerStartupDependencies,
 ): Promise<SpecdServer> {
   const endpoint = await resolveSpecdEndpoint(rootDirectory);
   let lifetimeLock: LifetimeLock | undefined;
@@ -593,10 +665,9 @@ export async function startSpecdServer(
     | undefined;
   let workspace: WorkflowWorkspace | undefined;
   if (endpoint.transport === "unix") {
-    if (!options.extensionChild)
-      lifetimeLock = await acquireUnixLifetimeLock(endpoint);
+    lifetimeLock = await dependencies.acquireUnixLifetimeLock(endpoint);
     try {
-      await removeVerifiedStaleSocket(endpoint);
+      await dependencies.removeVerifiedStaleSocket(endpoint);
     } catch (error) {
       await lifetimeLock?.release();
       throw error;
@@ -1065,8 +1136,11 @@ export async function startSpecdServer(
       if (!server.listening) return resolve();
       server.close(() => resolve());
     });
-    ownedWorkspace.close();
-    await lifetimeLock?.release();
+    try {
+      ownedWorkspace.close();
+    } finally {
+      await lifetimeLock?.release();
+    }
     if (nodeCode(error) === "EADDRINUSE") {
       if (endpoint.transport === "unix") {
         if (await probeEndpoint(endpoint.address))
@@ -1118,22 +1192,25 @@ export async function startSpecdServer(
       }
       await waitUntilDeadline(closed);
       for (const connection of sockets) connection.socket.destroy();
-      ownedWorkspace.close();
-      if (socketIdentity && endpoint.transport === "unix") {
-        try {
-          const current = await lstat(endpoint.address);
-          if (
-            current.isSocket() &&
-            current.dev === socketIdentity.dev &&
-            current.ino === socketIdentity.ino
-          ) {
-            await unlink(endpoint.address);
+      try {
+        ownedWorkspace.close();
+        if (socketIdentity && endpoint.transport === "unix") {
+          try {
+            const current = await lstat(endpoint.address);
+            if (
+              current.isSocket() &&
+              current.dev === socketIdentity.dev &&
+              current.ino === socketIdentity.ino
+            ) {
+              await unlink(endpoint.address);
+            }
+          } catch (error) {
+            if (!isMissing(error)) throw error;
           }
-        } catch (error) {
-          if (!isMissing(error)) throw error;
         }
+      } finally {
+        await lifetimeLock?.release();
       }
-      await lifetimeLock?.release();
     })();
     return closePromise;
   }

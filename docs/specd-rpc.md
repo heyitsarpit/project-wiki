@@ -92,15 +92,24 @@ mismatch, and `-32004` for an unresolved status target.
 The endpoint key hashes the canonical `realpath` of the repository, so symlink
 aliases share one daemon. Unix sockets live in a private mode-0700 per-user
 directory under the system temporary directory, with a conservative 103-byte
-path limit. A persistent per-root `flock` file is held for the daemon lifetime.
-Only while holding that lock may startup probe and remove a stale socket, and it
-removes only a same-user socket whose inode remains unchanged across the probe.
-Shutdown likewise removes only the socket inode created by that server.
+path limit. Every Unix starter, including packaged extension children, holds the
+same per-endpoint loopback TCP reservation from before stale-socket cleanup
+through daemon shutdown. The reservation binds exclusively to `127.0.0.1` on a
+deterministic port in 49152–65535, scanning up to 256 candidates. The SHA-256
+reservation key combines the current OS user identity with the canonical
+repository root. An occupied reservation reports its key so a starter can
+distinguish its own daemon from another endpoint using the same port; an
+unidentified listener fails closed. The operating system releases the
+reservation if its process exits, so recovery does not depend on deleting a
+stale lock file or socket pathname. This is local coordination, not an
+authentication boundary. Startup removes only a same-user socket whose inode
+remains unchanged across the liveness probe. Shutdown likewise removes only the
+socket inode created by that server.
 
 Windows uses flat, root-hashed named-pipe paths for both the RPC endpoint and a
 separate lifetime startup reservation. The reservation prevents two daemon
 starts for the same root from racing; pipe names provide endpoint uniqueness,
 not an authentication guarantee, and this slice does not claim a Windows ACL
-policy. The test suite is written to use named pipes on Windows, but this
-implementation was executed on macOS only. Windows pipe behavior and ACL policy
-still need verification on a Windows runtime.
+policy. The Unix reservation uses only Node's TCP server and is verified on
+macOS in this implementation; Linux and Windows runtime behavior still need
+verification.
