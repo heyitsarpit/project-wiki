@@ -1,9 +1,10 @@
 # CLI performance
 
-Commit rows show commit time; benchmark rows show start time; active rows show latest status. All times are IST. Speedup is baseline time ÷ current time; baseline rows are `1.00x`.
+Commit rows show commit time; benchmark rows show run start when recorded, otherwise the JSON capture time; active rows show latest status. All times are IST. Speedup is baseline time ÷ current time; baseline rows are `1.00x`.
 
 | Date       | Local time (IST) | Commit / run          | Slice                                   | Measurement                                                                                      |                Speedup | Limit                                                                                                                                                                                                                                                                                                                                                                     |
 | ---------- | ---------------: | --------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------ | ---------------------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-09-29 |         16:56:46 | `4ec9b1f` / `5739510` | Reuse checked diagnostics on targeted format writes | Targeted Spec write 448.580 → 392.2565 ms; controls: checks +1.20%/+1.36%, full write -0.16% | 1.144x targeted write | 69-file fixture, 20 samples/route, exact output parity. JSON capture time; baseline binary provenance not independently verified. [report and raw data](benchmarks/cli/workflow-targeted-write-preflight-reuse-2026-09-29.md) |
 | 2026-09-29 |         16:33:00 | `6199851` / `5f1cf1d` | Full and targeted formatter CPU profiles | Profiled median real/user: full 0.74/0.78 s; targeted 0.47/0.62 s; `discoverRepository` inclusive 21.2%/34.6% | n/a (profile only) | CLI SHA byte-matched a later build at `6199851`; six `--cpu-prof` runs on the fixed 69-file fixture; profiler overhead included, not unprofiled latency. [profile report and raw data](benchmarks/cli/workflow-format-write-profile-2026-09-29.md) |
 | 2026-09-29 |         16:24:08 | `40b3cad`             | Skip unused Phase Task formatter projections | Targeted Spec check 271.851 → 262.520 ms; full check 299.062 → 297.526 ms; full/targeted write changed <1% | 1.036x targeted check | 69-file fixture, 20 samples/route; exact exit/stdout/stderr parity. Only the targeted check gain is material; no paired CPU profile. [report and raw data](benchmarks/cli/workflow-formatter-targeted-projection-2026-09-29.md) |
 | 2026-09-29 |         15:46:03 | `28c6ebe` → `f88d9cf` | Whole CLI, 111 routes after lazy-format work | Median route speedup 3.969x (106 faster / 5 slower); sum of route medians 147.716 → 34.757 s | 3.969x median / 4.250x sum | Cumulative CLI span, not an isolated lazy-format delta; emitted entry artifact differs; only 60/444 stdout hashes matched. [canonical baseline comparison](benchmarks/cli/lazy-format-canonical-before-28c6ebe-2026-09-29/workflow-cli-canonical-before-28c6ebe-findings.md) · [full matrix](benchmarks/cli/lazy-format-projection-2026-09-29/workflow-cli-after-lazy-format-projection-2026-09-29-findings.md) |
@@ -30,11 +31,10 @@ Commit rows show commit time; benchmark rows show start time; active rows show l
 
 ## In progress
 
-| Date       | Local time (IST) | Work                     | Status                                                                           | Speedup |
-| ---------- | ---------------: | ------------------------ | -------------------------------------------------------------------------------- | ------: |
-| 2026-09-29 |            16:33 | Format-write CPU profile | Complete; six raw profiles and hotspot report saved in `benchmarks/cli/` | n/a |
-| 2026-09-29 |            16:35 | Targeted write analysis reuse | TDD slice active; evaluate checked-discovery diagnostics reuse without weakening mutation checks | pending |
-| 2026-09-29 |            16:35 | CLI matrix coverage | Add missing width-2, file-input, CWD-root, nested-help, and completion routes before the next grouped comparison | pending |
+| Date       | Local time (IST) | Work                         | Status                                                                                                    | Speedup |
+| ---------- | ---------------: | ---------------------------- | --------------------------------------------------------------------------------------------------------- | ------: |
+| 2026-09-29 |            17:16 | CLI matrix coverage          | 215 cases defined; 14 task-details routes need fixture setup and parity validation; no timing run yet     | pending |
+| 2026-09-29 |            17:16 | Proposed snapshot reuse      | TDD implementation active; retain candidate graph, index, and drift checks                               | pending |
 
 ## Measurement controls
 
