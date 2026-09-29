@@ -173,14 +173,12 @@ function parseArgs(args) {
   options.beforeRoot = resolve(options.beforeRoot);
   options.afterRoot = resolve(options.afterRoot);
   options.cwd = resolve(options.cwd);
-  options.beforeEntry = resolve(
-    options.beforeRoot,
-    options.beforeEntry ?? "dist/workflow-cli/workflow-cli.mjs",
-  );
-  options.afterEntry = resolve(
-    options.afterRoot,
-    options.afterEntry ?? "dist/workflow-cli/workflow-cli.mjs",
-  );
+  if (options.beforeEntry !== undefined) {
+    options.beforeEntry = resolve(options.beforeRoot, options.beforeEntry);
+  }
+  if (options.afterEntry !== undefined) {
+    options.afterEntry = resolve(options.afterRoot, options.afterEntry);
+  }
   options.samples = positiveInteger(options.samples, "--samples");
   options.warmups = positiveInteger(options.warmups, "--warmups");
   options.timeoutMs = positiveInteger(
@@ -191,6 +189,31 @@ function parseArgs(args) {
   options.output = resolve(options.output);
   options.findings = resolve(options.findings);
   return options;
+}
+
+async function packageWorkflowEntry(root) {
+  const manifest = JSON.parse(
+    await readFile(join(root, "package.json"), "utf8"),
+  );
+  const packageBin =
+    typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.workflow;
+  if (typeof packageBin !== "string" || packageBin.length === 0) {
+    throw new Error(`${root}/package.json does not define bin.workflow.`);
+  }
+  return resolve(root, packageBin);
+}
+
+function packageWorkflowEntryAtRevision(root, revision) {
+  const manifestText = runGit(root, ["show", `${revision}:package.json`]);
+  const manifest = JSON.parse(manifestText);
+  const packageBin =
+    typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.workflow;
+  if (typeof packageBin !== "string" || packageBin.length === 0) {
+    throw new Error(
+      `${revision}:package.json in ${root} does not define bin.workflow.`,
+    );
+  }
+  return resolve(root, packageBin);
 }
 
 function runGit(root, args) {
@@ -248,11 +271,15 @@ async function revisionInfo(label, root, expectedRevision, entry) {
     "--untracked-files=no",
   ]);
   const entryHash = await fileSha256(entry);
-  const canonicalEntry = resolve(root, "dist/workflow-cli/workflow-cli.mjs");
+  const canonicalEntry = await packageWorkflowEntry(root);
   const isCanonicalPackedEntry = resolve(entry) === canonicalEntry;
+  const isRevisionPinnedPackedEntry =
+    isCanonicalPackedEntry &&
+    canonicalEntry ===
+      packageWorkflowEntryAtRevision(root, packedEntryRevision);
   const expectedEntryHash = expectedPackedEntries[expectedRevision.slice(0, 7)];
   if (
-    isCanonicalPackedEntry &&
+    isRevisionPinnedPackedEntry &&
     expectedEntryHash !== undefined &&
     entryHash !== expectedEntryHash
   ) {
@@ -266,7 +293,7 @@ async function revisionInfo(label, root, expectedRevision, entry) {
     "validateWorkflowCandidate",
   );
   if (
-    isCanonicalPackedEntry &&
+    isRevisionPinnedPackedEntry &&
     expectedRevision.startsWith("28c6ebe") &&
     hasFormatterSelectionMarker
   ) {
@@ -275,7 +302,7 @@ async function revisionInfo(label, root, expectedRevision, entry) {
     );
   }
   if (
-    isCanonicalPackedEntry &&
+    isRevisionPinnedPackedEntry &&
     expectedRevision.startsWith("dff0a03") &&
     !hasFormatterSelectionMarker
   ) {
@@ -293,6 +320,7 @@ async function revisionInfo(label, root, expectedRevision, entry) {
     trackedChanges: trackedChanges || null,
     entry,
     isCanonicalPackedEntry,
+    isRevisionPinnedPackedEntry,
     entrySha256: entryHash,
     entryBytes: entryStat.size,
     packedEntryEvidence: { hasFormatterSelectionMarker },
@@ -513,7 +541,7 @@ export function findingsMarkdown(result) {
     `Measured ${result.parameters.samples} fresh-process samples per case and revision, with ${result.parameters.warmups} warmup per case and revision. Runtime: Node ${result.runtime.node} on ${result.runtime.platform}/${result.runtime.architecture}${result.runtime.cpuModel ? ` (${result.runtime.cpuModel})` : ""}. Shared cwd: \`${result.parameters.cwd}\`.`,
     "",
     `Before: \`${result.revisions.before.packedEntryRevision}\` using entry \`${result.revisions.before.entry}\` (SHA-256 \`${result.revisions.before.entrySha256}\`). After: \`${result.revisions.after.packedEntryRevision}\` using entry \`${result.revisions.after.entry}\` (SHA-256 \`${result.revisions.after.entrySha256}\`).`,
-    `The JSON records each checkout revision, tracked changes, entry path, and SHA-256. Canonical artifact hash and formatter-marker checks run only when the selected entry is the checkout's canonical \`dist/workflow-cli/workflow-cli.mjs\`; custom entry overrides remain supported.`,
+    `The JSON records each checkout revision, tracked changes, entry path, and SHA-256. Each default entry comes from that checkout's \`package.json\` \`bin.workflow\`. Revision-pinned artifact hash and formatter-marker checks run only when the selected entry matches both the checkout's package bin and the expected revision's package bin; custom entry overrides remain supported.`,
     "",
     "Each sample launched a new Node process; the Node executable, cwd, environment, stdio mode, warmup count, and case order were held constant. Before/after order alternated within each case by sample index. This measures process-cold startup with filesystem page cache warm after initial samples, not an OS cache-cold launch. P95 uses nearest-rank (sample 29 of 30). Values show median / p95 wall time.",
     "",
@@ -541,7 +569,7 @@ export function findingsMarkdown(result) {
     "## Reproduction",
     "",
     "```sh",
-    `node scripts/bench/cli/profile-workflow-cli-startup.mjs --before-root ${shellQuote(result.revisions.before.root)} --before-revision ${shellQuote(result.revisions.before.expectedRevision)} --before-entry ${shellQuote(result.revisions.before.entry)} --after-root ${shellQuote(result.revisions.after.root)} --after-revision ${shellQuote(result.revisions.after.expectedRevision)} --after-entry ${shellQuote(result.revisions.after.entry)} --cwd ${shellQuote(result.parameters.cwd)} --samples ${result.parameters.samples} --warmups ${result.parameters.warmups} --output ${shellQuote(result.artifacts.json)} --findings ${shellQuote(result.artifacts.findings)}`,
+    `node scripts/bench/cli/profile-workflow-cli-startup.mjs --before-root ${shellQuote(result.revisions.before.root)} --before-revision ${shellQuote(result.revisions.before.expectedRevision)} --after-root ${shellQuote(result.revisions.after.root)} --after-revision ${shellQuote(result.revisions.after.expectedRevision)} --cwd ${shellQuote(result.parameters.cwd)} --samples ${result.parameters.samples} --warmups ${result.parameters.warmups} --output ${shellQuote(result.artifacts.json)} --findings ${shellQuote(result.artifacts.findings)}`,
     "```",
     "",
   ].join("\n");
@@ -557,13 +585,13 @@ async function main() {
     "before",
     options.beforeRoot,
     options.beforeRevision,
-    options.beforeEntry,
+    options.beforeEntry ?? (await packageWorkflowEntry(options.beforeRoot)),
   );
   const after = await revisionInfo(
     "after",
     options.afterRoot,
     options.afterRevision,
-    options.afterEntry,
+    options.afterEntry ?? (await packageWorkflowEntry(options.afterRoot)),
   );
   const revisions = { before, after };
   const results = Object.fromEntries(

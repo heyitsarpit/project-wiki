@@ -77,7 +77,7 @@ type WorkflowCliOptions = Parameters<
   typeof import("./workflow-cli.js").runWorkflowCli
 >[1];
 
-/** Preserve the packed CLI module API while loading the command graph lazily. */
+/** Internal in-process profiling seam; the supported package surface is the CLI binary. */
 export async function runWorkflowCli(
   args: readonly string[],
   options?: WorkflowCliOptions,
