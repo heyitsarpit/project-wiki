@@ -3,6 +3,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
+import type {
+  WorkflowApplicationService,
+  WorkflowRequest,
+} from "../workflow-application.js";
+import { runWorkflowCli } from "../workflow-cli.js";
+
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
 function runCli(args: readonly string[]) {
@@ -11,25 +17,72 @@ function runCli(args: readonly string[]) {
   });
 }
 
-test("repair format help exposes command, parameter, and example metadata", () => {
-  const result = runCli(["repair", "format", "--help"]);
+async function captureCli(
+  args: readonly string[],
+  applicationService: WorkflowApplicationService,
+): Promise<{
+  readonly status: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}> {
+  let stdout = "";
+  let stderr = "";
+  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
+  const originalStderrWrite = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    stdout +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderr +=
+      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const status = await runWorkflowCli(args, { applicationService });
+    return { status, stdout, stderr };
+  } finally {
+    process.stdout.write = originalStdoutWrite;
+    process.stderr.write = originalStderrWrite;
+  }
+}
 
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stderr, "");
-  assert.match(result.stdout, /Description: Format workflow artifacts/);
-  assert.match(result.stdout, /Argument: path —/);
-  assert.match(result.stdout, /--indent-width <2\|4> —/);
-  assert.match(result.stdout, /Examples:\n\s+workflow repair format --check/);
+test("repair format rejects unsupported indentation before service execution", async () => {
+  let serviceCalls = 0;
+  const applicationService: WorkflowApplicationService = {
+    async execute<Request extends WorkflowRequest>(_request: Request) {
+      serviceCalls += 1;
+      throw new Error("The service should not receive an invalid CLI choice.");
+    },
+  };
+  const result = await captureCli(
+    ["repair", "format", "--check", "--indent-width", "3", "--json"],
+    applicationService,
+  );
+
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /Usage: workflow repair format/);
+  assert.equal(serviceCalls, 0);
 });
 
-test("data export help exposes descriptions and examples without changing JSON help", () => {
+test("repair and data help keep their existing human and JSON contracts", () => {
+  const repair = runCli(["repair", "format", "--help"]);
+  assert.equal(repair.status, 0, repair.stderr);
+  assert.equal(
+    repair.stdout,
+    "Usage: workflow repair format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]\n",
+  );
+
   const human = runCli(["data", "export", "--help"]);
 
   assert.equal(human.status, 0, human.stderr);
   assert.equal(human.stderr, "");
-  assert.match(human.stdout, /Description: Export workflow artifacts/);
-  assert.match(human.stdout, /--output <file> —/);
-  assert.match(human.stdout, /Examples:\n\s+workflow data export --root/);
+  assert.equal(
+    human.stdout,
+    "Usage: workflow data export [--output <file>] [--json] [--root <dir>]\n",
+  );
 
   const json = runCli(["data", "export", "--help", "--json"]);
   assert.equal(json.status, 0, json.stderr);

@@ -46,30 +46,6 @@ const importExamples = [
   },
 ] as const;
 
-function commandHelp(
-  usage: string,
-  description: string,
-  parameters: readonly string[],
-  examples: ReadonlyArray<{
-    readonly command: string;
-    readonly description: string;
-  }>,
-): string {
-  return [
-    usage,
-    "",
-    `Description: ${description}`,
-    ...parameters,
-    "",
-    "Examples:",
-    ...examples.map(
-      ({ command, description: exampleDescription }) =>
-        `  ${command} — ${exampleDescription}`,
-    ),
-    "",
-  ].join("\n");
-}
-
 async function readStandardInput(): Promise<string> {
   process.stdin.setEncoding("utf8");
   const chunks: string[] = [];
@@ -99,7 +75,7 @@ function dataHelp(options: WorkflowOptions, state: CliExecutionState): void {
       subcommands: ["export", "import"],
     },
     options,
-    commandHelp(dataUsage, dataDescription, [], exportExamples.slice(0, 1)),
+    `${dataUsage}\n`,
   );
 }
 
@@ -107,12 +83,7 @@ function exportHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "data export help", usage: dataExportUsage },
     options,
-    commandHelp(
-      dataExportUsage,
-      exportDescription,
-      [`Option: --output <file> — ${exportOutputDescription}`],
-      exportExamples,
-    ),
+    `${dataExportUsage}\n`,
   );
 }
 
@@ -120,12 +91,7 @@ function importHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "data import help", usage: dataImportUsage },
     options,
-    commandHelp(
-      dataImportUsage,
-      importDescription,
-      ["Option: --dry-run — Preview changes without writing files."],
-      importExamples,
-    ),
+    `${dataImportUsage}\n`,
   );
 }
 

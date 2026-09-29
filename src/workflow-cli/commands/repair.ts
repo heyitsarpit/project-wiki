@@ -68,30 +68,6 @@ const migrateSpecRefsExamples = [
   },
 ] as const;
 
-function commandHelp(
-  usage: string,
-  description: string,
-  parameters: readonly string[],
-  examples: ReadonlyArray<{
-    readonly command: string;
-    readonly description: string;
-  }>,
-): string {
-  return [
-    usage,
-    "",
-    `Description: ${description}`,
-    ...parameters,
-    "",
-    "Examples:",
-    ...examples.map(
-      ({ command, description: exampleDescription }) =>
-        `  ${command} — ${exampleDescription}`,
-    ),
-    "",
-  ].join("\n");
-}
-
 export interface RepairCommandServices {
   readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
   readonly assertIndexReadSnapshot?: () => Promise<void>;
@@ -134,7 +110,7 @@ function repairHelp(
       subcommands: ["format", "index", "cleanup", "migrate"],
     },
     options,
-    commandHelp(repairUsage, repairDescription, [], formatExamples.slice(0, 1)),
+    `${repairUsage}\n`,
   );
 }
 
@@ -150,17 +126,7 @@ function formatHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair format help", usage },
     options,
-    commandHelp(
-      formatRepairUsage,
-      formatDescription,
-      [
-        `Argument: path — ${formatPathDescription}`,
-        `Option: --check — Report formatting differences without writing files.`,
-        `Option: --write — Write formatted artifacts to the repository.`,
-        `Option: --indent-width <2|4> — ${formatIndentWidthDescription}`,
-      ],
-      formatExamples,
-    ),
+    `${formatRepairUsage}\n`,
   );
 }
 
@@ -169,12 +135,7 @@ function indexHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair index help", usage },
     options,
-    commandHelp(
-      indexRepairUsage,
-      indexDescription,
-      ["Option: --dry-run — Show planned index changes without writing."],
-      indexExamples,
-    ),
+    `${indexRepairUsage}\n`,
   );
 }
 
@@ -183,14 +144,7 @@ function cleanupHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair cleanup help", usage },
     options,
-    commandHelp(
-      cleanupRepairUsage,
-      cleanupDescription,
-      [
-        "Option: --dry-run — Preview eligible tombstones without removing them.",
-      ],
-      cleanupExamples,
-    ),
+    `${cleanupRepairUsage}\n`,
   );
 }
 
@@ -202,12 +156,7 @@ function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
       subcommands: ["spec-refs"],
     },
     options,
-    commandHelp(
-      "Usage: workflow repair migrate <spec-refs> ...",
-      migrateDescription,
-      [],
-      migrateSpecRefsExamples,
-    ),
+    "Usage: workflow repair migrate <spec-refs> ...\n",
   );
 }
 
@@ -219,12 +168,7 @@ function migrateSpecRefsHelp(
   state.exitCode = writeHelpResult(
     { ok: true, command: "repair migrate spec-refs help", usage },
     options,
-    commandHelp(
-      migrateRepairUsage,
-      migrateSpecRefsDescription,
-      ["Option: --dry-run — Preview reference changes without writing."],
-      migrateSpecRefsExamples,
-    ),
+    `${migrateRepairUsage}\n`,
   );
 }
 
