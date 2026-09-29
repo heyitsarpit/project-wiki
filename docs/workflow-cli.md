@@ -13,18 +13,70 @@ node dist/workflow-cli.js --version
 
 The root families are `check`, `write`, `query`, `repair`, and `data`. Commands
 use the current directory as the repository root unless a route accepts
-`--root <dir>`. Shared controls include `--help`/`-h`, `--version`/`-v`,
-`--json`, and (for repository routes) `--root <dir>`; each may be supplied at
-most once. Root help lists the families; use the route forms below for
-subcommand syntax. The `workflow` executable is the package-installed entry
-point. A plain repository build emits `dist/workflow-cli.js`; `nub run prepack`
-is the package path that assembles the declared `workflow` bin before
-publishing.
+`--root <dir>`. App-defined shared controls include `--help`/`-h`,
+`--version`/`-v`, and `--json`; each may be supplied at most once. Effect's built-in
+`--completions <bash|zsh|fish>` prints a shell completion script. Repository
+routes also accept `--root <dir>` at most once. Root help lists the families;
+use the route forms below for subcommand syntax. The package-installed
+`workflow` executable is the entry point. A plain repository build emits
+`dist/workflow-cli.js`; `nub run prepack` is the
+package path that assembles the declared `workflow` bin before publishing.
 
 For most commands, `--json` selects JSON result output. `data export` without
 `--output` is an exception: it prints the raw JSON data envelope to stdout even
 without `--json`. A usage error exits 2. Repository validation failures
 generally exit 1, and a successful read or write exits 0.
+
+## Shell completions
+
+After installing the package so `workflow` is on `PATH`, generate a static
+completion script on stdout from the command tree's declared subcommands, flags,
+aliases, arguments, and choices. The script does not inspect workflow repository
+data.
+Effect documents the built-in [`--completions` global flag](https://effect.website/docs/v4/api/effect/cli/GlobalFlag)
+and its [completion script generator](https://effect.website/docs/v4/api/effect/cli/Completions).
+
+For a checkout build, replace `workflow` below with
+`node dist/workflow-cli.js`.
+
+### Bash
+
+```sh
+mkdir -p ~/.local/share/workflow/completions
+workflow --completions bash > ~/.local/share/workflow/completions/workflow.bash
+```
+
+Add this line to `~/.bashrc`, then reload it with `source ~/.bashrc`:
+
+```sh
+source ~/.local/share/workflow/completions/workflow.bash
+```
+
+### Zsh
+
+```sh
+mkdir -p ~/.zsh/completions
+workflow --completions zsh > ~/.zsh/completions/_workflow
+```
+
+Add the following to `~/.zshrc`. Put the `fpath` line before any existing
+`compinit` call, then reload the file with `source ~/.zshrc`:
+
+```zsh
+fpath=(~/.zsh/completions $fpath)
+autoload -Uz compinit && compinit
+```
+
+### Fish
+
+```fish
+mkdir -p ~/.config/fish/completions
+workflow --completions fish > ~/.config/fish/completions/workflow.fish
+source ~/.config/fish/completions/workflow.fish
+```
+
+Fish auto-loads completion files from this directory; `source` loads it in the
+current session.
 
 ## Commands
 
