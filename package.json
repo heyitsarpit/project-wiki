@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "bin": {
-    "workflow": "./dist/workflow-cli/workflow-cli.mjs"
+    "workflow": "./dist/workflow-cli/workflow-cli-bootstrap.mjs"
   },
   "files": [
     "dist/workflow-cli"
@@ -13,7 +13,7 @@
     "generate": "langium generate",
     "build": "nub run generate && tsc -p tsconfig.json",
     "prepack": "nub run generate && vp pack",
-    "test": "nub run build && node --test dist/test/*.test.js",
+    "test": "nub run prepack && tsc -p tsconfig.json && node --test dist/test/*.test.js",
     "parse": "nub run build && node dist/cli.js parse",
     "check": "vp check",
     "check:cli": "nub run build && node dist/cli.js check",

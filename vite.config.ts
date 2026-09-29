@@ -4,7 +4,7 @@ export default defineConfig({
   pack: {
     clean: true,
     deps: { neverBundle: ["effect", "fs-ext", "langium"] },
-    entry: ["src/workflow-cli.ts"],
+    entry: ["src/workflow-cli-bootstrap.ts"],
     format: "esm",
     outDir: "dist/workflow-cli",
     sourcemap: false,
