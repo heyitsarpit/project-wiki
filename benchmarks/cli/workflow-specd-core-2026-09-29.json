@@ -1,0 +1,795 @@
+{
+  "schemaVersion": 1,
+  "benchmark": "persistent-specd-workspace-core",
+  "runStartedAtIst": "2026-09-29 21:29:35",
+  "source": {
+    "commit": "bb0ecb6bef1e1dc056eb86aac578cceed0ea9767",
+    "candidateSha256": "a2eddff4550a2a00e803a5d438a1f0b26407d4bc9f17f34f82baf303f14e3a2f",
+    "files": [
+      "src/checked-repository.ts",
+      "src/repository-discovery.ts",
+      "src/repository-graph.ts",
+      "src/workflow-workspace-validation.ts",
+      "src/workflow-workspace.ts",
+      "src/test/workflow-workspace.test.ts",
+      "benchmarks/cli/workflow-specd-core-2026-09-29.mjs"
+    ]
+  },
+  "fixture": {
+    "archive": "fixtures/workflow-cli-bun-packaging-fixture-2026-09-29.tar.gz",
+    "archiveSha256": "04e62462671d910119a3e3a524ce0b3fdb333eec943a8e59d51fb1e8e0564aef",
+    "fileCount": 69
+  },
+  "runtime": {
+    "node": "v24.21.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M4 Pro"
+  },
+  "sampling": {
+    "warmups": 2,
+    "measuredSamples": 20,
+    "median": "arithmetic",
+    "p95": "nearest-rank",
+    "pairedOrder": "alternating candidate-first and baseline-first",
+    "memorySamplesPerVariant": 5
+  },
+  "results": {
+    "initialIndex": {
+      "summary": {
+        "samples": 20,
+        "baselineMedianMs": 62.8242295,
+        "baselineP95Ms": 68.5744579999996,
+        "candidateMedianMs": 67.95679200000006,
+        "candidateP95Ms": 99.45175000000017,
+        "rawSpeedup": 0.9244731490562407
+      },
+      "snapshotMaterializationMedianMs": 2.0103749999999536,
+      "snapshotInclusiveMedianMs": 69.97441700000013,
+      "samples": [
+        {
+          "baselineMs": 65.44329200000004,
+          "workspaceMs": 74.98166700000002,
+          "snapshotMaterializationMs": 3.206542000000013,
+          "parity": true
+        },
+        {
+          "baselineMs": 63.596041000000014,
+          "workspaceMs": 69.50595799999996,
+          "snapshotMaterializationMs": 1.5473749999999882,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.350124999999935,
+          "workspaceMs": 74.65841699999999,
+          "snapshotMaterializationMs": 1.9971250000000964,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.65204199999994,
+          "workspaceMs": 66.81691699999988,
+          "snapshotMaterializationMs": 1.84375,
+          "parity": true
+        },
+        {
+          "baselineMs": 63.118999999999915,
+          "workspaceMs": 68.7612079999999,
+          "snapshotMaterializationMs": 2.0184999999999036,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.042958,
+          "workspaceMs": 67.71316700000011,
+          "snapshotMaterializationMs": 1.621167000000014,
+          "parity": true
+        },
+        {
+          "baselineMs": 63.6818330000001,
+          "workspaceMs": 113.82095800000002,
+          "snapshotMaterializationMs": 3.22466600000007,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.74937499999987,
+          "workspaceMs": 69.64891699999998,
+          "snapshotMaterializationMs": 1.997957999999926,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.88016700000003,
+          "workspaceMs": 64.59954200000016,
+          "snapshotMaterializationMs": 2.0590410000002066,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.25845900000013,
+          "workspaceMs": 65.53274999999985,
+          "snapshotMaterializationMs": 1.999084000000039,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.22008300000016,
+          "workspaceMs": 65.33741599999985,
+          "snapshotMaterializationMs": 2.149959000000308,
+          "parity": true
+        },
+        {
+          "baselineMs": 64.05375000000004,
+          "workspaceMs": 66.06929200000013,
+          "snapshotMaterializationMs": 2.044958000000406,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.661583000000064,
+          "workspaceMs": 68.83891600000015,
+          "snapshotMaterializationMs": 2.326458999999886,
+          "parity": true
+        },
+        {
+          "baselineMs": 63.679291999999805,
+          "workspaceMs": 66.8878749999999,
+          "snapshotMaterializationMs": 1.7532499999997526,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.8332919999998,
+          "workspaceMs": 67.23404200000004,
+          "snapshotMaterializationMs": 2.0022500000000036,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.8151670000002,
+          "workspaceMs": 99.45175000000017,
+          "snapshotMaterializationMs": 1.9700000000002547,
+          "parity": true
+        },
+        {
+          "baselineMs": 63.05966600000011,
+          "workspaceMs": 68.38429200000019,
+          "snapshotMaterializationMs": 2.230207999999948,
+          "parity": true
+        },
+        {
+          "baselineMs": 68.5744579999996,
+          "workspaceMs": 68.20041700000002,
+          "snapshotMaterializationMs": 2.8572079999999005,
+          "parity": true
+        },
+        {
+          "baselineMs": 87.18162500000017,
+          "workspaceMs": 66.60570800000005,
+          "snapshotMaterializationMs": 2.2377080000001115,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.66224999999986,
+          "workspaceMs": 65.78620799999999,
+          "snapshotMaterializationMs": 1.8870409999999538,
+          "parity": true
+        }
+      ]
+    },
+    "singleFileUpdate": {
+      "summary": {
+        "samples": 20,
+        "baselineMedianMs": 61.652958000000126,
+        "baselineP95Ms": 73.31795800000054,
+        "candidateMedianMs": 4.706791499999781,
+        "candidateP95Ms": 4.884584000000359,
+        "rawSpeedup": 13.098722983587226
+      },
+      "snapshotMaterializationMedianMs": 2.2805624999996326,
+      "snapshotInclusiveMedianMs": 7.01135449999947,
+      "samples": [
+        {
+          "baselineMs": 62.5539160000003,
+          "workspaceMs": 4.534208999999464,
+          "snapshotMaterializationMs": 3.6677920000001905,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.1977909999996,
+          "workspaceMs": 4.611791999999696,
+          "snapshotMaterializationMs": 2.2420830000000933,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 73.31795800000054,
+          "workspaceMs": 4.734207999999853,
+          "snapshotMaterializationMs": 2.2634589999997843,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 63.82745799999975,
+          "workspaceMs": 4.8188749999999345,
+          "snapshotMaterializationMs": 2.2510000000002037,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 59.56683299999986,
+          "workspaceMs": 4.570042000000285,
+          "snapshotMaterializationMs": 2.2611249999999927,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.50270900000032,
+          "workspaceMs": 4.953249999999571,
+          "snapshotMaterializationMs": 2.340624999999818,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 59.72587500000009,
+          "workspaceMs": 4.707292000000052,
+          "snapshotMaterializationMs": 2.1746249999996508,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.74620800000048,
+          "workspaceMs": 4.848750000000109,
+          "snapshotMaterializationMs": 2.321791999999732,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 73.88633300000038,
+          "workspaceMs": 4.67804199999955,
+          "snapshotMaterializationMs": 2.3469999999997526,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.55970799999977,
+          "workspaceMs": 4.440459000000374,
+          "snapshotMaterializationMs": 2.2842499999997017,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 59.97454199999993,
+          "workspaceMs": 4.774249999999483,
+          "snapshotMaterializationMs": 2.379667000000154,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.95762500000001,
+          "workspaceMs": 4.47150000000056,
+          "snapshotMaterializationMs": 2.389541999999892,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 59.42150000000038,
+          "workspaceMs": 4.2334579999997,
+          "snapshotMaterializationMs": 2.2579580000001442,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.779208000000835,
+          "workspaceMs": 4.818666000000121,
+          "snapshotMaterializationMs": 2.2973330000004353,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 71.36679100000038,
+          "workspaceMs": 4.830917000000227,
+          "snapshotMaterializationMs": 2.352458000000297,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.181541999999354,
+          "workspaceMs": 4.70629099999951,
+          "snapshotMaterializationMs": 2.2327500000001237,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.49470800000017,
+          "workspaceMs": 4.70941700000003,
+          "snapshotMaterializationMs": 2.3257919999996375,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.819375000000036,
+          "workspaceMs": 4.884584000000359,
+          "snapshotMaterializationMs": 2.2768749999995634,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.3628749999998,
+          "workspaceMs": 4.444249999999556,
+          "snapshotMaterializationMs": 2.229540999999699,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.87920800000029,
+          "workspaceMs": 4.653124999999818,
+          "snapshotMaterializationMs": 2.1012909999999465,
+          "affectedPathCount": 1,
+          "reparsedArtifactCount": 1,
+          "revalidatedReferencePathCount": 1,
+          "parity": true
+        }
+      ]
+    },
+    "hundredFileUpdate": {
+      "summary": {
+        "samples": 20,
+        "baselineMedianMs": 70.0624585000005,
+        "baselineP95Ms": 75.99629199999981,
+        "candidateMedianMs": 18.546062499999607,
+        "candidateP95Ms": 20.152916000000914,
+        "rawSpeedup": 3.7777538224085023
+      },
+      "snapshotMaterializationMedianMs": 2.3420409999989715,
+      "snapshotInclusiveMedianMs": 21.06847899999957,
+      "samples": [
+        {
+          "baselineMs": 70.5917500000005,
+          "workspaceMs": 19.253582999999708,
+          "snapshotMaterializationMs": 2.3320409999996627,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.8836250000004,
+          "workspaceMs": 17.042124999999942,
+          "snapshotMaterializationMs": 2.3917920000003505,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 70.00916599999982,
+          "workspaceMs": 19.461750000000393,
+          "snapshotMaterializationMs": 2.335834000000432,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 76.19295899999997,
+          "workspaceMs": 17.760416000000077,
+          "snapshotMaterializationMs": 3.259458999999879,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.98954099999901,
+          "workspaceMs": 20.667332999999417,
+          "snapshotMaterializationMs": 2.2747090000011667,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 70.72054099999878,
+          "workspaceMs": 18.250959000000876,
+          "snapshotMaterializationMs": 2.424208999998882,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.47391600000083,
+          "workspaceMs": 19.372792000000118,
+          "snapshotMaterializationMs": 2.2964589999992313,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 70.94591600000058,
+          "workspaceMs": 17.123458000000028,
+          "snapshotMaterializationMs": 2.2905829999999696,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 67.93133399999897,
+          "workspaceMs": 19.35412499999984,
+          "snapshotMaterializationMs": 2.336915999998382,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 75.99629199999981,
+          "workspaceMs": 17.43804099999943,
+          "snapshotMaterializationMs": 3.0419999999994616,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 70.03391700000066,
+          "workspaceMs": 20.152916000000914,
+          "snapshotMaterializationMs": 2.3169159999997646,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 71.39808399999856,
+          "workspaceMs": 18.28662500000064,
+          "snapshotMaterializationMs": 2.347165999999561,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.74162500000057,
+          "workspaceMs": 19.191499999998996,
+          "snapshotMaterializationMs": 2.4312079999999696,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 70.09100000000035,
+          "workspaceMs": 18.232374999999593,
+          "snapshotMaterializationMs": 2.3014579999999114,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.92666699999972,
+          "workspaceMs": 18.805499999998574,
+          "snapshotMaterializationMs": 2.31158300000061,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 74.53766699999869,
+          "workspaceMs": 16.96466700000019,
+          "snapshotMaterializationMs": 3.3161250000011933,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.82825000000048,
+          "workspaceMs": 19.927834000000075,
+          "snapshotMaterializationMs": 2.4595420000005106,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 70.66258299999936,
+          "workspaceMs": 17.41895900000054,
+          "snapshotMaterializationMs": 2.365332999999737,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 69.64537500000006,
+          "workspaceMs": 19.15937500000109,
+          "snapshotMaterializationMs": 2.372917000000598,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        },
+        {
+          "baselineMs": 71.51829100000032,
+          "workspaceMs": 17.725916999999754,
+          "snapshotMaterializationMs": 2.307958999999755,
+          "affectedPathCount": 101,
+          "reparsedArtifactCount": 100,
+          "revalidatedReferencePathCount": 101,
+          "parity": true
+        }
+      ]
+    },
+    "restart": {
+      "summary": {
+        "samples": 20,
+        "baselineMedianMs": 61.01091649999944,
+        "baselineP95Ms": 62.42162499999904,
+        "candidateMedianMs": 65.44458300000042,
+        "candidateP95Ms": 82.74420900000041,
+        "rawSpeedup": 0.9322531171143538
+      },
+      "snapshotMaterializationMedianMs": 1.9592290000000503,
+      "snapshotInclusiveMedianMs": 67.36464550000073,
+      "samples": [
+        {
+          "baselineMs": 61.33037499999955,
+          "workspaceMs": 65.39933299999939,
+          "snapshotMaterializationMs": 1.8776670000006561,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.62829200000124,
+          "workspaceMs": 66.02029200000106,
+          "snapshotMaterializationMs": 1.8428750000002765,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.558583,
+          "workspaceMs": 65.48983300000145,
+          "snapshotMaterializationMs": 1.9624579999999696,
+          "parity": true
+        },
+        {
+          "baselineMs": 62.42162499999904,
+          "workspaceMs": 82.74420900000041,
+          "snapshotMaterializationMs": 2.042125000001761,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.833708000000115,
+          "workspaceMs": 65.02741699999933,
+          "snapshotMaterializationMs": 2.0690829999985,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.55329199999869,
+          "workspaceMs": 65.2789159999993,
+          "snapshotMaterializationMs": 1.9284580000003189,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.7455829999999,
+          "workspaceMs": 64.35516699999971,
+          "snapshotMaterializationMs": 1.8632500000003347,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.801124999999956,
+          "workspaceMs": 84.76987499999996,
+          "snapshotMaterializationMs": 1.9667499999995925,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.41870799999924,
+          "workspaceMs": 66.13512499999888,
+          "snapshotMaterializationMs": 1.9979160000002594,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.782750000000306,
+          "workspaceMs": 66.29808400000002,
+          "snapshotMaterializationMs": 1.9366250000002765,
+          "parity": true
+        },
+        {
+          "baselineMs": 59.77599999999984,
+          "workspaceMs": 63.59870799999953,
+          "snapshotMaterializationMs": 2.03729199999907,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.9424999999992,
+          "workspaceMs": 81.1785830000008,
+          "snapshotMaterializationMs": 2.021375000000262,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.720666999999594,
+          "workspaceMs": 64.40654200000063,
+          "snapshotMaterializationMs": 1.9329999999990832,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.649374999999054,
+          "workspaceMs": 65.00091699999939,
+          "snapshotMaterializationMs": 1.8340000000007421,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.946750000000975,
+          "workspaceMs": 64.46479200000067,
+          "snapshotMaterializationMs": 1.9892500000005384,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.3637920000001,
+          "workspaceMs": 67.95058299999982,
+          "snapshotMaterializationMs": 1.9767909999991389,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.090040999999474,
+          "workspaceMs": 64.63937500000065,
+          "snapshotMaterializationMs": 1.9498750000002474,
+          "parity": true
+        },
+        {
+          "baselineMs": 60.60041599999931,
+          "workspaceMs": 64.43220800000017,
+          "snapshotMaterializationMs": 1.9739169999993464,
+          "parity": true
+        },
+        {
+          "baselineMs": 82.87704200000007,
+          "workspaceMs": 67.53133399999933,
+          "snapshotMaterializationMs": 1.9470840000012686,
+          "parity": true
+        },
+        {
+          "baselineMs": 61.07933299999968,
+          "workspaceMs": 65.73250000000007,
+          "snapshotMaterializationMs": 1.956000000000131,
+          "parity": true
+        }
+      ]
+    }
+  },
+  "parityPairs": 80,
+  "memory": {
+    "baseline": {
+      "postIndexHeapMedianBytes": 32499856,
+      "postIndexRssMedianBytes": 196935680,
+      "retainedHeapMedianBytes": 8152608,
+      "retainedRssMedianBytes": 80396288,
+      "samples": [
+        {
+          "beforeHeapUsedBytes": 24346840,
+          "afterHeapUsedBytes": 32499904,
+          "retainedHeapBytes": 8153064,
+          "beforeRssBytes": 114851840,
+          "afterRssBytes": 196935680,
+          "retainedRssBytes": 82083840
+        },
+        {
+          "beforeHeapUsedBytes": 24347136,
+          "afterHeapUsedBytes": 32499856,
+          "retainedHeapBytes": 8152720,
+          "beforeRssBytes": 116654080,
+          "afterRssBytes": 193609728,
+          "retainedRssBytes": 76955648
+        },
+        {
+          "beforeHeapUsedBytes": 24347152,
+          "afterHeapUsedBytes": 32499760,
+          "retainedHeapBytes": 8152608,
+          "beforeRssBytes": 117030912,
+          "afterRssBytes": 197427200,
+          "retainedRssBytes": 80396288
+        },
+        {
+          "beforeHeapUsedBytes": 24350296,
+          "afterHeapUsedBytes": 32499592,
+          "retainedHeapBytes": 8149296,
+          "beforeRssBytes": 114868224,
+          "afterRssBytes": 198000640,
+          "retainedRssBytes": 83132416
+        },
+        {
+          "beforeHeapUsedBytes": 24347328,
+          "afterHeapUsedBytes": 32499904,
+          "retainedHeapBytes": 8152576,
+          "beforeRssBytes": 118063104,
+          "afterRssBytes": 193839104,
+          "retainedRssBytes": 75776000
+        }
+      ]
+    },
+    "workspace": {
+      "postIndexHeapMedianBytes": 35904440,
+      "postIndexRssMedianBytes": 213647360,
+      "retainedHeapMedianBytes": 11557816,
+      "retainedRssMedianBytes": 97157120,
+      "samples": [
+        {
+          "beforeHeapUsedBytes": 24346648,
+          "afterHeapUsedBytes": 35897040,
+          "retainedHeapBytes": 11550392,
+          "beforeRssBytes": 117604352,
+          "afterRssBytes": 213647360,
+          "retainedRssBytes": 96043008
+        },
+        {
+          "beforeHeapUsedBytes": 24347560,
+          "afterHeapUsedBytes": 35897040,
+          "retainedHeapBytes": 11549480,
+          "beforeRssBytes": 116572160,
+          "afterRssBytes": 214204416,
+          "retainedRssBytes": 97632256
+        },
+        {
+          "beforeHeapUsedBytes": 24346672,
+          "afterHeapUsedBytes": 35904856,
+          "retainedHeapBytes": 11558184,
+          "beforeRssBytes": 117702656,
+          "afterRssBytes": 211976192,
+          "retainedRssBytes": 94273536
+        },
+        {
+          "beforeHeapUsedBytes": 24346792,
+          "afterHeapUsedBytes": 35906536,
+          "retainedHeapBytes": 11559744,
+          "beforeRssBytes": 114196480,
+          "afterRssBytes": 213221376,
+          "retainedRssBytes": 99024896
+        },
+        {
+          "beforeHeapUsedBytes": 24346624,
+          "afterHeapUsedBytes": 35904440,
+          "retainedHeapBytes": 11557816,
+          "beforeRssBytes": 117374976,
+          "afterRssBytes": 214532096,
+          "retainedRssBytes": 97157120
+        }
+      ]
+    }
+  },
+  "limits": []
+}
