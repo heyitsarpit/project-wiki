@@ -24,6 +24,7 @@ const candidateCodeFiles = [
   "src/checked-repository.ts",
   "src/repository-discovery.ts",
   "src/repository-graph.ts",
+  "src/workspace-delta-map.ts",
   "src/workflow-workspace-validation.ts",
   "src/workflow-workspace.ts",
   "src/test/workflow-workspace.test.ts",
@@ -273,6 +274,75 @@ async function restartRun(iteration) {
   }
 }
 
+async function repeatedUpdateRun(iteration) {
+  const root = await createFixtureRoot();
+  const path = "workflow/plans/BenchPlan.plan";
+  const absolute = join(root, path);
+  const original = await readFile(absolute, "utf8");
+  const workspace = await WorkflowWorkspace.open(root);
+  const baselineUpdateMs = [];
+  const workspaceUpdateMs = [];
+  let baselineTotalMs = 0;
+  let workspaceTotalMs = 0;
+  let indexMapCompactions = 0;
+  let indexMapCompactionEntries = 0;
+  let affectedPathCount = 0;
+  let reparsedArtifactCount = 0;
+  let revalidatedReferencePathCount = 0;
+  let lastBaseline;
+  try {
+    for (let update = 0; update < 65; update += 1) {
+      await writeFile(
+        absolute,
+        original.replace(
+          "High fanout CLI benchmark plan",
+          `High fanout CLI benchmark plan update ${update + 1}`,
+        ),
+      );
+      const pair = await measurePair(
+        iteration + update,
+        () => checkRepositoryWithDiscovery(root),
+        () => workspace.updateFiles([path]),
+      );
+      assert.ok(pair.candidate);
+      lastBaseline = pair.baseline;
+      baselineUpdateMs.push(pair.baselineMs);
+      workspaceUpdateMs.push(pair.candidateMs);
+      baselineTotalMs += pair.baselineMs;
+      workspaceTotalMs += pair.candidateMs;
+      indexMapCompactions += pair.candidate.recomputed.indexMapCompactions;
+      indexMapCompactionEntries +=
+        pair.candidate.recomputed.indexMapCompactionEntries;
+      affectedPathCount += pair.candidate.affectedPaths.length;
+      reparsedArtifactCount += pair.candidate.recomputed.artifactPaths.length;
+      revalidatedReferencePathCount +=
+        pair.candidate.recomputed.referencePaths.length;
+    }
+    const snapshotStart = performance.now();
+    const snapshot = workspace.snapshot;
+    const snapshotMaterializationMs = performance.now() - snapshotStart;
+    assert.deepEqual(snapshot.result, lastBaseline.result);
+    return {
+      baselineMs: baselineTotalMs,
+      workspaceMs: workspaceTotalMs,
+      snapshotMaterializationMs,
+      affectedPathCount,
+      reparsedArtifactCount,
+      revalidatedReferencePathCount,
+      baselineUpdateMs,
+      workspaceUpdateMs,
+      updateCount: 65,
+      indexMapCompactions,
+      indexMapCompactionEntries,
+      parityPairs: 1,
+      parity: true,
+    };
+  } finally {
+    workspace.close();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 async function memoryChild() {
   const [, , mode, root] = process.argv;
   if (typeof globalThis.gc !== "function")
@@ -363,6 +433,7 @@ function buildReport(results) {
     ["One-file update", results.singleFileUpdate],
     ["100-file update", results.hundredFileUpdate],
     ["Restart/re-index", results.restart],
+    ["65 repeated one-file updates", results.repeatedUpdate],
   ];
   const details = rows
     .map(([name, data]) => {
@@ -379,9 +450,9 @@ function buildReport(results) {
 - Fixture: 69-file CLI benchmark archive, SHA-256 \`${results.fixture.archiveSha256}\`
 - Runtime: Node ${results.runtime.node}, ${results.runtime.platform} ${results.runtime.arch}; ${results.runtime.cpu}
 - Sampling: ${warmupCount} warmups + ${sampleCount} measured paired samples; candidate-first and baseline-first order alternate; arithmetic median and nearest-rank p95; raw speedup is median baseline ÷ median candidate.
-- Parity: every pair compared exact repository check result structures; all ${results.parityPairs} pairs passed.
+- Parity: all ${results.parityPairs} recorded one-call/final-sequence comparisons matched exact repository check results. The repeated route also records 65 paired latency timings per sample; its full-result parity comparison is at the end of each 65-update sequence.
 
-| Workload | Full one-shot median | Persistent workspace median | Raw speedup | Samples |
+| Workload | One-shot baseline median | Persistent workspace median | Raw speedup | Samples |
 | --- | ---: | ---: | ---: | ---: |
 ${details}
 
@@ -394,6 +465,7 @@ ${details}
 - 100-file update p95: ${formatMs(results.hundredFileUpdate.summary.baselineP95Ms)} full check vs ${formatMs(results.hundredFileUpdate.summary.candidateP95Ms)} workspace update.
 - 100-file full snapshot materialization median: ${formatMs(results.hundredFileUpdate.snapshotMaterializationMedianMs)}.
 - Restart full snapshot materialization median: ${formatMs(results.restart.snapshotMaterializationMedianMs)}; reopen plus full snapshot median: ${formatMs(results.restart.snapshotInclusiveMedianMs)}.
+- The repeated-update row compares totals for 65 successive full checks against 65 successive workspace updates. Across ${results.repeatedUpdate.updateCount * results.repeatedUpdate.summary.samples} measured per-update timings, p50/p95 was ${formatMs(results.repeatedUpdate.perUpdateBaselineP50Ms)} / ${formatMs(results.repeatedUpdate.perUpdateBaselineP95Ms)} for full checks and ${formatMs(results.repeatedUpdate.perUpdateWorkspaceP50Ms)} / ${formatMs(results.repeatedUpdate.perUpdateWorkspaceP95Ms)} for workspace updates. The 20 measured sequences performed ${results.repeatedUpdate.indexMapCompactionsMedian} top-level map/set delta compactions and materialized ${results.repeatedUpdate.indexMapCompactionEntriesMedian} entries at p50.
 - Post-index process RSS p50: ${results.memory.baseline.postIndexRssMedianBytes} bytes one-shot vs ${results.memory.workspace.postIndexRssMedianBytes} bytes workspace; retained RSS delta p50: ${results.memory.baseline.retainedRssMedianBytes} vs ${results.memory.workspace.retainedRssMedianBytes} bytes.
 - Post-index heap p50: ${results.memory.baseline.postIndexHeapMedianBytes} bytes one-shot vs ${results.memory.workspace.postIndexHeapMedianBytes} bytes workspace; retained heap delta p50: ${results.memory.baseline.retainedHeapMedianBytes} vs ${results.memory.workspace.retainedHeapMedianBytes} bytes.
 
@@ -401,9 +473,13 @@ ${details}
 
 - The baseline is the current full one-shot checker on the same fixture and runtime, not a matched pre-optimization 28c6ebe daemon route; these measurements do not establish cumulative 10× speedup.
 - Workspace update timing excludes lazy full snapshot materialization; that cost is measured separately. A consumer that requests a full flattened snapshot after every event pays that additional cost.
-- Sorted public \`RepositoryDiscovery\` and immutable source-snapshot containers are still materialized on update; parsing and semantic validation are limited to changed files and affected dependents.
+- Workspace and validation indexes use copy-on-write map/set deltas, avoiding whole-index clones on each update. They materialize after 32 update generations; the 65-update route crosses two compaction boundaries and reports p50/p95 per update plus compaction counts. Sorted public \`RepositoryDiscovery\` arrays are still merged/materialized on update; parsing and semantic validation are limited to changed files and affected dependents.
 - Restart measurement is same-process close/reopen and re-index, not process startup or socket reconnect.
 - Memory values are retained deltas over a fresh Node child baseline after forced GC, not total machine or daemon memory under editor load.
+
+## Reproduction
+
+At the measured source commit above, run \`nub run build\` followed by \`node benchmarks/cli/workflow-specd-core-2026-09-29.mjs\` from the repository root. The runner prints one JSON summary to stdout and rewrites \`benchmarks/cli/workflow-specd-core-2026-09-29.json\`, \`.csv\`, and \`.md\`; its source fingerprint is computed from the files listed above. The recorded source commit and fingerprint identify the implementation used for this capture.
 `;
 }
 
@@ -425,6 +501,7 @@ if (process.argv[2]?.startsWith("--memory-")) {
     singleFileUpdate: await capturePairedRun(singleFileUpdateRun),
     hundredFileUpdate: await capturePairedRun(hundredFileUpdateRun),
     restart: await capturePairedRun(restartRun),
+    repeatedUpdate: await capturePairedRun(repeatedUpdateRun),
   };
   const results = {
     schemaVersion: 1,
@@ -456,7 +533,11 @@ if (process.argv[2]?.startsWith("--memory-")) {
     limits: [],
   };
   for (const [name, samples] of Object.entries(sampleRoutes)) {
-    results.parityPairs += samples.filter(({ parity }) => parity).length;
+    results.parityPairs += samples.reduce(
+      (total, sample) =>
+        total + (sample.parity ? (sample.parityPairs ?? 1) : 0),
+      0,
+    );
     const baselineKey = "baselineMs";
     const candidateKey = "workspaceMs";
     results.results[name] = {
@@ -472,6 +553,33 @@ if (process.argv[2]?.startsWith("--memory-")) {
             workspaceMs + snapshotMaterializationMs,
         ),
       ),
+      ...(name === "repeatedUpdate"
+        ? {
+            updateCount: samples[0]?.updateCount ?? 0,
+            perUpdateBaselineP50Ms: median(
+              samples.flatMap(({ baselineUpdateMs }) => baselineUpdateMs),
+            ),
+            perUpdateBaselineP95Ms: nearestRank(
+              samples.flatMap(({ baselineUpdateMs }) => baselineUpdateMs),
+              0.95,
+            ),
+            perUpdateWorkspaceP50Ms: median(
+              samples.flatMap(({ workspaceUpdateMs }) => workspaceUpdateMs),
+            ),
+            perUpdateWorkspaceP95Ms: nearestRank(
+              samples.flatMap(({ workspaceUpdateMs }) => workspaceUpdateMs),
+              0.95,
+            ),
+            indexMapCompactionsMedian: median(
+              samples.map(({ indexMapCompactions }) => indexMapCompactions),
+            ),
+            indexMapCompactionEntriesMedian: median(
+              samples.map(
+                ({ indexMapCompactionEntries }) => indexMapCompactionEntries,
+              ),
+            ),
+          }
+        : {}),
       samples,
     };
   }
@@ -481,7 +589,7 @@ if (process.argv[2]?.startsWith("--memory-")) {
     `${JSON.stringify(results, null, 2)}\n`,
   );
   const csvLines = [
-    "workload,sample,baseline_ms,workspace_ms,raw_speedup,snapshot_materialization_ms,affected_paths,reparsed_artifacts,revalidated_reference_paths,parity",
+    "workload,sample,baseline_ms,workspace_ms,raw_speedup,snapshot_materialization_ms,affected_paths,reparsed_artifacts,revalidated_reference_paths,update_count,baseline_update_p50_ms,baseline_update_p95_ms,workspace_update_p50_ms,workspace_update_p95_ms,index_map_compactions,index_map_compaction_entries,parity",
   ];
   for (const [name, samples] of Object.entries(sampleRoutes)) {
     for (const [sample, values] of samples.entries()) {
@@ -496,6 +604,17 @@ if (process.argv[2]?.startsWith("--memory-")) {
           values.affectedPathCount ?? "",
           values.reparsedArtifactCount ?? "",
           values.revalidatedReferencePathCount ?? "",
+          values.updateCount ?? "",
+          values.baselineUpdateMs ? median(values.baselineUpdateMs) : "",
+          values.baselineUpdateMs
+            ? nearestRank(values.baselineUpdateMs, 0.95)
+            : "",
+          values.workspaceUpdateMs ? median(values.workspaceUpdateMs) : "",
+          values.workspaceUpdateMs
+            ? nearestRank(values.workspaceUpdateMs, 0.95)
+            : "",
+          values.indexMapCompactions ?? "",
+          values.indexMapCompactionEntries ?? "",
           values.parity,
         ].join(","),
       );
@@ -513,6 +632,7 @@ if (process.argv[2]?.startsWith("--memory-")) {
       singleFileUpdate: results.results.singleFileUpdate,
       hundredFileUpdate: results.results.hundredFileUpdate,
       restart: results.results.restart,
+      repeatedUpdate: results.results.repeatedUpdate,
     }),
   );
   process.stdout.write(
@@ -520,7 +640,18 @@ if (process.argv[2]?.startsWith("--memory-")) {
       Object.fromEntries(
         Object.entries(results.results).map(([name, value]) => [
           name,
-          value.summary,
+          {
+            ...value.summary,
+            ...(name === "repeatedUpdate"
+              ? {
+                  perUpdateWorkspaceP50Ms: value.perUpdateWorkspaceP50Ms,
+                  perUpdateWorkspaceP95Ms: value.perUpdateWorkspaceP95Ms,
+                  indexMapCompactionsMedian: value.indexMapCompactionsMedian,
+                  indexMapCompactionEntriesMedian:
+                    value.indexMapCompactionEntriesMedian,
+                }
+              : {}),
+          },
         ]),
       ),
       null,

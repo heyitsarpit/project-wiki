@@ -17,6 +17,12 @@ import type {
 } from "./workflow-artifacts.js";
 import type { SpecModel } from "./spec-model.js";
 import { compareRepositoryText } from "./repository-order.js";
+import {
+  WorkspaceDeltaMap,
+  WorkspaceDeltaSet,
+  workspaceDeltaMetrics,
+  type MutableWorkspaceDeltaMap,
+} from "./workspace-delta-map.js";
 
 interface SourceArtifacts {
   readonly plan?: DiscoveredArtifact<PlanModel>;
@@ -37,6 +43,8 @@ export interface WorkspaceValidationImpact {
 export interface WorkspaceValidationUpdate {
   readonly validator: IncrementalWorkspaceValidator;
   readonly identityPaths: readonly string[];
+  readonly indexMapCompactions: number;
+  readonly indexMapCompactionEntries: number;
 }
 
 type IdentityKind = "plan" | "spec" | "epic" | "phase" | "task";
@@ -114,7 +122,7 @@ function updateSourceArtifactIndex(
   changedPaths: readonly string[],
 ): SourceArtifactIndex {
   if (changedPaths.length === 0) return previous;
-  const next = new Map(previous);
+  const next = new WorkspaceDeltaMap(previous);
   const changedIndex = buildSourceArtifactIndex(changedArtifacts);
   for (const path of changedPaths) {
     const source = changedIndex.get(path);
@@ -178,7 +186,10 @@ function referenceTargetEntriesForPath(
 }
 
 function insertReferenceOwner(
-  ownersByKey: Map<string, readonly ReferenceTargetEntry[]>,
+  ownersByKey: MutableWorkspaceDeltaMap<
+    string,
+    readonly ReferenceTargetEntry[]
+  >,
   entry: ReferenceTargetEntry,
 ): void {
   const owners = [...(ownersByKey.get(entry.key) ?? []), entry].sort(
@@ -217,9 +228,9 @@ function updateReferenceTargetState(
   sourceIndex: SourceArtifactIndex,
   changedPaths: readonly string[],
 ): ReferenceTargetState {
-  const bySource = new Map(previous.bySource);
-  const plansById = new Map(previous.plansById);
-  const taskOwnersById = new Map(previous.tasksById);
+  const bySource = new WorkspaceDeltaMap(previous.bySource);
+  const plansById = new WorkspaceDeltaMap(previous.plansById);
+  const taskOwnersById = new WorkspaceDeltaMap(previous.tasksById);
   const planKeys = new Set<string>();
   const taskKeys = new Set<string>();
 
@@ -248,15 +259,17 @@ function updateReferenceTargetState(
     }
   }
 
-  const planObjectIdsById = new Map(previous.index.planObjectIdsById);
+  const planObjectIdsById = new WorkspaceDeltaMap(
+    previous.index.planObjectIdsById,
+  );
   for (const key of planKeys) {
     const owner = plansById.get(key)?.[0];
     if (owner?.kind === "plan") planObjectIdsById.set(key, owner.objectIds);
     else planObjectIdsById.delete(key);
   }
 
-  const tasksById = new Set(previous.index.tasksById);
-  const taskPathsById = new Map(previous.index.taskPathsById);
+  const tasksById = new WorkspaceDeltaSet(previous.index.tasksById);
+  const taskPathsById = new WorkspaceDeltaMap(previous.index.taskPathsById);
   for (const key of taskKeys) {
     const owner = taskOwnersById.get(key)?.[0];
     if (owner) {
@@ -343,7 +356,10 @@ function identityEntriesForPath(
 }
 
 function addDiagnostic(
-  diagnosticsByPath: Map<string, readonly RepositoryDiagnostic[]>,
+  diagnosticsByPath: MutableWorkspaceDeltaMap<
+    string,
+    readonly RepositoryDiagnostic[]
+  >,
   diagnostic: RepositoryDiagnostic,
 ): void {
   const diagnostics = [
@@ -358,7 +374,7 @@ function identityDiagnosticsForEntries(
 ): readonly RepositoryDiagnostic[] {
   const ordered = [...entries].sort(
     (left, right) =>
-      left.path.localeCompare(right.path) || left.line - right.line,
+      compareRepositoryText(left.path, right.path) || left.line - right.line,
   );
   if (ordered.length < 2) return [];
   const firstPath = ordered[0]!.path;
@@ -433,11 +449,11 @@ function updateIdentityState(
   readonly state: IdentityState;
   readonly affectedPaths: readonly string[];
 } {
-  const bySource = new Map(previous.bySource);
-  const byKey = new Map(previous.byKey);
-  const phasePathsByEpic = new Map(previous.phasePathsByEpic);
+  const bySource = new WorkspaceDeltaMap(previous.bySource);
+  const byKey = new WorkspaceDeltaMap(previous.byKey);
+  const phasePathsByEpic = new WorkspaceDeltaMap(previous.phasePathsByEpic);
   const writablePhaseEpics = new Set<string>();
-  const diagnosticsByPath = new Map(previous.diagnosticsByPath);
+  const diagnosticsByPath = new WorkspaceDeltaMap(previous.diagnosticsByPath);
   const affectedKeys = new Set<string>();
   const affectedEpics = new Set<string>();
   const affectedPaths = new Set(changedPaths);
@@ -633,13 +649,15 @@ export class IncrementalWorkspaceValidator {
       sourceArtifacts,
       changedPaths,
     );
-    const artifactDiagnosticsByPath = new Map(this.artifactDiagnosticsByPath);
+    const artifactDiagnosticsByPath = new WorkspaceDeltaMap(
+      this.artifactDiagnosticsByPath,
+    );
     for (const path of changedPaths) {
       artifactDiagnosticsByPath.delete(path);
       const diagnostics = artifactDiagnosticsForPath(sourceArtifacts, path);
       if (diagnostics.length) artifactDiagnosticsByPath.set(path, diagnostics);
     }
-    const referencesByPath = new Map(this.referencesByPath);
+    const referencesByPath = new WorkspaceDeltaMap(this.referencesByPath);
     for (const path of impact.referencePaths) referencesByPath.delete(path);
     const referenceTargets = updateReferenceTargetState(
       this.referenceTargets,
@@ -656,7 +674,7 @@ export class IncrementalWorkspaceValidator {
     for (const [path, diagnostics] of references)
       referencesByPath.set(path, diagnostics);
 
-    const cyclesByPath = new Map(this.cyclesByPath);
+    const cyclesByPath = new WorkspaceDeltaMap(this.cyclesByPath);
     for (const path of impact.cyclePaths) cyclesByPath.delete(path);
     const cycles = groupByPath(
       validateRepositoryCyclesForTasks(
@@ -675,9 +693,27 @@ export class IncrementalWorkspaceValidator {
       cyclesByPath,
       referenceTargets,
     );
+    const deltaMetrics = workspaceDeltaMetrics([
+      sourceArtifacts,
+      identity.state.bySource,
+      identity.state.byKey,
+      identity.state.phasePathsByEpic,
+      identity.state.diagnosticsByPath,
+      referenceTargets.bySource,
+      referenceTargets.plansById,
+      referenceTargets.tasksById,
+      referenceTargets.index.planObjectIdsById,
+      referenceTargets.index.tasksById,
+      referenceTargets.index.taskPathsById,
+      artifactDiagnosticsByPath,
+      referencesByPath,
+      cyclesByPath,
+    ]);
     return {
       validator,
       identityPaths: identity.affectedPaths,
+      indexMapCompactions: deltaMetrics.compactions,
+      indexMapCompactionEntries: deltaMetrics.entries,
     };
   }
 }

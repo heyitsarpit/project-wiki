@@ -1,11 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import { checkRepositoryWithDiscovery } from "../checked-repository.js";
-import { WorkflowWorkspace } from "../workflow-workspace.js";
+import {
+  WorkflowWorkspace,
+  type WorkflowWorkspaceChange,
+} from "../workflow-workspace.js";
 
 const planSource = (objectId: "O1" | "O2") =>
   `plan Roadmap\n    title Project roadmap\n    goal\n        Keep workspace state current.\n    outcomes\n        ${objectId} A stable workspace index.\n`;
@@ -297,6 +307,446 @@ test("workspace watcher indexes a created specification file", async (t) => {
     [],
   );
   assert.equal(workspace.snapshot.discovery.specs.length, 2);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+});
+
+test("workspace removes an artifact replaced by a directory", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const path = "workflow/plans/Roadmap.plan";
+
+  await rm(join(root, path));
+  await mkdir(join(root, path));
+  const change = await workspace.updateFiles([path]);
+
+  assert.ok(change);
+  assert.deepEqual(change.deletedPaths, [path]);
+  assert.deepEqual(workspace.snapshot.discovery.plans, []);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+});
+
+test("workspace watcher removes an artifact replaced by a directory", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const path = "workflow/plans/Roadmap.plan";
+  await workspace.startWatching();
+  const update = new Promise<WorkflowWorkspaceChange>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`workspace watch timed out for ${path}`)),
+      3_000,
+    );
+    const unsubscribe = workspace.subscribe((event) => {
+      if (!event.changedPaths.includes(path)) return;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(event);
+    });
+  });
+
+  await rm(join(root, path));
+  await mkdir(join(root, path));
+  const change = await update;
+
+  assert.deepEqual(change.deletedPaths, [path]);
+  assert.deepEqual(workspace.snapshot.discovery.plans, []);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+});
+
+test("workspace removes an artifact replaced by a symlink to a directory", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const path = "workflow/plans/Roadmap.plan";
+  const linkPath = join(root, path);
+  const targetPath = join(root, "plan-target-directory");
+  await mkdir(targetPath);
+  await rm(linkPath);
+  try {
+    await symlink(targetPath, linkPath, "dir");
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : "";
+    if (["EACCES", "EPERM", "ENOTSUP", "UNKNOWN"].includes(String(code))) {
+      t.skip(`directory symlinks are unavailable: ${String(code)}`);
+      return;
+    }
+    throw error;
+  }
+
+  const change = await workspace.updateFiles([path]);
+
+  assert.ok(change);
+  assert.deepEqual(change.deletedPaths, [path]);
+  assert.deepEqual(workspace.snapshot.discovery.plans, []);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+});
+
+test("workspace update does not traverse a symlinked parent directory", async (t) => {
+  const root = await workspaceRoot();
+  const external = await mkdtemp(join(tmpdir(), "spec-workspace-external-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(external, { recursive: true, force: true }));
+  const outsideSpec = join(external, "Outside.spec");
+  await writeFile(
+    outsideSpec,
+    "spec Outside\nstatus proposed\nbasis inferred\nlocation external\n",
+  );
+  try {
+    await symlink(external, join(root, "specs", "linked-directory"), "dir");
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : "";
+    if (["EACCES", "EPERM", "ENOTSUP", "UNKNOWN"].includes(String(code))) {
+      t.skip(`directory symlinks are unavailable: ${String(code)}`);
+      return;
+    }
+    throw error;
+  }
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+
+  const change = await workspace.updateFiles([
+    "specs/linked-directory/Outside.spec",
+  ]);
+
+  assert.equal(change, undefined);
+  assert.equal(workspace.snapshot.discovery.specs.length, 2);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+});
+
+test("incremental duplicate diagnostics use repository path ordering", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await rm(join(root, "workflow/plans/Roadmap.plan"));
+  await writeFile(join(root, "workflow/plans/A.plan"), planSource("O1"));
+  const copyPath = "workflow/plans/_copy.plan";
+  const copySource = planSource("O2").replace("plan Roadmap", "plan Copy");
+  await writeFile(join(root, copyPath), copySource);
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+
+  await writeFile(
+    join(root, copyPath),
+    copySource.replace("plan Copy", "plan Roadmap"),
+  );
+  await workspace.updateFiles([copyPath]);
+
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+  assert.deepEqual(
+    workspace.snapshot.diagnostics.filter(
+      ({ code }) => code === "DUPLICATE_PLAN_ID",
+    ),
+    [
+      {
+        code: "DUPLICATE_PLAN_ID",
+        filePath: copyPath,
+        line: 1,
+        message:
+          "Plan ID Roadmap is already declared in workflow/plans/A.plan.",
+      },
+    ],
+  );
+});
+
+test("workspace refreshes a plan target bucket after its final reference moves", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = "specs/Workspace.spec";
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+
+  await writeFile(
+    join(root, path),
+    specSource.replace("@plan.Roadmap.O1", "@plan.Roadmap.O2"),
+  );
+  const change = await workspace.updateFiles([path]);
+
+  assert.ok(change);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+  assert.equal(
+    workspace.snapshot.referencesBySource.get(path)?.[0]?.target,
+    "@plan.Roadmap.O2",
+  );
+});
+
+test("workspace publishes spec.index diagnostics when spec membership changes", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const path = "specs/Created.spec";
+  const indexPath = join(root, "spec.index");
+  const specPath = join(root, path);
+  const stale = (change: WorkflowWorkspaceChange | undefined) =>
+    change?.view.diagnosticsByPath
+      .get("spec.index")
+      ?.some(({ code }) => code === "SPEC_INDEX_STALE") ?? false;
+
+  await writeFile(
+    specPath,
+    "spec Created\nstatus proposed\nbasis inferred\nlocation tests\n",
+  );
+  const created = await workspace.updateFiles([path]);
+  assert.ok(created?.affectedPaths.includes("spec.index"));
+  assert.equal(stale(created), true);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+
+  await writeFile(
+    indexPath,
+    "specs/Created.spec\nspecs/Unrelated.spec\nspecs/Workspace.spec\n",
+  );
+  const repaired = await workspace.updateFiles(["spec.index"]);
+  assert.equal(stale(repaired), false);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+
+  await rm(specPath);
+  const deleted = await workspace.updateFiles([path]);
+  assert.ok(deleted?.affectedPaths.includes("spec.index"));
+  assert.equal(stale(deleted), true);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+
+  await writeFile(indexPath, "specs/Unrelated.spec\nspecs/Workspace.spec\n");
+  const repairedAgain = await workspace.updateFiles(["spec.index"]);
+  assert.equal(stale(repairedAgain), false);
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+});
+
+test("workspace change views cannot mutate maintained indexes", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const specPath = "specs/Workspace.spec";
+  const taskPath = "workflow/tasks/Build/P1.task";
+  const taskFile = join(root, taskPath);
+  await writeFile(
+    taskFile,
+    (await readFile(taskFile, "utf8")).replace(
+      "blocked_by [@task.Build.T2]",
+      "blocked_by [@task.Build.T1]",
+    ),
+  );
+  await writeFile(
+    join(root, specPath),
+    specSource.replace("@plan.Roadmap.O1", "@plan.Roadmap.O2"),
+  );
+  const change = await workspace.updateFiles([specPath, taskPath]);
+  assert.ok(change);
+
+  const references = change.view.referencesBySource.get(specPath) as unknown[];
+  assert.throws(() => references.push({}), TypeError);
+  assert.throws(
+    () =>
+      (change.view.referencesBySource as Map<string, readonly unknown[]>).set(
+        "fake.spec",
+        [],
+      ),
+    TypeError,
+  );
+  const diagnostics = change.view.diagnosticsByPath.get(specPath) as unknown[];
+  assert.throws(() => diagnostics.push({}), TypeError);
+  const graph = change.view.graphBySource.get(taskPath)!;
+  assert.throws(() => (graph.edges as unknown[]).push({}), TypeError);
+  assert.throws(
+    () =>
+      (change.view.graphBySource as Map<string, unknown>).set("fake.task", {
+        nodes: [],
+        edges: [],
+      }),
+    TypeError,
+  );
+  assert.deepEqual(
+    workspace.snapshot.result,
+    (await checkRepositoryWithDiscovery(root)).result,
+  );
+  assert.equal(
+    workspace.snapshot.referencesBySource.get(specPath)?.[0]?.target,
+    "@plan.Roadmap.O2",
+  );
+  assert.ok(workspace.snapshot.graph.edges.some(({ from, to }) => from === to));
+});
+
+test("workspace reports watcher update IO errors instead of accepting them", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root, { watchDebounceMs: 1 });
+  t.after(() => workspace.close());
+  const path = "specs/Loop.spec";
+  const errorEvent = new Promise<{
+    readonly paths: readonly string[];
+    readonly error: Error;
+  }>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(`watcher error timed out for ${path}`)),
+      3_000,
+    );
+    const unsubscribe = workspace.subscribeErrors((event) => {
+      if (!event.paths.includes(path)) return;
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(event);
+    });
+  });
+  const accepted = new Promise<void>((resolve) => {
+    const unsubscribe = workspace.subscribe((event) => {
+      if (!event.changedPaths.includes(path)) return;
+      unsubscribe();
+      resolve();
+    });
+  });
+  await workspace.startWatching();
+  try {
+    await symlink("Loop.spec", join(root, path));
+  } catch (error) {
+    const code = error instanceof Error && "code" in error ? error.code : "";
+    if (["EACCES", "EPERM", "ENOTSUP", "UNKNOWN"].includes(String(code))) {
+      t.skip(`symlinks are unavailable: ${String(code)}`);
+      return;
+    }
+    throw error;
+  }
+
+  const event = await errorEvent;
+  assert.match(event.error.message, /ELOOP/);
+  await Promise.race([
+    accepted.then(() => assert.fail("invalid symlink was accepted")),
+    new Promise<void>((resolve) => setTimeout(resolve, 50)),
+  ]);
+  assert.equal(workspace.snapshot.discovery.specs.length, 2);
+});
+
+test("workspace snapshots sort indexes independently of update order", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const first = await WorkflowWorkspace.open(root);
+  const second = await WorkflowWorkspace.open(root);
+  t.after(() => first.close());
+  t.after(() => second.close());
+  const planPath = "workflow/plans/Roadmap.plan";
+  const specPath = "specs/Workspace.spec";
+  const taskPath = "workflow/tasks/Build/P1.task";
+  const taskFile = join(root, taskPath);
+  await writeFile(join(root, planPath), planSource("O2"));
+  await writeFile(
+    join(root, specPath),
+    specSource.replace("@plan.Roadmap.O1", "@plan.Roadmap.O2"),
+  );
+  await writeFile(
+    taskFile,
+    (await readFile(taskFile, "utf8")).replace(
+      "blocked_by [@task.Build.T2]",
+      "blocked_by [@task.Build.T1]",
+    ),
+  );
+  await first.updateFiles([planPath, specPath, taskPath]);
+  await second.updateFiles([taskPath, specPath, planPath]);
+  const firstSnapshot = first.snapshot;
+  const secondSnapshot = second.snapshot;
+  const fresh = await WorkflowWorkspace.open(root);
+  t.after(() => fresh.close());
+  const freshSnapshot = fresh.snapshot;
+
+  for (const snapshot of [firstSnapshot, secondSnapshot]) {
+    assert.deepEqual(
+      [...snapshot.referencesBySource],
+      [...freshSnapshot.referencesBySource],
+    );
+    assert.deepEqual(
+      [...snapshot.reverseReferences],
+      [...freshSnapshot.reverseReferences],
+    );
+    assert.deepEqual(snapshot.references, freshSnapshot.references);
+    assert.deepEqual(snapshot.graph, freshSnapshot.graph);
+  }
+  assert.deepEqual(
+    [...firstSnapshot.referencesBySource],
+    [...secondSnapshot.referencesBySource],
+  );
+  assert.deepEqual(
+    [...firstSnapshot.reverseReferences],
+    [...secondSnapshot.reverseReferences],
+  );
+});
+
+test("workspace close cancels watcher scans and queued updates", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let releaseScan!: (directories: readonly string[]) => void;
+  let startedScan!: () => void;
+  const scanStarted = new Promise<void>((resolve) => (startedScan = resolve));
+  const workspace = await WorkflowWorkspace.open(root, {
+    watchDirectoryScanner: async () => {
+      startedScan();
+      return new Promise((resolve) => (releaseScan = resolve));
+    },
+  });
+  const starting = workspace.startWatching();
+  await scanStarted;
+  const queued = workspace.updateFiles(["workflow/plans/Roadmap.plan"]);
+  workspace.close();
+  releaseScan([root]);
+  await assert.rejects(starting, /Workflow workspace is closed/);
+  await assert.rejects(queued, /Workflow workspace is closed/);
+  assert.equal(workspace.activeWatcherCount, 0);
+  assert.equal(workspace.snapshot.version, 1);
+});
+
+test("workspace compacts delta indexes after bounded update generations", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const path = "workflow/plans/Roadmap.plan";
+  const absolute = join(root, path);
+  let compactions = 0;
+  let compactedEntries = 0;
+
+  for (let index = 0; index < 65; index += 1) {
+    await writeFile(absolute, planSource(index % 2 === 0 ? "O2" : "O1"));
+    const change = await workspace.updateFiles([path]);
+    assert.ok(change);
+    compactions += change.recomputed.indexMapCompactions;
+    compactedEntries += change.recomputed.indexMapCompactionEntries;
+  }
+
+  assert.ok(compactions >= 16);
+  assert.ok(compactedEntries > 0);
   assert.deepEqual(
     workspace.snapshot.result,
     (await checkRepositoryWithDiscovery(root)).result,

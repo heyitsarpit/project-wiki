@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from "node:fs";
-import { lstat, readFile, readdir } from "node:fs/promises";
+import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 
 import {
@@ -27,6 +27,11 @@ import type {
   WorkflowTaskReference,
 } from "./workflow-artifacts.js";
 import { compareRepositoryText } from "./repository-order.js";
+import {
+  WorkspaceDeltaMap,
+  workspaceDeltaMetrics,
+  type MutableWorkspaceDeltaMap,
+} from "./workspace-delta-map.js";
 
 const prunedDirectories = new Set([".git", "node_modules", "dist"]);
 
@@ -107,16 +112,65 @@ export interface WorkflowWorkspaceChange {
     readonly identityKeys: readonly string[];
     readonly cyclePaths: readonly string[];
     readonly cycleTaskIds: readonly string[];
+    readonly indexMapCompactions: number;
+    readonly indexMapCompactionEntries: number;
   };
+}
+
+export interface WorkflowWorkspaceWatcherError {
+  readonly paths: readonly string[];
+  readonly error: Error;
 }
 
 export interface WorkflowWorkspaceOptions {
   readonly artifactObserver?: RepositoryArtifactCodecObserver;
   readonly watchDebounceMs?: number;
+  readonly watchDirectoryScanner?: (root: string) => Promise<readonly string[]>;
 }
 
 function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
+}
+
+function isMissingPathError(error: unknown): boolean {
+  return isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR");
+}
+
+async function readCandidateFile(
+  root: string,
+  path: string,
+): Promise<string | undefined> {
+  const segments = path.split("/");
+  let parent = root;
+  for (const segment of segments.slice(0, -1)) {
+    parent = resolve(parent, segment);
+    try {
+      const details = await lstat(parent);
+      if (details.isSymbolicLink() || !details.isDirectory()) return undefined;
+    } catch (error) {
+      if (isMissingPathError(error)) return undefined;
+      throw error;
+    }
+  }
+
+  const absolutePath = resolve(root, ...segments);
+  let details;
+  try {
+    details = await lstat(absolutePath);
+  } catch (error) {
+    if (isMissingPathError(error)) return undefined;
+    throw error;
+  }
+  if (details.isSymbolicLink()) {
+    try {
+      details = await stat(absolutePath);
+    } catch (error) {
+      if (isMissingPathError(error)) return undefined;
+      throw error;
+    }
+  }
+  if (!details.isFile()) return undefined;
+  return readFile(absolutePath, "utf8");
 }
 
 function isPrunedDirectory(path: string): boolean {
@@ -185,6 +239,8 @@ type WorkspaceEdgePaths = ReadonlyMap<string, Map<string, number>>;
 type PlanReferenceTargets = ReadonlyMap<string, Map<string, number>>;
 
 interface WorkspaceIndexes {
+  readonly indexMapCompactions: number;
+  readonly indexMapCompactionEntries: number;
   readonly references?: readonly WorkflowWorkspaceReference[];
   readonly referencesBySource: ReadonlyMap<
     string,
@@ -209,7 +265,7 @@ function taskEpicId(taskId: string): string | undefined {
 }
 
 function adjustAdjacency(
-  adjacency: Map<string, Map<string, number>>,
+  adjacency: MutableWorkspaceDeltaMap<string, Map<string, number>>,
   left: string,
   right: string,
   delta: 1 | -1,
@@ -228,7 +284,7 @@ function adjustAdjacency(
 }
 
 function adjustEdgePath(
-  edgePaths: Map<string, Map<string, number>>,
+  edgePaths: MutableWorkspaceDeltaMap<string, Map<string, number>>,
   nodeId: string,
   path: string,
   delta: 1 | -1,
@@ -402,9 +458,10 @@ function deriveWorkspaceIndexes(
 
   references.sort(
     (left, right) =>
-      left.sourcePath.localeCompare(right.sourcePath) ||
+      compareRepositoryText(left.sourcePath, right.sourcePath) ||
       left.line - right.line ||
-      left.target.localeCompare(right.target),
+      compareRepositoryText(left.target, right.target) ||
+      compareRepositoryText(left.kind, right.kind),
   );
   const referencesBySource = new Map<string, WorkflowWorkspaceReference[]>();
   const reverseReferences = new Map<string, WorkflowWorkspaceReference[]>();
@@ -460,6 +517,8 @@ function deriveWorkspaceIndexes(
   }
 
   return {
+    indexMapCompactions: 0,
+    indexMapCompactionEntries: 0,
     references,
     referencesBySource,
     reverseReferences,
@@ -480,18 +539,33 @@ function updateWorkspaceIndexes(
 ): WorkspaceIndexes {
   if (changedPaths.length === 0) return previous;
   const updated = deriveWorkspaceIndexes(changedDiscovery);
-  const referencesBySource = new Map(previous.referencesBySource);
-  const reverseReferences = new Map(previous.reverseReferences);
-  const referenceTargetsByPlanId = new Map(previous.referenceTargetsByPlanId);
+  const referencesBySource = new WorkspaceDeltaMap(previous.referencesBySource);
+  const reverseReferences = new WorkspaceDeltaMap(previous.reverseReferences);
+  const referenceTargetsByPlanId = new WorkspaceDeltaMap(
+    previous.referenceTargetsByPlanId,
+  );
   const writablePlanTargetIds = new Set<string>();
-  const graphBySource = new Map(previous.graphBySource);
-  const declarationsBySource = new Map(previous.declarationsBySource);
-  const adjacencyByNode = new Map(previous.adjacencyByNode);
+  const graphBySource = new WorkspaceDeltaMap(previous.graphBySource);
+  const declarationsBySource = new WorkspaceDeltaMap(
+    previous.declarationsBySource,
+  );
+  const adjacencyByNode = new WorkspaceDeltaMap(previous.adjacencyByNode);
   const writableAdjacency = new Set<string>();
-  const nodePathsById = new Map(previous.nodePathsById);
+  const nodePathsById = new WorkspaceDeltaMap(previous.nodePathsById);
   const writableNodePaths = new Set<string>();
-  const edgePathsByNode = new Map(previous.edgePathsByNode);
+  const edgePathsByNode = new WorkspaceDeltaMap(previous.edgePathsByNode);
   const writableEdgePaths = new Set<string>();
+  const topLevelDeltaMaps = [
+    referencesBySource,
+    reverseReferences,
+    referenceTargetsByPlanId,
+    graphBySource,
+    declarationsBySource,
+    adjacencyByNode,
+    nodePathsById,
+    edgePathsByNode,
+  ];
+  const compactionMetrics = workspaceDeltaMetrics(topLevelDeltaMaps);
   const adjustWritableAdjacency = (
     left: string,
     right: string,
@@ -573,7 +647,10 @@ function updateWorkspaceIndexes(
   ): void => {
     if (!reference.target.startsWith("@plan.")) return;
     const planId = reference.target.split(".")[1]!;
-    if (!writablePlanTargetIds.has(planId)) {
+    if (
+      !writablePlanTargetIds.has(planId) ||
+      !referenceTargetsByPlanId.has(planId)
+    ) {
       referenceTargetsByPlanId.set(
         planId,
         new Map(referenceTargetsByPlanId.get(planId) ?? []),
@@ -613,6 +690,10 @@ function updateWorkspaceIndexes(
     declarationsBySource.set(path, declarations);
 
   return {
+    indexMapCompactions:
+      previous.indexMapCompactions + compactionMetrics.compactions,
+    indexMapCompactionEntries:
+      previous.indexMapCompactionEntries + compactionMetrics.entries,
     referencesBySource,
     reverseReferences,
     referenceTargetsByPlanId,
@@ -772,24 +853,55 @@ function immutableSnapshot(
   indexes: WorkspaceIndexes,
   result: RepositoryCheckResult,
 ): WorkflowWorkspaceSnapshot {
-  const references =
-    indexes.references ??
-    [...indexes.referencesBySource.values()]
-      .flat()
-      .sort(
-        (left, right) =>
-          compareRepositoryText(left.sourcePath, right.sourcePath) ||
-          left.line - right.line ||
-          compareRepositoryText(left.target, right.target),
-      );
-  const graph = indexes.graph ?? {
-    nodes: [...indexes.graphBySource.values()].flatMap((part) => [
-      ...part.nodes,
-    ]),
-    edges: [...indexes.graphBySource.values()].flatMap((part) => [
-      ...part.edges,
-    ]),
-  };
+  const compareReferences = (
+    left: WorkflowWorkspaceReference,
+    right: WorkflowWorkspaceReference,
+  ) =>
+    compareRepositoryText(left.sourcePath, right.sourcePath) ||
+    left.line - right.line ||
+    compareRepositoryText(left.target, right.target) ||
+    compareRepositoryText(left.kind, right.kind);
+  const referencesBySource = new Map(
+    [...indexes.referencesBySource]
+      .sort(([left], [right]) => compareRepositoryText(left, right))
+      .map(([path, references]) => [
+        path,
+        references
+          .map((reference) => ({ ...reference }))
+          .sort(compareReferences),
+      ]),
+  );
+  const reverseReferences = new Map(
+    [...indexes.reverseReferences]
+      .sort(([left], [right]) => compareRepositoryText(left, right))
+      .map(([target, references]) => [
+        target,
+        references
+          .map((reference) => ({ ...reference }))
+          .sort(compareReferences),
+      ]),
+  );
+  const references = [...referencesBySource.values()]
+    .flat()
+    .sort(compareReferences);
+  const nodes = [...indexes.graphBySource]
+    .flatMap(([, part]) => part.nodes.map((node) => ({ ...node })))
+    .sort(
+      (left, right) =>
+        compareRepositoryText(left.filePath, right.filePath) ||
+        compareRepositoryText(left.id, right.id) ||
+        compareRepositoryText(left.kind, right.kind),
+    );
+  const edges = [...indexes.graphBySource]
+    .flatMap(([, part]) => part.edges.map((edge) => ({ ...edge })))
+    .sort(
+      (left, right) =>
+        compareRepositoryText(left.filePath, right.filePath) ||
+        left.line - right.line ||
+        compareRepositoryText(left.from, right.from) ||
+        compareRepositoryText(left.to, right.to) ||
+        compareRepositoryText(left.kind, right.kind),
+    );
   return freezeCheckedRepositoryValue({
     root,
     version,
@@ -797,9 +909,42 @@ function immutableSnapshot(
     result,
     diagnostics: result.diagnostics,
     references: [...references],
-    referencesBySource: indexes.referencesBySource,
-    reverseReferences: indexes.reverseReferences,
-    graph,
+    referencesBySource,
+    reverseReferences,
+    graph: { nodes, edges },
+  });
+}
+
+function immutableChangedView(
+  diagnosticsByPath: ReadonlyMap<string, readonly RepositoryDiagnostic[]>,
+  referencesBySource: ReadonlyMap<
+    string,
+    readonly WorkflowWorkspaceReference[]
+  >,
+  graphBySource: ReadonlyMap<string, WorkspaceGraphPart>,
+): WorkflowWorkspaceChangedView {
+  return freezeCheckedRepositoryValue({
+    diagnosticsByPath: new Map(
+      [...diagnosticsByPath].map(([path, diagnostics]) => [
+        path,
+        diagnostics.map((diagnostic) => ({ ...diagnostic })),
+      ]),
+    ),
+    referencesBySource: new Map(
+      [...referencesBySource].map(([path, references]) => [
+        path,
+        references.map((reference) => ({ ...reference })),
+      ]),
+    ),
+    graphBySource: new Map(
+      [...graphBySource].map(([path, part]) => [
+        path,
+        {
+          nodes: part.nodes.map((node) => ({ ...node })),
+          edges: part.edges.map((edge) => ({ ...edge })),
+        },
+      ]),
+    ),
   });
 }
 
@@ -835,11 +980,15 @@ export class WorkflowWorkspace {
   private readonly listeners = new Set<
     (change: WorkflowWorkspaceChange) => void
   >();
+  private readonly errorListeners = new Set<
+    (event: WorkflowWorkspaceWatcherError) => void
+  >();
   private readonly watchers = new Map<string, FSWatcher>();
   private readonly watcherEvents = new Map<string, "change" | "rename">();
   private watcherTimer: ReturnType<typeof setTimeout> | undefined;
   private serial: Promise<void> = Promise.resolve();
   private closed = false;
+  private latestWatcherError: WorkflowWorkspaceWatcherError | undefined;
 
   private constructor(
     private readonly root: string,
@@ -891,10 +1040,26 @@ export class WorkflowWorkspace {
     return this.currentSnapshot;
   }
 
+  get activeWatcherCount(): number {
+    return this.watchers.size;
+  }
+
+  get lastWatcherError(): WorkflowWorkspaceWatcherError | undefined {
+    return this.latestWatcherError;
+  }
+
   subscribe(listener: (change: WorkflowWorkspaceChange) => void): () => void {
     this.assertOpen();
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
+  }
+
+  subscribeErrors(
+    listener: (event: WorkflowWorkspaceWatcherError) => void,
+  ): () => void {
+    this.assertOpen();
+    this.errorListeners.add(listener);
+    return () => this.errorListeners.delete(listener);
   }
 
   updateFiles(
@@ -907,6 +1072,7 @@ export class WorkflowWorkspace {
   async startWatching(): Promise<void> {
     this.assertOpen();
     await this.syncWatchers();
+    this.assertOpen();
     await this.enqueue(() => this.reconcileSnapshotContents());
   }
 
@@ -919,10 +1085,31 @@ export class WorkflowWorkspace {
     for (const watcher of this.watchers.values()) watcher.close();
     this.watchers.clear();
     this.listeners.clear();
+    this.errorListeners.clear();
   }
 
   private assertOpen(): void {
     if (this.closed) throw new Error("Workflow workspace is closed.");
+  }
+
+  private reportWatcherError(paths: readonly string[], error: unknown): void {
+    if (this.closed) return;
+    const normalizedError =
+      error instanceof Error
+        ? new Error(error.message, { cause: error })
+        : new Error(String(error));
+    const event = freezeCheckedRepositoryValue({
+      paths: [...new Set(paths)].sort(compareRepositoryText),
+      error: normalizedError,
+    });
+    this.latestWatcherError = event;
+    for (const listener of this.errorListeners) {
+      try {
+        listener(event);
+      } catch {
+        // Watcher error listeners are isolated from workspace state.
+      }
+    }
   }
 
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -937,6 +1124,7 @@ export class WorkflowWorkspace {
   private async updateFilesNow(
     paths: readonly string[],
   ): Promise<WorkflowWorkspaceChange | undefined> {
+    this.assertOpen();
     const uniquePaths = [...new Set(paths)];
     let candidate = this.sourceSnapshot;
     const changedPaths: string[] = [];
@@ -948,6 +1136,7 @@ export class WorkflowWorkspace {
       throw new Error("Workspace lost its checked repository snapshot.");
 
     for (const path of uniquePaths) {
+      this.assertOpen();
       if (path === "spec.index") {
         let contents: string | null = null;
         try {
@@ -959,8 +1148,9 @@ export class WorkflowWorkspace {
           }
           contents = await readFile(resolve(this.root, path), "utf8");
         } catch (error) {
-          if (!isNodeError(error, "ENOENT")) throw error;
+          if (!isMissingPathError(error)) throw error;
         }
+        this.assertOpen();
         const previous = checkedData.specIndex.actualContents ?? null;
         if (contents === previous) continue;
         changedPaths.push(path);
@@ -972,17 +1162,8 @@ export class WorkflowWorkspace {
 
       if (!isCandidatePath(path)) continue;
       const previous = candidate.contents.get(path);
-      let contents: string | undefined;
-      try {
-        const details = await lstat(resolve(this.root, ...path.split("/")));
-        if (details.isDirectory()) continue;
-        contents = await readFile(
-          resolve(this.root, ...path.split("/")),
-          "utf8",
-        );
-      } catch (error) {
-        if (!isNodeError(error, "ENOENT")) throw error;
-      }
+      const contents = await readCandidateFile(this.root, path);
+      this.assertOpen();
       if (contents === previous) continue;
       if (contents === undefined) {
         candidate = await removeRepositorySourceSnapshot(
@@ -990,6 +1171,7 @@ export class WorkflowWorkspace {
           candidate,
           path,
         );
+        this.assertOpen();
         deletedPaths.push(path);
       } else {
         candidate = await overlayRepositorySourceSnapshot(
@@ -998,6 +1180,7 @@ export class WorkflowWorkspace {
           path,
           contents,
         );
+        this.assertOpen();
         if (previous === undefined) createdPaths.push(path);
         else updatedPaths.push(path);
       }
@@ -1005,6 +1188,7 @@ export class WorkflowWorkspace {
     }
 
     if (changedPaths.length === 0) return undefined;
+    this.assertOpen();
     let nextIndexes: WorkspaceIndexes | undefined;
     let impact: WorkspaceImpact | undefined;
     let validationUpdate:
@@ -1039,12 +1223,20 @@ export class WorkflowWorkspace {
         },
       },
     );
+    this.assertOpen();
     if (!nextIndexes || !impact || !validationUpdate)
       throw new Error("Workspace validation did not produce an updated index.");
     const completedIndexes = nextIndexes;
+    const specMembershipChanged = [...createdPaths, ...deletedPaths].some(
+      (path) => extname(path) === ".spec",
+    );
     const affectedPaths = [
-      ...new Set([...impact.paths, ...validationUpdate.identityPaths]),
-    ].sort();
+      ...new Set([
+        ...impact.paths,
+        ...validationUpdate.identityPaths,
+        ...(specMembershipChanged ? ["spec.index"] : []),
+      ]),
+    ].sort(compareRepositoryText);
     const diagnosticsByPath = new Map(
       validationUpdate.validator.diagnosticsForPaths(affectedPaths),
     );
@@ -1070,12 +1262,16 @@ export class WorkflowWorkspace {
     );
     const change: WorkflowWorkspaceChange = {
       version: this.version + 1,
-      changedPaths: changedPaths.sort(),
-      createdPaths: createdPaths.sort(),
-      updatedPaths: updatedPaths.sort(),
-      deletedPaths: deletedPaths.sort(),
+      changedPaths: changedPaths.sort(compareRepositoryText),
+      createdPaths: createdPaths.sort(compareRepositoryText),
+      updatedPaths: updatedPaths.sort(compareRepositoryText),
+      deletedPaths: deletedPaths.sort(compareRepositoryText),
       affectedPaths,
-      view: { diagnosticsByPath, referencesBySource, graphBySource },
+      view: immutableChangedView(
+        diagnosticsByPath,
+        referencesBySource,
+        graphBySource,
+      ),
       recomputed: {
         artifactPaths: changedPaths
           .filter(
@@ -1089,6 +1285,14 @@ export class WorkflowWorkspace {
         identityKeys: [...impact.identityKeys].sort(),
         cyclePaths: [...impact.cyclePaths].sort(),
         cycleTaskIds: [...impact.cycleTaskIds].sort(),
+        indexMapCompactions:
+          completedIndexes.indexMapCompactions -
+          this.indexes.indexMapCompactions +
+          validationUpdate.indexMapCompactions,
+        indexMapCompactionEntries:
+          completedIndexes.indexMapCompactionEntries -
+          this.indexes.indexMapCompactionEntries +
+          validationUpdate.indexMapCompactionEntries,
       },
     };
     this.sourceSnapshot = candidate;
@@ -1109,13 +1313,18 @@ export class WorkflowWorkspace {
 
   private async syncWatchers(): Promise<void> {
     if (this.closed) return;
-    const directories = new Set(await repositoryDirectories(this.root));
+    const scannedDirectories = await (
+      this.options.watchDirectoryScanner ?? repositoryDirectories
+    )(this.root);
+    if (this.closed) return;
+    const directories = new Set(scannedDirectories);
     for (const [directory, watcher] of this.watchers) {
       if (directories.has(directory)) continue;
       watcher.close();
       this.watchers.delete(directory);
     }
     for (const directory of directories) {
+      if (this.closed) return;
       if (this.watchers.has(directory)) continue;
       try {
         const watcher = watch(directory, (eventType, filename) => {
@@ -1125,10 +1334,18 @@ export class WorkflowWorkspace {
             : "";
           this.scheduleWatcherEvent(path, eventType);
         });
-        watcher.on("error", () => {
+        watcher.on("error", (error) => {
           watcher.close();
           this.watchers.delete(directory);
+          this.reportWatcherError(
+            [relative(this.root, directory).split(sep).join("/")],
+            error,
+          );
         });
+        if (this.closed) {
+          watcher.close();
+          return;
+        }
         this.watchers.set(directory, watcher);
       } catch (error) {
         if (!isNodeError(error, "ENOENT")) throw error;
@@ -1169,7 +1386,13 @@ export class WorkflowWorkspace {
           if (reconcileContents) await this.reconcileSnapshotContents();
           else await this.reconcileInventory();
         }
-      }).catch(() => undefined);
+      }).catch((error: unknown) => {
+        if (this.closed) return;
+        this.reportWatcherError(
+          events.map(([path]) => path).filter((path) => path.length > 0),
+          error,
+        );
+      });
     }, this.options.watchDebounceMs ?? 25);
   }
 
@@ -1178,6 +1401,7 @@ export class WorkflowWorkspace {
     const files = (await listRepositoryFiles(this.root))
       .filter(({ path }) => isSourceCandidate(path))
       .map(({ path }) => path);
+    if (this.closed) return;
     const current = new Set(this.sourceSnapshot.files.map(({ path }) => path));
     const actual = new Set(files);
     const changed = new Set<string>();
@@ -1189,6 +1413,7 @@ export class WorkflowWorkspace {
   private async reconcileSnapshotContents(): Promise<void> {
     if (this.closed) return;
     const current = await captureRepositorySourceSnapshot(this.root);
+    if (this.closed) return;
     const oldContents = this.sourceSnapshot.contents;
     const paths = new Set([...oldContents.keys(), ...current.contents.keys()]);
     const changed = [...paths].filter(
