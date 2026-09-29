@@ -1077,9 +1077,14 @@ function repositoryArtifactObserver(
     if (kind === "spec") return;
     observer.onSchemaDecode?.(kind);
   };
+  const forwardFormat = (kind: "spec" | "plan" | "epic" | "phase-tasks") => {
+    if (kind === "spec") return;
+    observer.onFormat?.(kind);
+  };
   return {
     onLayoutParse: forward,
     onSchemaDecode: forwardSchema,
+    onFormat: forwardFormat,
   };
 }
 

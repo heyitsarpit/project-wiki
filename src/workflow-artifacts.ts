@@ -68,6 +68,7 @@ export interface WorkflowArtifactResult<T> {
 export interface WorkflowArtifactCodecObserver {
   readonly onLayoutParse?: WorkflowSchemaDecodeObserver;
   readonly onSchemaDecode?: WorkflowSchemaDecodeObserver;
+  readonly onFormat?: WorkflowSchemaDecodeObserver;
 }
 
 export interface WorkflowArtifactAnalysis<T> {
@@ -1071,11 +1072,22 @@ export function analyzePlanArtifact(
     parsed.layout,
     parsed.result.diagnostics,
   );
+  let formatted: string | undefined;
+  let formattingAttempted = false;
   return {
     layout: parsed.layout,
     model: parsed.result.model,
     diagnostics,
-    formatted: diagnostics.length === 0 ? formatParsedPlan(parsed) : undefined,
+    get formatted() {
+      if (!formattingAttempted) {
+        if (diagnostics.length === 0) {
+          observer?.onFormat?.("plan");
+          formatted = formatParsedPlan(parsed);
+        }
+        formattingAttempted = true;
+      }
+      return formatted;
+    },
     sourceFields: parsed.sourceFields,
   };
 }
@@ -2962,16 +2974,29 @@ function locateWorkflowDiagnostics(
 
 function analyzeWorkflowArtifact<T>(
   parsed: InternalArtifactResult<T>,
+  observer: WorkflowArtifactCodecObserver | undefined,
+  kind: "epic" | "phase-tasks",
 ): WorkflowArtifactAnalysis<T> {
   const diagnostics = locateWorkflowDiagnostics(
     parsed.layout,
     parsed.result.diagnostics,
   );
+  let formatted: string | undefined;
+  let formattingAttempted = false;
   return {
     layout: parsed.layout,
     model: parsed.result.model,
     diagnostics,
-    formatted: diagnostics.length === 0 ? formatArtifact(parsed) : undefined,
+    get formatted() {
+      if (!formattingAttempted) {
+        if (diagnostics.length === 0) {
+          observer?.onFormat?.(kind);
+          formatted = formatArtifact(parsed);
+        }
+        formattingAttempted = true;
+      }
+      return formatted;
+    },
     sourceFields: parsed.sourceFields,
   };
 }
@@ -2985,6 +3010,8 @@ export function analyzeEpicArtifact(
   const indentationWidth = resolveIndentationWidth(options);
   return analyzeWorkflowArtifact(
     internalEpicTask(source, filePath, observer, indentationWidth),
+    observer,
+    "epic",
   );
 }
 
@@ -3070,10 +3097,14 @@ export function analyzePhaseTasksArtifact(
     observer,
     indentationWidth,
   );
-  return analyzeWorkflowArtifact({
-    ...parsed,
-    formatRoles: phaseFormatRoles(parsed),
-  });
+  return analyzeWorkflowArtifact(
+    {
+      ...parsed,
+      formatRoles: phaseFormatRoles(parsed),
+    },
+    observer,
+    "phase-tasks",
+  );
 }
 
 export function parsePhaseTasks(

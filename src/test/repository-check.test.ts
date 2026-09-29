@@ -161,11 +161,13 @@ test("repository check admits each artifact through one retained codec analysis"
 
   const layoutParses = new Map<string, number>();
   const schemaDecodes = new Map<string, number>();
+  const formatCalls: string[] = [];
   const checked = await checkRepositoryWithDiscovery(root, {
     onLayoutParse: (kind) =>
       layoutParses.set(kind, (layoutParses.get(kind) ?? 0) + 1),
     onSchemaDecode: (kind) =>
       schemaDecodes.set(kind, (schemaDecodes.get(kind) ?? 0) + 1),
+    onFormat: (kind) => formatCalls.push(kind),
   });
 
   const expected = new Map([
@@ -176,6 +178,7 @@ test("repository check admits each artifact through one retained codec analysis"
   ]);
   assert.deepEqual(layoutParses, expected);
   assert.deepEqual(schemaDecodes, expected);
+  assert.deepEqual(formatCalls, []);
   assert.equal(
     checked.result.ok,
     true,

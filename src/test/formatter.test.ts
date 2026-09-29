@@ -5,11 +5,13 @@ import test from "node:test";
 
 import {
   analyzeSpecArtifact,
+  analyzeSpecDocument,
   formatSpec,
   SpecSyntaxError,
   SpecValidationError,
   validateSpecArtifact,
 } from "../formatter.js";
+import { parseDocument } from "../document.js";
 import { parseLayout } from "../parser.js";
 import { buildSpecModel, foldSoftWrapContinuations } from "../spec-model.js";
 import { validateSpec } from "../validator.js";
@@ -53,6 +55,7 @@ test("the Spec codec analyzes a paired artifact once and preserves authored text
   );
   let layoutParses = 0;
   let schemaDecodes = 0;
+  let formatCalls = 0;
 
   const analysis = analyzeSpecArtifact(source, {
     onLayoutParse: (kind) => {
@@ -63,18 +66,59 @@ test("the Spec codec analyzes a paired artifact once and preserves authored text
       assert.equal(kind, "spec");
       schemaDecodes += 1;
     },
+    onFormat: (kind) => {
+      assert.equal(kind, "spec");
+      formatCalls += 1;
+    },
   });
 
   assert.equal(layoutParses, 1);
   assert.equal(schemaDecodes, 1);
   assert.deepEqual(analysis.layout.syntaxIssues, []);
   assert.deepEqual(analysis.diagnostics, []);
+  assert.equal(
+    formatCalls,
+    0,
+    "analysis does not render until formatted is read",
+  );
   assert.equal(analysis.formatted, expected);
+  assert.equal(formatCalls, 1);
   assert.deepEqual(analysis.model.operations[0]?.fields.get("argument"), [
     "Plan and progress arrive at the call boundary.",
     "The caller does not own executor state.",
   ]);
-  assert.equal(formatSpec(analysis.formatted!), expected);
+  assert.equal(
+    formatSpec(source, {
+      onFormat: (kind) => {
+        assert.equal(kind, "spec");
+        formatCalls += 1;
+      },
+    }),
+    expected,
+  );
+  assert.equal(formatCalls, 2);
+});
+
+test("Markdown Spec analysis defers formatting without spreading its lazy result", async () => {
+  const source = await readFile(
+    fixture("workflow-formatting", "input"),
+    "utf8",
+  );
+  const expected = await readFile(
+    fixture("workflow-formatting", "expected"),
+    "utf8",
+  );
+  const prefix = "# Notes\n\n```spec\n";
+  const suffix = "```\n";
+  let formatCalls = 0;
+  const analysis = analyzeSpecDocument(
+    parseDocument(`${prefix}${source}${suffix}`, "markdown"),
+    { onFormat: () => formatCalls++ },
+  );
+
+  assert.equal(formatCalls, 0);
+  assert.equal(analysis.formatted, `${prefix}${expected}${suffix}`);
+  assert.equal(formatCalls, 1);
 });
 
 test("Spec analysis maps domain diagnostics to repository paths and source ranges", () => {

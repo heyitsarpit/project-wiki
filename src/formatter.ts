@@ -51,6 +51,7 @@ export interface SpecArtifactCodecObserver {
   readonly filePath?: string;
   readonly onLayoutParse?: (kind: "spec") => void;
   readonly onSchemaDecode?: (kind: "spec") => void;
+  readonly onFormat?: (kind: "spec") => void;
 }
 
 interface Field {
@@ -1215,13 +1216,27 @@ function analyzeSpecLayout(
       ...(line ? { start: line.span.start, end: line.span.end } : {}),
     };
   });
-  const formatted =
-    render &&
-    layout.syntaxIssues.length === 0 &&
-    locatedDiagnostics.length === 0
-      ? canonicalize(layout, model, indentationWidth)
-      : undefined;
-  return { layout, model, diagnostics: locatedDiagnostics, formatted };
+  let formatted: string | undefined;
+  let formattingAttempted = false;
+  return {
+    layout,
+    model,
+    diagnostics: locatedDiagnostics,
+    get formatted() {
+      if (!formattingAttempted) {
+        if (
+          render &&
+          layout.syntaxIssues.length === 0 &&
+          locatedDiagnostics.length === 0
+        ) {
+          observer?.onFormat?.("spec");
+          formatted = canonicalize(layout, model, indentationWidth);
+        }
+        formattingAttempted = true;
+      }
+      return formatted;
+    },
+  };
 }
 
 function formattedSpec(analysis: SpecArtifactAnalysis): string {
@@ -1268,15 +1283,24 @@ function analyzeSpecDocumentLayout(
     }),
   );
   const diagnostics = [...documentDiagnostics, ...spec.diagnostics];
-  const formatted =
-    render && documentDiagnostics.length === 0 && spec.formatted !== undefined
-      ? `${document.prefix}${spec.formatted}${document.suffix}`
-      : undefined;
+  let formatted: string | undefined;
+  let formattingAttempted = false;
   return {
-    ...spec,
+    layout: spec.layout,
+    model: spec.model,
     document,
     diagnostics,
-    formatted,
+    get formatted() {
+      if (!formattingAttempted) {
+        if (render && documentDiagnostics.length === 0) {
+          const body = spec.formatted;
+          if (body !== undefined)
+            formatted = `${document.prefix}${body}${document.suffix}`;
+        }
+        formattingAttempted = true;
+      }
+      return formatted;
+    },
   };
 }
 

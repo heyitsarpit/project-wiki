@@ -49,6 +49,7 @@ export interface MutationArtifactCodecObserver
   readonly onSchemaDecode?: (
     kind: "spec" | "plan" | "epic" | "phase-tasks",
   ) => void;
+  readonly onFormat?: (kind: "spec" | "plan" | "epic" | "phase-tasks") => void;
 }
 
 export type LogicalIdRenameRequest =

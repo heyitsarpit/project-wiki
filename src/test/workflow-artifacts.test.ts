@@ -1072,6 +1072,7 @@ test("the Plan codec analyzes a paired artifact once and preserves multiline tex
   const expected = await readFile(expectedPlanPath, "utf8");
   let layoutParses = 0;
   let schemaDecodes = 0;
+  let formatCalls = 0;
 
   const analysis = analyzePlanArtifact(source, planRepoPath, {
     onLayoutParse: (kind) => {
@@ -1082,13 +1083,24 @@ test("the Plan codec analyzes a paired artifact once and preserves multiline tex
       assert.equal(kind, "plan");
       schemaDecodes += 1;
     },
+    onFormat: (kind) => {
+      assert.equal(kind, "plan");
+      formatCalls += 1;
+    },
   });
 
   assert.equal(layoutParses, 1);
   assert.equal(schemaDecodes, 1);
   assert.deepEqual(analysis.layout.syntaxIssues, []);
   assert.deepEqual(analysis.diagnostics, []);
+  assert.equal(
+    formatCalls,
+    0,
+    "analysis does not render until formatted is read",
+  );
   assert.equal(analysis.formatted, expected);
+  assert.equal(formatCalls, 1);
+  assert.equal(formatPlan(source, planRepoPath), expected);
   assert.equal(
     analysis.model.decisions[0]?.description,
     "Multi-line content uses nested text blocks and preserves authored line breaks.\n\n" +

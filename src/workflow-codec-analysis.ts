@@ -24,6 +24,7 @@ export interface WorkflowArtifactCodecObserver {
   readonly onSchemaDecode?: (
     kind: "spec" | "plan" | "epic" | "phase-tasks",
   ) => void;
+  readonly onFormat?: (kind: "spec" | "plan" | "epic" | "phase-tasks") => void;
 }
 
 export type WorkflowArtifactModel =
@@ -80,6 +81,7 @@ function decodeArtifact(
       filePath: path,
       onLayoutParse: () => observer?.onLayoutParse?.("spec"),
       onSchemaDecode: () => observer?.onSchemaDecode?.("spec"),
+      onFormat: () => observer?.onFormat?.("spec"),
     });
     return {
       artifactKind: "spec",

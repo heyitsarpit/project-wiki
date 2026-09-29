@@ -21,6 +21,7 @@ import {
   getTaskReadinessSummaries,
   InvalidRepositoryError,
 } from "../repository-graph.js";
+import { executeWorkflowQueryBatch } from "../workflow-query-service.js";
 import type { CheckedRepositorySnapshot } from "../checked-repository.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
@@ -88,6 +89,14 @@ test("checked discovery preserves the full check result and supports batch readi
     JSON.stringify(checked.result.diagnostics),
   );
   assert.deepEqual(checked.result.diagnostics, []);
+
+  const formatCalls: string[] = [];
+  const queryResults = await executeWorkflowQueryBatch(
+    [{ version: 1, root, op: "query.next", input: {} }],
+    { onFormat: (kind) => formatCalls.push(kind) },
+  );
+  assert.equal(queryResults[0]?.kind, "success");
+  assert.deepEqual(formatCalls, []);
   assert.deepEqual(checked.result, await checkRepository(root));
   const fields = checked.discovery.specs[0]?.model.operations[0]?.fields;
   assert.ok(fields instanceof Map);
