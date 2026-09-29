@@ -102,10 +102,19 @@ async function readRun(path, label) {
 
   return {
     fixtureHash,
-    revision: run.revision,
+    label: typeof run.label === "string" ? run.label : "unlabeled",
+    harnessRevision: run.revision,
+    cliPath: run.cli?.path,
     cliEntryHash,
+    legacyPath: run.cli?.legacyPath ?? "unavailable",
+    legacyEntryHash: run.cli?.legacySha256 ?? "unavailable",
+    packageBinExists: run.cli?.packageBinExists,
+    packageBinPath: run.cli?.packageBinPath ?? "unavailable",
     declaredRepetitions,
     declaredWarmups,
+    nodeVersion: run.parameters?.nodeVersion ?? "unknown",
+    platform: run.parameters?.platform ?? "unknown",
+    arch: run.parameters?.arch ?? "unknown",
     cases: run.cases,
   };
 }
@@ -193,7 +202,9 @@ function validateCases(run, label, requestedRepetitions) {
       id: route.id,
       family: route.family,
       invocation: route.invocation,
+      expectedExitCode: route.expectedExitCode,
       measuredMs: measured.map((sample) => sample.elapsedMs),
+      samples: route.samples,
     });
   }
   return cases;
@@ -221,23 +232,41 @@ function renderReport(rows, beforeRun, afterRun, requestedRepetitions) {
     "route_id",
     "family",
     "invocation",
+    "expected_exit_code",
     "before_samples",
     "after_samples",
     "before_median_ms",
     "after_median_ms",
     "delta_ms",
     "change_percent",
+    "speedup_nx",
+    "paired_samples",
+    "exit_status_parity_samples",
+    "stdout_bytes_parity_samples",
+    "stderr_bytes_parity_samples",
+    "stdout_sha256_parity_samples",
+    "stderr_sha256_parity_samples",
+    "raw_output_hash_parity_samples",
   ];
   const valuesFor = (row) => [
     row.id,
     row.family,
     row.invocation,
+    row.expectedExitCode,
     row.beforeSamples,
     row.afterSamples,
     formatNumber(row.beforeMedianMs),
     formatNumber(row.afterMedianMs),
     formatNumber(row.deltaMs),
     row.changePercent === null ? "n/a" : formatNumber(row.changePercent, 2),
+    row.speedupNx === null ? "n/a" : String(row.speedupNx),
+    row.pairedSamples,
+    row.exitStatusParitySamples,
+    row.stdoutBytesParitySamples,
+    row.stderrBytesParitySamples,
+    row.stdoutHashParitySamples,
+    row.stderrHashParitySamples,
+    row.rawOutputHashParitySamples,
   ];
   const csv = [headers, ...rows.map(valuesFor)]
     .map((line) => line.map(csvCell).join(","))
@@ -247,17 +276,43 @@ function renderReport(rows, beforeRun, afterRun, requestedRepetitions) {
     if (row.changePercent === null) values[8] = "n/a";
     return `| ${values.join(" | ")} |`;
   });
+  const parityTotals = rows.reduce((totals, row) => ({
+    pairedSamples: totals.pairedSamples + row.pairedSamples,
+    exitStatusParitySamples: totals.exitStatusParitySamples + row.exitStatusParitySamples,
+    stdoutBytesParitySamples: totals.stdoutBytesParitySamples + row.stdoutBytesParitySamples,
+    stderrBytesParitySamples: totals.stderrBytesParitySamples + row.stderrBytesParitySamples,
+    stdoutHashParitySamples: totals.stdoutHashParitySamples + row.stdoutHashParitySamples,
+    stderrHashParitySamples: totals.stderrHashParitySamples + row.stderrHashParitySamples,
+    rawOutputHashParitySamples: totals.rawOutputHashParitySamples + row.rawOutputHashParitySamples,
+    routesWithAnyRawHashMismatch: totals.routesWithAnyRawHashMismatch +
+      Number(row.rawOutputHashParitySamples !== row.pairedSamples),
+  }), {
+    pairedSamples: 0,
+    exitStatusParitySamples: 0,
+    stdoutBytesParitySamples: 0,
+    stderrBytesParitySamples: 0,
+    stdoutHashParitySamples: 0,
+    stderrHashParitySamples: 0,
+    rawOutputHashParitySamples: 0,
+    routesWithAnyRawHashMismatch: 0,
+  });
   const markdown = [
     "# Workflow CLI benchmark comparison",
     "",
     `- Fixture dataset SHA-256: \`${beforeRun.fixtureHash}\``,
-    `- Source revision before: \`${beforeRun.revision}\``,
-    `- Source revision after: \`${afterRun.revision}\``,
+    `- CLI artifact labels before / after: \`${beforeRun.label}\` / \`${afterRun.label}\``,
+    `- Packed CLI paths before / after: \`${beforeRun.cliPath}\` / \`${afterRun.cliPath}\``,
     `- CLI entry SHA-256 before / after: \`${beforeRun.cliEntryHash}\` / \`${afterRun.cliEntryHash}\``,
-    "- The CLI entry hash covers only the entry module; source revisions identify the source snapshots used for each build.",
-    `- Requested measured repetitions per route: ${requestedRepetitions}`,
+    `- Legacy CLI SHA-256 before / after: \`${beforeRun.legacyEntryHash}\` / \`${afterRun.legacyEntryHash}\``,
+    `- Harness package-bin entry exists: ${beforeRun.packageBinExists} before, ${afterRun.packageBinExists} after (declared path: \`${afterRun.packageBinPath}\`); explicit packed entry paths above were used for timing.`,
+    `- Benchmark harness checkout revision before / after: \`${beforeRun.harnessRevision}\` / \`${afterRun.harnessRevision}\` (this is not the CLI source revision).`,
+    `- Runtime before / after: \`${beforeRun.nodeVersion} ${beforeRun.platform}/${beforeRun.arch}\` / \`${afterRun.nodeVersion} ${afterRun.platform}/${afterRun.arch}\``,
+    "- The run labels and entry hashes identify the packed artifacts; this comparison spans all changes between those artifacts and does not isolate one change.",
+    `- Measured repetitions per route: ${requestedRepetitions}; warmups: ${beforeRun.declaredWarmups} before and ${afterRun.declaredWarmups} after.`,
     "- Medians use all successful measured `elapsedMs` samples; warmups are excluded.",
     "- Delta is after minus before; percent change is delta divided by before. Negative values mean lower elapsed time after the change.",
+    "- `speedup_nx` is the unrounded `beforeMedian / afterMedian`; values above 1 are faster after the change.",
+    `- Paired output samples: ${parityTotals.pairedSamples}; exit-status parity: ${parityTotals.exitStatusParitySamples}/${parityTotals.pairedSamples}; stdout/stderr byte-count parity: ${parityTotals.stdoutBytesParitySamples}/${parityTotals.pairedSamples} and ${parityTotals.stderrBytesParitySamples}/${parityTotals.pairedSamples}; stdout/stderr SHA-256 parity: ${parityTotals.stdoutHashParitySamples}/${parityTotals.pairedSamples} and ${parityTotals.stderrHashParitySamples}/${parityTotals.pairedSamples}; exact combined hash parity: ${parityTotals.rawOutputHashParitySamples}/${parityTotals.pairedSamples} across ${rows.length - parityTotals.routesWithAnyRawHashMismatch}/${rows.length} fully hash-matching routes. Per-route parity counts are in the final CSV columns. Successful output payloads were not retained, so hash mismatches cannot be normalized or attributed conclusively; temporary-root path embedding is plausible but unverified.`,
     "",
     `| ${headers.join(" | ")} |`,
     `| ${headers.map(() => "---").join(" | ")} |`,
@@ -299,9 +354,42 @@ async function main() {
     const after = afterCases.get(id);
     if (
       before.family !== after.family ||
-      before.invocation !== after.invocation
+      before.invocation !== after.invocation ||
+      before.expectedExitCode !== after.expectedExitCode
     ) {
       throw new Error(`Route metadata differs between runs for "${id}".`);
+    }
+    const beforeSamplesByKey = new Map(before.samples.map((sample) => [
+      `${sample.warmup ? "warmup" : "measured"}:${sample.iteration}`,
+      sample,
+    ]));
+    const afterSamplesByKey = new Map(after.samples.map((sample) => [
+      `${sample.warmup ? "warmup" : "measured"}:${sample.iteration}`,
+      sample,
+    ]));
+    if (
+      beforeSamplesByKey.size !== afterSamplesByKey.size ||
+      [...beforeSamplesByKey.keys()].some((key) => !afterSamplesByKey.has(key))
+    ) {
+      throw new Error(`Paired sample sets differ between runs for "${id}".`);
+    }
+    let exitStatusParitySamples = 0;
+    let stdoutBytesParitySamples = 0;
+    let stderrBytesParitySamples = 0;
+    let stdoutHashParitySamples = 0;
+    let stderrHashParitySamples = 0;
+    let rawOutputHashParitySamples = 0;
+    for (const [key, beforeSample] of beforeSamplesByKey) {
+      const afterSample = afterSamplesByKey.get(key);
+      if (beforeSample.exitCode === afterSample.exitCode) exitStatusParitySamples += 1;
+      if (beforeSample.stdoutBytes === afterSample.stdoutBytes) stdoutBytesParitySamples += 1;
+      if (beforeSample.stderrBytes === afterSample.stderrBytes) stderrBytesParitySamples += 1;
+      if (beforeSample.stdoutSha256 === afterSample.stdoutSha256) stdoutHashParitySamples += 1;
+      if (beforeSample.stderrSha256 === afterSample.stderrSha256) stderrHashParitySamples += 1;
+      if (beforeSample.stdoutSha256 === afterSample.stdoutSha256 &&
+          beforeSample.stderrSha256 === afterSample.stderrSha256) {
+        rawOutputHashParitySamples += 1;
+      }
     }
     const beforeMedianMs = median(before.measuredMs);
     const afterMedianMs = median(after.measuredMs);
@@ -310,12 +398,21 @@ async function main() {
       id,
       family: before.family,
       invocation: before.invocation,
+      expectedExitCode: before.expectedExitCode,
       beforeSamples: before.measuredMs.length,
       afterSamples: after.measuredMs.length,
       beforeMedianMs,
       afterMedianMs,
       deltaMs,
       changePercent: beforeMedianMs === 0 ? null : (deltaMs / beforeMedianMs) * 100,
+      speedupNx: afterMedianMs === 0 ? null : beforeMedianMs / afterMedianMs,
+      pairedSamples: beforeSamplesByKey.size,
+      exitStatusParitySamples,
+      stdoutBytesParitySamples,
+      stderrBytesParitySamples,
+      stdoutHashParitySamples,
+      stderrHashParitySamples,
+      rawOutputHashParitySamples,
     };
   });
   const { csv, markdown } = renderReport(
