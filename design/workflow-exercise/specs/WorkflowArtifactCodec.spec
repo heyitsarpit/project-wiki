@@ -8,21 +8,30 @@ provides      analyze
 
 requirements
     R1  One physical source parser per artifact kind
-        source  Langium owns physical-line parsing and source ranges for Plan, Task, and Spec documents; workflow-codec-analysis.ts is the shared entry for artifact analysis.
-        must    Every artifact consumer uses the shared parser and source ranges; no parallel physical-line parser is introduced.
+        source  Langium owns physical-line parsing and source ranges for Plan, Task, and Spec 
+                documents; workflow-codec-analysis.ts is the shared entry for artifact analysis.
+        must    Every artifact consumer uses the shared parser and source ranges; no parallel 
+                physical-line parser is introduced.
 
     R2  One schema projection and validation path
-        source  Artifact analysis projects parsed source through the Effect Schema models in workflow-artifacts.ts and retains repository-relative paths and source locations for diagnostics.
-        must    Each parse projection is decoded once; schema shape and inferred TypeScript model types have one authority.
+        source  Artifact analysis projects parsed source through the Effect Schema models in 
+                workflow-artifacts.ts and retains repository-relative paths and source locations 
+                for diagnostics.
+        must    Each parse projection is decoded once; schema shape and inferred TypeScript model 
+                types have one authority.
 
     R3  Canonical formatting preserves authored text
-        source  Artifact codecs own validated encoding and canonical formatting for Plan, Task, and Spec records.
-        must    Formatting preserves approved structure, authored multiline content, and line endings required by the artifact contract.
+        source  Artifact codecs own validated encoding and canonical formatting for Plan, Task, and 
+                Spec records.
+        must    Formatting preserves approved structure, authored multiline content, and line 
+                endings required by the artifact contract.
 
 model
-    ArtifactAnalysis = parsed artifact kind, source layout and ranges, admitted model, and structured diagnostics
+    ArtifactAnalysis = parsed artifact kind, source layout and ranges, admitted model, and 
+        structured diagnostics
 
-    WorkflowArtifactCodec = shared parse projection, schema admission, encoding, and formatting boundary
+    WorkflowArtifactCodec = shared parse projection, schema admission, encoding, and formatting 
+        boundary
 
 operations
     analyzeWorkflowDocumentArtifact(kind, filePath, source) -> ArtifactAnalysis
@@ -88,6 +97,9 @@ attacks
         blocked_by  artifact codecs preserve authored bodies and are checked by round-trip fixtures
 
 tests
-    T1  src/test/workflow-artifacts.test.ts checks shared parsing, source diagnostics, and canonical formatting across artifact kinds.
-    T2  src/test/workflow-artifacts.test.ts checks schema admission and exact path and line diagnostics.
-    T3  src/test/workflow-artifacts.test.ts checks format round trips and preservation of authored multiline text.
+    T1  src/test/workflow-artifacts.test.ts checks shared parsing, source diagnostics, and 
+        canonical formatting across artifact kinds.
+    T2  src/test/workflow-artifacts.test.ts checks schema admission and exact path and line 
+        diagnostics.
+    T3  src/test/workflow-artifacts.test.ts checks format round trips and preservation of authored 
+        multiline text.

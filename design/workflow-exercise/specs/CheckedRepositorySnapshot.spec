@@ -8,35 +8,48 @@ provides      admission
 
 requirements
     R1  One checked repository snapshot
-        source  checkRepositoryWithSourceSnapshot receives one captured RepositorySourceSnapshot, performs discovery and artifact admission from it, validates spec.index, and mints the checked snapshot in src/checked-repository.ts.
-        must    Every admitted checked view represents one repository root and one captured source snapshot; reads reuse that view rather than rediscovering or reparsing artifacts.
+        source  checkRepositoryWithSourceSnapshot receives one captured RepositorySourceSnapshot, 
+                performs discovery and artifact admission from it, validates spec.index, and mints 
+                the checked snapshot in src/checked-repository.ts.
+        must    Every admitted checked view represents one repository root and one captured source 
+                snapshot; reads reuse that view rather than rediscovering or reparsing artifacts.
 
     R2  Complete invalid-state diagnostics
-        source  buildRepositoryCheckResult combines discovery and index diagnostics before read operations construct projections.
-        must    Invalid repository state returns the complete sorted diagnostics and does not produce partial query rows.
+        source  buildRepositoryCheckResult combines discovery and index diagnostics before read 
+                operations construct projections.
+        must    Invalid repository state returns the complete sorted diagnostics and does not 
+                produce partial query rows.
 
     R3  Snapshot-bound graph and index data
-        source  The checked snapshot retains admitted artifacts, validated index state, captured source contents, and reusable graph/query indexes for consumers.
-        must    Derived read indexes are built at most once for a checked view and remain associated with the source snapshot from which they were derived.
+        source  The checked snapshot retains admitted artifacts, validated index state, captured 
+                source contents, and reusable graph/query indexes for consumers.
+        must    Derived read indexes are built at most once for a checked view and remain 
+                associated with the source snapshot from which they were derived.
 
 model
-    CheckedRepositorySnapshot = immutable admitted discovery, source snapshot, index state, complete check result, and reusable read indexes
+    CheckedRepositorySnapshot = immutable admitted discovery, source snapshot, index state, 
+        complete check result, and reusable read indexes
 
-    CheckedRepositorySnapshotHandle = opaque object minted by the checked repository admission boundary
+    CheckedRepositorySnapshotHandle = opaque object minted by the checked repository admission 
+        boundary
 
 owner CheckedRepositorySnapshot
     lifetime  one captured source snapshot from admission through its read consumers
-    state     admitted artifacts, source bytes, spec index state, graph indexes, and complete diagnostics
+    state     admitted artifacts, source bytes, spec index state, graph indexes, and complete 
+              diagnostics
 
     invariants
         I1  every checked view is tied to one repository root and one captured source snapshot [@R1]
         I2  invalid views contain complete diagnostics and cannot yield partial query rows [@R2]
-        I3  derived indexes belong to the snapshot that produced them and are reused by consumers [@R3]
+        I3  derived indexes belong to the snapshot that produced them and are reused by consumers 
+            [@R3]
 
 operations
     checkRepositoryWithSourceSnapshot(root, sourceSnapshot) -> CheckedRepositorySnapshot
-        requires  root is a repository directory and sourceSnapshot is the captured source inventory and bytes for that root
-        ensures   discovery, schema admission, graph validation, and spec.index validation refer to the supplied snapshot
+        requires  root is a repository directory and sourceSnapshot is the captured source 
+                  inventory and bytes for that root
+        ensures   discovery, schema admission, graph validation, and spec.index validation refer to 
+                  the supplied snapshot
 
     checkRepositoryWithDiscovery(root) -> CheckedRepositorySnapshot
         ensures  captures one source snapshot and checks it before returning the checked view
@@ -63,13 +76,16 @@ composition
     boundaries
         RepositoryDiscovery -> CheckedRepositorySnapshot
             protocol  captured RepositorySourceSnapshot and repository-relative artifact paths
-            facts     artifact discovery and graph admission operate on the same captured source inventory
+            facts     artifact discovery and graph admission operate on the same captured source 
+                      inventory
             hides     filesystem traversal and source-byte capture from read consumers
 
         CheckedRepositorySnapshot -> read operations
             protocol  opaque checked-snapshot handle and structured check result
-            facts     consumers receive admitted artifacts, validated index state, and complete diagnostics
-            hides     parsing, schema decoding, cross-file admission, and index reconstruction from queries
+            facts     consumers receive admitted artifacts, validated index state, and complete 
+                      diagnostics
+            hides     parsing, schema decoding, cross-file admission, and index reconstruction from 
+                      queries
 
 coverage
     @R1
@@ -95,6 +111,9 @@ attacks
         blocked_by  reusable indexes are retained on the checked view
 
 tests
-    T1  src/test/repository.test.ts checks checked admission, repository discovery, and spec.index diagnostics.
-    T2  src/test/workflow-query-protocol.test.ts checks that invalid repositories return diagnostics without partial query rows.
-    T3  src/test/workflow-query-protocol.test.ts checks list, show, next, readiness, and the checked query view.
+    T1  src/test/repository.test.ts checks checked admission, repository discovery, and spec.index 
+        diagnostics.
+    T2  src/test/workflow-query-protocol.test.ts checks that invalid repositories return 
+        diagnostics without partial query rows.
+    T3  src/test/workflow-query-protocol.test.ts checks list, show, next, readiness, and the 
+        checked query view.

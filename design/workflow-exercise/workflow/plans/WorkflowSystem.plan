@@ -3,78 +3,145 @@ title   Repository-native workflow and specification system
 status  active
 goal
     Keep Plans, task graphs, and durable code Specs human-readable and addressable by stable IDs.
-    Route repository reads and writes through shared checked boundaries so graph queries and mutations are predictable and safe.
+    Route repository reads and writes through shared checked boundaries so graph queries and 
+    mutations are predictable and safe.
 
 outcomes
     O1  Human-authored records express one stable workflow graph.
-        Plans record outcomes, decisions, constraints, and questions; Epics and phase task files carry stable IDs, explicit graph edges, and distributed Specs.
+        Plans record outcomes, decisions, constraints, and questions; Epics and phase task files 
+        carry stable IDs, explicit graph edges, and distributed Specs.
     O2  One syntax and schema path admits every artifact kind.
-        Langium owns physical source parsing and spans; Effect Schema owns runtime shape and inferred model types; shared codecs project, validate, encode, and format without a second physical-line parser.
+        Langium owns physical source parsing and spans; Effect Schema owns runtime shape and 
+        inferred model types; shared codecs project, validate, encode, and format without a second 
+        physical-line parser.
     O3  Repository reads answer graph questions from one complete checked view.
-        Discovery, schema admission, graph validation, index state, and derived query indexes share one source snapshot; invalid repositories return complete diagnostics and no partial query rows.
+        Discovery, schema admission, graph validation, index state, and derived query indexes share 
+        one source snapshot; invalid repositories return complete diagnostics and no partial query 
+        rows.
     O4  Repository writes preserve checked state through commit.
-        One repository-scoped writer lock, fresh snapshot, proposed post-state validation, guarded transaction, rollback reporting, and postcondition check protect every mutation route.
+        One repository-scoped writer lock, fresh snapshot, proposed post-state validation, guarded 
+        transaction, rollback reporting, and postcondition check protect every mutation route.
     O5  The workflow CLI exposes one typed application contract.
-        Check, write, query, repair, and data commands use the shared application service; argv and explicit JSON transport adapters share typed requests and validated result envelopes.
+        Check, write, query, repair, and data commands use the shared application service; argv and 
+        explicit JSON transport adapters share typed requests and validated result envelopes.
     O6  Editor features reuse artifact analysis and respect active themes.
-        VS Code navigation, hovers, diagnostics, tokens, and styling use the shared versioned analysis and repository view; theme-native foregrounds remain in control.
+        VS Code navigation, hovers, diagnostics, tokens, and styling use the shared versioned 
+        analysis and repository view; theme-native foregrounds remain in control.
     O7  Determinism and bounded work are verified without weakening write safety.
-        Natural task and phase ordering, Unicode-scalar text ordering, seeded fuzz cases, graph visit budgets, and source-snapshot scan counts have observable regression coverage.
+        Natural task and phase ordering, Unicode-scalar text ordering, seeded fuzz cases, graph 
+        visit budgets, and source-snapshot scan counts have observable regression coverage.
 
 decisions
     D1  Keep three human-authored artifact kinds and one hierarchy.
-        The workflow is Plan to Task graph to just-in-time technical design to Spec to code. An Epic is top-level; every regular task belongs to one Epic and one phase; a task may have children across phases. A Spec is durable, distributed near code, and can outlive motivating work.
+        The workflow is Plan to Task graph to just-in-time technical design to Spec to code. An 
+        Epic is top-level; every regular task belongs to one Epic and one phase; a task may have 
+        children across phases. A Spec is durable, distributed near code, and can outlive 
+        motivating work.
     D2  Use repository-relative discovery paths and stable logical IDs.
-        Plans live in workflow/plans/<plan-id>.plan. Each Epic has workflow/tasks/<epic-id>/epic.task and one <phase-id>.task per phase. Specs are discovered independently of spec.index; spec.index contains sorted POSIX-relative Spec paths only.
+        Plans live in workflow/plans/<plan-id>.plan. Each Epic has 
+        workflow/tasks/<epic-id>/epic.task and one <phase-id>.task per phase. Specs are discovered 
+        independently of spec.index; spec.index contains sorted POSIX-relative Spec paths only.
     D3  Keep one physical-line parser and one artifact codec per kind.
-        Langium owns parsing and source spans for Plan, Task, and Spec. Effect v4 Schema is the runtime shape and inferred TypeScript type authority. Codecs project once, decode once, preserve source locations, and own canonical formatting; intermediate models remain in memory.
+        Langium owns parsing and source spans for Plan, Task, and Spec. Effect v4 Schema is the 
+        runtime shape and inferred TypeScript type authority. Codecs project once, decode once, 
+        preserve source locations, and own canonical formatting; intermediate models remain in 
+        memory.
     D4  Serialize relationships as ordered arrays and distinguish their meaning.
-        Parentage groups children, blocked_by gates readiness, derives_from records context or provenance, satisfies connects tasks to Plan outcomes, and Spec traceability links code claims. These relationship kinds are closed; Plans never reference tasks or Specs and Tasks never reference Specs.
+        Parentage groups children, blocked_by gates readiness, derives_from records context or 
+        provenance, satisfies connects tasks to Plan outcomes, and Spec traceability links code 
+        claims. These relationship kinds are closed; Plans never reference tasks or Specs and Tasks 
+        never reference Specs.
     D5  Resolve references by stable identity, not path.
-        Local references use bare @ID and resolve only inside the current document. Qualified references use existing @kind.ID.object notation; same-file qualified inputs canonicalize to bare IDs and cross-file targets remain qualified. Rename operations rewrite all affected references atomically.
+        Local references use bare @ID and resolve only inside the current document. Qualified 
+        references use existing @kind.ID.object notation; same-file qualified inputs canonicalize 
+        to bare IDs and cross-file targets remain qualified. Rename operations rewrite all affected 
+        references atomically.
     D6  Apply the approved lowercase, indentation, and multiline format.
-        Syntax keys use lowercase snake_case. Root fields flatten when unambiguous; task IDs, fields, and multiline bodies use their approved nesting; shared-prefix braces expand to ordered reference arrays; the formatter preserves authored line breaks and Markdown.
+        Syntax keys use lowercase snake_case. Root fields flatten when unambiguous; task IDs, 
+        fields, and multiline bodies use their approved nesting; shared-prefix braces expand to 
+        ordered reference arrays; the formatter preserves authored line breaks and Markdown.
     D7  Treat task lifecycle and readiness as distinct facts.
-        Tasks use draft, open, in_progress, review, done, and tombstone. Priorities order low, medium, high, max. Readiness is computed from leaf status, task and ancestor blockers, Epic status, blocker completion, and inclusive defer_until dates; done and tombstone satisfy blockers. Epics with tasks are closed or archived rather than removed.
+        Tasks use draft, open, in_progress, review, done, and tombstone. Priorities order low, 
+        medium, high, max. Readiness is computed from leaf status, task and ancestor blockers, Epic 
+        status, blocker completion, and inclusive defer_until dates; done and tombstone satisfy 
+        blockers. Epics with tasks are closed or archived rather than removed.
     D8  Build read operations around the checked snapshot.
-        Read-only commands consume the immutable CheckedRepositorySnapshot, complete sorted diagnostics, validated index state, and reusable graph/query indexes. Invalid repositories never yield partial query rows; each derived index is built once per view.
+        Read-only commands consume the immutable CheckedRepositorySnapshot, complete sorted 
+        diagnostics, validated index state, and reusable graph/query indexes. Invalid repositories 
+        never yield partial query rows; each derived index is built once per view.
     D9  Put all mutations behind the existing coordinator and guarded transaction.
-        A writer lock is acquired before discovery and the fresh source snapshot, then remains held through proposal construction, full post-state validation, transaction, and postcondition. Dry-run state previews use the same locked snapshot discipline.
+        A writer lock is acquired before discovery and the fresh source snapshot, then remains held 
+        through proposal construction, full post-state validation, transaction, and postcondition. 
+        Dry-run state previews use the same locked snapshot discipline.
     D10  Make filesystem coordination and recovery claims match the implementation.
-        A persistent per-user lock file is named from sha256(realpath(repositoryRoot)) under XDG_STATE_HOME/workflow/locks and acquired with nonblocking OS flock retries. Do not truncate, unlink, replace, or infer stale ownership. Handled transaction failures attempt rollback; interrupted multi-path transactions are not crash-atomic and require manual inspection of stage and backup files.
+        - A persistent per-user lock file is named from sha256(realpath(repositoryRoot)) under 
+        XDG_STATE_HOME/workflow/locks and acquired with nonblocking OS flock retries. - Do not 
+        truncate, unlink, replace, or infer stale ownership. Handled transaction failures attempt 
+        rollback; interrupted multi-path transactions are not crash-atomic and require manual 
+        inspection of stage and backup files.
     D11  Use one deterministic comparator and keep scale work measurable.
-        Observable text ordering is lexicographic Unicode-scalar order without locale collation; task and phase IDs use natural T/P key ordering first. The 1,024-task graph fixture has a 16*(tasks+links) visit/probe budget; a 16-target transaction asserts 2T+2 callback snapshot passes while separately counting initial and pre-transaction scans.
+        Observable text ordering is lexicographic Unicode-scalar order without locale collation; 
+        task and phase IDs use natural T/P key ordering first. The 1,024-task graph fixture has a 
+        16*(tasks+links) visit/probe budget; a 16-target transaction asserts 2T+2 callback snapshot 
+        passes while separately counting initial and pre-transaction scans.
     D12  Route argv and JSON commands through one typed application service.
-        Effect Schema validates versioned requests and results. JSON stdin requires explicit --json and one request; argv commands adapt to the same service. The five top-level families remain check, write, query, repair, and data; the data portability envelope is distinct from the command protocol.
+        Effect Schema validates versioned requests and results. JSON stdin requires explicit --json 
+        and one request; argv commands adapt to the same service. The five top-level families 
+        remain check, write, query, repair, and data; the data portability envelope is distinct 
+        from the command protocol.
     D13  Keep application composition above core owners.
-        The application service routes validated requests and validates results; checked repository admission, graph queries, artifact codecs, and the mutation coordinator retain their existing authority. CLI parsing and output rendering do not rebuild core validation or transaction behavior.
+        The application service routes validated requests and validates results; checked repository 
+        admission, graph queries, artifact codecs, and the mutation coordinator retain their 
+        existing authority. CLI parsing and output rendering do not rebuild core validation or 
+        transaction behavior.
     D14  Use the latest accepted editor styling update.
-        Restore the 0.1.3 field-value scopes and markup.heading.title.workflow. The active theme supplies foreground colors; the extension uses fontStyle-only bold for title and reference roles and defines no extension-owned foreground palette. This later update supersedes the earlier no-fontStyle-overrides rule recorded for T5.5.
+        Restore the 0.1.3 field-value scopes and markup.heading.title.workflow. The active theme 
+        supplies foreground colors; the extension uses fontStyle-only bold for title and reference 
+        roles and defines no extension-owned foreground palette. This later update supersedes the 
+        earlier no-fontStyle-overrides rule recorded for T5.5.
     D15  Convert the Markdown task map without inventing urgency.
-        All 34 checked source tasks become done. The required priority field uses medium because task.md contains no priority values; this is a neutral format default, not inferred urgency. Dotted source IDs T5.8, T5.4, T5.5, T5.6, and T5.7 map to native IDs T5A through T5E, with original IDs retained in task descriptions. Source dependency prose is preserved and unambiguous top-level edges are carried into blocked_by.
+        All 34 checked source tasks become done. The required priority field uses medium because 
+        task.md contains no priority values; this is a neutral format default, not inferred 
+        urgency. Dotted source IDs T5.8, T5.4, T5.5, T5.6, and T5.7 map to native IDs T5A through 
+        T5E, with original IDs retained in task descriptions. Source dependency prose is preserved 
+        and unambiguous top-level edges are carried into blocked_by.
     D16  Verify new behavior at public artifact and CLI boundaries.
-        Use paired fixtures and observable CLI scenarios, demonstrate seeded regressions before implementation changes, and retain minimized fuzz counterexamples. The routine fuzz profile is 636 cases; the extended profile is 225,792 cases.
+        Use paired fixtures and observable CLI scenarios, demonstrate seeded regressions before 
+        implementation changes, and retain minimized fuzz counterexamples. The routine fuzz profile 
+        is 636 cases; the extended profile is 225,792 cases.
 
 constraints
     C1  The Plan does not reference task or Spec objects.
-        Outcomes, decisions, constraints, and questions are addressable Plan objects; workflow links point from tasks and Specs toward those objects.
+        Outcomes, decisions, constraints, and questions are addressable Plan objects; workflow 
+        links point from tasks and Specs toward those objects.
     C2  There is one owner for each technical boundary.
-        Do not introduce a competing physical-line parser, public repository-view type, artifact serializer, CLI validation stack, lock path, or transaction implementation.
+        Do not introduce a competing physical-line parser, public repository-view type, artifact 
+        serializer, CLI validation stack, lock path, or transaction implementation.
     C3  Consistency takes priority over unproven scan reductions.
-        Preserve full-snapshot drift detection for non-cooperating writers and candidate inventory changes. Do not weaken it to meet performance budgets without equivalent evidence and review.
+        Preserve full-snapshot drift detection for non-cooperating writers and candidate inventory 
+        changes. Do not weaken it to meet performance budgets without equivalent evidence and 
+        review.
     C4  The transaction guarantee is rollback for handled failures, not crash atomicity.
-        Preserve unexpected external content and recoverable backups. After interruption, stop writes and inspect targets and sibling .codex temporary or backup files before retrying.
+        Preserve unexpected external content and recoverable backups. After interruption, stop 
+        writes and inspect targets and sibling .codex temporary or backup files before retrying.
     C5  Extension presentation does not own foreground colors.
-        Field-value scopes remain theme-native; title and reference emphasis may set fontStyle bold only.
+        Field-value scopes remain theme-native; title and reference emphasis may set fontStyle bold 
+        only.
     C6  Migration is limited to repository-owned artifacts.
-        Do not add runtime aliases for old uppercase or hyphenated keys or historical P0-P4 task priorities; phase IDs remain unchanged.
+        Do not add runtime aliases for old uppercase or hyphenated keys or historical P0-P4 task 
+        priorities; phase IDs remain unchanged.
 
 questions
-    Q1  Which exact EBNF productions and diagnostics should formalize shared-prefix brace groups and dated comments?
-        Approved examples and current parser behavior remain the reversible source until a focused syntax decision is recorded.
+    Q1  Which exact EBNF productions and diagnostics should formalize shared-prefix brace groups 
+         and dated comments?
+        Approved examples and current parser behavior remain the reversible source until a focused 
+        syntax decision is recorded.
     Q2  Which insertion-gap allocator details should become an explicit contract?
         Keep existing stable IDs and natural ordering; do not renumber existing task or phase keys.
     Q3  Which complete Epic lifecycle transitions and diagnostic wordings should be normative?
-        Current active, closed, and archived behavior is implemented, but remaining transition detail must be evidence-backed.
-    Q4  Should the five dotted source IDs eventually receive a first-class alias field, and should explicit priorities be recovered from source history?
-        Current conversion keeps a reversible native ID map and neutral medium values; revise only with source evidence and a supported syntax.
+        Current active, closed, and archived behavior is implemented, but remaining transition 
+        detail must be evidence-backed.
+    Q4  Should the five dotted source IDs eventually receive a first-class alias field, and should 
+         explicit priorities be recovered from source history?
+        Current conversion keeps a reversible native ID map and neutral medium values; revise only 
+        with source evidence and a supported syntax.
