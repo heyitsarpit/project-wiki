@@ -480,6 +480,12 @@ ${details}
 ## Reproduction
 
 At the measured source commit above, run \`nub run build\` followed by \`node benchmarks/cli/workflow-specd-core-2026-09-29.mjs\` from the repository root. The runner prints one JSON summary to stdout and rewrites \`benchmarks/cli/workflow-specd-core-2026-09-29.json\`, \`.csv\`, and \`.md\`; its source fingerprint is computed from the files listed above. The recorded source commit and fingerprint identify the implementation used for this capture.
+
+## Verification
+
+- At this measured source commit, \`nub run build\` and \`node --test dist/test/workflow-workspace.test.js\` passed; the workspace suite covers 17 cases, including final full-check parity after the 65-update compaction workload.
+- \`node --check benchmarks/cli/workflow-specd-core-2026-09-29.mjs\`, focused formatting checks, and \`git diff --check\` passed. \`nub run lint\` exited 0 with no warnings in changed code; remaining warnings were in unchanged CLI, benchmark, and VS Code files.
+- The full \`nub run test\` suite was not rerun after repair. A previous broad attempt was stopped after eight minutes while CPU-bound in \`workflow-artifacts.test.js\`, without a final total. Its two earlier failures were separately reproduced read-only on baseline \`3db36635ac93c226af76ce7c281ef7f22735ccf8\`: \`node --test --test-name-pattern='preflight rejects an existing local reference with the wrong source scope' dist/test/spec-reference-migration.test.js\` (expected \`false\`, got \`true\`) and \`node --test --test-name-pattern='Spec serialized keys reject uppercase and hyphenated aliases' dist/test/validator.test.js\` (\`blocked-by\` was accepted).
 `;
 }
 
