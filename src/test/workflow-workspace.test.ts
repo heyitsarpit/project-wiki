@@ -228,6 +228,85 @@ test("incremental identity validation skips empty parsed spec IDs", async (t) =>
   );
 });
 
+test("incremental identity validation skips empty parsed plan IDs", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const firstPath = "workflow/plans/_A.plan";
+  const secondPath = "workflow/plans/_B.plan";
+  await writeFile(join(root, firstPath), "plan\n");
+  await writeFile(join(root, secondPath), "plan Before\n");
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+
+  await writeFile(join(root, secondPath), "plan\n");
+  const update = await workspace.updateFiles([secondPath]);
+  assert.ok(update);
+  const fullCheck = await checkRepositoryWithDiscovery(root);
+
+  assert.deepEqual(
+    workspace.snapshot.diagnostics,
+    fullCheck.result.diagnostics,
+  );
+  assert.ok(
+    !workspace.snapshot.diagnostics.some(
+      ({ code }) => code === "DUPLICATE_PLAN_ID",
+    ),
+  );
+});
+
+test("incremental identity validation skips empty parsed Epic IDs but retains their ownership", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const firstEpicPath = "workflow/tasks/_A/epic.task";
+  const secondEpicPath = "workflow/tasks/_B/epic.task";
+  const emptyPhasePath = "workflow/tasks/_A/P1.task";
+  await mkdir(join(root, "workflow/tasks/_A"), { recursive: true });
+  await mkdir(join(root, "workflow/tasks/_B"), { recursive: true });
+  await writeFile(join(root, firstEpicPath), "epic\n");
+  await writeFile(join(root, secondEpicPath), "epic Before\n");
+  await writeFile(join(root, emptyPhasePath), "phase\n");
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+
+  assert.ok(
+    workspace.snapshot.discovery.epics.some(
+      ({ path, model }) => path === firstEpicPath && model.id === "",
+    ),
+  );
+  assert.ok(
+    workspace.snapshot.discovery.phases.some(
+      ({ path, model }) => path === emptyPhasePath && model.epicId === "",
+    ),
+  );
+  assert.ok(
+    !workspace.snapshot.diagnostics.some(
+      ({ code, filePath }) =>
+        code === "UNRESOLVED_EPIC" && filePath === emptyPhasePath,
+    ),
+  );
+
+  await writeFile(join(root, secondEpicPath), "epic\n");
+  const update = await workspace.updateFiles([secondEpicPath]);
+  assert.ok(update);
+  const fullCheck = await checkRepositoryWithDiscovery(root);
+
+  assert.deepEqual(
+    workspace.snapshot.diagnostics,
+    fullCheck.result.diagnostics,
+  );
+  assert.ok(
+    !workspace.snapshot.diagnostics.some(
+      ({ code }) => code === "DUPLICATE_EPIC_ID",
+    ),
+  );
+  assert.ok(
+    !workspace.snapshot.diagnostics.some(
+      ({ code, filePath }) =>
+        code === "UNRESOLVED_EPIC" && filePath === emptyPhasePath,
+    ),
+  );
+});
+
 test("workspace rechecks only a changed task graph component and matches full cycle diagnostics", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

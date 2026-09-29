@@ -372,10 +372,14 @@ function addDiagnostic(
 function identityDiagnosticsForEntries(
   entries: readonly IdentityEntry[],
 ): readonly RepositoryDiagnostic[] {
-  const ordered = [...entries].sort(
-    (left, right) =>
-      compareRepositoryText(left.path, right.path) || left.line - right.line,
-  );
+  const ordered = entries
+    .filter(
+      ({ kind, id }) => kind === "phase" || kind === "task" || Boolean(id),
+    )
+    .sort(
+      (left, right) =>
+        compareRepositoryText(left.path, right.path) || left.line - right.line,
+    );
   if (ordered.length < 2) return [];
   const firstPath = ordered[0]!.path;
   return ordered.slice(1).map((entry): RepositoryDiagnostic => {
