@@ -37,7 +37,7 @@ coverage
 
     @R3
         enforced_by  repository review
-        proven_by
+        proven_by    
                      [@T2]
 
 tests

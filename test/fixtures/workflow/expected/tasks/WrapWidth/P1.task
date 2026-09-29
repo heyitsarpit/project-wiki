@@ -9,33 +9,33 @@ tasks
                     @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,
                     @T1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,
                     @T1DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD,
-                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
-                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                     AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
                     ]
-        description This task verifies that the formatter wraps long prose without changing its
-                    words while moving relationship fields into canonical schema order before the
-                    multiline acceptance body. Every physical line must stay within one hundred
+        description This task verifies that the formatter wraps long prose without changing its 
+                    words while moving relationship fields into canonical schema order before the 
+                    multiline acceptance body. Every physical line must stay within one hundred 
                     columns, with each continuation aligned under the field value.
         acceptance
-            The formatter keeps canonical output stable after a second format pass while \
-            preserving this longer acceptance prose inside the indented field block \
-            YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY\
-            YYYYYYYYYYYYYYYYYYYYYYY.
+            The formatter keeps canonical output stable after a second format pass while preserving 
+            this longer acceptance prose inside the indented field block 
+            YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY
+             YYYYYYYYYYYYYYYYYYYYYY.
     T2C
-        title       Check schema field ordering
-                    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\
-                    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+        title       Check schema field ordering 
+                    XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+                     XXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
         status      open
         priority    medium
         blocked_by  [
                     @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,
-                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
-                    AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                    @T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+                     AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
                     ]
         labels      [schema-order]
         description Relationship fields move before these prose fields.
         acceptance
-            The formatter emits the same relationship-before-prose order from a different source \
+            The formatter emits the same relationship-before-prose order from a different source 
             order.
     T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         title    First blocker
@@ -49,8 +49,8 @@ tasks
         title    Third blocker
         status   done
         priority low
-    T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\
-    AAAAAAAAAAAAAAAAA
+    T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+     AAAAAAAAAAAAAAAA
         title    Long identifier blocker
         status   done
         priority low

@@ -1,21 +1,21 @@
 plan WrapWidth
-title   This plan proves that long inline text and multiline prose can be wrapped at one hundred
-        columns without changing the words or breaking the command-line check pass
-        XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\
-        XXXXXXXXXXXXXXXXXXX
+title   This plan proves that long inline text and multiline prose can be wrapped at one hundred 
+        columns without changing the words or breaking the command-line check pass 
+        XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
+         XXXXXXXXXXXXXXXXXX
 status  active
 goal
-    The goal paragraph is deliberately long so the formatter must place continuation text within \
-    the value indent while keeping every output line at or below one hundred columns \
-    GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG\
-    GGGGGGGGGGGGGGG.
+    The goal paragraph is deliberately long so the formatter must place continuation text within 
+    the value indent while keeping every output line at or below one hundred columns 
+    GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+     GGGGGGGGGGGGGG.
 outcomes
-    O1  An outcome heading title that is deliberately long enough to require continuation lines \
-        and prove that the value column is derived from the actual identifier width for O1.
+    O1  An outcome heading title that is deliberately long enough to require continuation lines and 
+         prove that the value column is derived from the actual identifier width for O1.
         O1 description remains separate from its wrapped heading title.
-    O12  An outcome heading title that is deliberately long enough to require continuation lines and
-         prove that the value column is derived from the actual identifier width for O12.
+    O12  An outcome heading title that is deliberately long enough to require continuation lines 
+         and prove that the value column is derived from the actual identifier width for O12.
         O12 description remains separate from its wrapped heading title.
-    O100  An outcome heading title that is deliberately long enough to require continuation lines
+    O100  An outcome heading title that is deliberately long enough to require continuation lines 
           and prove that the value column is derived from the actual identifier width for O100.
         O100 description remains separate from its wrapped heading title.

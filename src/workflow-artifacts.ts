@@ -107,6 +107,83 @@ function lineContent(line: { readonly content: string }): string {
   return line.content.trimEnd();
 }
 
+function isAtArtifactPrintWidth(
+  line: Pick<SourceLine, "indentation" | "content">,
+): boolean {
+  return line.indentation.length + line.content.length === artifactPrintWidth;
+}
+
+function isTokenSplitContinuation(
+  line: Pick<SourceLine, "indentation" | "content">,
+  next: Pick<SourceLine, "indentation" | "content"> | undefined,
+  continuationIndentation: number,
+): boolean {
+  if (
+    !next ||
+    isBlank(next) ||
+    next.indentation.length !== continuationIndentation ||
+    /\s$/u.test(line.content)
+  )
+    return false;
+  if (isAtArtifactPrintWidth(line)) return true;
+
+  // UTF-16 columns can leave one unused column when the next code point is
+  // supplementary. The distinct continuation indentation remains the cue.
+  if (line.indentation.length + line.content.length !== artifactPrintWidth - 1)
+    return false;
+  const finalCodePoint = Array.from(line.content).at(-1);
+  const firstCodePoint = Array.from(next.content)[0];
+  return (
+    finalCodePoint?.length === 2 &&
+    firstCodePoint?.length === 2 &&
+    !/\s/u.test(finalCodePoint) &&
+    !/\s/u.test(firstCodePoint)
+  );
+}
+
+function isLegacyWrapMarker(
+  line: Pick<SourceLine, "indentation" | "content">,
+  next: Pick<SourceLine, "indentation" | "content"> | undefined,
+): boolean {
+  const marker = /^(.*[\t ])(\\+)$/.exec(line.content);
+  if (
+    !marker ||
+    marker[2]!.length % 2 !== 1 ||
+    line.indentation.length + line.content.length < 90 ||
+    !next ||
+    isBlank(next) ||
+    next.indentation.length < line.indentation.length
+  )
+    return false;
+  return true;
+}
+
+function hasLegacyWrapMarkers(lines: readonly SourceLine[]): boolean {
+  return lines.some((line, index) =>
+    isLegacyWrapMarker(line, lines[index + 1]),
+  );
+}
+
+function decodeLegacyWrapLine(
+  content: string,
+  line: Pick<SourceLine, "indentation" | "content">,
+  next: Pick<SourceLine, "indentation" | "content"> | undefined,
+  legacyMode: boolean,
+): { readonly text: string; readonly softWrap: boolean } {
+  if (!legacyMode) return { text: content, softWrap: false };
+  const suffix = /(\\+)$/.exec(content)?.[1];
+  if (!suffix) return { text: content, softWrap: false };
+
+  const marked = isLegacyWrapMarker(line, next);
+  if (suffix.length % 2 === 1 && !marked)
+    return { text: content, softWrap: false };
+  const literalCount = marked ? (suffix.length - 1) / 2 : suffix.length / 2;
+  return {
+    text: `${content.slice(0, -suffix.length)}${"\\".repeat(literalCount)}`,
+    softWrap: marked,
+  };
+}
+
 function isBlank(line: { readonly content: string }): boolean {
   return line.content.trim().length === 0;
 }
@@ -196,11 +273,7 @@ interface BlockTextResult {
 }
 
 function blockText(
-  lines: readonly {
-    readonly indentation: string;
-    readonly content: string;
-    readonly number: number;
-  }[],
+  lines: readonly SourceLine[],
   start: number,
   minimumIndent: number,
 ): BlockTextResult {
@@ -209,9 +282,11 @@ function blockText(
   const logicalLines: BlockTextResult["logicalLines"][number][] = [];
   let index = start;
   let pendingText: string | undefined;
-  let pendingSoftWrap = false;
+  let pendingAlignedWrap = false;
   let pendingLineNumber: number | undefined;
   let pendingContinuationLineNumbers: number[] = [];
+  let tokenContinuationIndentation: number | undefined;
+  const legacyWrapMode = hasLegacyWrapMarkers(lines);
 
   const flushPending = () => {
     if (pendingText !== undefined) {
@@ -223,9 +298,10 @@ function blockText(
       });
     }
     pendingText = undefined;
-    pendingSoftWrap = false;
+    pendingAlignedWrap = false;
     pendingLineNumber = undefined;
     pendingContinuationLineNumbers = [];
+    tokenContinuationIndentation = undefined;
   };
 
   while (index < lines.length) {
@@ -245,23 +321,50 @@ function blockText(
       continue;
     }
     if (line.indentation.length < minimumIndent) break;
-    const canContinue =
-      index + 1 < lines.length &&
-      !isBlank(lines[index + 1]!) &&
-      lines[index + 1]!.indentation.length >= minimumIndent;
-    const decoded = decodeBlockTextLine(line.content, canContinue);
+    const decoded = decodeLegacyWrapLine(
+      line.content,
+      line,
+      lines[index + 1],
+      legacyWrapMode,
+    );
+    const decodedText = decoded.text;
+    const trailingSeparator = /\s+$/.exec(decodedText)?.[0] ?? "";
+    const previousLine = lines[index - 1];
+    const continuingToken =
+      tokenContinuationIndentation !== undefined &&
+      line.indentation.length === tokenContinuationIndentation &&
+      previousLine !== undefined &&
+      isAtArtifactPrintWidth(previousLine);
     if (pendingText === undefined) {
-      pendingText = decoded.text;
+      pendingText = decodedText;
       pendingLineNumber = line.number;
-    } else if (pendingSoftWrap) {
-      pendingText += decoded.text;
+    } else if (pendingAlignedWrap || continuingToken) {
+      pendingText += decodedText;
       pendingContinuationLineNumbers.push(line.number);
     } else {
       flushPending();
-      pendingText = decoded.text;
+      pendingText = decodedText;
       pendingLineNumber = line.number;
     }
-    pendingSoftWrap = decoded.softWrap;
+    const nextLine = lines[index + 1];
+    const startsTokenContinuation =
+      nextLine !== undefined &&
+      isTokenSplitContinuation(line, nextLine, line.indentation.length + 1);
+    const continuesTokenContinuation =
+      continuingToken &&
+      isAtArtifactPrintWidth(line) &&
+      nextLine?.indentation.length === tokenContinuationIndentation;
+    pendingAlignedWrap =
+      decoded.softWrap ||
+      (trailingSeparator.length > 0 &&
+        nextLine?.indentation.length === line.indentation.length) ||
+      startsTokenContinuation ||
+      continuesTokenContinuation;
+    tokenContinuationIndentation = startsTokenContinuation
+      ? nextLine!.indentation.length
+      : continuesTokenContinuation
+        ? tokenContinuationIndentation
+        : undefined;
     lineNumbers.push(line.number);
     index += 1;
   }
@@ -274,36 +377,6 @@ function blockText(
   };
 }
 
-function decodeBlockTextLine(
-  content: string,
-  canContinue: boolean,
-): { readonly text: string; readonly softWrap: boolean } {
-  const trimmed = content.trimEnd();
-  const trailingBackslashes = /(\\+)$/.exec(trimmed)?.[1]?.length ?? 0;
-  if (trailingBackslashes === 0) return { text: trimmed, softWrap: false };
-
-  const encodedPrefix = trimmed.slice(0, -trailingBackslashes);
-  const oddRun = trailingBackslashes % 2 === 1;
-  const softWrap = oddRun && canContinue;
-  const literalBackslashes = softWrap
-    ? (trailingBackslashes - 1) / 2
-    : oddRun
-      ? trailingBackslashes
-      : trailingBackslashes / 2;
-  return {
-    text: `${encodedPrefix}${"\\".repeat(literalBackslashes)}`,
-    softWrap,
-  };
-}
-
-function decodeInlineSoftWrap(
-  content: string,
-  canContinue: boolean,
-): { readonly text: string; readonly softWrap: boolean } {
-  const decoded = decodeBlockTextLine(content, canContinue);
-  return canContinue ? decoded : { text: content, softWrap: false };
-}
-
 function foldInlineContinuations(
   lines: readonly SourceLine[],
   start: number,
@@ -311,27 +384,137 @@ function foldInlineContinuations(
   value: string,
   stopAtArrayClose = false,
 ): { readonly value: string; readonly next: number } {
-  const hasContinuation = (index: number) => {
+  const firstLine = lines[start - 1];
+  const legacyWrapMode = hasLegacyWrapMarkers(lines);
+  const decodedInitial = firstLine
+    ? decodeLegacyWrapLine(value, firstLine, lines[start], legacyWrapMode)
+    : { text: value, softWrap: false };
+  let tokenContinuationIndentation =
+    firstLine !== undefined &&
+    isTokenSplitContinuation(firstLine, lines[start], indentation + 1)
+      ? indentation + 1
+      : undefined;
+  let separatorOverflowContinuation = false;
+  const isSeparatorOverflowBlank = (index: number) => {
     const line = lines[index];
+    const previous = lines[index - 1];
     return (
       line !== undefined &&
-      !isBlank(line) &&
-      line.indentation.length === indentation
+      isBlank(line) &&
+      line.indentation.length === artifactPrintWidth &&
+      (separatorOverflowContinuation ||
+        (previous !== undefined &&
+          isAtArtifactPrintWidth(previous) &&
+          /\s$/.test(previous.content)))
     );
   };
-  const first = decodeInlineSoftWrap(value, hasContinuation(start));
-  let folded = first.text;
-  let softWrap = first.softWrap;
+  const hasContinuation = (index: number) => {
+    const line = lines[index];
+    if (!line) return false;
+    if (isSeparatorOverflowBlank(index)) return true;
+    if (
+      isBlank(line) &&
+      separatorOverflowContinuation &&
+      line.indentation.length >= indentation
+    )
+      return true;
+    if (isBlank(line)) return false;
+    if (separatorOverflowContinuation && line.indentation.length >= indentation)
+      return true;
+    if (line.indentation.length === indentation) return true;
+    const previous = lines[index - 1];
+    return (
+      previous !== undefined &&
+      ((tokenContinuationIndentation !== undefined &&
+        line.indentation.length === tokenContinuationIndentation &&
+        (isTokenSplitContinuation(previous, line, indentation + 1) ||
+          (previous.indentation.length === tokenContinuationIndentation &&
+            (isAtArtifactPrintWidth(previous) ||
+              /\s$/.test(previous.content))))) ||
+        (/\s$/.test(previous.content) && line.indentation.length > indentation))
+    );
+  };
+  let folded = decodedInitial.text;
+  let previousLegacySoftWrap = decodedInitial.softWrap;
   let next = start;
 
   while (hasContinuation(next)) {
     const line = lines[next]!;
-    const decoded = decodeInlineSoftWrap(
+    const previousLine = lines[next - 1]!;
+    if (isBlank(line)) {
+      const extraWhitespace = " ".repeat(
+        Math.max(0, line.indentation.length - indentation),
+      );
+      if (!separatorOverflowContinuation) {
+        const separator = /\s+$/.exec(previousLine.content)?.[0] ?? "";
+        folded += `${separator}${extraWhitespace}`;
+      } else {
+        folded += extraWhitespace;
+      }
+      separatorOverflowContinuation = true;
+      next += 1;
+      continue;
+    }
+    if (separatorOverflowContinuation) {
+      folded += `${" ".repeat(
+        Math.max(0, line.indentation.length - indentation),
+      )}${line.content}`;
+      separatorOverflowContinuation = false;
+      next += 1;
+      continue;
+    }
+    const decodedLine = decodeLegacyWrapLine(
       line.content,
-      hasContinuation(next + 1),
+      line,
+      lines[next + 1],
+      legacyWrapMode,
     );
-    folded += softWrap ? decoded.text : ` ${decoded.text.trim()}`;
-    softWrap = decoded.softWrap;
+    const hardContinuation =
+      tokenContinuationIndentation !== undefined &&
+      line.indentation.length === tokenContinuationIndentation &&
+      isTokenSplitContinuation(
+        previousLine,
+        line,
+        tokenContinuationIndentation,
+      );
+    const structuralContinuation =
+      tokenContinuationIndentation !== undefined &&
+      line.indentation.length === tokenContinuationIndentation;
+    const separator = /\s+$/.exec(previousLine.content)?.[0] ?? "";
+    const continuationContent = hardContinuation
+      ? decodedLine.text
+      : `${" ".repeat(
+          structuralContinuation
+            ? 0
+            : Math.max(0, line.indentation.length - indentation),
+        )}${decodedLine.text}`;
+    folded +=
+      stopAtArrayClose || hardContinuation || previousLegacySoftWrap
+        ? decodedLine.text
+        : separator
+          ? `${next === start ? separator : ""}${continuationContent}`
+          : `\n${continuationContent.trim()}`;
+    previousLegacySoftWrap = decodedLine.softWrap;
+    const nextLine = lines[next + 1];
+    if (nextLine && isTokenSplitContinuation(line, nextLine, indentation + 1)) {
+      tokenContinuationIndentation = indentation + 1;
+    } else if (
+      tokenContinuationIndentation !== undefined &&
+      line.indentation.length === tokenContinuationIndentation &&
+      isAtArtifactPrintWidth(line) &&
+      nextLine?.indentation.length === tokenContinuationIndentation
+    ) {
+      // Continue the same exact-width token run at its distinct indentation.
+    } else if (
+      tokenContinuationIndentation !== undefined &&
+      line.indentation.length === tokenContinuationIndentation &&
+      /\s$/.test(line.content) &&
+      nextLine?.indentation.length === tokenContinuationIndentation
+    ) {
+      // A separator can also continue a token-split line into the next word.
+    } else {
+      tokenContinuationIndentation = undefined;
+    }
     next += 1;
     if (stopAtArrayClose && line.content.includes("]")) break;
   }
@@ -342,6 +525,7 @@ function foldInlineContinuations(
 interface FormatRole {
   readonly indentation: number;
   readonly content: string;
+  readonly continuationIndentation?: number;
   readonly wrapAsValue?: boolean;
   readonly softWrapInline?: boolean;
   readonly softWrapToken?: boolean;
@@ -399,6 +583,7 @@ function parsePlanInternal(
     }),
   );
   const lines = layout.lines;
+  const legacyWrapMode = hasLegacyWrapMarkers(lines);
   const formatRoles = new Map<number, FormatRole>();
   const sourceFields: WorkflowArtifactSourceField[] = [];
   const suppressedLines = new Set<number>();
@@ -499,11 +684,10 @@ function parsePlanInternal(
       let value = fieldMatch?.[2] ?? "";
       let consumedNext = index + 1;
       if (value && (name === "title" || name === "status")) {
-        const canonicalPrefix = name === "title" ? "title   " : "status  ";
         const folded = foldInlineContinuations(
           lines,
           consumedNext,
-          canonicalPrefix.length,
+          sourceValueIndentation(line, name),
           value,
         );
         value = folded.value;
@@ -651,41 +835,69 @@ function parsePlanInternal(
         const titleValueColumn = entry.indentation.length + objectId.length + 2;
         const bodyValueColumn = entry.indentation.length + sourceWidth;
         const ambiguousTitleColumn = titleValueColumn === bodyValueColumn;
+        const titleContinuationColumn = ambiguousTitleColumn
+          ? bodyValueColumn + 1
+          : titleValueColumn;
         const isTitleContinuation = (candidateIndex: number) => {
           const candidate = lines[candidateIndex];
+          const previous = lines[candidateIndex - 1];
           return (
             candidate !== undefined &&
             !isBlank(candidate) &&
-            candidate.indentation.length === titleValueColumn
+            (candidate.indentation.length === titleContinuationColumn ||
+              isTokenSplitContinuation(
+                previous ?? entry,
+                candidate,
+                titleContinuationColumn + 1,
+              ))
           );
         };
-        const decodedObjectTitle = decodeBlockTextLine(
+        const decodedObjectTitle = decodeLegacyWrapLine(
           sourceObjectTitle,
-          isTitleContinuation(index + 1),
+          entry,
+          lines[index + 1],
+          legacyWrapMode,
         );
         let objectTitle = decodedObjectTitle.text;
-        let titleSoftWrap = decodedObjectTitle.softWrap;
+        let previousLegacySoftWrap = decodedObjectTitle.softWrap;
         let consumedTitleLines = index + 1;
-        if (!ambiguousTitleColumn || titleSoftWrap) {
-          while (isTitleContinuation(consumedTitleLines)) {
-            if (ambiguousTitleColumn && !titleSoftWrap) break;
-            const continuation = lines[consumedTitleLines]!;
-            const decoded = decodeBlockTextLine(
-              continuation.content,
-              isTitleContinuation(consumedTitleLines + 1),
-            );
-            objectTitle += titleSoftWrap
-              ? decoded.text
-              : ` ${decoded.text.trim()}`;
-            titleSoftWrap = decoded.softWrap;
-            suppressedLines.add(continuation.number);
-            consumedTitleLines += 1;
-          }
+        let previousTitleLine = entry;
+        while (isTitleContinuation(consumedTitleLines)) {
+          const continuation = lines[consumedTitleLines]!;
+          const decodedContinuation = decodeLegacyWrapLine(
+            continuation.content,
+            continuation,
+            lines[consumedTitleLines + 1],
+            legacyWrapMode,
+          );
+          const separator = /\s+$/.exec(previousTitleLine.content)?.[0] ?? "";
+          const tokenSplit = isTokenSplitContinuation(
+            previousTitleLine,
+            continuation,
+            titleContinuationColumn + 1,
+          );
+          const separatorForContinuation =
+            consumedTitleLines === index + 1 ? separator : "";
+          objectTitle += previousLegacySoftWrap
+            ? decodedContinuation.text
+            : separator
+              ? `${separatorForContinuation}${decodedContinuation.text}`
+              : tokenSplit
+                ? decodedContinuation.text
+                : `\n${decodedContinuation.text.trim()}`;
+          previousLegacySoftWrap = decodedContinuation.softWrap;
+          suppressedLines.add(continuation.number);
+          previousTitleLine = continuation;
+          consumedTitleLines += 1;
         }
         formatRoles.set(entry.number, {
           indentation: indentationWidth,
           content: `${objectId}  ${objectTitle}`,
-          ...(ambiguousTitleColumn ? { softWrapInline: true } : {}),
+          softWrapInline: true,
+          continuationIndentation:
+            indentationWidth + objectId.length + 2 === indentationWidth * 2
+              ? indentationWidth * 2 + 1
+              : indentationWidth + objectId.length + 2,
         });
         const objectKind = objectId[0]!;
         const expectedKind = (
@@ -830,7 +1042,8 @@ function formatParsedPlan(parsed: InternalPlanResult): string {
     return wrapArtifactLine(
       rendered,
       role.wrapAsValue ?? true,
-      role.wrapAsValue === false ? role.indentation : undefined,
+      role.continuationIndentation ??
+        (role.wrapAsValue === false ? role.indentation : undefined),
       role.softWrapInline ?? false,
     ).join("\n");
   });
@@ -1122,6 +1335,12 @@ function sourceValueSpan(
   return { start, end: start + value.length };
 }
 
+function sourceValueIndentation(line: SourceLine, name: string): number {
+  let valueStart = name.length;
+  while (/\s/.test(line.content[valueStart] ?? "")) valueStart += 1;
+  return line.indentation.length + valueStart;
+}
+
 function alignedWorkflowField(name: string, value: string): string {
   return `${name}${" ".repeat(13 - name.length)}${value}`.trimEnd();
 }
@@ -1157,8 +1376,9 @@ function wrapArtifactLine(
       text,
       continuationIndentation ?? /^\s*/.exec(text)![0].length,
     );
-  if (softWrapInline) return wrapSoftMarkedInlineLine(text);
-  if (text.length <= artifactPrintWidth) return [text];
+  if (softWrapInline)
+    return wrapSoftMarkedInlineLine(text, continuationIndentation);
+  if (text.length <= artifactPrintWidth && !text.includes("\n")) return [text];
 
   if (wrapAsValue) {
     const array = /^(\s*[A-Za-z][A-Za-z0-9_-]*\s+)\[([^\]]*)\]$/.exec(text);
@@ -1181,20 +1401,13 @@ function wrapArtifactLine(
   }
 
   const fieldPrefix = wrapAsValue
-    ? /^(\s*[A-Za-z][A-Za-z0-9_-]*\s+)(.*)$/.exec(text)
+    ? /^(\s*[A-Za-z][A-Za-z0-9_-]*\s+)([\s\S]*)$/.exec(text)
     : undefined;
   const prefix = fieldPrefix?.[1] ?? /^\s*/.exec(text)![0];
   const value = fieldPrefix?.[2] ?? text.slice(prefix.length);
   const continuation = continuationIndentation ?? prefix.length;
   const firstLineWidth = artifactPrintWidth - prefix.length;
-  const continuationWidth = artifactPrintWidth - continuation;
-  return wrapValueWithSeparators(
-    prefix,
-    value,
-    continuation,
-    firstLineWidth,
-    continuationWidth,
-  );
+  return wrapValueWithSeparators(prefix, value, continuation, firstLineWidth);
 }
 
 function wrapValueWithSeparators(
@@ -1202,61 +1415,106 @@ function wrapValueWithSeparators(
   value: string,
   continuation: number,
   firstWidth: number,
-  continuationWidth: number,
 ): string[] {
-  const continuationPrefix = " ".repeat(continuation);
   const output: string[] = [];
-  let first = true;
-  let remaining = value.trim();
+  for (const [paragraphIndex, paragraph] of value.split("\n").entries()) {
+    let first = paragraphIndex === 0;
+    let continuationColumn = continuation;
+    let remaining = paragraph;
 
-  while (remaining.length > (first ? firstWidth : continuationWidth)) {
-    const available = first ? firstWidth : continuationWidth;
-    let selectedBoundary:
-      | { readonly end: number; readonly chunk: string; readonly soft: boolean }
-      | undefined;
-    const whitespace = /\s+/gu;
-    for (const match of remaining.matchAll(whitespace)) {
-      const start = match.index;
-      const end = start + match[0].length;
-      if (start === 0 || end >= remaining.length) continue;
+    while (
+      remaining.length >
+      (first ? firstWidth : artifactPrintWidth - continuationColumn)
+    ) {
+      const available = first
+        ? firstWidth
+        : artifactPrintWidth - continuationColumn;
+      const linePrefix = first ? prefix : " ".repeat(continuationColumn);
+      let selectedBoundary:
+        | { readonly end: number; readonly chunk: string }
+        | undefined;
+      const whitespace = /\s+/gu;
+      for (const match of remaining.matchAll(whitespace)) {
+        const start = match.index;
+        const end = start + match[0].length;
+        if (start === 0 || end >= remaining.length) continue;
 
-      const soft = match[0] !== " ";
-      const chunk = remaining.slice(0, soft ? end : start);
-      const encodedWidth =
-        escapeTerminalBackslashes(chunk).length + (soft ? 1 : 0);
-      if (encodedWidth <= available) selectedBoundary = { end, chunk, soft };
-    }
+        const chunk = remaining.slice(0, end);
+        if (chunk.length <= available) selectedBoundary = { end, chunk };
+      }
 
-    if (selectedBoundary) {
-      output.push(
-        `${first ? prefix : continuationPrefix}${escapeTerminalBackslashes(selectedBoundary.chunk)}${selectedBoundary.soft ? "\\" : ""}`,
-      );
-      remaining = remaining.slice(selectedBoundary.end);
+      if (selectedBoundary) {
+        output.push(`${linePrefix}${selectedBoundary.chunk}`);
+        remaining = remaining.slice(selectedBoundary.end);
+        first = false;
+        continue;
+      }
+
+      let separatorSplit: number | undefined;
+      let separatorOffset = 0;
+      for (const codePoint of remaining) {
+        if (separatorOffset + codePoint.length > available) break;
+        separatorOffset += codePoint.length;
+      }
+      for (const match of remaining.matchAll(whitespace)) {
+        const start = match.index;
+        const end = start + match[0].length;
+        if (start > 0 && start < separatorOffset && separatorOffset < end) {
+          separatorSplit = separatorOffset;
+          break;
+        }
+      }
+      if (separatorSplit !== undefined) {
+        output.push(`${linePrefix}${remaining.slice(0, separatorSplit)}`);
+        remaining = remaining.slice(separatorSplit);
+        first = false;
+        continue;
+      }
+
+      const characters = Array.from(remaining);
+      let bestCut = 0;
+      const maxCut = Math.min(characters.length - 1, available);
+      for (let cut = 1; cut <= maxCut; cut += 1) {
+        if (/\s/u.test(characters[cut]!)) continue;
+        const chunk = characters.slice(0, cut).join("");
+        if (chunk.length <= available) bestCut = cut;
+      }
+      if (bestCut === 0) {
+        let cut = 0;
+        let width = 0;
+        while (
+          cut < characters.length - 1 &&
+          width + characters[cut]!.length <= available
+        ) {
+          width += characters[cut]!.length;
+          cut += 1;
+        }
+        if (cut === 0) {
+          output.push(`${linePrefix}${remaining}`);
+          remaining = "";
+          first = false;
+          break;
+        }
+        output.push(`${linePrefix}${characters.slice(0, cut).join("")}`);
+        remaining = characters.slice(cut).join("");
+        first = false;
+        continuationColumn = /^\s+$/u.test(characters.slice(0, cut).join(""))
+          ? continuation
+          : continuation + 1;
+        continue;
+      }
+
+      const chunk = characters.slice(0, bestCut).join("");
+      output.push(`${linePrefix}${chunk}`);
+      remaining = characters.slice(bestCut).join("");
       first = false;
-      continue;
+      continuationColumn = continuation + 1;
     }
 
-    const characters = Array.from(remaining);
-    let bestCut = 0;
-    const maxCut = Math.min(characters.length - 1, available);
-    for (let cut = 1; cut <= maxCut; cut += 1) {
-      if (/\s/u.test(characters[cut]!)) continue;
-      const chunk = characters.slice(0, cut).join("");
-      if (escapeTerminalBackslashes(chunk).length + 1 <= available)
-        bestCut = cut;
-    }
-    if (bestCut === 0)
-      return [`${first ? prefix : continuationPrefix}${remaining}`];
-
-    const chunk = characters.slice(0, bestCut).join("");
     output.push(
-      `${first ? prefix : continuationPrefix}${escapeTerminalBackslashes(chunk)}\\`,
+      `${first ? prefix : " ".repeat(continuationColumn)}${remaining}`,
     );
-    remaining = characters.slice(bestCut).join("");
-    first = false;
   }
-
-  output.push(`${first ? prefix : continuationPrefix}${remaining}`);
   return output;
 }
 
@@ -1265,123 +1523,138 @@ function wrapArrayItem(
   indentation: number,
   suffix: string,
 ): string[] {
-  const prefix = " ".repeat(indentation);
-  const available = artifactPrintWidth - indentation;
   const output: string[] = [];
   let remaining = Array.from(item);
+  let continuationIndentation = indentation;
 
   while (
-    escapeTerminalBackslashes(remaining.join("")).length + suffix.length >
-    available
+    remaining.join("").length + suffix.length >
+    artifactPrintWidth - continuationIndentation
   ) {
+    const prefix = " ".repeat(continuationIndentation);
+    const available = artifactPrintWidth - continuationIndentation;
     let bestCut = 0;
     const maxCut = Math.min(remaining.length - 1, available);
     for (let cut = 1; cut <= maxCut; cut += 1) {
       const chunk = remaining.slice(0, cut).join("");
-      if (escapeTerminalBackslashes(chunk).length + 1 <= available)
-        bestCut = cut;
+      if (chunk.length <= available) bestCut = cut;
     }
     if (bestCut === 0) return [`${prefix}${item}${suffix}`];
     const chunk = remaining.slice(0, bestCut).join("");
-    output.push(`${prefix}${escapeTerminalBackslashes(chunk)}\\`);
+    output.push(`${prefix}${chunk}`);
     remaining = remaining.slice(bestCut);
+    continuationIndentation = indentation + 1;
   }
 
   output.push(
-    `${prefix}${escapeTerminalBackslashes(remaining.join(""))}${suffix}`,
+    `${" ".repeat(continuationIndentation)}${remaining.join("")}${suffix}`,
   );
   return output;
 }
 
-function wrapSoftMarkedInlineLine(line: string): string[] {
-  const heading = /^(\s*[ODCQ]\d+\s{2})(.*)$/.exec(line);
+function wrapSoftMarkedInlineLine(
+  line: string,
+  continuationIndentation?: number,
+): string[] {
+  const heading = /^(\s*[ODCQ]\d+\s{2})([\s\S]*)$/.exec(line);
   if (!heading) return wrapArtifactLine(line, true);
 
   const prefix = heading[1]!;
   const value = heading[2]!;
-  const available = artifactPrintWidth - prefix.length;
-  const encodedLength = (chunk: string, softWrap: boolean) =>
-    escapeTerminalBackslashes(chunk).length + (softWrap ? 1 : 0);
+  const baseContinuationColumn = continuationIndentation ?? prefix.length;
   const output: string[] = [];
-  let remaining = Array.from(value);
-  let first = true;
+  for (const [paragraphIndex, paragraph] of value.split("\n").entries()) {
+    let first = paragraphIndex === 0;
+    let remaining = Array.from(paragraph);
+    let lineIndentation = first ? prefix.length : baseContinuationColumn;
+    let linePrefix = first ? prefix : " ".repeat(lineIndentation);
+    while (remaining.join("").length > artifactPrintWidth - lineIndentation) {
+      const available = artifactPrintWidth - lineIndentation;
+      let selectedEnd = 0;
+      let prefixWidth = 0;
+      for (let index = 0; index < remaining.length; index += 1) {
+        prefixWidth += remaining[index]!.length;
+        if (!/\s/u.test(remaining[index]!)) continue;
+        const end = index + 1;
+        if (end < remaining.length && prefixWidth <= available)
+          selectedEnd = end;
+      }
 
-  while (encodedLength(remaining.join(""), false) > available) {
-    let bestCut = 0;
-    let wordCut = 0;
-    const maxCut = Math.min(remaining.length - 1, available);
-    for (let cut = 1; cut <= maxCut; cut += 1) {
+      let cut = selectedEnd;
+      const tokenSplit = cut === 0;
+      if (cut === 0) {
+        let width = 0;
+        while (
+          cut < remaining.length - 1 &&
+          width + remaining[cut]!.length <= available
+        ) {
+          width += remaining[cut]!.length;
+          cut += 1;
+        }
+      }
+      if (cut === 0) break;
       const chunk = remaining.slice(0, cut).join("");
-      if (encodedLength(chunk, true) > available) continue;
-      bestCut = cut;
-      if (/\s/u.test(remaining[cut - 1]!)) wordCut = cut;
+      output.push(`${linePrefix}${chunk}`);
+      remaining = remaining.slice(cut);
+      first = false;
+      const finalCodePoint = Array.from(chunk).at(-1);
+      const nextCodePoint = remaining[0];
+      const physicalWidth = lineIndentation + chunk.length;
+      if (
+        tokenSplit &&
+        (physicalWidth === artifactPrintWidth ||
+          (physicalWidth === artifactPrintWidth - 1 &&
+            finalCodePoint?.length === 2 &&
+            nextCodePoint?.length === 2))
+      ) {
+        lineIndentation = baseContinuationColumn + 1;
+      } else {
+        lineIndentation = baseContinuationColumn;
+      }
+      linePrefix = " ".repeat(lineIndentation);
     }
-    const cut = wordCut || bestCut;
-    if (cut === 0) return [line];
-
-    const chunk = remaining.slice(0, cut).join("");
-    output.push(
-      `${first ? prefix : " ".repeat(prefix.length)}${escapeTerminalBackslashes(chunk)}\\`,
-    );
-    remaining = remaining.slice(cut);
-    first = false;
+    output.push(`${linePrefix}${remaining.join("")}`);
   }
-
-  output.push(
-    `${first ? prefix : " ".repeat(prefix.length)}${escapeTerminalBackslashes(remaining.join(""))}`,
-  );
   return output;
 }
 
 function wrapSoftMarkedTokenLine(line: string): string[] {
   const prefix = /^\s*/.exec(line)![0];
-  const available = artifactPrintWidth - prefix.length;
   let remaining = Array.from(line.slice(prefix.length));
   const output: string[] = [];
+  let continuationIndentation = prefix.length;
 
-  while (escapeTerminalBackslashes(remaining.join("")).length > available) {
-    let bestCut = 0;
+  while (
+    remaining.join("").length >
+    artifactPrintWidth - continuationIndentation
+  ) {
+    const available = artifactPrintWidth - continuationIndentation;
     const maxCut = Math.min(remaining.length - 1, available);
-    for (let cut = 1; cut <= maxCut; cut += 1) {
-      const chunk = remaining.slice(0, cut).join("");
-      if (escapeTerminalBackslashes(chunk).length + 1 <= available)
-        bestCut = cut;
-    }
-    if (bestCut === 0) return [line];
-
-    const chunk = remaining.slice(0, bestCut).join("");
-    output.push(`${prefix}${escapeTerminalBackslashes(chunk)}\\`);
-    remaining = remaining.slice(bestCut);
+    if (maxCut === 0) return [line];
+    const chunk = remaining.slice(0, maxCut).join("");
+    output.push(`${" ".repeat(continuationIndentation)}${chunk}`);
+    remaining = remaining.slice(maxCut);
+    continuationIndentation = prefix.length + 1;
   }
 
-  output.push(`${prefix}${escapeTerminalBackslashes(remaining.join(""))}`);
+  output.push(`${" ".repeat(continuationIndentation)}${remaining.join("")}`);
   return output;
 }
 
-function escapeTerminalBackslashes(text: string): string {
-  const trailingBackslashes = /(\\+)$/.exec(text)?.[1]?.length ?? 0;
-  if (trailingBackslashes === 0) return text;
-  return `${text.slice(0, -trailingBackslashes)}${"\\".repeat(
-    trailingBackslashes * 2,
-  )}`;
-}
-
 function wrapBlockTextLine(line: string, indentation: number): string[] {
-  const prefix = " ".repeat(indentation);
   const content = line.slice(indentation);
-  const available = artifactPrintWidth - indentation;
   const output: string[] = [];
   let remaining = Array.from(content);
-  const encodedLength = (value: string, softWrap: boolean) =>
-    indentation + escapeTerminalBackslashes(value).length + (softWrap ? 1 : 0);
+  let lineIndentation = indentation;
 
-  while (encodedLength(remaining.join(""), false) > artifactPrintWidth) {
+  while (lineIndentation + remaining.join("").length > artifactPrintWidth) {
+    const available = artifactPrintWidth - lineIndentation;
     let bestCut = 0;
     let wordCut = 0;
     const maxCut = Math.min(remaining.length - 1, available);
     for (let cut = 1; cut <= maxCut; cut += 1) {
       const chunk = remaining.slice(0, cut).join("");
-      if (encodedLength(chunk, true) > artifactPrintWidth) continue;
+      if (lineIndentation + chunk.length > artifactPrintWidth) continue;
       bestCut = cut;
       if (/\s/u.test(remaining[cut - 1]!)) wordCut = cut;
     }
@@ -1392,11 +1665,12 @@ function wrapBlockTextLine(line: string, indentation: number): string[] {
       return [line];
     }
     const chunk = remaining.slice(0, cut).join("");
-    output.push(`${prefix}${escapeTerminalBackslashes(chunk)}\\`);
+    output.push(`${" ".repeat(lineIndentation)}${chunk}`);
     remaining = remaining.slice(cut);
+    if (!wordCut) lineIndentation = indentation + 1;
   }
 
-  output.push(`${prefix}${escapeTerminalBackslashes(remaining.join(""))}`);
+  output.push(`${" ".repeat(lineIndentation)}${remaining.join("")}`);
   return output;
 }
 
@@ -1539,7 +1813,7 @@ function internalEpicTask(
       const folded = foldInlineContinuations(
         lines,
         consumedNext,
-        13,
+        sourceValueIndentation(line, field.name),
         fieldValue,
         true,
       );
@@ -1550,7 +1824,7 @@ function internalEpicTask(
       const folded = foldInlineContinuations(
         lines,
         consumedNext,
-        13,
+        sourceValueIndentation(line, field.name),
         fieldValue,
       );
       fieldValue = folded.value;
@@ -1788,27 +2062,23 @@ function parseTaskRecord(
   const headingContinuationIndentation = heading.indentation.length;
   const isHeadingContinuation = (candidateIndex: number) => {
     const candidate = lines[candidateIndex];
+    const previous = lines[candidateIndex - 1];
     return (
       candidate !== undefined &&
       !isBlank(candidate) &&
-      candidate.indentation.length === headingContinuationIndentation
+      previous !== undefined &&
+      isTokenSplitContinuation(
+        previous,
+        candidate,
+        headingContinuationIndentation + 1,
+      )
     );
   };
-  const decodedHeading = decodeInlineSoftWrap(
-    heading.content.trim(),
-    isHeadingContinuation(start + 1),
-  );
-  let id = decodedHeading.text;
-  let headingSoftWrap = decodedHeading.softWrap;
+  let id = heading.content.trim();
   let fieldStart = start + 1;
-  while (headingSoftWrap && isHeadingContinuation(fieldStart)) {
+  while (isHeadingContinuation(fieldStart)) {
     const continuation = lines[fieldStart]!;
-    const decoded = decodeInlineSoftWrap(
-      continuation.content,
-      isHeadingContinuation(fieldStart + 1),
-    );
-    id += decoded.text;
-    headingSoftWrap = decoded.softWrap;
+    id += continuation.content.trim();
     suppressedLines.add(continuation.number);
     fieldStart += 1;
   }
@@ -1851,44 +2121,6 @@ function parseTaskRecord(
     "derives_from",
     "satisfies",
   ]);
-  const taskFieldCandidates: Array<{
-    readonly indentation: number;
-    readonly name: string;
-  }> = [];
-  for (
-    let candidateIndex = fieldStart;
-    candidateIndex < lines.length;
-    candidateIndex += 1
-  ) {
-    const candidate = lines[candidateIndex]!;
-    if (
-      !isBlank(candidate) &&
-      candidate.indentation.length <= heading.indentation.length
-    )
-      break;
-    const candidateField = scalarField(candidate);
-    if (
-      candidateField &&
-      (scalarNames.has(candidateField.name) ||
-        candidateField.name === "label" ||
-        candidateField.name === "comment")
-    )
-      taskFieldCandidates.push({
-        indentation: candidate.indentation.length,
-        name: candidateField.name === "label" ? "labels" : candidateField.name,
-      });
-  }
-  const sourceFieldIndentation = Math.min(
-    ...taskFieldCandidates.map(({ indentation }) => indentation),
-  );
-  const sourceTaskFieldWidth = Math.max(
-    0,
-    ...taskFieldCandidates
-      .filter(({ indentation }) => indentation === sourceFieldIndentation)
-      .map(({ name }) => name.length),
-  );
-  const taskValueIndentation =
-    sourceFieldIndentation + sourceTaskFieldWidth + 1;
   while (index < lines.length) {
     const line = lines[index]!;
     if (isBlank(line)) {
@@ -1950,7 +2182,7 @@ function parseTaskRecord(
       const folded = foldInlineContinuations(
         lines,
         consumedNext,
-        taskValueIndentation,
+        sourceValueIndentation(line, field.name),
         fieldValue,
         true,
       );
@@ -1966,7 +2198,7 @@ function parseTaskRecord(
       const folded = foldInlineContinuations(
         lines,
         consumedNext,
-        taskValueIndentation,
+        sourceValueIndentation(line, field.name),
         fieldValue,
       );
       fieldValue = folded.value;
@@ -2431,7 +2663,25 @@ function internalPhaseTasks(
     }
     if (field.name === "title") {
       titleCount += 1;
-      title = field.value;
+      let titleValue = field.value;
+      let consumedNext = index + 1;
+      if (titleValue) {
+        let valueColumn = line.indentation.length + field.name.length;
+        while (
+          /\s/.test(line.content[valueColumn - line.indentation.length] ?? "")
+        )
+          valueColumn += 1;
+        const folded = foldInlineContinuations(
+          lines,
+          consumedNext,
+          valueColumn,
+          titleValue,
+        );
+        titleValue = folded.value;
+        while (consumedNext < folded.next)
+          suppressedLines.add(lines[consumedNext++]!.number);
+      }
+      title = titleValue;
       sourceFields.push({
         owner: "phase",
         ownerId: phaseId,
@@ -2444,9 +2694,9 @@ function internalPhaseTasks(
       });
       formatRoles.set(line.number, {
         indentation: 0,
-        content: `title ${field.value}`.trimEnd(),
+        content: `title ${titleValue}`.trimEnd(),
       });
-      if (!field.value)
+      if (!titleValue)
         diagnostic(
           diagnostics,
           filePath,
@@ -2454,7 +2704,7 @@ function internalPhaseTasks(
           line.number,
           "Phase title must not be empty.",
         );
-      index += 1;
+      index = consumedNext;
       continue;
     }
     tasksCount += 1;
@@ -2517,14 +2767,7 @@ function internalPhaseTasks(
         continue;
       }
       const taskId = line.content.trim();
-      const markedTaskIdContinuation =
-        taskId.endsWith("\\") &&
-        lines[index + 1]?.indentation.length === line.indentation.length;
-      if (
-        !taskIdPattern.test(
-          markedTaskIdContinuation ? taskId.slice(0, -1) : taskId,
-        )
-      ) {
+      if (!taskIdPattern.test(taskId)) {
         diagnostic(
           diagnostics,
           filePath,
@@ -2630,7 +2873,8 @@ function formatArtifactLine(
   return wrapArtifactLine(
     rendered,
     role.wrapAsValue ?? true,
-    role.wrapAsValue === false ? role.indentation : undefined,
+    role.continuationIndentation ??
+      (role.wrapAsValue === false ? role.indentation : undefined),
     role.softWrapInline ?? false,
   );
 }

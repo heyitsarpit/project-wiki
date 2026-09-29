@@ -59,9 +59,7 @@ interface Field {
 }
 
 function parseField(content: string): Field | undefined {
-  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(
-    content.trimEnd(),
-  );
+  const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(content);
   return match ? { key: match[1]!, value: match[2] ?? "" } : undefined;
 }
 
@@ -72,10 +70,23 @@ function matching(
   return nodes.filter((node) => pattern.test(node.content.trim()));
 }
 
+function legacyWrapValue(value: string): string {
+  const trailing = /(\\+)([\t ]*)$/.exec(value);
+  if (!trailing) return value;
+  const slashes = trailing[1]!;
+  const suffix = trailing[2]!;
+  const prefix = value.slice(0, -trailing[0].length);
+  if (slashes.length % 2 === 0)
+    return `${prefix}${"\\".repeat(slashes.length / 2)}${suffix}`;
+  return `${prefix}${"\\".repeat((slashes.length - 1) / 2)}`;
+}
+
 function titledId(content: string, pattern: RegExp): string {
-  const match = pattern.exec(content.trim());
+  const match = pattern.exec(content.trimStart());
   if (!match) return content.trimEnd();
-  return match[2] ? `${match[1]}  ${match[2].trim()}` : match[1]!;
+  return match[2]
+    ? `${match[1]}  ${match[2].trimStart().trimEnd()}`
+    : match[1]!;
 }
 
 function expandSharedPrefixGroups(value: string): string {
@@ -162,7 +173,7 @@ function wrapReferenceArray(
   const continuation = " ".repeat(valueColumn);
   const wrapItem = (item: string, comma: boolean): string[] => {
     const finalCapacity = maximumSpecLineLength - valueColumn - Number(comma);
-    const chunkCapacity = maximumSpecLineLength - valueColumn - 1;
+    const chunkCapacity = maximumSpecLineLength - valueColumn;
     if (finalCapacity <= 0 || chunkCapacity <= 0)
       throw new Error(
         "Cannot wrap a Spec array item within the 100-column limit.",
@@ -171,7 +182,7 @@ function wrapReferenceArray(
     const lines: string[] = [];
     let remaining = item;
     while (remaining.length > finalCapacity) {
-      lines.push(`${continuation}${remaining.slice(0, chunkCapacity)}\\`);
+      lines.push(`${continuation}${remaining.slice(0, chunkCapacity)}`);
       remaining = remaining.slice(chunkCapacity);
     }
     lines.push(`${continuation}${remaining}${comma ? "," : ""}`);
@@ -184,119 +195,75 @@ function wrapReferenceArray(
   ];
 }
 
-function escapeTrailingSlashes(value: string): string {
-  const slashes = /(\\+)$/.exec(value)?.[1];
-  if (!slashes) return value;
-  return `${value.slice(0, -slashes.length)}${"\\".repeat(slashes.length * 2)}`;
-}
-
-function markSoftWrap(value: string, preserveTrailingSlash = false): string {
-  const content = preserveTrailingSlash ? escapeTrailingSlashes(value) : value;
-  return `${content}\\`;
-}
-
 function wrapWords(
   value: string,
   firstPrefix: string,
   continuationPrefix: string,
-  preserveFinalWrapMarker = false,
 ): string[] {
-  const trimmed = value.trim();
-  const words = Array.from(trimmed.matchAll(/\S+/g));
-  if (!words.length) return [`${firstPrefix}${value}`];
-
   const result: string[] = [];
-  let current = firstPrefix;
-  let hasWord = false;
-  let previousEnd = 0;
-  for (const [index, match] of words.entries()) {
-    const word = match[0];
-    const separator =
-      index === 0 ? "" : trimmed.slice(previousEnd, match.index);
-    const next = `${current}${separator}${word}`;
-    if (next.length <= maximumSpecLineLength - 2) {
-      current = next;
-      hasWord = true;
-      previousEnd = match.index + word.length;
+  let remaining = Array.from(value);
+  let prefix = firstPrefix;
+  const tokenContinuationPrefix = `${continuationPrefix} `;
+  const length = (characters: readonly string[]) =>
+    characters.reduce((total, character) => total + character.length, 0);
+
+  while (prefix.length + length(remaining) > maximumSpecLineLength) {
+    const capacity = maximumSpecLineLength - prefix.length;
+    if (capacity <= 0)
+      throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+
+    let fittingCharacters = 0;
+    let fittingLength = 0;
+    for (const character of remaining) {
+      if (fittingLength + character.length > capacity) break;
+      fittingCharacters += 1;
+      fittingLength += character.length;
+    }
+    if (!fittingCharacters)
+      throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+
+    let lastWhitespace = -1;
+    for (let index = 0; index < fittingCharacters; index += 1)
+      if (/\s/u.test(remaining[index]!)) lastWhitespace = index;
+    let whitespaceRunEnd = lastWhitespace + 1;
+    while (
+      whitespaceRunEnd < remaining.length &&
+      /\s/u.test(remaining[whitespaceRunEnd]!)
+    )
+      whitespaceRunEnd += 1;
+    if (lastWhitespace >= 0 && whitespaceRunEnd > fittingCharacters) {
+      result.push(`${prefix}${remaining.slice(0, fittingCharacters).join("")}`);
+      let overflowSpaces = whitespaceRunEnd - fittingCharacters;
+      const whitespaceRowCapacity =
+        maximumSpecLineLength - continuationPrefix.length;
+      if (whitespaceRowCapacity <= 0)
+        throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+      while (overflowSpaces > whitespaceRowCapacity) {
+        result.push(
+          `${continuationPrefix}${" ".repeat(whitespaceRowCapacity)}`,
+        );
+        overflowSpaces -= whitespaceRowCapacity;
+      }
+      if (overflowSpaces > 0)
+        result.push(`${continuationPrefix}${" ".repeat(overflowSpaces)}`);
+      remaining = remaining.slice(whitespaceRunEnd);
+      prefix = continuationPrefix;
       continue;
     }
-    if (hasWord) {
-      const wrapped = `${current}${separator}`;
-      if (wrapped.length + 1 > maximumSpecLineLength)
-        throw new Error("Cannot wrap a Spec line within the 100-column limit.");
-      result.push(markSoftWrap(wrapped));
-      current = continuationPrefix;
-      hasWord = false;
-    }
-
-    const availableWithMarker = maximumSpecLineLength - current.length - 1;
-    if (availableWithMarker <= 0)
-      throw new Error("Cannot wrap a Spec line within the 100-column limit.");
-    if (word.length > availableWithMarker) {
-      let remaining = word;
-      const escapedRemainderLength = (chunk: string) => {
-        const trailingSlashes = /(\\+)$/.exec(chunk)?.[1];
-        const escapedWidth =
-          index === words.length - 1 &&
-          !preserveFinalWrapMarker &&
-          trailingSlashes !== undefined &&
-          trailingSlashes.length % 2 === 1
-            ? trailingSlashes.length
-            : 0;
-        return chunk.length + escapedWidth;
-      };
-      while (
-        escapedRemainderLength(remaining) >
-        maximumSpecLineLength - current.length
-      ) {
-        let capacity = maximumSpecLineLength - current.length - 1;
-        if (capacity <= 0)
-          throw new Error(
-            "Cannot wrap a Spec line within the 100-column limit.",
-          );
-        let chunk = remaining.slice(0, capacity);
-        if (chunk.length && /[\uD800-\uDBFF]$/.test(chunk))
-          chunk = chunk.slice(0, -1);
-        while (chunk.length > 0) {
-          const trailingSlashes = /(\\+)$/.exec(chunk)?.[1]?.length ?? 0;
-          if (
-            current.length + chunk.length + trailingSlashes + 1 <=
-            maximumSpecLineLength
-          )
-            break;
-          chunk = chunk.slice(0, -1);
-          if (/[\uD800-\uDBFF]$/.test(chunk)) chunk = chunk.slice(0, -1);
-        }
-        if (!chunk)
-          throw new Error(
-            "Cannot wrap a Spec line within the 100-column limit.",
-          );
-        result.push(markSoftWrap(`${current}${chunk}`, true));
-        remaining = remaining.slice(chunk.length);
-        current = continuationPrefix;
-      }
-      current += remaining;
-      hasWord = true;
-    } else {
-      current += word;
-      hasWord = true;
-    }
-    previousEnd = match.index + word.length;
+    const splitAt = lastWhitespace < 0 ? fittingCharacters : whitespaceRunEnd;
+    if (lastWhitespace < 0) {
+      const boundarySeparator = /\s/u.test(remaining[splitAt] ?? "");
+      const chunkLength = boundarySeparator ? splitAt - 1 : splitAt;
+      const chunk = remaining.slice(0, chunkLength);
+      const padding = capacity - length(chunk);
+      result.push(`${prefix}${chunk.join("")}${" ".repeat(padding)}`);
+      prefix = tokenContinuationPrefix;
+      remaining = remaining.slice(chunkLength);
+    } else result.push(`${prefix}${remaining.slice(0, splitAt).join("")}`);
+    if (lastWhitespace >= 0) remaining = remaining.slice(splitAt);
+    if (lastWhitespace >= 0) prefix = continuationPrefix;
   }
-  if (current.length) {
-    const trailingSlashes = /(\\+)$/.exec(current)?.[1];
-    const finalLine =
-      !preserveFinalWrapMarker &&
-      trailingSlashes !== undefined &&
-      trailingSlashes.length % 2 === 1
-        ? escapeTrailingSlashes(current)
-        : current;
-    if (finalLine.length > maximumSpecLineLength)
-      throw new Error(
-        "Cannot escape a Spec prose line within the 100-column limit.",
-      );
-    result.push(finalLine);
-  }
+  result.push(`${prefix}${remaining.join("")}`);
   return result;
 }
 
@@ -305,7 +272,6 @@ function wrapLongLine(
   valueColumn?: number,
   continuationColumn?: number,
   indentationWidth = 4,
-  preserveFinalWrapMarker = false,
 ): string[] {
   if (line.length <= maximumSpecLineLength) return [line];
 
@@ -316,7 +282,6 @@ function wrapLongLine(
       line.slice(valueColumn),
       line.slice(0, valueColumn),
       " ".repeat(valueColumn),
-      preserveFinalWrapMarker,
     );
   }
 
@@ -330,14 +295,12 @@ function wrapLongLine(
       body,
       line.slice(0, indentation),
       " ".repeat(continuationColumn),
-      preserveFinalWrapMarker,
     );
   if (/^[A-Za-z_$][A-Za-z0-9_$]*\s*\(/.test(body))
     return wrapWords(
       body,
       line.slice(0, indentation),
       " ".repeat(indentation + indentationWidth),
-      preserveFinalWrapMarker,
     );
 
   const recordHeader =
@@ -356,7 +319,6 @@ function wrapLongLine(
     " ".repeat(
       recordHeader ? firstPrefix.length : indentation + indentationWidth,
     ),
-    preserveFinalWrapMarker,
   );
 }
 
@@ -369,8 +331,14 @@ function canonicalize(
   const content = new Map<number, string>();
   const valueColumn = new Map<number, number>();
   const continuationColumn = new Map<number, number>();
+  const sourceContinuationColumn = new Map<number, number>();
   const separators = new Set<number>();
   const compactBefore = new Set<number>();
+  const legacyWrapLines = new Set<number>();
+  const markerlessSeparatorLines = new Set<number>();
+  const consumedSoftWrapBlankRows = new Set<number>();
+  const consumedTitleLines = new Set<number>();
+  const foldedTitleLines = new Set<number>();
 
   const setLine = (
     node: SpecLineNode,
@@ -380,16 +348,106 @@ function canonicalize(
     indentation.set(node.line, spaces);
     content.set(node.line, text);
   };
+  const hasTokenSplitSuccessor = (
+    node: SpecLineNode,
+    continuationColumn: number,
+  ) => {
+    const next = node.children.find((child) => child.line === node.line + 1);
+    return (
+      next?.indentation === continuationColumn + 1 &&
+      node.indentation + node.content.length === maximumSpecLineLength
+    );
+  };
   const generic = (node: SpecLineNode, spaces: number) => {
-    setLine(node, spaces);
-    for (const child of node.children)
-      generic(child, spaces + indentationWidth);
+    const preserveTokenPadding =
+      hasTokenSplitSuccessor(node, node.indentation) &&
+      spaces + node.content.length === maximumSpecLineLength;
+    setLine(node, spaces, preserveTokenPadding ? node.content : undefined);
+    const next = node.children.find((child) => child.line === node.line + 1);
+    if (next) sourceContinuationColumn.set(node.line, next.indentation);
+    const childIndentation =
+      preserveTokenPadding && next ? spaces + 1 : spaces + indentationWidth;
+    for (const child of node.children) generic(child, childIndentation);
   };
   const separate = (nodes: readonly SpecLineNode[]) => {
     for (const node of nodes.slice(1)) separators.add(node.line);
   };
   const compact = (nodes: readonly SpecLineNode[]) => {
     for (const node of nodes.slice(1)) compactBefore.add(node.line);
+  };
+  const preserveTitleDescendants = (
+    parent: SpecLineNode,
+    consumed: ReadonlySet<number>,
+    titleColumn: number,
+  ) => {
+    for (const child of parent.children) {
+      if (!consumed.has(child.line)) continue;
+      for (const descendant of child.children)
+        generic(descendant, titleColumn + indentationWidth);
+    }
+  };
+  const preserveHardValueBoundaries = (
+    first: SpecLineNode,
+    value: string,
+    children: readonly SpecLineNode[],
+    sourceColumn: number,
+  ) => {
+    if (value.trimStart().startsWith("[")) return;
+
+    const consumed = new Set(
+      foldSoftWrapContinuations(value, children, sourceColumn, first.line, true)
+        .consumed,
+    );
+    const childByLine = new Map(children.map((child) => [child.line, child]));
+    const lastInitialLine = Math.max(first.line, ...consumed);
+    let previous = childByLine.get(lastInitialLine) ?? first;
+    let hasPreviousValue = value.trim().length > 0 || consumed.size > 0;
+
+    const isAmbiguousBoundary = (node: SpecLineNode) => {
+      const text = content.get(node.line) ?? node.content.trimEnd();
+      const spaces = indentation.get(node.line) ?? sourceColumn;
+      const next = layout.lines.find((line) => line.number === node.line + 1);
+      const continuation = sourceContinuationColumn.get(node.line);
+      const hasAlignedContinuation =
+        continuation !== undefined
+          ? next?.indentation.length === continuation
+          : next !== undefined && next.indentation.length > node.indentation;
+      const trailingSeparator =
+        hasAlignedContinuation && /[\t ]$/.test(node.content)
+          ? /[\t ]+$/.exec(node.content)?.[0]
+          : undefined;
+      const renderedText =
+        trailingSeparator && !text.endsWith(trailingSeparator)
+          ? `${text}${trailingSeparator}`
+          : text;
+      const renderedLine = `${" ".repeat(spaces)}${renderedText}`;
+      const wrapped = wrapLongLine(
+        renderedLine,
+        valueColumn.get(node.line),
+        continuationColumn.get(node.line),
+        indentationWidth,
+      );
+      const lastLine = wrapped.at(-1) ?? renderedLine;
+      return /[\t ]$/.test(lastLine);
+    };
+
+    for (const child of children) {
+      if (consumed.has(child.line)) continue;
+      if (hasPreviousValue && isAmbiguousBoundary(previous))
+        separators.add(child.line);
+
+      const folded = foldSoftWrapContinuations(
+        child.content,
+        children,
+        sourceColumn,
+        child.line,
+        true,
+      );
+      for (const line of folded.consumed) consumed.add(line);
+      const lastGroupLine = Math.max(child.line, ...folded.consumed);
+      previous = childByLine.get(lastGroupLine) ?? child;
+      hasPreviousValue = true;
+    }
   };
 
   const alignFields = (
@@ -408,17 +466,56 @@ function canonicalize(
     const width = Math.max(0, ...fields.map(({ field }) => field.key.length));
     const fieldIndent = parentIndent + indentationWidth;
     const valueIndent = fieldIndent + width + 2;
+    const sourceValueIndent =
+      (fields[0]?.node.indentation ?? fieldIndent) + width + 2;
     for (const { node, field } of fields) {
+      const folded = foldSoftWrapContinuations(
+        field.value,
+        node.children,
+        sourceValueIndent,
+        node.line,
+        true,
+      );
+      const preserveTokenPadding =
+        hasTokenSplitSuccessor(node, sourceValueIndent) &&
+        valueIndent + field.value.length === maximumSpecLineLength;
+      const preserveSeparatorCue =
+        folded.separatorCueLines?.has(node.line) ?? false;
+      const value =
+        preserveTokenPadding || preserveSeparatorCue
+          ? field.value
+          : field.value.trimEnd();
       setLine(
         node,
         fieldIndent,
-        `${field.key}${" ".repeat(width - field.key.length + 2)}${field.value}`.trimEnd(),
+        `${field.key}${" ".repeat(width - field.key.length + 2)}${value}`,
       );
       valueColumn.set(node.line, valueIndent);
+      sourceContinuationColumn.set(node.line, sourceValueIndent);
+      let previous = node;
       for (const continuation of node.children) {
-        generic(continuation, valueIndent);
-        valueColumn.set(continuation.line, valueIndent);
+        const tokenContinuation =
+          continuation.line === previous.line + 1 &&
+          continuation.indentation === sourceValueIndent + 1 &&
+          previous.indentation + previous.content.length ===
+            maximumSpecLineLength;
+        const continuationIndent = valueIndent + Number(tokenContinuation);
+        const continuationSourceIndent =
+          sourceValueIndent + Number(tokenContinuation);
+        generic(continuation, continuationIndent);
+        valueColumn.set(continuation.line, continuationIndent);
+        sourceContinuationColumn.set(
+          continuation.line,
+          continuationSourceIndent,
+        );
+        previous = continuation;
       }
+      preserveHardValueBoundaries(
+        node,
+        field.value,
+        node.children,
+        sourceValueIndent,
+      );
     }
     for (const node of parent.children) {
       if (excludedLines.has(node.line)) continue;
@@ -447,21 +544,52 @@ function canonicalize(
     ...metadata.map(({ field }) => field.key.length),
   );
   const metadataValueIndent = metadataWidth + 2;
+  const sourceMetadataValueIndent =
+    (metadata[0]?.node.indentation ?? 0) + metadataWidth + 2;
 
   for (const root of model.roots) {
     const field = parseField(root.content);
     if (/^spec\s+[A-Za-z][A-Za-z0-9_-]*$/.test(root.content.trim())) {
       setLine(root, 0);
     } else if (field && metadataNames.has(field.key)) {
+      const preserveTokenPadding =
+        hasTokenSplitSuccessor(root, sourceMetadataValueIndent) &&
+        metadataValueIndent + field.value.length === maximumSpecLineLength;
+      const value = preserveTokenPadding ? field.value : field.value.trimEnd();
       setLine(
         root,
         0,
-        `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${field.value}`.trimEnd(),
+        `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${value}`,
       );
-      for (const child of root.children) generic(child, metadataValueIndent);
+      let previous = root;
+      for (const child of root.children) {
+        const tokenContinuation =
+          child.line === previous.line + 1 &&
+          child.indentation === sourceMetadataValueIndent + 1 &&
+          previous.indentation + previous.content.length ===
+            maximumSpecLineLength;
+        const childIndent = metadataValueIndent + Number(tokenContinuation);
+        const childSourceIndent =
+          sourceMetadataValueIndent + Number(tokenContinuation);
+        generic(child, childIndent);
+        valueColumn.set(child.line, childIndent);
+        sourceContinuationColumn.set(child.line, childSourceIndent);
+        previous = child;
+      }
       valueColumn.set(root.line, metadataValueIndent);
-      for (const child of root.children)
-        valueColumn.set(child.line, metadataValueIndent);
+      sourceContinuationColumn.set(root.line, sourceMetadataValueIndent);
+      for (const child of root.children) {
+        if (!valueColumn.has(child.line)) {
+          valueColumn.set(child.line, metadataValueIndent);
+          sourceContinuationColumn.set(child.line, sourceMetadataValueIndent);
+        }
+      }
+      preserveHardValueBoundaries(
+        root,
+        field.value,
+        root.children,
+        sourceMetadataValueIndent,
+      );
     }
   }
 
@@ -490,8 +618,9 @@ function canonicalize(
           const id = /^R\d+/.exec(record.content.trim())![0];
           const titleColumn = indentationWidth + id.length + 2;
           const sourceTitleColumn = record.indentation + id.length + 2;
+          sourceContinuationColumn.set(record.line, sourceTitleColumn);
           const wrappedTitle = foldSoftWrapContinuations(
-            record.content.trim(),
+            record.content,
             record.children,
             sourceTitleColumn,
             record.line,
@@ -499,7 +628,7 @@ function canonicalize(
           setLine(
             record,
             indentationWidth,
-            titledId(record.content, /^(R\d+)(?:\s+(.*))?$/),
+            titledId(wrappedTitle.value, /^(R\d+)(?:\s+(.*))?$/),
           );
           alignFields(
             record,
@@ -508,9 +637,10 @@ function canonicalize(
             undefined,
             wrappedTitle.consumed,
           );
-          for (const child of record.children)
-            if (wrappedTitle.consumed.has(child.line))
-              generic(child, titleColumn);
+          if (wrappedTitle.consumed.size) foldedTitleLines.add(record.line);
+          for (const line of wrappedTitle.consumed)
+            consumedTitleLines.add(line);
+          preserveTitleDescendants(record, wrappedTitle.consumed, titleColumn);
         }
         break;
       }
@@ -527,8 +657,9 @@ function canonicalize(
           const id = /^(?:Q|FB|RK)\d+/.exec(record.content.trim())![0];
           const titleColumn = indentationWidth + id.length + 2;
           const sourceTitleColumn = record.indentation + id.length + 2;
+          sourceContinuationColumn.set(record.line, sourceTitleColumn);
           const wrappedTitle = foldSoftWrapContinuations(
-            record.content.trim(),
+            record.content,
             record.children,
             sourceTitleColumn,
             record.line,
@@ -536,7 +667,7 @@ function canonicalize(
           setLine(
             record,
             indentationWidth,
-            titledId(record.content, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/),
+            titledId(wrappedTitle.value, /^(Q\d+|FB\d+|RK\d+)(?:\s+(.*))?$/),
           );
           alignFields(
             record,
@@ -547,7 +678,10 @@ function canonicalize(
           );
           for (const child of record.children) {
             if (wrappedTitle.consumed.has(child.line)) {
-              generic(child, titleColumn);
+              consumedTitleLines.add(child.line);
+              foldedTitleLines.add(record.line);
+              for (const descendant of child.children)
+                generic(descendant, titleColumn + indentationWidth);
               continue;
             }
             const field = parseField(child.content);
@@ -617,13 +751,28 @@ function canonicalize(
             setLine(entry, indentationWidth);
             compact(entry.children);
             for (const invariant of entry.children) {
+              const id = /^I\d+/.exec(invariant.content.trim())![0];
+              const sourceTitleColumn = invariant.indentation + id.length + 2;
+              const titleColumn = indentationWidth * 2 + id.length + 2;
+              const wrappedTitle = foldSoftWrapContinuations(
+                invariant.content,
+                invariant.children,
+                sourceTitleColumn,
+                invariant.line,
+              );
               setLine(
                 invariant,
                 indentationWidth * 2,
-                titledId(invariant.content, /^(I\d+)(?:\s+(.*))?$/),
+                titledId(wrappedTitle.value, /^(I\d+)(?:\s+(.*))?$/),
               );
               for (const child of invariant.children)
-                generic(child, indentationWidth * 3);
+                if (wrappedTitle.consumed.has(child.line)) {
+                  consumedTitleLines.add(child.line);
+                  for (const descendant of child.children)
+                    generic(descendant, titleColumn + indentationWidth);
+                } else generic(child, indentationWidth * 3);
+              if (wrappedTitle.consumed.size)
+                foldedTitleLines.add(invariant.line);
             }
           }
         }
@@ -681,9 +830,14 @@ function canonicalize(
             const argumentValueColumn =
               indentationWidth * 2 + "argument".length + 2;
             valueColumn.set(argument.line, argumentValueColumn);
+            sourceContinuationColumn.set(
+              argument.line,
+              argument.indentation + "argument".length + 2,
+            );
             for (const child of argument.children) {
               generic(child, argumentValueColumn);
               valueColumn.set(child.line, argumentValueColumn);
+              sourceContinuationColumn.set(child.line, child.indentation);
             }
           }
         }
@@ -743,12 +897,20 @@ function canonicalize(
           setLine(
             entry,
             indentationWidth,
-            `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value}`.trimEnd(),
+            `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value.trimEnd()}`,
           );
           valueColumn.set(entry.line, valueIndent);
+          sourceContinuationColumn.set(
+            entry.line,
+            entry.indentation + width + 2,
+          );
           for (const continuation of entry.children) {
             generic(continuation, valueIndent);
             valueColumn.set(continuation.line, valueIndent);
+            sourceContinuationColumn.set(
+              continuation.line,
+              entry.indentation + width + 2,
+            );
           }
         }
         break;
@@ -757,7 +919,7 @@ function canonicalize(
         const renderRows = (rows: readonly SpecLineNode[], spaces: number) => {
           const onlySoftWraps = (node: SpecLineNode) => {
             const folded = foldSoftWrapContinuations(
-              node.content.trim(),
+              node.content,
               node.children,
               node.indentation +
                 (node.children[0]?.indentation === node.indentation + 2
@@ -808,8 +970,9 @@ function canonicalize(
           const id = /^A\d+/.exec(attack.content.trim())![0];
           const titleColumn = indentationWidth + id.length + 2;
           const sourceTitleColumn = attack.indentation + id.length + 2;
+          sourceContinuationColumn.set(attack.line, sourceTitleColumn);
           const wrappedTitle = foldSoftWrapContinuations(
-            attack.content.trim(),
+            attack.content,
             attack.children,
             sourceTitleColumn,
             attack.line,
@@ -817,7 +980,7 @@ function canonicalize(
           setLine(
             attack,
             indentationWidth,
-            titledId(attack.content, /^(A\d+)(?:\s+(.*))?$/),
+            titledId(wrappedTitle.value, /^(A\d+)(?:\s+(.*))?$/),
           );
           alignFields(
             attack,
@@ -826,9 +989,10 @@ function canonicalize(
             indentationWidth * 2,
             wrappedTitle.consumed,
           );
-          for (const child of attack.children)
-            if (wrappedTitle.consumed.has(child.line))
-              generic(child, titleColumn);
+          if (wrappedTitle.consumed.size) foldedTitleLines.add(attack.line);
+          for (const line of wrappedTitle.consumed)
+            consumedTitleLines.add(line);
+          preserveTitleDescendants(attack, wrappedTitle.consumed, titleColumn);
         }
         break;
       }
@@ -839,8 +1003,9 @@ function canonicalize(
           const id = /^T\d+/.exec(specTest.content.trim())![0];
           const titleColumn = indentationWidth + id.length + 2;
           const sourceTitleColumn = specTest.indentation + id.length + 2;
+          sourceContinuationColumn.set(specTest.line, sourceTitleColumn);
           const wrappedTitle = foldSoftWrapContinuations(
-            specTest.content.trim(),
+            specTest.content,
             specTest.children,
             sourceTitleColumn,
             specTest.line,
@@ -848,20 +1013,94 @@ function canonicalize(
           setLine(
             specTest,
             indentationWidth,
-            titledId(specTest.content, /^(T\d+)(?:\s+(.*))?$/),
+            titledId(wrappedTitle.value, /^(T\d+)(?:\s+(.*))?$/),
           );
-          for (const child of specTest.children)
-            generic(
-              child,
-              wrappedTitle.consumed.has(child.line)
-                ? titleColumn
-                : indentationWidth * 2,
-            );
+          for (const child of specTest.children) {
+            if (wrappedTitle.consumed.has(child.line)) {
+              consumedTitleLines.add(child.line);
+              foldedTitleLines.add(specTest.line);
+              for (const descendant of child.children)
+                generic(descendant, titleColumn + indentationWidth);
+            } else generic(child, indentationWidth * 3);
+          }
         }
         break;
       }
     }
   }
+
+  const sourceLineByNumber = new Map(
+    layout.lines.map((line) => [line.number, line]),
+  );
+  const findLegacyWraps = (nodes: readonly SpecLineNode[]) => {
+    for (const node of nodes) {
+      const column = sourceContinuationColumn.get(node.line);
+      const nextSourceLine = sourceLineByNumber.get(node.line + 1);
+      const hasTokenSplitSuccessor = (
+        current: SpecLineNode,
+        continuationColumn: number,
+      ) => {
+        const next = sourceLineByNumber.get(current.line + 1);
+        return (
+          (next?.indentation.length === continuationColumn + 1 ||
+            next?.indentation.length === current.indentation + 1) &&
+          current.indentation + current.content.length === maximumSpecLineLength
+        );
+      };
+      const tokenSplitSuccessor = hasTokenSplitSuccessor(
+        node,
+        column ?? node.indentation,
+      );
+      if (
+        legacyWrapValue(node.content) !== node.content &&
+        nextSourceLine &&
+        nextSourceLine.indentation.length > node.indentation &&
+        !tokenSplitSuccessor
+      )
+        legacyWrapLines.add(node.line);
+      if (column !== undefined) {
+        if (
+          legacyWrapValue(node.content) !== node.content &&
+          nextSourceLine?.indentation.length === column &&
+          !tokenSplitSuccessor
+        )
+          legacyWrapLines.add(node.line);
+        const folded = foldSoftWrapContinuations(
+          parseField(node.content)?.value ?? node.content,
+          node.children,
+          column,
+          node.line,
+        );
+        for (const line of folded.consumed) {
+          if (!sourceLineByNumber.get(line)?.content.trim())
+            consumedSoftWrapBlankRows.add(line);
+        }
+        for (const line of folded.separatorCueLines ?? [])
+          markerlessSeparatorLines.add(line);
+        if (
+          legacyWrapValue(node.content) !== node.content &&
+          folded.consumed.size > 0 &&
+          !tokenSplitSuccessor
+        )
+          legacyWrapLines.add(node.line);
+        for (const child of node.children) {
+          if (!folded.consumed.has(child.line)) continue;
+          const next = sourceLineByNumber.get(child.line + 1);
+          const childColumn =
+            sourceContinuationColumn.get(child.line) ?? column;
+          if (
+            legacyWrapValue(child.content) !== child.content &&
+            next?.indentation.length === column &&
+            folded.consumed.has(child.line + 1) &&
+            !hasTokenSplitSuccessor(child, childColumn ?? child.indentation)
+          )
+            legacyWrapLines.add(child.line);
+        }
+      }
+      findLegacyWraps(node.children);
+    }
+  };
+  findLegacyWraps(model.roots);
 
   const rendered: string[] = [];
   const renderedLineNumbers: number[] = [];
@@ -869,12 +1108,41 @@ function canonicalize(
   const lineOffset = (layout.lines[0]?.number ?? 1) - 1;
   for (let index = 0; index < sourceLines.length; index += 1) {
     const lineNumber = index + 1 + lineOffset;
-    const original = canonicalLocalReferences(
-      sourceLines[index]!.trimEnd(),
-      model,
-      lineNumber,
-    );
+    if (consumedTitleLines.has(lineNumber)) continue;
+    const sourceLine = sourceLineByNumber.get(lineNumber);
+    const nextSourceLine = sourceLineByNumber.get(lineNumber + 1);
+    const separatorSource =
+      legacyWrapLines.has(lineNumber) && sourceLine
+        ? legacyWrapValue(sourceLine.content)
+        : sourceLine?.content;
+    const continuationColumn = sourceContinuationColumn.get(lineNumber);
+    const hasAlignedContinuation =
+      markerlessSeparatorLines.has(lineNumber) ||
+      (continuationColumn !== undefined &&
+        nextSourceLine?.indentation.length === continuationColumn) ||
+      (continuationColumn === undefined &&
+        sourceLine !== undefined &&
+        (nextSourceLine?.indentation.length ?? 0) >
+          sourceLine.indentation.length);
+    const preserveSeparator =
+      hasAlignedContinuation && /[\\t ]$/.test(separatorSource ?? "");
+    const rawSourceText =
+      legacyWrapLines.has(lineNumber) && !foldedTitleLines.has(lineNumber)
+        ? legacyWrapValue(sourceLines[index]!)
+        : sourceLines[index]!;
+    const sourceText = preserveSeparator
+      ? rawSourceText
+      : rawSourceText.trimEnd();
+    const original = canonicalLocalReferences(sourceText, model, lineNumber);
     if (!original.trim()) {
+      if (consumedSoftWrapBlankRows.has(lineNumber)) {
+        const whitespaceWidth =
+          (sourceLine?.indentation.length ?? 0) +
+          (sourceLine?.content.length ?? sourceLines[index]!.length);
+        rendered.push(" ".repeat(whitespaceWidth));
+        renderedLineNumbers.push(lineNumber);
+        continue;
+      }
       if (rendered.length && rendered.at(-1) !== "") {
         rendered.push("");
         renderedLineNumbers.push(0);
@@ -896,8 +1164,19 @@ function canonicalize(
       renderedLineNumbers.push(0);
     }
     const indent = indentation.get(lineNumber);
+    const unmarked = content.get(lineNumber) ?? original.trimStart();
+    const trailingSeparator =
+      preserveSeparator && !foldedTitleLines.has(lineNumber)
+        ? /[ \t]+$/.exec(separatorSource ?? "")?.[0]
+        : undefined;
+    const preserved =
+      trailingSeparator && !unmarked.endsWith(trailingSeparator)
+        ? `${unmarked}${trailingSeparator}`
+        : unmarked;
     const text = canonicalLocalReferences(
-      content.get(lineNumber) ?? original.trimStart(),
+      legacyWrapLines.has(lineNumber) && !foldedTitleLines.has(lineNumber)
+        ? legacyWrapValue(preserved)
+        : preserved,
       model,
       lineNumber,
     );
@@ -906,29 +1185,14 @@ function canonicalize(
   }
   while (rendered.length && rendered[0] === "") rendered.shift();
   while (rendered.length && rendered.at(-1) === "") rendered.pop();
-  const physicalLineByNumber = new Map(
-    layout.lines.map((sourceLine) => [sourceLine.number, sourceLine]),
-  );
   return `${rendered
     .flatMap((line, index) => {
       const lineNumber = renderedLineNumbers[index]!;
-      const headingPrefixLength =
-        /^(?:\s*)(?:R\d+|Q\d+|FB\d+|RK\d+|I\d+|A\d+|T\d+) {2}/.exec(line)?.[0]
-          .length;
-      const valueIndent =
-        valueColumn.get(lineNumber) ??
-        continuationColumn.get(lineNumber) ??
-        headingPrefixLength;
-      const hasFollowingWrap =
-        valueIndent !== undefined &&
-        physicalLineByNumber.get(lineNumber + 1)?.indentation.length ===
-          valueIndent;
       return wrapLongLine(
         line,
         valueColumn.get(lineNumber),
         continuationColumn.get(lineNumber),
         indentationWidth,
-        hasFollowingWrap,
       );
     })
     .join("\n")}\n`;
