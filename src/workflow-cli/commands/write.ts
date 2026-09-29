@@ -46,6 +46,18 @@ export function makeWriteCommand(
     }),
   ).pipe(
     Command.withDescription("Create, edit, and link workflow artifacts."),
+    Command.withExamples([
+      {
+        command:
+          "workflow write link add @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        description: "Add a typed relationship between workflow artifacts.",
+      },
+      {
+        command:
+          "workflow write edit @task.RebuildWorkflow.T1 --set priority=high",
+        description: "Change one field on an addressed artifact.",
+      },
+    ]),
     Command.withSubcommands([
       makeCreatePlanEpicCommand(state, applicationService, [
         makeCreatePhaseCommand(state, applicationService),

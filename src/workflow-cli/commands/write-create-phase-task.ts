@@ -556,22 +556,40 @@ export async function createTask(
   );
 }
 
-function createFlags() {
+function createFlags(kind: Kind) {
   return {
     epic: Flag.string("epic").pipe(
+      Flag.withMetavar("EPIC_ID"),
+      Flag.withDescription("Epic that owns the phase or task."),
       Flag.atMost(1),
       Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
     phase: Flag.string("phase").pipe(
+      Flag.withMetavar("PHASE_ID"),
+      Flag.withDescription("Existing phase that owns the new task."),
       Flag.atMost(1),
       Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
     id: Flag.string("id").pipe(
+      Flag.withMetavar("ID"),
+      Flag.withDescription(`Optional requested ${kind} identifier.`),
       Flag.atMost(1),
       Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
-    set: Flag.atLeast(Flag.string("set"), 0),
-    file: Flag.atLeast(Flag.string("file"), 0),
+    set: Flag.atLeast(
+      Flag.string("set").pipe(
+        Flag.withMetavar("FIELD=VALUE"),
+        Flag.withDescription(`Set a ${kind} field.`),
+      ),
+      0,
+    ),
+    file: Flag.atLeast(
+      Flag.string("file").pipe(
+        Flag.withMetavar("FIELD=PATH|-"),
+        Flag.withDescription("Read task text from a file or stdin."),
+      ),
+      0,
+    ),
   };
 }
 
@@ -793,11 +811,34 @@ function makeCreateCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
 ) {
-  return Command.make(kind, createFlags(), (input) =>
+  return Command.make(kind, createFlags(kind), (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
       yield* handleCreate(kind, input, options, state, applicationService);
     }),
+  ).pipe(
+    Command.withDescription(
+      kind === "phase"
+        ? "Create a phase inside an existing epic."
+        : "Create a task inside an existing phase.",
+    ),
+    Command.withExamples(
+      kind === "phase"
+        ? [
+            {
+              command:
+                "workflow write create phase --epic Rebuild --id P2 --set title=Implementation",
+              description: "Add a phase to an existing epic.",
+            },
+          ]
+        : [
+            {
+              command:
+                "workflow write create task --epic Rebuild --phase P1 --set title=Implement --set status=open --set priority=high",
+              description: "Add a task to an existing phase.",
+            },
+          ],
+    ),
   );
 }
 

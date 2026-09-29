@@ -32,8 +32,10 @@ const linkKinds = [
   "spec-trace",
 ] as const;
 
-function optionalStringFlag(name: string) {
-  return Flag.string(name).pipe(
+function optionalLinkTypeFlag() {
+  return Flag.choice("type", linkKinds).pipe(
+    Flag.withMetavar("TYPE"),
+    Flag.withDescription("Relationship type to add or remove."),
     Flag.atMost(1),
     Flag.map((values) => Option.fromNullishOr(values[0])),
   );
@@ -104,7 +106,7 @@ function handleLink(
   input: {
     readonly source: Option.Option<string>;
     readonly target: Option.Option<string>;
-    readonly type: Option.Option<string>;
+    readonly type: Option.Option<WorkflowLinkRequest["input"]["kind"]>;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -137,10 +139,6 @@ function handleLink(
   }
   if (kind === undefined) {
     failUsage(state, "--type is required.");
-    return Effect.void;
-  }
-  if (!(linkKinds as readonly string[]).includes(kind)) {
-    failUsage(state, `Unsupported link type: ${kind}`);
     return Effect.void;
   }
   const source = parseEndpoint(sourceText);
@@ -212,30 +210,76 @@ export function makeWriteLinkCommand(
   const add = Command.make(
     "add",
     {
-      source: Argument.optional(Argument.string("source")),
-      target: Argument.optional(Argument.string("target")),
-      type: optionalStringFlag("type"),
+      source: Argument.optional(
+        Argument.string("source").pipe(
+          Argument.withMetavar("SOURCE"),
+          Argument.withDescription(
+            "Compact reference for the relationship source.",
+          ),
+        ),
+      ),
+      target: Argument.optional(
+        Argument.string("target").pipe(
+          Argument.withMetavar("TARGET"),
+          Argument.withDescription(
+            "Compact reference for the relationship target.",
+          ),
+        ),
+      ),
+      type: optionalLinkTypeFlag(),
     },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* handleLink("add", input, options, state, service);
       }),
-  ).pipe(Command.withDescription("Add one typed workflow relationship."));
+  ).pipe(
+    Command.withDescription("Add one typed workflow relationship."),
+    Command.withExamples([
+      {
+        command:
+          "workflow write link add @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        description: "Set T1 as T2's parent task.",
+      },
+    ]),
+  );
 
   const remove = Command.make(
     "remove",
     {
-      source: Argument.optional(Argument.string("source")),
-      target: Argument.optional(Argument.string("target")),
-      type: optionalStringFlag("type"),
+      source: Argument.optional(
+        Argument.string("source").pipe(
+          Argument.withMetavar("SOURCE"),
+          Argument.withDescription(
+            "Compact reference for the relationship source.",
+          ),
+        ),
+      ),
+      target: Argument.optional(
+        Argument.string("target").pipe(
+          Argument.withMetavar("TARGET"),
+          Argument.withDescription(
+            "Compact reference for the relationship target.",
+          ),
+        ),
+      ),
+      type: optionalLinkTypeFlag(),
     },
     (input) =>
       Effect.gen(function* () {
         const options = yield* workflow;
         yield* handleLink("remove", input, options, state, service);
       }),
-  ).pipe(Command.withDescription("Remove one typed workflow relationship."));
+  ).pipe(
+    Command.withDescription("Remove one typed workflow relationship."),
+    Command.withExamples([
+      {
+        command:
+          "workflow write link remove @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        description: "Remove T1 as T2's parent task.",
+      },
+    ]),
+  );
 
   return Command.make("link", {}, () =>
     Effect.gen(function* () {
@@ -257,7 +301,14 @@ export function makeWriteLinkCommand(
       state.exitCode = usageError(undefined, writeLinkUsage);
     }),
   ).pipe(
-    Command.withDescription("Add or remove one finite workflow relationship."),
+    Command.withDescription("Add or remove one typed workflow relationship."),
+    Command.withExamples([
+      {
+        command:
+          "workflow write link add @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        description: "Add a task parent relationship.",
+      },
+    ]),
     Command.withSubcommands([add, remove]),
   );
 }

@@ -422,15 +422,33 @@ export function makeCreateSpecCommand(
     "spec",
     {
       id: Flag.string("id").pipe(
+        Flag.withMetavar("ID"),
+        Flag.withDescription("Stable identifier for the new specification."),
         Flag.atMost(1),
         Flag.map((values) => Option.fromNullishOr(values[0])),
       ),
       path: Flag.string("path").pipe(
+        Flag.withMetavar("PATH"),
+        Flag.withDescription("Repository-relative path ending in .spec."),
         Flag.atMost(1),
         Flag.map((values) => Option.fromNullishOr(values[0])),
       ),
-      set: Flag.atLeast(Flag.string("set"), 0),
-      file: Flag.atLeast(Flag.string("file"), 0),
+      set: Flag.atLeast(
+        Flag.string("set").pipe(
+          Flag.withMetavar("FIELD=VALUE"),
+          Flag.withDescription("Set a specification header field."),
+        ),
+        0,
+      ),
+      file: Flag.atLeast(
+        Flag.string("file").pipe(
+          Flag.withMetavar("body=PATH|-"),
+          Flag.withDescription(
+            "Read the specification body from a file or stdin.",
+          ),
+        ),
+        0,
+      ),
     },
     (input) =>
       Effect.gen(function* () {
@@ -579,7 +597,14 @@ export function makeCreateSpecCommand(
       }),
   ).pipe(
     Command.withDescription(
-      "Create one distributed specification file and update spec.index atomically.",
+      "Create one specification file and update spec.index atomically.",
     ),
+    Command.withExamples([
+      {
+        command:
+          "workflow write create spec --id Runtime --path specs/runtime/Runtime.spec --set status=active --set basis=contract --set location=runtime",
+        description: "Create a specification with its required header fields.",
+      },
+    ]),
   );
 }

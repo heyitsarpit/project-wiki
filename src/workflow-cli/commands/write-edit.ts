@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/unstable/cli";
 
 import type {
@@ -43,6 +43,17 @@ type EditTarget =
     }
   | { readonly kind: "task"; readonly epicId: string; readonly taskId: string }
   | { readonly kind: "spec"; readonly id: string };
+
+const taskStatusSchema = Schema.Literals([
+  "draft",
+  "open",
+  "in_progress",
+  "review",
+  "done",
+  "tombstone",
+]);
+const taskPrioritySchema = Schema.Literals(["low", "medium", "high", "max"]);
+const cleanupWhenUnreferencedSchema = Schema.Literals(["", "true", "false"]);
 
 const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
 const phaseKey = "(P\\d+(?:[A-Za-z]\\d*)*)";
@@ -279,22 +290,16 @@ async function makeRequest(
         ...(firstValue(setters, "status") === undefined
           ? {}
           : {
-              status: firstValue(setters, "status") as
-                | "draft"
-                | "open"
-                | "in_progress"
-                | "review"
-                | "done"
-                | "tombstone",
+              status: Schema.decodeUnknownSync(taskStatusSchema)(
+                firstValue(setters, "status")!,
+              ),
             }),
         ...(firstValue(setters, "priority") === undefined
           ? {}
           : {
-              priority: firstValue(setters, "priority") as
-                | "low"
-                | "medium"
-                | "high"
-                | "max",
+              priority: Schema.decodeUnknownSync(taskPrioritySchema)(
+                firstValue(setters, "priority")!,
+              ),
             }),
         ...(firstValue(setters, "assignee") === undefined
           ? {}
@@ -417,26 +422,16 @@ function validateTaskValues(
 ): string | undefined {
   if (target.kind !== "task") return undefined;
   const status = firstValue(setters, "status");
-  if (
-    status !== undefined &&
-    !["draft", "open", "in_progress", "review", "done", "tombstone"].includes(
-      status,
-    )
-  ) {
+  if (status !== undefined && !Schema.is(taskStatusSchema)(status)) {
     return "status must be draft, open, in_progress, review, done, or tombstone.";
   }
   const priority = firstValue(setters, "priority");
-  if (
-    priority !== undefined &&
-    !["low", "medium", "high", "max"].includes(priority)
-  )
+  if (priority !== undefined && !Schema.is(taskPrioritySchema)(priority))
     return "priority must be low, medium, high, or max.";
   const cleanup = firstValue(setters, "cleanup_when_unreferenced");
   if (
     cleanup !== undefined &&
-    cleanup !== "" &&
-    cleanup !== "true" &&
-    cleanup !== "false"
+    !Schema.is(cleanupWhenUnreferencedSchema)(cleanup)
   )
     return "cleanup_when_unreferenced must be true or false.";
   return undefined;
@@ -569,14 +564,42 @@ export function makeWriteEditCommand(
   service: WorkflowEditService,
 ) {
   const fields = {
-    target: Argument.string("target"),
-    set: Flag.atLeast(Flag.string("set"), 0),
-    file: Flag.atLeast(Flag.string("file"), 0),
+    target: Argument.string("target").pipe(
+      Argument.withMetavar("REFERENCE"),
+      Argument.withDescription("Address the workflow artifact to edit."),
+    ),
+    set: Flag.atLeast(
+      Flag.string("set").pipe(
+        Flag.withMetavar("FIELD=VALUE"),
+        Flag.withDescription("Set a scalar or list field on the artifact."),
+      ),
+      0,
+    ),
+    file: Flag.atLeast(
+      Flag.string("file").pipe(
+        Flag.withMetavar("FIELD=PATH|-"),
+        Flag.withDescription("Read a multiline field from a file or stdin."),
+      ),
+      0,
+    ),
   };
   return Command.make("edit", fields, (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
       yield* handleEdit(input, options, state, service);
     }),
-  ).pipe(Command.withDescription("Edit one addressed workflow artifact."));
+  ).pipe(
+    Command.withDescription("Edit one addressed workflow artifact."),
+    Command.withExamples([
+      {
+        command:
+          "workflow write edit @task.RebuildWorkflow.T1 --set priority=high",
+        description: "Raise a task's priority.",
+      },
+      {
+        command: "workflow write edit @spec.Runtime --file body=changes.md",
+        description: "Replace a specification body from a file.",
+      },
+    ]),
+  );
 }

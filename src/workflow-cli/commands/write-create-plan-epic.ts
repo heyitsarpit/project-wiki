@@ -489,17 +489,56 @@ function writeOptions(
 ) {
   const fields = {
     id: Flag.string("id").pipe(
+      Flag.withMetavar("ID"),
+      Flag.withDescription(`Stable identifier for the new ${kind}.`),
       Flag.atMost(1),
       Flag.map((values) => Option.fromNullishOr(values[0])),
     ),
-    set: Flag.atLeast(Flag.string("set"), 0),
-    file: Flag.atLeast(Flag.string("file"), 0),
+    set: Flag.atLeast(
+      Flag.string("set").pipe(
+        Flag.withMetavar("FIELD=VALUE"),
+        Flag.withDescription(`Set a ${kind} header field.`),
+      ),
+      0,
+    ),
+    file: Flag.atLeast(
+      Flag.string("file").pipe(
+        Flag.withMetavar("FIELD=PATH|-"),
+        Flag.withDescription(
+          `Read a multiline ${kind} field from a file or stdin.`,
+        ),
+      ),
+      0,
+    ),
   };
   return Command.make(kind, fields, (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
       yield* handleCreate(kind, input, options, state, applicationService);
     }),
+  ).pipe(
+    Command.withDescription(
+      kind === "plan"
+        ? "Create a plan artifact."
+        : "Create an epic and its task directory.",
+    ),
+    Command.withExamples(
+      kind === "plan"
+        ? [
+            {
+              command:
+                "workflow write create plan --id Rebuild --set title=Rebuild --file goal=goal.md",
+              description: "Create a plan from a goal file.",
+            },
+          ]
+        : [
+            {
+              command:
+                "workflow write create epic --id Rebuild --set title=Rebuild --set status=in_progress",
+              description: "Create an epic with its required fields.",
+            },
+          ],
+    ),
   );
 }
 
@@ -731,6 +770,21 @@ export function makeCreatePlanEpicCommand(
       );
     }),
   ).pipe(
+    Command.withDescription(
+      "Create a plan, epic, phase, task, or specification.",
+    ),
+    Command.withExamples([
+      {
+        command:
+          "workflow write create plan --id Rebuild --set title=Rebuild --file goal=goal.md",
+        description: "Create a plan from a goal file.",
+      },
+      {
+        command:
+          "workflow write create task --epic Rebuild --phase P1 --set title=Implement --set status=open --set priority=high",
+        description: "Create a task in an existing phase.",
+      },
+    ]),
     Command.withSubcommands([
       makeCreatePlanCommand(state, applicationService),
       makeCreateEpicCommand(state, applicationService),
