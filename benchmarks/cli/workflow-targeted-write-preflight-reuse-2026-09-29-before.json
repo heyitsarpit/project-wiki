@@ -21,7 +21,9 @@
     "measuredSamplesPerRoute": 20,
     "routeOrder": "sequential round-robin; no concurrent CLI samples",
     "timing": "fresh Node process, spawn through exit; fresh write-fixture copy excluded",
-    "writeFixtureRoot": "/tmp/workflow-targeted-write-preflight-before"
+    "median": "arithmetic mean of middle pair for even N; middle sample for odd N",
+    "p95": "nearest rank: sorted sample at ceil(0.95 * N)",
+    "writeFixture": "historical samples used resettable label-scoped /tmp/workflow-targeted-write-preflight-before; repaired reproduction runner now uses unique mkdtemp-owned directories"
   },
   "fixture": {
     "files": 69,
@@ -39,13 +41,13 @@
         "--check",
         "--json",
         "--root",
-        "/tmp/workflow-cli-bench.R2NpxP"
+        "/tmp/workflow-targeted-write-preflight-before"
       ],
       "expectedExitCode": 1,
       "statistics": {
         "n": 20,
         "minMs": 288.305,
-        "medianMs": 293.101,
+        "medianMs": 293.241,
         "p95Ms": 296.814,
         "maxMs": 303.143
       },
@@ -254,13 +256,13 @@
         "--check",
         "--json",
         "--root",
-        "/tmp/workflow-cli-bench.R2NpxP"
+        "/tmp/workflow-targeted-write-preflight-before"
       ],
       "expectedExitCode": 1,
       "statistics": {
         "n": 20,
         "minMs": 254.945,
-        "medianMs": 258.433,
+        "medianMs": 258.613,
         "p95Ms": 263.212,
         "maxMs": 265.946
       },
@@ -689,7 +691,7 @@
       "statistics": {
         "n": 20,
         "minMs": 443.301,
-        "medianMs": 448.347,
+        "medianMs": 448.58,
         "p95Ms": 457.287,
         "maxMs": 465.897
       },
@@ -887,5 +889,8 @@
         "stderr": ""
       }
     }
-  ]
+  ],
+  "buildProvenanceNote": "The runner records a SHA-256 inventory of the dist tree present during the campaign. The baseline CLI build artifact was not archived or independently verified against the baseline source, so the recorded hash is not independent source-to-binary provenance.",
+  "reproductionRunnerSha256": "25e98077473640ae5b879254f3b2bb5788d3407390ce01cb9fedc1e3d5ce3105",
+  "sampleProvenanceNote": "Saved timings were collected before the runner was hardened to use unique mkdtemp directories and conventional even-N medians. This repair recomputes medians from the saved samples and makes no new CLI or timing runs."
 }

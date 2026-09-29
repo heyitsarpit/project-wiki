@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   cpSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { arch, cpus, platform, release } from "node:os";
+import { arch, cpus, platform, release, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
@@ -39,7 +40,6 @@ if (
   throw new Error("tracked worktree changes are not allowed during timing");
 
 const sourceFixture = "/tmp/workflow-cli-bench.R2NpxP";
-const writeFixture = `/tmp/workflow-targeted-write-preflight-${label}`;
 const cli = join(repo, "dist/workflow-cli.js");
 const expectedFixtureSha256 =
   "35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33";
@@ -60,14 +60,12 @@ const routes = [
     id: "repair-format-write-all",
     args: ["repair", "format", "--write", "--json"],
     expectedExit: 0,
-    fixture: writeFixture,
     write: true,
   },
   {
     id: "repair-format-write-targeted-spec",
     args: ["repair", "format", "specs/BenchSpec000A.spec", "--write", "--json"],
     expectedExit: 0,
-    fixture: writeFixture,
     write: true,
   },
 ];
@@ -136,47 +134,61 @@ function buildInventory(root) {
   }
   return { files: files.length, sha256: hash.digest("hex") };
 }
-function prepareWriteFixture() {
-  rmSync(writeFixture, { recursive: true, force: true });
-  cpSync(sourceFixture, writeFixture, { recursive: true });
-}
 function run(route) {
-  if (route.write) prepareWriteFixture();
-  const start = performance.now();
-  const child = spawnSync(
-    process.execPath,
-    [cli, ...route.args, "--root", route.fixture],
-    {
-      cwd: route.fixture,
-      encoding: "utf8",
-      maxBuffer: 128 * 1024 * 1024,
-      env: process.env,
-    },
-  );
-  const elapsedMs = Number((performance.now() - start).toFixed(3));
-  if (child.error) throw child.error;
-  const stdout = child.stdout ?? "";
-  const stderr = child.stderr ?? "";
-  return {
-    elapsedMs,
-    exitCode: child.status ?? (child.signal ? `signal:${child.signal}` : null),
-    stdoutBytes: Buffer.byteLength(stdout),
-    stderrBytes: Buffer.byteLength(stderr),
-    stdoutSha256: digest(stdout),
-    stderrSha256: digest(stderr),
-    stdout,
-    stderr,
-  };
+  const ownedTempDirectory = route.write
+    ? mkdtempSync(join(tmpdir(), "workflow-targeted-write-preflight-"))
+    : undefined;
+  const fixtureRoot = route.write
+    ? join(ownedTempDirectory, "repo")
+    : route.fixture;
+  try {
+    if (route.write) cpSync(sourceFixture, fixtureRoot, { recursive: true });
+    const start = performance.now();
+    const child = spawnSync(
+      process.execPath,
+      [cli, ...route.args, "--root", fixtureRoot],
+      {
+        cwd: fixtureRoot,
+        encoding: "utf8",
+        maxBuffer: 128 * 1024 * 1024,
+        env: process.env,
+      },
+    );
+    const elapsedMs = Number((performance.now() - start).toFixed(3));
+    if (child.error) throw child.error;
+    const stdout = child.stdout ?? "";
+    const stderr = child.stderr ?? "";
+    return {
+      elapsedMs,
+      exitCode:
+        child.status ?? (child.signal ? `signal:${child.signal}` : null),
+      stdoutBytes: Buffer.byteLength(stdout),
+      stderrBytes: Buffer.byteLength(stderr),
+      stdoutSha256: digest(stdout),
+      stderrSha256: digest(stderr),
+      stdout,
+      stderr,
+    };
+  } finally {
+    if (ownedTempDirectory)
+      rmSync(ownedTempDirectory, { recursive: true, force: true });
+  }
 }
 function percentile(samples, quantile) {
   const ordered = [...samples].sort((left, right) => left - right);
   return ordered[Math.ceil(quantile * ordered.length) - 1];
 }
+function median(samples) {
+  const ordered = [...samples].sort((left, right) => left - right);
+  const middle = Math.floor(ordered.length / 2);
+  if (ordered.length % 2 === 1) return ordered[middle];
+  return (ordered[middle - 1] + ordered[middle]) / 2;
+}
 function stats(samples) {
   return {
     n: samples.length,
     minMs: Number(Math.min(...samples).toFixed(3)),
-    medianMs: Number(percentile(samples, 0.5).toFixed(3)),
+    medianMs: Number(median(samples).toFixed(4)),
     p95Ms: Number(percentile(samples, 0.95).toFixed(3)),
     maxMs: Number(Math.max(...samples).toFixed(3)),
   };
@@ -223,12 +235,12 @@ const outputs = routes.map((route) => {
   const exactOutput = JSON.parse(variants[0]);
   return {
     id: route.id,
-    argv: [
+    argvTemplate: [
       "node",
       "dist/workflow-cli.js",
       ...route.args,
       "--root",
-      route.fixture,
+      route.write ? "<fresh-mkdtemp-repository>" : route.fixture,
     ],
     expectedExitCode: route.expectedExit,
     statistics: stats(samples),
@@ -288,8 +300,14 @@ const result = {
     routeOrder: "sequential round-robin; no concurrent CLI samples",
     timing:
       "fresh Node process, spawn through exit; fresh write-fixture copy excluded",
-    writeFixtureRoot: writeFixture,
+    median:
+      "arithmetic mean of middle pair for even N; middle sample for odd N",
+    p95: "nearest rank: sorted sample at ceil(0.95 * N)",
+    writeFixture:
+      "a unique mkdtemp-owned parent and cloned repo per write invocation; removed after the invocation",
   },
+  buildProvenanceNote:
+    "The runner records a SHA-256 inventory of the dist tree present during the campaign. The baseline CLI build artifact was not archived or independently verified against the baseline source, so the recorded hash is not independent source-to-binary provenance.",
   fixture: { ...fixtureBefore, unchangedDuringRun: true },
   routes: outputs,
 };

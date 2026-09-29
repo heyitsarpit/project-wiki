@@ -21,7 +21,9 @@
     "measuredSamplesPerRoute": 20,
     "routeOrder": "sequential round-robin; no concurrent CLI samples",
     "timing": "fresh Node process, spawn through exit; fresh write-fixture copy excluded",
-    "writeFixtureRoot": "/tmp/workflow-targeted-write-preflight-after"
+    "median": "arithmetic mean of middle pair for even N; middle sample for odd N",
+    "p95": "nearest rank: sorted sample at ceil(0.95 * N)",
+    "writeFixture": "historical samples used resettable label-scoped /tmp/workflow-targeted-write-preflight-after; repaired reproduction runner now uses unique mkdtemp-owned directories"
   },
   "fixture": {
     "files": 69,
@@ -39,13 +41,13 @@
         "--check",
         "--json",
         "--root",
-        "/tmp/workflow-cli-bench.R2NpxP"
+        "/tmp/workflow-targeted-write-preflight-after"
       ],
       "expectedExitCode": 1,
       "statistics": {
         "n": 20,
         "minMs": 292.421,
-        "medianMs": 296.746,
+        "medianMs": 296.764,
         "p95Ms": 300.923,
         "maxMs": 302.576
       },
@@ -254,13 +256,13 @@
         "--check",
         "--json",
         "--root",
-        "/tmp/workflow-cli-bench.R2NpxP"
+        "/tmp/workflow-targeted-write-preflight-after"
       ],
       "expectedExitCode": 1,
       "statistics": {
         "n": 20,
         "minMs": 256.821,
-        "medianMs": 262.095,
+        "medianMs": 262.1255,
         "p95Ms": 264.787,
         "maxMs": 264.81
       },
@@ -474,7 +476,7 @@
       "statistics": {
         "n": 20,
         "minMs": 681.589,
-        "medianMs": 687.378,
+        "medianMs": 687.721,
         "p95Ms": 691.957,
         "maxMs": 694.739
       },
@@ -689,7 +691,7 @@
       "statistics": {
         "n": 20,
         "minMs": 386.919,
-        "medianMs": 392.17,
+        "medianMs": 392.2565,
         "p95Ms": 395.957,
         "maxMs": 400.625
       },
@@ -887,5 +889,8 @@
         "stderr": ""
       }
     }
-  ]
+  ],
+  "buildProvenanceNote": "The runner records a SHA-256 inventory of the dist tree present during the campaign. The baseline CLI build artifact was not archived or independently verified against the baseline source, so the recorded hash is not independent source-to-binary provenance.",
+  "reproductionRunnerSha256": "25e98077473640ae5b879254f3b2bb5788d3407390ce01cb9fedc1e3d5ce3105",
+  "sampleProvenanceNote": "Saved timings were collected before the runner was hardened to use unique mkdtemp directories and conventional even-N medians. This repair recomputes medians from the saved samples and makes no new CLI or timing runs."
 }
