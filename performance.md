@@ -27,9 +27,9 @@ Commit rows show commit time; benchmark rows show start time; active rows show l
 
 ## In progress
 
-| Date       | Local time (IST) | Work                      | Status                                                                                                                                           |                                                                    Speedup |
-| ---------- | ---------------: | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------: |
-| 2026-09-29 |            15:01 | CLI output hash forensics | Complete: same-root replay matched; alternate-root differences normalize to root/output/target paths; legacy formatter uses absolute target path | See [findings](benchmarks/cli/workflow-cli-stdout-forensics-2026-09-29.md) |
+| Date       | Local time (IST) | Work                     | Status                                                                           | Speedup |
+| ---------- | ---------------: | ------------------------ | -------------------------------------------------------------------------------- | ------: |
+| 2026-09-29 |            15:20 | Formatter/check hot path | CPU profile and lazy-format projection audit running against the 69-file fixture | pending |
 
 ## Measurement controls
 
