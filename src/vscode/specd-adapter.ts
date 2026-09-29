@@ -193,7 +193,10 @@ function locationLink(
   };
 }
 
-function diagnosticsFor(analysis: SpecdEditorAnalysis): vscode.Diagnostic[] {
+function diagnosticsFor(
+  analysis: SpecdEditorAnalysis,
+  languageId: string,
+): vscode.Diagnostic[] {
   return analysis.diagnostics.map((item) => {
     const diagnostic = new vscode.Diagnostic(
       range(item.range),
@@ -201,7 +204,7 @@ function diagnosticsFor(analysis: SpecdEditorAnalysis): vscode.Diagnostic[] {
       vscode.DiagnosticSeverity.Error,
     );
     diagnostic.code = item.code;
-    diagnostic.source = "Workflow and Spec";
+    diagnostic.source = languageId;
     return diagnostic;
   });
 }
@@ -523,7 +526,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       ({ uri }) => uri.toString() === document.uri.toString(),
     );
     if (!current || current.version !== result.documentVersion) return;
-    this.diagnostics.set(document.uri, diagnosticsFor(result));
+    this.diagnostics.set(
+      document.uri,
+      diagnosticsFor(result, document.languageId),
+    );
   }
 
   private async sessionFor(rootDirectory: string): Promise<RootSession> {

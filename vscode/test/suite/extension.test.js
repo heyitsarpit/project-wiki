@@ -316,7 +316,7 @@ suite("Workflow language support", () => {
       const missingCoverage = initial.find(
         ({ code }) => code === "REQUIREMENT_COVERAGE_MISSING",
       );
-      assert.equal(missingCoverage.source, "Workflow and Spec");
+      assert.equal(missingCoverage.source, "code-spec");
       assert.deepEqual(
         {
           start: {
