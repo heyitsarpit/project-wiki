@@ -309,6 +309,33 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
     }
   }
 
+  const splitGroupSegments = ["@task.WorkflowSystem.{T2B,", "T2C}"].map(
+    (token) => {
+      const line = lines.findIndex(
+        (candidate, index) =>
+          index >= t3cField.start &&
+          index <= t3cField.end &&
+          candidate.includes(token),
+      );
+      assert.notEqual(line, -1, `${token} is a T3C group segment`);
+      const character = lines[line]!.indexOf(token);
+      return {
+        line,
+        character,
+        length: token.length,
+        type: "workflowReference" as const,
+        modifier: "readonly" as const,
+      };
+    },
+  );
+  assert.deepEqual(
+    analysis.semanticTokens.filter(({ line }) =>
+      splitGroupSegments.some((segment) => segment.line === line),
+    ),
+    splitGroupSegments,
+    "split brace-group styling preserves one semantic span per source line",
+  );
+
   for (const [value, field, token, targetPath, targetTask] of [
     [
       "@task.WorkflowSystem.T2B",

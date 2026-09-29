@@ -47,8 +47,10 @@ export interface DocumentReference {
   readonly sourceLine: number;
   /** Member range for a brace group, or the full token range for a scalar reference. */
   readonly range: DocumentRange;
-  /** Source span used for semantic highlighting. */
+  /** Full source range for the parsed reference syntax token; it may span lines. */
   readonly syntaxRange: DocumentRange;
+  /** Line-local spans used to apply semantic highlighting to the syntax token. */
+  readonly syntaxRanges: readonly DocumentRange[];
 }
 
 export interface DocumentSemanticToken {
@@ -689,6 +691,23 @@ function syntaxRange(
   };
 }
 
+function syntaxSegmentRanges(
+  syntax: ReferenceSyntaxSpan,
+  line: SourceLine,
+  start: number,
+  length: number,
+): DocumentRange[] {
+  if (!syntax.segments) return [syntaxRange(syntax, line, start, length)];
+  const end = start + length;
+  return syntax.segments.flatMap((segment) => {
+    const segmentStart = Math.max(start, segment.valueStart);
+    const segmentEnd = Math.min(end, segment.valueEnd);
+    return segmentStart < segmentEnd
+      ? [syntaxRange(syntax, line, segmentStart, segmentEnd - segmentStart)]
+      : [];
+  });
+}
+
 function referencesInSyntax(
   line: SourceLine,
   syntax: ReferenceSyntaxSpan,
@@ -729,6 +748,12 @@ function referencesInSyntax(
         group && member
           ? syntaxRange(syntax, line, match.index + memberOffset, member.length)
           : matchRange;
+      const syntaxRanges = syntaxSegmentRanges(
+        syntax,
+        line,
+        match.index,
+        value.length,
+      );
       references.push({
         value: target.target,
         scope:
@@ -740,9 +765,8 @@ function referencesInSyntax(
         target,
         sourceLine: range.start.line + 1,
         range,
-        syntaxRange: syntax.segments
-          ? range
-          : syntaxRange(syntax, line, 0, syntax.value.length),
+        syntaxRange: matchRange,
+        syntaxRanges,
       });
     }
   }
@@ -913,11 +937,13 @@ function createDocumentAnalysis(
   const enumValues = enumValuesFor(artifact);
   const referenceSyntaxRanges = new Map<string, DocumentRange>();
   for (const reference of references) {
-    const { start, end } = reference.syntaxRange;
-    referenceSyntaxRanges.set(
-      `${start.line}:${start.character}:${end.line}:${end.character}`,
-      reference.syntaxRange,
-    );
+    for (const range of reference.syntaxRanges) {
+      const { start, end } = range;
+      referenceSyntaxRanges.set(
+        `${start.line}:${start.character}:${end.line}:${end.character}`,
+        range,
+      );
+    }
   }
   const semanticTokens: DocumentSemanticToken[] = [
     ...declarations.map(({ range }) => ({
