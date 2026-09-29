@@ -142,6 +142,9 @@ function specObserver(
     ...(observer?.onSchemaDecode
       ? { onSchemaDecode: () => observer.onSchemaDecode!("spec") }
       : {}),
+    ...(observer?.onFormat
+      ? { onFormat: () => observer.onFormat!("spec") }
+      : {}),
   };
 }
 

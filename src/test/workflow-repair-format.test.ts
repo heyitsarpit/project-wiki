@@ -152,6 +152,7 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
 
   const layoutParses = new Map<string, number>();
   const schemaDecodes = new Map<string, number>();
+  const formatCalls = new Map<string, number>();
   const result = await formatWorkflowRepository(root, {
     write: false,
     workflowArtifactCodecObserver: {
@@ -159,6 +160,8 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
         layoutParses.set(kind, (layoutParses.get(kind) ?? 0) + 1),
       onSchemaDecode: (kind) =>
         schemaDecodes.set(kind, (schemaDecodes.get(kind) ?? 0) + 1),
+      onFormat: (kind) =>
+        formatCalls.set(kind, (formatCalls.get(kind) ?? 0) + 1),
     },
   });
 
@@ -170,6 +173,7 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
   ]);
   assert.deepEqual(layoutParses, expected);
   assert.deepEqual(schemaDecodes, expected);
+  assert.deepEqual(formatCalls, expected);
 
   const targetedLayoutParses = new Map<string, number>();
   const targetedSchemaDecodes = new Map<string, number>();
