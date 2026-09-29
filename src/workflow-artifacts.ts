@@ -1361,11 +1361,12 @@ function alignedWorkflowField(name: string, value: string): string {
 }
 
 function markBlockRoles(
-  roles: Map<number, FormatRole>,
+  roles: Map<number, FormatRole> | undefined,
   block: BlockTextResult,
   indentation: number,
   suppressedLines?: Set<number>,
 ): void {
+  if (!roles) return;
   for (const logicalLine of block.logicalLines) {
     roles.set(logicalLine.lineNumber, {
       indentation,
@@ -1691,9 +1692,9 @@ function wrapBlockTextLine(line: string, indentation: number): string[] {
 
 interface InternalArtifactResult<T> {
   readonly result: WorkflowArtifactResult<T>;
-  readonly formatRoles: ReadonlyMap<number, FormatRole>;
+  readonly formatRoles?: ReadonlyMap<number, FormatRole>;
   readonly layout: ParsedLayout;
-  readonly sourceFields: readonly WorkflowArtifactSourceField[];
+  readonly sourceFields?: readonly WorkflowArtifactSourceField[];
   readonly suppressedLines?: ReadonlySet<number>;
   readonly orderedFieldGroups?: readonly OrderedFieldGroup[];
 }
@@ -2071,16 +2072,17 @@ function parseTaskRecord(
   epicId: string,
   filePath: string,
   diagnostics: WorkflowArtifactDiagnostic[],
-  formatRoles: Map<number, FormatRole>,
-  sourceFields: WorkflowArtifactSourceField[],
-  suppressedLines: Set<number>,
+  formatRoles: Map<number, FormatRole> | undefined,
+  sourceFields: WorkflowArtifactSourceField[] | undefined,
+  suppressedLines: Set<number> | undefined,
   sourceWidth: IndentationWidth,
   legacyWrapMode: boolean,
   indentationWidth: IndentationWidth,
+  includeFormattingProjection: boolean,
 ): {
   readonly task: TaskModel;
   readonly next: number;
-  readonly orderedFieldGroup: OrderedFieldGroup;
+  readonly orderedFieldGroup?: OrderedFieldGroup;
 } {
   const heading = lines[start]!;
   const headingContinuationIndentation = heading.indentation.length;
@@ -2103,20 +2105,24 @@ function parseTaskRecord(
   while (isHeadingContinuation(fieldStart)) {
     const continuation = lines[fieldStart]!;
     id += continuation.content.trim();
-    suppressedLines.add(continuation.number);
+    suppressedLines?.add(continuation.number);
     fieldStart += 1;
   }
-  formatRoles.set(heading.number, {
+  formatRoles?.set(heading.number, {
     indentation: indentationWidth,
     content: id,
     softWrapToken: true,
   });
   const values = new Map<string, string>();
-  const taskFieldNames = new Map<number, string>();
-  const taskFieldStarts: Array<{
-    readonly name: string;
-    readonly index: number;
-  }> = [];
+  const taskFieldNames = includeFormattingProjection
+    ? new Map<number, string>()
+    : undefined;
+  const taskFieldStarts:
+    | Array<{
+        readonly name: string;
+        readonly index: number;
+      }>
+    | undefined = includeFormattingProjection ? [] : undefined;
   const parents: WorkflowTaskReference[] = [];
   let blockedBy: WorkflowTaskReference[] = [];
   let derivesFrom: WorkflowPlanReference[] = [];
@@ -2179,11 +2185,11 @@ function parseTaskRecord(
       index += 1;
       continue;
     }
-    taskFieldNames.set(
+    taskFieldNames?.set(
       line.number,
       field.name === "label" ? "labels" : field.name,
     );
-    taskFieldStarts.push({
+    taskFieldStarts?.push({
       name: field.name === "label" ? "labels" : field.name,
       index,
     });
@@ -2213,7 +2219,7 @@ function parseTaskRecord(
       );
       fieldValue = folded.value;
       while (consumedNext < folded.next)
-        suppressedLines.add(lines[consumedNext++]!.number);
+        suppressedLines?.add(lines[consumedNext++]!.number);
     } else if (
       fieldValue &&
       field.name !== "comment" &&
@@ -2229,7 +2235,7 @@ function parseTaskRecord(
       );
       fieldValue = folded.value;
       while (consumedNext < folded.next)
-        suppressedLines.add(lines[consumedNext++]!.number);
+        suppressedLines?.add(lines[consumedNext++]!.number);
     }
     if (!repeatable && values.has(fieldKey))
       diagnostic(
@@ -2258,7 +2264,7 @@ function parseTaskRecord(
         (consumedNext > index + 1
           ? lines[consumedNext - 2]?.number
           : undefined);
-      sourceFields.push({
+      sourceFields?.push({
         owner: "task",
         ownerId: id,
         name: field.name,
@@ -2287,7 +2293,7 @@ function parseTaskRecord(
           text: block.text,
           line: line.number,
         });
-        formatRoles.set(line.number, {
+        formatRoles?.set(line.number, {
           indentation: indentationWidth * 3,
           content: `comment ${fieldValue}`,
         });
@@ -2302,7 +2308,7 @@ function parseTaskRecord(
           );
         }
         description = fieldValue || block.text;
-        formatRoles.set(line.number, {
+        formatRoles?.set(line.number, {
           indentation: indentationWidth * 3,
           content: fieldValue ? `description ${fieldValue}` : "description",
         });
@@ -2317,7 +2323,7 @@ function parseTaskRecord(
           );
         if (field.name === "acceptance") acceptance = block.text;
         if (field.name === "deletion_reason") deletionReason = block.text;
-        formatRoles.set(line.number, {
+        formatRoles?.set(line.number, {
           indentation: indentationWidth * 3,
           content: field.name,
         });
@@ -2326,7 +2332,7 @@ function parseTaskRecord(
       index = block.next;
       continue;
     }
-    sourceFields.push({
+    sourceFields?.push({
       owner: "task",
       ownerId: id,
       name: field.name === "label" ? "labels" : field.name,
@@ -2384,7 +2390,7 @@ function parseTaskRecord(
       else if (field.name === "derives_from")
         derivesFrom = references as WorkflowPlanReference[];
       else satisfies = references as WorkflowPlanReference[];
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `${field.name} ${canonicalReferenceArray(fieldValue)}`,
       });
@@ -2399,13 +2405,13 @@ function parseTaskRecord(
         diagnostics,
       );
       labels.push(...parsedLabels);
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `labels [${parsedLabels.join(", ")}]`,
       });
     } else if (field.name === "label") {
       labels.push(fieldValue);
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `labels [${fieldValue}]`.trimEnd(),
       });
@@ -2418,7 +2424,7 @@ function parseTaskRecord(
           "label must be an identifier.",
         );
     } else if (field.name === "title") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `title ${fieldValue}`.trimEnd(),
       });
@@ -2431,7 +2437,7 @@ function parseTaskRecord(
           "Task title must not be empty.",
         );
     } else if (field.name === "status") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `status ${fieldValue}`,
       });
@@ -2444,7 +2450,7 @@ function parseTaskRecord(
           "Task status must be draft, open, in_progress, review, done, or tombstone.",
         );
     } else if (field.name === "priority") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `priority ${fieldValue}`,
       });
@@ -2457,7 +2463,7 @@ function parseTaskRecord(
           "Task priority must be low, medium, high, or max.",
         );
     } else if (field.name === "work_type" || field.name === "assignee") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `${field.name} ${fieldValue}`.trimEnd(),
       });
@@ -2470,7 +2476,7 @@ function parseTaskRecord(
           `${field.name} must be a non-empty identifier.`,
         );
     } else if (field.name === "defer_until") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `defer_until ${fieldValue}`,
       });
@@ -2483,7 +2489,7 @@ function parseTaskRecord(
           "defer_until must be an ISO-8601 date.",
         );
     } else if (field.name === "deleted_at") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `deleted_at ${fieldValue}`,
       });
@@ -2496,7 +2502,7 @@ function parseTaskRecord(
           "deleted_at must be an ISO-8601 date-time with a UTC offset.",
         );
     } else if (field.name === "cleanup_when_unreferenced") {
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
         content: `cleanup_when_unreferenced ${fieldValue}`,
       });
@@ -2512,21 +2518,23 @@ function parseTaskRecord(
     index = consumedNext;
   }
 
-  const taskFieldWidth = Math.max(
-    0,
-    ...[...taskFieldNames.values()].map((name) => name.length),
-  );
-  for (const [line, name] of taskFieldNames) {
-    const role = formatRoles.get(line);
-    if (!role) continue;
-    const value = role.content.slice(name.length).trimStart();
-    formatRoles.set(line, {
-      indentation: indentationWidth * 2,
-      content: value
-        ? `${name}${" ".repeat(taskFieldWidth - name.length + 1)}${value}`
-        : name,
-      wrapAsValue: true,
-    });
+  if (taskFieldNames && formatRoles) {
+    const taskFieldWidth = Math.max(
+      0,
+      ...[...taskFieldNames.values()].map((name) => name.length),
+    );
+    for (const [line, name] of taskFieldNames) {
+      const role = formatRoles.get(line);
+      if (!role) continue;
+      const value = role.content.slice(name.length).trimStart();
+      formatRoles.set(line, {
+        indentation: indentationWidth * 2,
+        content: value
+          ? `${name}${" ".repeat(taskFieldWidth - name.length + 1)}${value}`
+          : name,
+        wrapAsValue: true,
+      });
+    }
   }
 
   for (const required of ["title", "status", "priority"] as const) {
@@ -2579,7 +2587,7 @@ function parseTaskRecord(
       : {}),
     line: heading.number,
   };
-  const orderedFields = taskFieldStarts.map((field, fieldIndex) => {
+  const orderedFields = taskFieldStarts?.map((field, fieldIndex) => {
     const nextIndex = taskFieldStarts[fieldIndex + 1]?.index ?? index;
     return {
       name: field.name,
@@ -2590,11 +2598,15 @@ function parseTaskRecord(
   return {
     task,
     next: index,
-    orderedFieldGroup: {
-      headingLine: heading.number,
-      endLineExclusive: lines[index]?.number ?? lines.length + 1,
-      fields: orderedFields,
-    },
+    ...(orderedFields === undefined
+      ? {}
+      : {
+          orderedFieldGroup: {
+            headingLine: heading.number,
+            endLineExclusive: lines[index]?.number ?? lines.length + 1,
+            fields: orderedFields,
+          },
+        }),
   };
 }
 
@@ -2603,6 +2615,7 @@ function internalPhaseTasks(
   filePath: string,
   observer?: WorkflowArtifactCodecObserver,
   indentationWidth: IndentationWidth = 4,
+  includeFormattingProjection = true,
 ): InternalArtifactResult<PhaseTasksModel> {
   observer?.onLayoutParse?.("phase-tasks");
   const layout = parseLayout(source);
@@ -2618,10 +2631,18 @@ function internalPhaseTasks(
   );
   const lines = layout.lines;
   const legacyWrapMode = hasLegacyWrapMarkers(lines);
-  const formatRoles = new Map<number, FormatRole>();
-  const sourceFields: WorkflowArtifactSourceField[] = [];
-  const suppressedLines = new Set<number>();
-  const orderedFieldGroups: OrderedFieldGroup[] = [];
+  const formatRoles = includeFormattingProjection
+    ? new Map<number, FormatRole>()
+    : undefined;
+  const sourceFields = includeFormattingProjection
+    ? ([] as WorkflowArtifactSourceField[])
+    : undefined;
+  const suppressedLines = includeFormattingProjection
+    ? new Set<number>()
+    : undefined;
+  const orderedFieldGroups = includeFormattingProjection
+    ? ([] as OrderedFieldGroup[])
+    : undefined;
   const pathMatch =
     /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(
       filePath,
@@ -2650,7 +2671,7 @@ function internalPhaseTasks(
       "Expected `phase <phase-id>` as the first non-blank line.",
     );
   if (headerLine && header) {
-    formatRoles.set(headerLine.number, {
+    formatRoles?.set(headerLine.number, {
       indentation: 0,
       content: `phase ${header[1]}`,
     });
@@ -2708,10 +2729,10 @@ function internalPhaseTasks(
         );
         titleValue = folded.value;
         while (consumedNext < folded.next)
-          suppressedLines.add(lines[consumedNext++]!.number);
+          suppressedLines?.add(lines[consumedNext++]!.number);
       }
       title = titleValue;
-      sourceFields.push({
+      sourceFields?.push({
         owner: "phase",
         ownerId: phaseId,
         name: "title",
@@ -2721,7 +2742,7 @@ function internalPhaseTasks(
           : { valueSpan: sourceValueSpan(line, field.name, field.value) }),
         span: line.span,
       });
-      formatRoles.set(line.number, {
+      formatRoles?.set(line.number, {
         indentation: 0,
         content: `title ${titleValue}`.trimEnd(),
       });
@@ -2737,7 +2758,7 @@ function internalPhaseTasks(
       continue;
     }
     tasksCount += 1;
-    sourceFields.push({
+    sourceFields?.push({
       owner: "phase",
       ownerId: phaseId,
       name: field.name,
@@ -2746,7 +2767,7 @@ function internalPhaseTasks(
     });
     tasksIndentation = line.indentation.length;
     tasksIndex = index;
-    formatRoles.set(line.number, { indentation: 0, content: "tasks" });
+    formatRoles?.set(line.number, { indentation: 0, content: "tasks" });
     if (field.value)
       diagnostic(
         diagnostics,
@@ -2819,8 +2840,10 @@ function internalPhaseTasks(
         sourceWidth,
         legacyWrapMode,
         indentationWidth,
+        includeFormattingProjection,
       );
-      orderedFieldGroups.push(parsed.orderedFieldGroup);
+      if (parsed.orderedFieldGroup)
+        orderedFieldGroups?.push(parsed.orderedFieldGroup);
       if (seenIds.has(parsed.task.id))
         diagnostic(
           diagnostics,
@@ -2863,11 +2886,11 @@ function internalPhaseTasks(
       };
   return {
     result: { model, diagnostics },
-    formatRoles,
     layout,
-    sourceFields,
-    suppressedLines,
-    orderedFieldGroups,
+    ...(formatRoles === undefined ? {} : { formatRoles }),
+    ...(sourceFields === undefined ? {} : { sourceFields }),
+    ...(suppressedLines === undefined ? {} : { suppressedLines }),
+    ...(orderedFieldGroups === undefined ? {} : { orderedFieldGroups }),
   };
 }
 
@@ -2896,7 +2919,7 @@ function formatArtifactLine(
   line: SourceLine,
 ): string[] {
   if (isBlank(line)) return [""];
-  const role = parsed.formatRoles.get(line.number);
+  const role = parsed.formatRoles?.get(line.number);
   if (!role) return wrapArtifactLine(lineContent(line), true);
   const rendered = `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
   if (role.softWrapToken) return wrapSoftMarkedTokenLine(rendered);
@@ -2997,7 +3020,9 @@ function analyzeWorkflowArtifact<T>(
       }
       return formatted;
     },
-    sourceFields: parsed.sourceFields,
+    ...(parsed.sourceFields === undefined
+      ? {}
+      : { sourceFields: parsed.sourceFields }),
   };
 }
 
@@ -3043,6 +3068,8 @@ export function formatEpicTask(
 function phaseFormatRoles(
   parsed: InternalArtifactResult<PhaseTasksModel>,
 ): ReadonlyMap<number, FormatRole> {
+  if (!parsed.formatRoles)
+    throw new Error("Phase Task formatting projection was not constructed.");
   const model = parsed.result.model;
   const localTaskIds = new Set(model.tasks.map(({ id }) => id));
   const qualifiedLocalTask =
@@ -3111,7 +3138,7 @@ export function parsePhaseTasks(
   source: string,
   filePath: string,
 ): WorkflowArtifactResult<PhaseTasksModel> {
-  return internalPhaseTasks(source, filePath).result;
+  return internalPhaseTasks(source, filePath, undefined, 4, false).result;
 }
 
 export function validatePhaseTasks(

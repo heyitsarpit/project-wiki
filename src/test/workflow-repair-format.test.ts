@@ -16,6 +16,7 @@ import {
   formatWorkflowRepository,
   WorkflowFormatError,
 } from "../workflow-cli/repair-format.js";
+import { formatSpec } from "../formatter.js";
 
 function fixture(path: string): string {
   return fileURLToPath(new URL(`../../test/fixtures/${path}`, import.meta.url));
@@ -340,4 +341,105 @@ test("targeted format preserves diagnostics from unselected artifacts", async (t
       ({ filePath }) => filePath === "workflow/tasks/Build/P1.task",
     ),
   );
+});
+
+test("targeted format writes only the selected artifact", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-format-target-write-"));
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const validSpec = await readFile(
+    fixture("input/actor-lifecycle.spec"),
+    "utf8",
+  );
+  const selectedSpec = `${validSpec.trimEnd()}\n\n`;
+  const unselectedPhase = [
+    "phase P1",
+    "    title Foundation",
+    "    tasks",
+    "        T1",
+    "            title Foundation task",
+    "            status open",
+    "            priority high",
+    "",
+  ].join("\n");
+  const selectedPath = join(root, "specs/Target.spec");
+  const unselectedPath = join(root, "workflow/tasks/Build/P1.task");
+  await mkdir(dirname(selectedPath), { recursive: true });
+  await mkdir(dirname(unselectedPath), { recursive: true });
+  await writeFile(selectedPath, selectedSpec, "utf8");
+  await writeFile(unselectedPath, unselectedPhase, "utf8");
+
+  const formatCalls: string[] = [];
+  const result = await formatWorkflowRepository(root, {
+    path: "specs/Target.spec",
+    write: true,
+    workflowArtifactCodecObserver: {
+      onFormat: (kind) => formatCalls.push(kind),
+    },
+  });
+
+  assert.deepEqual(result.files, ["specs/Target.spec"]);
+  assert.equal(result.written, true);
+  assert.deepEqual(formatCalls, ["spec"]);
+  assert.equal(await readFile(selectedPath, "utf8"), formatSpec(selectedSpec));
+  assert.equal(await readFile(unselectedPath, "utf8"), unselectedPhase);
+});
+
+test("targeted format keeps exact diagnostics while rendering the selected Spec", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-format-target-phase-diagnostic-"),
+  );
+  t.after(async () => rm(root, { recursive: true, force: true }));
+  const validSpec = await readFile(
+    fixture("input/actor-lifecycle.spec"),
+    "utf8",
+  );
+  const selectedSpec = `${validSpec.trimEnd()}\n\n`;
+  const phaseLine = "            UNKNOWN retained workflow diagnostic";
+  const phaseSource = [
+    "phase P1",
+    "    title Foundation",
+    "    tasks",
+    "        T1",
+    "            title Broken admission",
+    "            status open",
+    "            priority high",
+    phaseLine,
+    "",
+  ].join("\n");
+  for (const [path, source] of [
+    ["specs/Target.spec", selectedSpec],
+    ["workflow/tasks/Build/P1.task", phaseSource],
+  ] as const) {
+    const target = join(root, path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, source, "utf8");
+  }
+
+  let selectedSpecRenderCount = 0;
+  const error = await formatWorkflowRepository(root, {
+    path: "specs/Target.spec",
+    write: false,
+    workflowArtifactCodecObserver: {
+      onFormat: (kind) => {
+        if (kind === "spec") selectedSpecRenderCount += 1;
+      },
+    },
+  }).then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+
+  assert.ok(error instanceof WorkflowFormatError);
+  assert.equal(selectedSpecRenderCount, 1);
+  const start = phaseSource.indexOf(phaseLine);
+  assert.deepEqual(error.diagnostics, [
+    {
+      code: "UNKNOWN_TASK_FIELD",
+      filePath: "workflow/tasks/Build/P1.task",
+      line: 8,
+      message: "Unrecognized task field: UNKNOWN.",
+      start,
+      end: start + phaseLine.length,
+    },
+  ]);
 });
