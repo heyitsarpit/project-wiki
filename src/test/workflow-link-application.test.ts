@@ -114,6 +114,37 @@ test("write.link add commits one checked same-file task relationship", async (t)
   );
 });
 
+test("write.link defers candidate graph validation to the final checked proposal", async (t) => {
+  const repository = await makeRepository();
+  t.after(repository.cleanup);
+  let candidateGraphValidations = 0;
+
+  const result = await executeWorkflowLinkRequest(
+    {
+      version: 1,
+      op: "write.link",
+      root: repository.root,
+      input: {
+        operation: "add",
+        kind: "blocked-by",
+        source: { kind: "task", epicId: "Demo", taskId: "T2" },
+        target: { kind: "task", epicId: "Other", taskId: "T9" },
+      },
+    },
+    repository.root,
+    {
+      proposalObserver: {
+        onCandidateGraphValidation: () => {
+          candidateGraphValidations += 1;
+        },
+      },
+    },
+  );
+
+  assert.equal(result.ok, true);
+  assert.equal(candidateGraphValidations, 0);
+});
+
 test("write.link add and remove cover all five closed relationship kinds", async (t) => {
   const repository = await makeRepository();
   t.after(repository.cleanup);
@@ -365,9 +396,17 @@ test("write.link add and remove edit a fenced Markdown Spec without changing sur
       },
     },
   };
-  const added = await executeWorkflowLinkRequest(base);
+  let markdownGraphValidations = 0;
+  const added = await executeWorkflowLinkRequest(base, repository.root, {
+    proposalObserver: {
+      onCandidateGraphValidation: () => {
+        markdownGraphValidations += 1;
+      },
+    },
+  });
 
   assert.equal(added.ok, true, JSON.stringify(added));
+  assert.equal(markdownGraphValidations, 1);
   if (!added.ok) return;
   assert.equal(added.data.path, path);
   assert.equal(

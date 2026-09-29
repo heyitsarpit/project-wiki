@@ -59,6 +59,15 @@ export interface WorkflowLinkProposalObserver {
   readonly onSchemaDecode?: (
     kind: "spec" | "plan" | "epic" | "phase-tasks",
   ) => void;
+  readonly onCandidateGraphValidation?: () => void;
+}
+
+export interface WorkflowLinkProposalOptions {
+  /**
+   * Disable the intermediate graph pass when a caller validates the complete final
+   * proposed repository before commit. Standalone proposal building validates by default.
+   */
+  readonly validateCandidateGraph?: boolean;
 }
 
 export interface WorkflowLinkProposalDiagnostic {
@@ -794,6 +803,7 @@ export function buildWorkflowLinkProposal(
   context: WorkflowLinkProposalContext,
   request: WorkflowLinkProposalRequest,
   observer?: WorkflowLinkProposalObserver,
+  options: WorkflowLinkProposalOptions = {},
 ): WorkflowLinkProposalResult {
   if (!acceptedDirection(request)) {
     return refusal(
@@ -1025,13 +1035,16 @@ export function buildWorkflowLinkProposal(
     };
   }
 
-  const graphDiagnostics = validateRepository(candidate.discovery);
-  if (graphDiagnostics.length > 0) {
-    return {
-      kind: "refused",
-      changes: [],
-      diagnostics: graphDiagnostics.map(asProposalDiagnostic),
-    };
+  if (options.validateCandidateGraph !== false) {
+    observer?.onCandidateGraphValidation?.();
+    const graphDiagnostics = validateRepository(candidate.discovery);
+    if (graphDiagnostics.length > 0) {
+      return {
+        kind: "refused",
+        changes: [],
+        diagnostics: graphDiagnostics.map(asProposalDiagnostic),
+      };
+    }
   }
 
   const expected = context.sources.get(targetPath);

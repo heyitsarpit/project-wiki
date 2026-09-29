@@ -13,6 +13,7 @@ import {
 } from "./repository-mutation.js";
 import {
   buildWorkflowLinkProposal,
+  type WorkflowLinkProposalObserver,
   type WorkflowLinkProposalDiagnostic,
   type WorkflowLinkEndpoint as ProposalWorkflowLinkEndpoint,
 } from "./workflow-link-proposals.js";
@@ -139,7 +140,10 @@ export interface WorkflowLinkApplicationService {
   ) => Promise<WorkflowLinkResult>;
 }
 
-export type WorkflowLinkExecutionOptions = ExecuteRepositoryMutationOptions;
+export interface WorkflowLinkExecutionOptions
+  extends ExecuteRepositoryMutationOptions {
+  readonly proposalObserver?: WorkflowLinkProposalObserver;
+}
 
 class WorkflowLinkRefusal extends Error {
   constructor(readonly diagnostics: readonly WorkflowLinkProposalDiagnostic[]) {
@@ -312,6 +316,17 @@ export async function executeWorkflowLinkRequest(
             source: asProposalEndpoint(request.input.source),
             target: asProposalEndpoint(request.input.target),
           },
+          {
+            onLayoutParse: (kind) =>
+              options.artifactObserver?.onLayoutParse?.(kind),
+            onSchemaDecode: (kind) =>
+              options.artifactObserver?.onSchemaDecode?.(kind),
+            onCandidateGraphValidation: () =>
+              options.proposalObserver?.onCandidateGraphValidation?.(),
+          },
+          // The coordinator's final check covers repository-native artifacts. Fenced
+          // Markdown Specs are outside that check, so keep their proposal graph pass.
+          { validateCandidateGraph: markdown.markdownSpecs.length > 0 },
         );
         if (proposal.kind === "refused") {
           throw new WorkflowLinkRefusal(proposal.diagnostics);
