@@ -2,7 +2,7 @@
 
 ## Scope
 
-Six profiled CLI runs: three full writes and three targeted writes on the fixed 69-file, 25,746-line fixture. Every run exited 0; full writes formatted 26 files and targeted writes formatted one. The fixture SHA-256 was `35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33`; the packed `dist/workflow-cli.js` SHA-256 was `5f1cf1daa2abadbd23d9d1f9b732b9c233425bee153275fed5225280c1255079`.
+Six profiled CLI runs: three full writes and three targeted writes on the fixed 69-file, 25,746-line fixture. Every run exited 0; full writes formatted 26 files and targeted writes formatted one. The fixture SHA-256 was `35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33`; the packed `dist/workflow-cli.js` SHA-256 was `5f1cf1daa2abadbd23d9d1f9b732b9c233425bee153275fed5225280c1255079`. The capture did not record `git rev-parse HEAD`; a later `nub run build` at `6199851` emitted the same CLI SHA, pinning the profiled artifact to that source state by byte identity.
 
 These are diagnostic profiles, not a before/after benchmark. `--cpu-prof` overhead is included in the wall/resource readings; do not use them as unprofiled CLI latency or claim a speedup from them.
 
