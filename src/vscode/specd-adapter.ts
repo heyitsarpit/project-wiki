@@ -42,9 +42,35 @@ interface RootSession {
   readonly documentQueues: Map<string, Promise<void>>;
 }
 
+type DocumentSyncReason =
+  | "provider"
+  | "connect-replay"
+  | "open-event"
+  | "change-event";
+
+type DocumentSyncTraceEntry =
+  | {
+      readonly kind: "attempt";
+      readonly path: string;
+      readonly reason: DocumentSyncReason;
+      readonly eventId?: number;
+      readonly version: number;
+      readonly changeCount?: number;
+    }
+  | {
+      readonly kind: "rpc";
+      readonly path: string;
+      readonly reason: DocumentSyncReason;
+      readonly method: "editor/open" | "editor/change";
+      readonly eventId?: number;
+      readonly version: number;
+      readonly changeCount?: number;
+    };
+
 interface AdapterOptions {
   readonly extensionPath: string;
   readonly output: vscode.OutputChannel;
+  readonly onDocumentSyncTrace?: (entry: DocumentSyncTraceEntry) => void;
 }
 
 const artifactLanguages = ["code-spec", "code-plan", "code-task"] as const;
@@ -234,6 +260,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   private readonly subscriptions: vscode.Disposable[] = [];
   private disposed = false;
   private stopping: Promise<void> | undefined;
+  private documentEventSequence = 0;
 
   constructor(private readonly options: AdapterOptions) {
     this.subscriptions.push(this.diagnostics);
@@ -241,9 +268,18 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       vscode.workspace.onDidOpenTextDocument((document) => {
         void this.syncEventDocument(document, true);
       }),
-      vscode.workspace.onDidChangeTextDocument(({ document }) => {
-        void this.syncEventDocument(document, false);
-      }),
+      vscode.workspace.onDidChangeTextDocument(
+        ({ document, contentChanges }) => {
+          if (contentChanges.length === 0) return;
+          const eventId = ++this.documentEventSequence;
+          void this.syncEventDocument(
+            document,
+            false,
+            eventId,
+            contentChanges.length,
+          );
+        },
+      ),
       vscode.workspace.onDidCloseTextDocument((document) => {
         void this.closeEventDocument(document);
       }),
@@ -429,10 +465,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     return pending;
   }
 
-  private async syncOpenDocuments(
-    session: RootSession,
-    requestedDocument?: vscode.TextDocument,
-  ): Promise<void> {
+  private async syncOpenDocuments(session: RootSession): Promise<void> {
     const contexts = await Promise.all(
       vscode.workspace.textDocuments.map(async (openDocument) => ({
         document: openDocument,
@@ -446,20 +479,23 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         )
         .map(({ document: openDocument, context: openContext }) =>
           openContext
-            ? this.syncBuffer(session, openContext, openDocument, false)
+            ? this.syncBuffer(
+                session,
+                openContext,
+                openDocument,
+                false,
+                "connect-replay",
+              )
             : Promise.resolve(),
         ),
     );
-    if (requestedDocument) {
-      const context = await this.context(requestedDocument);
-      if (context?.root === session.root)
-        await this.syncBuffer(session, context, requestedDocument, false);
-    }
   }
 
   private async syncEventDocument(
     document: vscode.TextDocument,
     opening: boolean,
+    eventId?: number,
+    changeCount?: number,
   ): Promise<void> {
     try {
       const context = await this.context(document);
@@ -467,10 +503,13 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       await this.withDocumentSession(
         document,
         async (currentContext, session) => {
-          await this.syncBuffer(session, currentContext, document, opening);
           if (currentContext.path !== "spec.index")
             await this.publishDiagnostics(session, currentContext, document);
         },
+        opening ? "open-event" : "change-event",
+        opening,
+        eventId,
+        changeCount,
       );
     } catch (error) {
       this.report("document sync", error);
@@ -511,6 +550,9 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     context: EditorDocumentContext,
     document: vscode.TextDocument,
     opening: boolean,
+    reason: DocumentSyncReason,
+    eventId?: number,
+    changeCount?: number,
   ): Promise<void> {
     const text = document.getText();
     const input: SpecdEditorDocumentInput = {
@@ -518,6 +560,14 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       version: document.version,
       text,
     };
+    this.options.onDocumentSyncTrace?.({
+      kind: "attempt",
+      path: context.path,
+      reason,
+      ...(eventId === undefined ? {} : { eventId }),
+      version: input.version,
+      ...(changeCount === undefined ? {} : { changeCount }),
+    });
     await this.enqueueDocument(session, context.path, async () => {
       const current = session.buffers.get(context.path);
       if (current && input.version < current.version) return;
@@ -527,8 +577,29 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         input.text === current.text
       )
         return;
-      if (!current || opening) await session.client.openEditorDocument(input);
-      else await session.client.changeEditorDocument(input);
+      if (!current || opening) {
+        this.options.onDocumentSyncTrace?.({
+          kind: "rpc",
+          path: context.path,
+          reason,
+          method: "editor/open",
+          ...(eventId === undefined ? {} : { eventId }),
+          version: input.version,
+          ...(changeCount === undefined ? {} : { changeCount }),
+        });
+        await session.client.openEditorDocument(input);
+      } else {
+        this.options.onDocumentSyncTrace?.({
+          kind: "rpc",
+          path: context.path,
+          reason,
+          method: "editor/change",
+          ...(eventId === undefined ? {} : { eventId }),
+          version: input.version,
+          ...(changeCount === undefined ? {} : { changeCount }),
+        });
+        await session.client.changeEditorDocument(input);
+      }
       session.buffers.set(context.path, { version: input.version, text });
     });
   }
@@ -572,7 +643,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     );
     let pending = this.sessions.get(root);
     if (!pending) {
-      pending = this.connectOrStart(root);
+      pending = this.connectOrStart(root).then(async (session) => {
+        await this.syncOpenDocuments(session);
+        return session;
+      });
       this.sessions.set(root, pending);
       pending.catch(() => {
         if (this.sessions.get(root) === pending) this.sessions.delete(root);
@@ -587,13 +661,25 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       context: EditorDocumentContext,
       session: RootSession,
     ) => Promise<T>,
+    reason: DocumentSyncReason = "provider",
+    opening = false,
+    eventId?: number,
+    changeCount?: number,
   ): Promise<T | undefined> {
     const context = await this.context(document);
     if (!context) return undefined;
     let session = await this.sessionFor(context.root);
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        await this.syncOpenDocuments(session, document);
+        await this.syncBuffer(
+          session,
+          context,
+          document,
+          opening,
+          reason,
+          eventId,
+          changeCount,
+        );
         const result = await operation(context, session);
         this.recoveryAttempts.delete(session.root);
         return result;
@@ -623,7 +709,6 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         );
       this.recoveryAttempts.set(failed.root, attempts + 1);
       const replacement = await this.sessionFor(failed.root);
-      await this.syncOpenDocuments(replacement);
       return replacement;
     })();
     this.recoveries.set(failed.root, recovery);

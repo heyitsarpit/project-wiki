@@ -1040,6 +1040,155 @@ suite("Workflow language support", () => {
     }
   });
 
+  test("syncs only the requested open document before a provider request", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const testApi = await extension.activate();
+    assert.ok(testApi?.takeDocumentSyncTraceForTesting);
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const scratchRoot = await mkdtemp(
+      path.join(repositoryRoot, "test/fixtures/scratch-provider-sync-scope-"),
+    );
+    const indexUri = vscode.Uri.file(path.join(scratchRoot, "spec.index"));
+    const sourceUri = vscode.Uri.file(
+      path.join(scratchRoot, "specs/z/Shared.spec"),
+    );
+    const otherUri = vscode.Uri.file(
+      path.join(scratchRoot, "specs/a/Shared.spec"),
+    );
+
+    try {
+      await mkdir(path.dirname(sourceUri.fsPath), { recursive: true });
+      await mkdir(path.dirname(otherUri.fsPath), { recursive: true });
+      await Promise.all([
+        cp(
+          path.join(
+            repositoryRoot,
+            "test/fixtures/vscode/input/repository/specs/a/Shared.spec",
+          ),
+          otherUri.fsPath,
+        ),
+        cp(
+          path.join(
+            repositoryRoot,
+            "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+          ),
+          sourceUri.fsPath,
+        ),
+        writeFile(
+          indexUri.fsPath,
+          "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
+        ),
+      ]);
+      const [source, other] = await Promise.all([
+        vscode.workspace.openTextDocument(sourceUri),
+        vscode.workspace.openTextDocument(otherUri),
+        vscode.workspace.openTextDocument(indexUri),
+      ]);
+      await vscode.window.showTextDocument(source);
+      await hoverAt(source, "@spec.AlphaSpec.R1");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      testApi.resetDocumentSyncTraceForTesting();
+
+      await hoverAt(source, "@spec.AlphaSpec.R1");
+
+      const providerTrace = testApi.takeDocumentSyncTraceForTesting();
+      assert.deepEqual(
+        providerTrace
+          .filter(
+            ({ kind, reason }) => kind === "attempt" && reason === "provider",
+          )
+          .map(({ kind, path, reason }) => ({ kind, path, reason })),
+        [
+          {
+            kind: "attempt",
+            path: "specs/z/Shared.spec",
+            reason: "provider",
+          },
+        ],
+        "a warm provider request does not replay unrelated open buffers",
+      );
+      assert.deepEqual(
+        providerTrace.filter(
+          ({ kind, reason }) => kind === "rpc" && reason === "provider",
+        ),
+        [],
+        "an unchanged provider request sends no editor/open or editor/change notification",
+      );
+
+      const openingUri = vscode.Uri.file(
+        path.join(scratchRoot, "specs/c/Shared.spec"),
+      );
+      await mkdir(path.dirname(openingUri.fsPath), { recursive: true });
+      await cp(otherUri.fsPath, openingUri.fsPath);
+      testApi.resetDocumentSyncTraceForTesting();
+      await vscode.workspace.openTextDocument(openingUri);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const openTrace = testApi
+        .takeDocumentSyncTraceForTesting()
+        .filter(({ reason }) => reason === "open-event")
+        .map(({ kind, path, reason, method }) => ({
+          kind,
+          path,
+          reason,
+          ...(method === undefined ? {} : { method }),
+        }));
+      assert.deepEqual(openTrace, [
+        { kind: "attempt", path: "specs/c/Shared.spec", reason: "open-event" },
+        {
+          kind: "rpc",
+          path: "specs/c/Shared.spec",
+          reason: "open-event",
+          method: "editor/open",
+        },
+      ]);
+
+      testApi.resetDocumentSyncTraceForTesting();
+      const edit = new vscode.WorkspaceEdit();
+      edit.insert(other.uri, other.positionAt(other.getText().length), " ");
+      assert.equal(await vscode.workspace.applyEdit(edit), true);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const changeTrace = testApi
+        .takeDocumentSyncTraceForTesting()
+        .filter(({ reason }) => reason === "change-event");
+      const changeAttempts = changeTrace.filter(
+        ({ kind }) => kind === "attempt",
+      );
+      const changeRpcs = changeTrace.filter(({ kind }) => kind === "rpc");
+      assert.equal(changeRpcs.length, 1);
+      assert.equal(changeRpcs[0].path, "specs/a/Shared.spec");
+      assert.equal(changeRpcs[0].reason, "change-event");
+      assert.equal(changeRpcs[0].method, "editor/change");
+      assert.equal(changeRpcs[0].version, other.version);
+      assert.deepEqual(
+        [...new Set(changeTrace.map(({ path }) => path))],
+        ["specs/a/Shared.spec"],
+        "a changed document event does not sync other open buffers",
+      );
+      assert.ok(changeAttempts.length > 0);
+      assert.ok(changeAttempts.every(({ eventId }) => eventId !== undefined));
+      assert.equal(changeAttempts.length, 1);
+      assert.equal(
+        changeAttempts.length,
+        new Set(changeAttempts.map(({ eventId }) => eventId)).size,
+        "the content change produces one buffer sync attempt",
+      );
+      assert.deepEqual(
+        changeAttempts.map(({ changeCount }) => changeCount),
+        [1],
+        "metadata-only change events do not trigger document synchronization",
+      );
+      assert.ok(
+        changeAttempts.some(({ eventId }) => eventId === changeRpcs[0].eventId),
+        "the sync notification belongs to a traced VS Code change event",
+      );
+    } finally {
+      await rm(scratchRoot, { recursive: true, force: true });
+    }
+  });
+
   test("handles a live v1 daemon and recovers after it closes", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
