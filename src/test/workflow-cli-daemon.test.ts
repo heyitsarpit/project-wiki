@@ -17,6 +17,51 @@ import test from "node:test";
 import { SPEC_D_PROTOCOL_VERSION } from "../specd-protocol.js";
 import { specdEndpointForRoot } from "../specd-endpoint.js";
 import { startSpecdServer } from "../specd-server.js";
+import { createSpecdWorkflowApplicationService } from "../specd-workflow-application.js";
+import { workflowApplicationService } from "../workflow-application.js";
+
+test("CLI query service reuses a reconciled daemon and returns invalid repository diagnostics", async (t) => {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "workflow-query-daemon-")),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
+  await writeFile(join(root, "spec.index"), "");
+  await writeFile(
+    join(root, "workflow", "tasks", "Build", "epic.task"),
+    "epic Build\n    title Build\n    status active\n",
+  );
+  const phasePath = join(root, "workflow", "tasks", "Build", "P1.task");
+  const phase =
+    "phase P1\n    title Foundation\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
+  await writeFile(phasePath, phase);
+  const server = await startSpecdServer(root, { startWatching: false });
+  t.after(() => server.close());
+  const service = createSpecdWorkflowApplicationService({
+    async execute() {
+      throw new Error("Unexpected one-shot query fallback.");
+    },
+  });
+  const query = {
+    version: 1,
+    op: "query.list",
+    root,
+    requestId: "query-1",
+    input: { kind: "task", ready: true },
+  } as const;
+  assert.deepEqual(
+    await service.execute(query),
+    await workflowApplicationService.execute(query),
+  );
+
+  await writeFile(
+    phasePath,
+    phase + "            blocked_by [@task.Build.T999]\n",
+  );
+  const fresh = await workflowApplicationService.execute(query);
+  assert.equal(fresh.ok, false);
+  assert.deepEqual(await service.execute(query), fresh);
+});
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -24,6 +69,7 @@ function invoke(
   args: readonly string[],
   root: string,
   stateHome: string,
+  input?: string,
 ): Promise<{
   readonly status: number | null;
   readonly stdout: string;
@@ -32,8 +78,9 @@ function invoke(
   const child = spawn(process.execPath, [cli, ...args], {
     env: { ...process.env, XDG_STATE_HOME: stateHome },
     cwd: root,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
   });
+  if (input !== undefined) child.stdin?.end(input);
   let stdout = "";
   let stderr = "";
   child.stdout?.on(
@@ -58,6 +105,11 @@ test("workflow check uses a compatible specd check result", async (t) => {
   await writeFile(join(root, "spec.index"), "", "utf8");
   const canonicalRoot = await realpath(root);
   const endpoint = await specdEndpointForRoot(root);
+  const oneShotQuery = await invoke(
+    ["query", "list", "task", "--json", "--root", root],
+    root,
+    join(sandbox, "state"),
+  );
   const methods: string[] = [];
   const diagnostic = {
     filePath: "spec.index",
@@ -84,7 +136,27 @@ test("workflow check uses a compatible specd check result", async (t) => {
             ? {
                 protocolVersion: SPEC_D_PROTOCOL_VERSION,
                 root: canonicalRoot,
-                methods: ["check", "health"],
+                methods: [
+                  "check",
+                  "health",
+                  "references",
+                  "graph",
+                  "definition",
+                  "status",
+                  "editor/analysis",
+                  "editor/definition",
+                  "editor/hover",
+                  "editor/format",
+                  "shutdown",
+                ],
+                notifications: [
+                  "files/created",
+                  "files/changed",
+                  "files/deleted",
+                  "editor/open",
+                  "editor/change",
+                  "editor/close",
+                ],
               }
             : request.method === "health"
               ? {
@@ -151,7 +223,150 @@ test("workflow check uses a compatible specd check result", async (t) => {
     [],
     "help, version, and init do not connect to specd",
   );
+  const oldDaemonQuery = await invoke(
+    ["query", "list", "task", "--json", "--root", root],
+    root,
+    join(sandbox, "state"),
+  );
+  assert.deepEqual(oldDaemonQuery, oneShotQuery);
+  assert.deepEqual(
+    methods,
+    ["initialize"],
+    "an older compatible daemon leaves query projection to one-shot",
+  );
 });
+
+test(
+  "CLI list show and next preserve text JSON filters ordering progress and fresh disk errors",
+  { timeout: 60_000 },
+  async (t) => {
+    const root = await realpath(
+      await mkdtemp(join(tmpdir(), "workflow-query-cli-parity-")),
+    );
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const directory = join(root, "workflow", "tasks", "Build");
+    await mkdir(directory, { recursive: true });
+    await writeFile(join(root, "spec.index"), "");
+    await writeFile(
+      join(directory, "epic.task"),
+      "epic Build\n    title Build project\n    status active\n",
+    );
+    const phase =
+      "phase P1\n    title Foundation\n    tasks\n        T10\n            title Child work\n            status open\n            priority low\n            parent [@task.Build.T2]\n            blocked_by [@task.Build.T2]\n        T2\n            title Parent work\n            status open\n            priority high\n            assignee Alex\n            labels [api]\n        T1\n            title Completed work\n            status done\n            priority medium\n";
+    const phasePath = join(directory, "P1.task");
+    await writeFile(phasePath, phase);
+    const commands = [
+      ["list", "task"],
+      ["list", "epic"],
+      ["list", "task", "--ready"],
+      ["list", "task", "--blocked"],
+      [
+        "list",
+        "task",
+        "--text",
+        "Parent",
+        "--status",
+        "open",
+        "--epic",
+        "Build",
+        "--phase",
+        "P1",
+        "--assignee",
+        "Alex",
+        "--priority",
+        "high",
+        "--label",
+        "api",
+      ],
+      ["show", "@task.Build.T2", "--tree"],
+      ["show", "@task.Build.T10", "--why"],
+      ["show", "@epic.Build"],
+      ["show", "@phase.Build.P1"],
+      ["show", "@task.Build.T999"],
+      ["next", "--epic", "Build"],
+    ];
+    const invocations = commands.flatMap((args) => [args, [...args, "--json"]]);
+    const run = (args: readonly string[]) =>
+      invoke(["query", ...args, "--root", root], root, join(root, ".state"));
+    const oneShot = [];
+    for (const args of invocations) oneShot.push(await run(args));
+    const protocolRequests = [
+      {
+        version: 1,
+        op: "query.list",
+        root,
+        requestId: "list",
+        input: { kind: "task", ready: true },
+      },
+      {
+        version: 1,
+        op: "query.show",
+        root,
+        requestId: "show",
+        input: { reference: "@epic.Build" },
+      },
+      { version: 1, op: "query.next", root, requestId: "next", input: {} },
+      {
+        version: 1,
+        op: "query.batch",
+        root,
+        requestId: "batch",
+        input: {
+          queries: [
+            { op: "query.list", input: { kind: "task" } },
+            {
+              op: "query.show",
+              input: { reference: "@task.Build.T2", tree: true },
+            },
+            { op: "query.next", input: {} },
+          ],
+        },
+      },
+    ];
+    const protocolRun = (request: unknown) =>
+      invoke(["--json"], root, join(root, ".state"), JSON.stringify(request));
+    const oneShotProtocol = [];
+    for (const request of protocolRequests)
+      oneShotProtocol.push(await protocolRun(request));
+    const server = await startSpecdServer(root, {
+      startWatching: true,
+      workspaceOptions: { watchDebounceMs: 60_000 },
+    });
+    t.after(() => server.close());
+    for (const [index, args] of invocations.entries())
+      assert.deepEqual(await run(args), oneShot[index], args.join(" "));
+    for (const [index, request] of protocolRequests.entries())
+      assert.deepEqual(
+        await protocolRun(request),
+        oneShotProtocol[index],
+        request.op,
+      );
+
+    await writeFile(
+      phasePath,
+      phase.replace("Parent work", "Fresh parent work"),
+    );
+    const fresh = await run(["list", "task", "--text", "Fresh", "--json"]);
+    assert.equal(fresh.status, 0, fresh.stderr + fresh.stdout);
+    assert.match(fresh.stdout, /Fresh parent work/);
+    await writeFile(
+      phasePath,
+      phase.replace("@task.Build.T2", "@task.Build.T999"),
+    );
+    const invalid = await run(["next", "--json"]);
+    assert.equal(invalid.status, 1, invalid.stderr + invalid.stdout);
+    await server.close();
+    assert.deepEqual(invalid, await run(["next", "--json"]));
+    await writeFile(
+      phasePath,
+      phase.replace("Parent work", "Fresh parent work"),
+    );
+    assert.deepEqual(
+      fresh,
+      await run(["list", "task", "--text", "Fresh", "--json"]),
+    );
+  },
+);
 
 test("workflow check falls back for a running daemon without a watcher", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-specd-"));
@@ -288,6 +503,15 @@ test("workflow check falls back after incompatible or failed daemon transport", 
     invoke(["check", "--root", root, "--json"], root, join(sandbox, "state"));
   const oneShot = await runCheck();
   assert.equal(oneShot.status, 0, oneShot.stderr);
+  const queryCommands = [
+    ["list", "task"],
+    ["show", "@task.Missing.T1"],
+    ["next"],
+  ].flatMap((args) => [args, [...args, "--json"]]);
+  const queryRun = (args: readonly string[]) =>
+    invoke(["query", ...args, "--root", root], root, join(sandbox, "state"));
+  const oneShotQueries = [];
+  for (const args of queryCommands) oneShotQueries.push(await queryRun(args));
 
   const endpoint = await specdEndpointForRoot(root);
   for (const mode of ["incompatible", "transport-failure"] as const) {
@@ -325,6 +549,12 @@ test("workflow check falls back after incompatible or failed daemon transport", 
       assert.equal(result.status, oneShot.status, mode);
       assert.equal(result.stdout, oneShot.stdout, mode);
       assert.equal(result.stderr, oneShot.stderr, mode);
+      for (const [index, args] of queryCommands.entries())
+        assert.deepEqual(
+          await queryRun(args),
+          oneShotQueries[index],
+          `${mode}: ${args.join(" ")}`,
+        );
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }

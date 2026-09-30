@@ -524,7 +524,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function executeWorkflowQueryAgainstChecked(
+export function executeWorkflowQueryAgainstChecked(
   request: WorkflowQueryRequest,
   checked: CheckedRepositorySnapshot,
 ): WorkflowQueryExecution {

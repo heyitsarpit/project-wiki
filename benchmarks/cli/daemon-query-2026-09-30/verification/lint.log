@@ -1,0 +1,1 @@
+$ vp lint -- src/workflow-workspace.ts src/workflow-query-service.ts src/workflow-application.ts src/specd-server.ts src/specd-client.ts src/specd-workflow-application.ts src/test/workflow-workspace.test.ts src/test/workflow-cli-daemon.test.ts src/test/specd-rpc-transport.test.ts

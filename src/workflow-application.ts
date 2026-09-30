@@ -1023,7 +1023,7 @@ function checkedWorkflowResultFor<Request extends WorkflowRequest>(
   return result as WorkflowResultForRequest<Request>;
 }
 
-function queryResultForExecution(
+export function queryResultForExecution(
   request: WorkflowQueryRequest,
   execution: WorkflowQueryExecution,
 ): WorkflowQueryResult {

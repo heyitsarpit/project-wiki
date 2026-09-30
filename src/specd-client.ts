@@ -25,6 +25,10 @@ import {
   isRecord,
 } from "./specd-protocol.js";
 import { resolveSpecdEndpoint } from "./specd-endpoint.js";
+import type {
+  WorkflowQueryRequest,
+  WorkflowQueryResult,
+} from "./workflow-application.js";
 
 export interface SpecdClientOptions {
   readonly requestTimeoutMs?: number;
@@ -90,6 +94,7 @@ export class SpecdClient {
   private nextId = 1;
   private isClosed = false;
   private currentWorkspaceVersion: number | undefined;
+  private supportedMethods: ReadonlySet<string> = new Set();
   private readonly editorDocuments = new Map<
     string,
     SpecdEditorDocumentInput
@@ -117,6 +122,19 @@ export class SpecdClient {
 
   async check(): Promise<RepositoryCheckResult> {
     return (await this.request("check")) as RepositoryCheckResult;
+  }
+
+  async query(request: WorkflowQueryRequest): Promise<WorkflowQueryResult> {
+    const connection = await this.ensureConnected();
+    if (!this.supportedMethods.has("query/execute"))
+      throw new SpecdProtocolCompatibilityError(
+        "specd does not support workflow query projection.",
+      );
+    return (await this.sendRequest(
+      connection,
+      "query/execute",
+      request,
+    )) as WorkflowQueryResult;
   }
 
   async references(
@@ -398,6 +416,11 @@ export class SpecdClient {
             "specd is live but lacks required editor RPC methods or notifications; the existing daemon was left running.",
           );
         }
+        this.supportedMethods = new Set(
+          methods.filter(
+            (method): method is string => typeof method === "string",
+          ),
+        );
         await this.replayEditorDocuments(connection);
         return connection;
       } catch (error) {

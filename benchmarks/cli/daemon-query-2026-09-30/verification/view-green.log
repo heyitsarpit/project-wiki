@@ -1,0 +1,29 @@
+✔ checked workspace queries reject semantic errors after an invalidating update (26.191875ms)
+✔ workspace indexes references and updates changed artifacts plus dependents (6.065875ms)
+✔ workspace applies deletes, publishes changes, and rebuilds from disk after restart (8.965292ms)
+✔ workspace recomputes duplicate identity groups without changing checker diagnostics (7.919417ms)
+✔ incremental identity validation skips empty parsed spec IDs (5.072125ms)
+✔ incremental identity validation skips empty parsed plan IDs (4.942416ms)
+✔ incremental identity validation skips empty parsed Epic IDs but retains their ownership (11.636791ms)
+✔ workspace rechecks only a changed task graph component and matches full cycle diagnostics (7.154458ms)
+✔ workspace watcher indexes a created specification file (160.799ms)
+✔ workspace removes an artifact replaced by a directory (6.270625ms)
+✔ workspace watcher removes an artifact replaced by a directory (36.739041ms)
+✔ workspace removes an artifact replaced by a symlink to a directory (5.442209ms)
+✔ workspace update does not traverse a symlinked parent directory (5.06825ms)
+✔ incremental duplicate diagnostics use repository path ordering (5.076291ms)
+✔ workspace refreshes a plan target bucket after its final reference moves (5.238167ms)
+✔ workspace publishes spec.index diagnostics when spec membership changes (12.220375ms)
+✔ workspace change views cannot mutate maintained indexes (6.540459ms)
+✔ workspace reports watcher update IO errors instead of accepting them (71.690125ms)
+✔ workspace snapshots sort indexes independently of update order (9.419292ms)
+✔ workspace close cancels watcher scans and queued updates (3.267083ms)
+✔ workspace compacts delta indexes after bounded update generations (33.64475ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 21
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 638.793417

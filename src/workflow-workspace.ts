@@ -1076,11 +1076,20 @@ export class WorkflowWorkspace {
   }
 
   /** Reconcile source files and spec.index from disk before serving a fresh check. */
-  reconcileFromDisk(): Promise<void> {
+  async reconcileFromDisk(): Promise<void> {
+    await this.reconcileCheckedRepositorySnapshot();
+  }
+
+  /** Capture a fully validated, immutable view inside the serialized freshness barrier. */
+  reconcileCheckedRepositorySnapshot(): Promise<{
+    readonly version: number;
+    readonly checked: CheckedRepositorySnapshot;
+  }> {
     this.assertOpen();
     return this.enqueue(async () => {
       await this.reconcileSnapshotContents();
       await this.updateFilesNow(["spec.index"]);
+      return { version: this.version, checked: this.checked };
     });
   }
 
@@ -1234,7 +1243,7 @@ export class WorkflowWorkspace {
             impact,
             changed,
           );
-          return [];
+          return validationUpdate.validator.diagnostics;
         },
       },
     );
@@ -1256,6 +1265,7 @@ export class WorkflowWorkspace {
       validationUpdate.validator.diagnosticsForPaths(affectedPaths),
     );
     for (const diagnostic of nextChecked.result.diagnostics) {
+      if (diagnostic.filePath !== "spec.index") continue;
       if (!diagnosticsByPath.has(diagnostic.filePath)) continue;
       const diagnostics = [
         ...(diagnosticsByPath.get(diagnostic.filePath) ?? []),

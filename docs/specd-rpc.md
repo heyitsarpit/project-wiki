@@ -83,11 +83,28 @@ and subsequent requests are serialized per connection, so a later read observes
 earlier file notifications. The client API has matching
 `notifyFilesCreated`, `notifyFilesChanged`, and `notifyFilesDeleted` methods.
 
-The CLI reuses an already-running `specd` only for `workflow check`, and only
+The CLI reuses an already-running `specd` for `workflow check`, and only
 when initialization and health confirm the expected protocol, canonical root,
 and active filesystem watching. It does not start the daemon. A daemon started
 with `--no-watch` is for clients that own file notifications; CLI checks fall
 back to the full one-shot check when that daemon is present.
+
+Single CLI `query list`, `query show`, `query next`, and equivalent single stdin
+requests use the optional `query/execute` capability. Its parameters are one
+version-1 `WorkflowQueryRequest` with the daemon's canonical root. Its result is
+the existing version-1 workflow result envelope, with the usual workspace
+version attached by the RPC transport. Older daemons without this advertised
+capability, incompatible connections, and failed requests use the one-shot
+application service. The CLI does not start or stop a daemon for these reads.
+
+Query projection reconciles source bytes and `spec.index` exactly once inside
+the workspace's serialized barrier, capturing one immutable checked handle and
+its matching version. That handle includes incremental semantic diagnostics,
+so invalidating updates cannot be admitted using a stale success result.
+Queries require no watcher because the reconciliation is mandatory. The same
+query projection and CLI renderers preserve filters, ordering, readiness,
+trees, progress, diagnostics, and errors. `query.batch` daemon reuse is deferred;
+batch requests retain their existing one-shot, one-snapshot behavior.
 
 Each `check` request reconciles the source inventory and source file contents
 from disk before returning. Unchanged source files are compared by content and

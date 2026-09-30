@@ -1,0 +1,15 @@
+$ nub run generate && vp pack
+$ langium generate
+Reading config from /private/tmp/spec-performance-daemon-query/langium-config.json
+Writing generated files to /private/tmp/spec-performance-daemon-query/src/language/generated
+[15:58:05] Langium generator finished successfully in 52ms
+ℹ entry: src/workflow-cli-bootstrap.ts
+ℹ target: node22.18.0
+ℹ tsconfig: tsconfig.json
+ℹ Build start
+ℹ Cleaning 13 files
+ℹ Granting execute permission to dist/workflow-cli/workflow-cli-bootstrap.mjs
+ℹ dist/workflow-cli/workflow-cli-bootstrap.mjs    3.16 kB │ gzip:   1.38 kB
+ℹ dist/workflow-cli/workflow-cli-BYI3tdjG.mjs   616.71 kB │ gzip: 120.20 kB
+ℹ 2 files, total: 619.87 kB
+✔ Build complete in 70ms

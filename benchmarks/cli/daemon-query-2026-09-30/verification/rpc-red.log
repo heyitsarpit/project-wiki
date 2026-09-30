@@ -1,0 +1,25 @@
+✖ daemon query projection reconciles invalidating edits and retains query errors (29.402459ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 251.103542
+
+✖ failing tests:
+
+test at dist/test/specd-rpc-transport.test.js:17:1
+✖ daemon query projection reconciles invalidating edits and retains query errors (29.402459ms)
+  Error [SpecdRpcError]: Method not found: query/execute
+      at SpecdClient.onData (file:///private/tmp/spec-performance-daemon-query/dist/specd-client.js:338:32)
+      at Socket.<anonymous> (file:///private/tmp/spec-performance-daemon-query/dist/specd-client.js:289:47)
+      at Socket.emit (node:events:514:28)
+      at addChunk (node:internal/streams/readable:568:12)
+      at readableAddChunkPushByteMode (node:internal/streams/readable:519:3)
+      at Readable.push (node:internal/streams/readable:399:5)
+      at Pipe.onStreamRead (node:internal/stream_base_commons:189:23) {
+    code: -32601,
+    data: undefined
+  }

@@ -8,6 +8,16 @@ import {
 } from "node:net";
 import { extname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { Schema } from "effect";
+
+import {
+  WorkflowRequestSchema,
+  queryResultForExecution,
+} from "./workflow-application.js";
+import {
+  executeWorkflowQueryAgainstChecked,
+  validateWorkflowQueryRequest,
+} from "./workflow-query-service.js";
 
 import { readCheckedRepositorySnapshot } from "./checked-repository.js";
 import {
@@ -956,6 +966,7 @@ export async function startSpecdServerWithDependencies(
             root: ownedWorkspace.snapshot.root,
             methods: [
               "check",
+              "query/execute",
               "references",
               "graph",
               "definition",
@@ -1035,7 +1046,59 @@ export async function startSpecdServerWithDependencies(
         connection.editor.close(input.path, input.version);
         return undefined;
       }
-      if (request.method === "check") {
+      if (request.method === "query/execute") {
+        let query;
+        try {
+          query = Schema.decodeUnknownSync(WorkflowRequestSchema)(
+            request.params,
+          );
+        } catch {
+          throw new SpecdRpcError(
+            -32602,
+            "Invalid params: expected a versioned workflow query request.",
+          );
+        }
+        if (
+          query.op !== "query.list" &&
+          query.op !== "query.show" &&
+          query.op !== "query.next"
+        )
+          throw new SpecdRpcError(
+            -32602,
+            "Invalid params: expected a single workflow query.",
+          );
+        if (query.root !== ownedWorkspace.snapshot.root)
+          throw new SpecdRpcError(
+            -32602,
+            "Invalid params: query root does not match this daemon.",
+          );
+        const inputError = validateWorkflowQueryRequest(query);
+        if (inputError) {
+          result = {
+            version: 1,
+            op: query.op,
+            root: query.root,
+            ...(query.requestId === undefined
+              ? {}
+              : { requestId: query.requestId }),
+            ok: false,
+            error: { code: "INVALID_REQUEST", message: inputError },
+          };
+        } else {
+          const view =
+            await ownedWorkspace.reconcileCheckedRepositorySnapshot();
+          return isNotification
+            ? undefined
+            : rpcResultResponse(
+                id,
+                queryResultForExecution(
+                  query,
+                  executeWorkflowQueryAgainstChecked(query, view.checked),
+                ),
+                view.version,
+              );
+        }
+      } else if (request.method === "check") {
         if (request.params !== undefined && request.params !== null)
           throw new SpecdRpcError(
             -32602,

@@ -1,0 +1,372 @@
+{
+  "route": "query-next-json",
+  "variant": "candidateDaemon",
+  "iteration": 5,
+  "warmup": false,
+  "position": 1,
+  "args": [
+    "query",
+    "next",
+    "--json",
+    "--root",
+    "/private/tmp/spec-daemon-query-measurement/candidateDaemon"
+  ],
+  "elapsedMs": 167.68283299999894,
+  "exitCode": 0,
+  "signal": null,
+  "stdout": "{\"ok\":true,\"command\":\"query next\",\"root\":\"/private/tmp/spec-daemon-query-measurement/candidateDaemon\",\"task\":{\"id\":\"T0003\",\"epicId\":\"BenchEpic000\",\"phaseId\":\"P1\",\"filePath\":\"workflow/tasks/BenchEpic000/P1.task\",\"title\":\"Benchmark task 0003 for epic 000\",\"status\":\"open\",\"priority\":\"max\",\"assignee\":\"team000\",\"workType\":\"documentation\",\"labels\":[\"benchmark\",\"generated\",\"deterministic\"],\"description\":\"Process generated record 0003 in the stable fixture sequence.\\nPreserve the source fields and all resolved relationship targets.\\nThe repeated prose creates realistic line volume for parser checks.\\nGenerator output uses no clock, random source, or environment data.\\nFile placement remains determined by Epic and phase identifiers.\\nBenchmark runs can compare results against the same content bytes.\",\"parent\":[\"@task.BenchEpic000.T0001\"],\"blockedBy\":[],\"derivesFrom\":[\"@plan.BenchPlan000.D1\"],\"satisfies\":[\"@plan.BenchPlan.O3\"],\"readiness\":{\"ready\":true,\"reasons\":[]}}}\n",
+  "stderr": "",
+  "normalizedStdoutSha256": "4ce006820937d09a8e926d422cdf1d14d640f6c804b5b25d18dd0e37c5d74b15",
+  "normalizedStderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "afterInventory": [
+    {
+      "path": ".workflow-benchmark/generated-by.txt",
+      "bytes": 27,
+      "sha256": "2e4d3e2459460894136321def049e1408b9e44e4884aa077840865ba3abda806"
+    },
+    {
+      "path": ".workflow-benchmark/manifest.json",
+      "bytes": 2252,
+      "sha256": "412f534a5414e165d4ca10a3daec75d762412924d631d40317dc2287d8192d8f"
+    },
+    {
+      "path": "spec.index",
+      "bytes": 427,
+      "sha256": "07d7b8e072f8cf337201655fbeb3e126eec10c5e62b8c222506c253ce036d2bf"
+    },
+    {
+      "path": "specs/BenchLegacyRefs.spec",
+      "bytes": 951,
+      "sha256": "93593cf6a5a06ad5dc270a622b3cd397e4c4f282d0b605a9e394bd8232145751"
+    },
+    {
+      "path": "specs/BenchSpec000A.spec",
+      "bytes": 1026,
+      "sha256": "6919191808ff67bab2f90a315a718f32b4bb483d6af298b6fde132edd90e74cd"
+    },
+    {
+      "path": "specs/BenchSpec000B.spec",
+      "bytes": 1026,
+      "sha256": "0a8e5a91596e2822c180b0911728ccb0501f28bdc037ac8b23d522d9ebc0581f"
+    },
+    {
+      "path": "specs/BenchSpec001A.spec",
+      "bytes": 1026,
+      "sha256": "02e62fa2499c931d067bcc5a9acc95b802c9161e4015201d35c9df8d8643aca8"
+    },
+    {
+      "path": "specs/BenchSpec001B.spec",
+      "bytes": 1026,
+      "sha256": "fd29976f9f1ebc8e954532ee0a533f4cf07860d95aefcc16bbd136a8d3a3dbe7"
+    },
+    {
+      "path": "specs/BenchSpec002A.spec",
+      "bytes": 1026,
+      "sha256": "3691aa9f3ef9035a64aedef27810aed020ac6f33efb8d2d17b4b6a2d19638be5"
+    },
+    {
+      "path": "specs/BenchSpec002B.spec",
+      "bytes": 1026,
+      "sha256": "a89e953232d1828b0636643f6dc0cd5aa0d2f658e0a549f33009ae2107197da2"
+    },
+    {
+      "path": "specs/BenchSpec003A.spec",
+      "bytes": 1026,
+      "sha256": "cb15c8ff7fa68125aeab2ea70b78e694680f6d022d6425fba6d84e7869471c3b"
+    },
+    {
+      "path": "specs/BenchSpec003B.spec",
+      "bytes": 1026,
+      "sha256": "b391851023e1fd892ae6d58c43d573b3cd8d6c4b0d33f5df64e95a44d6e5ea8b"
+    },
+    {
+      "path": "specs/BenchSpec004A.spec",
+      "bytes": 1026,
+      "sha256": "8a3a0501cdbfdc14b01c7eb14ba3c1f3e889efd4251b7904b9a0d71af6de9352"
+    },
+    {
+      "path": "specs/BenchSpec004B.spec",
+      "bytes": 1026,
+      "sha256": "23c4cb796b1289441566740db59cc24fb2556e2d9837828931adf2cffe145d04"
+    },
+    {
+      "path": "specs/BenchSpec005A.spec",
+      "bytes": 1026,
+      "sha256": "5128427cec908e549fa8fcade044f6d81136d83b133b4389b42e9069d6a6483f"
+    },
+    {
+      "path": "specs/BenchSpec005B.spec",
+      "bytes": 1026,
+      "sha256": "5bf5f39782eaf6a19869f1c887eab6fc2eb5b585d1a4760174ddfe1fb93bf42f"
+    },
+    {
+      "path": "specs/BenchSpec006A.spec",
+      "bytes": 1026,
+      "sha256": "e7c7769aaa6e3388f153a3830344cea5cff72d15fe75bc035b5f3ca95a8ded67"
+    },
+    {
+      "path": "specs/BenchSpec006B.spec",
+      "bytes": 1026,
+      "sha256": "df3c6e2554943d64d0ae557f95ed76b8ef68b6cf4c8659d9c30700b4e0e0d11f"
+    },
+    {
+      "path": "specs/BenchSpec007A.spec",
+      "bytes": 1026,
+      "sha256": "30d1d74dfb8e55e35619beeb821019cffde5c996db67f46f14088ee95ff25b42"
+    },
+    {
+      "path": "specs/BenchSpec007B.spec",
+      "bytes": 1026,
+      "sha256": "8aa4e5f8eabc6346db97b328b8784cd20efd94d45f002866e96f9df2ab34ba86"
+    },
+    {
+      "path": "workflow/plans/BenchPlan.plan",
+      "bytes": 93445,
+      "sha256": "526b829c1fdc85251c1719010aa0678d2a00833afe349d5f9bc90e22f079ceea"
+    },
+    {
+      "path": "workflow/plans/BenchPlan000.plan",
+      "bytes": 1332,
+      "sha256": "91da3ce604659da0a1cdcf8e9c1856e26bff4a1a8850022e3d5018c6f53f61d0"
+    },
+    {
+      "path": "workflow/plans/BenchPlan001.plan",
+      "bytes": 1332,
+      "sha256": "79f4e2a8dcc8164e6c2f3817a82d7b2732c5cc7a255da8f675250cf2478952b3"
+    },
+    {
+      "path": "workflow/plans/BenchPlan002.plan",
+      "bytes": 1332,
+      "sha256": "94ace002700bbae71324f88f91e0fe2b181f7e31fcc8629f3b63625c4c76e1fb"
+    },
+    {
+      "path": "workflow/plans/BenchPlan003.plan",
+      "bytes": 1332,
+      "sha256": "c8874f522288392d56a214c023ed09d90edc24b981b6537896974c0e0a6e13c5"
+    },
+    {
+      "path": "workflow/plans/BenchPlan004.plan",
+      "bytes": 1332,
+      "sha256": "0a13b7347cf00a0a8717979c78daa73a88b80df6e833eaaeb9eb6bac903da1a1"
+    },
+    {
+      "path": "workflow/plans/BenchPlan005.plan",
+      "bytes": 1332,
+      "sha256": "41080c45bc945d173e2e65027d032d542e77d299e2b2f4a7e4254467dc998ede"
+    },
+    {
+      "path": "workflow/plans/BenchPlan006.plan",
+      "bytes": 1332,
+      "sha256": "e573e482e4f9abb17aee57dad0e0707eb3bf18cd090a708566331b7ca4c57e76"
+    },
+    {
+      "path": "workflow/plans/BenchPlan007.plan",
+      "bytes": 1332,
+      "sha256": "78eef78adbbba6e46eaa1bda70ddaf33d5a90d6f6e2b24b1927b826b1ed4169c"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic000/P1.task",
+      "bytes": 35391,
+      "sha256": "9362e6c5388b31d2006aba39b3e9e273401664c28127d2d1c50c25c132df9c7a"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic000/P2.task",
+      "bytes": 35498,
+      "sha256": "84a190d79326a20f4691835bdd6ca460a7f939fb3a8677689788c738ded5d017"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic000/P3.task",
+      "bytes": 35505,
+      "sha256": "f8ba8f01bf9149f84b663778f5f1412e56b26859cbcf63dbb796f26c6d035bb1"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic000/P4.task",
+      "bytes": 35525,
+      "sha256": "d1c992f80e8091e6897e6cde5ba1b75e4abab198f5ba486a311f1698dae79483"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic000/epic.task",
+      "bytes": 253,
+      "sha256": "c2379afaf47ba30d63a7866dbc60409802eca1111a72272866477801729c4552"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic001/P1.task",
+      "bytes": 35432,
+      "sha256": "16c76138cb17eb5c729d4461190b77e08e8adb58142d6b0e3b842a3968db1600"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic001/P2.task",
+      "bytes": 35537,
+      "sha256": "cd8ea0ac7e8aa336f3ea539f4320df81880e33a4b8a4a1feb71169ec1adf6952"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic001/P3.task",
+      "bytes": 35530,
+      "sha256": "53c1cb9d85cf55c0802cdb2862ab3decd0512accf13f48ba9f0eb201bcb1101d"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic001/P4.task",
+      "bytes": 35528,
+      "sha256": "f00fcb753bdd7e6e54e1c6ec3b4d6dd800eae42c7e6147c840b248568773f58a"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic001/epic.task",
+      "bytes": 253,
+      "sha256": "347c3676cffa9d1751ae2d5f16ddad1386fa4b279c3e0f6ebd1b5dc48ac0676d"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic002/P1.task",
+      "bytes": 35432,
+      "sha256": "308d34f90cfa80ed73c0477e52c20081988c61477e15c143f4495e36ac1a20a2"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic002/P2.task",
+      "bytes": 35537,
+      "sha256": "4e344c8cefe4c7f616cd4eb11ccba71871db91021c0df6b8773153189b4162b7"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic002/P3.task",
+      "bytes": 35530,
+      "sha256": "3348ca00318147573ae19b3d07f29edd99a39d54b0e80bcaadeb95a3cb507a7b"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic002/P4.task",
+      "bytes": 35535,
+      "sha256": "7e67f3154e9f8c2c69157d18f15607cb92f74d3f1361f295aff1c78774da2c81"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic002/epic.task",
+      "bytes": 253,
+      "sha256": "87abfe49434f1856b4098dadc404dbcbbf14ecf918bf402c0b9b8c0fcfe8f0f7"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic003/P1.task",
+      "bytes": 35432,
+      "sha256": "cf05c37b5082488d6b75ee925d00fc90ab60d56834ec6d31b5ad7a3b7e1cc34c"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic003/P2.task",
+      "bytes": 35537,
+      "sha256": "b62cdb2329e2feb238573079507688c5ba30a970afb62d5cd613955e7849a1f8"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic003/P3.task",
+      "bytes": 35530,
+      "sha256": "f24f62cde435f737a7f251e14ec70e2989ce193f0faf9bccbb504f5a40e9cfe4"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic003/P4.task",
+      "bytes": 35535,
+      "sha256": "1bf5afb14968c8aaeefa6d9cbb69f2d60fc4286800501d24e18717a28592d34d"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic003/epic.task",
+      "bytes": 253,
+      "sha256": "03add56e595e4bc559661f1508c4ba8719cfa430c7dd0284d5ad1b899862223a"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic004/P1.task",
+      "bytes": 35432,
+      "sha256": "8b4a90fb4788ba6c9a5437236d3c95fc09076efd759d7bbd8dcca0942782409b"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic004/P2.task",
+      "bytes": 35537,
+      "sha256": "01bceab8cc63ebd15d715dd2989f8253b07162560ee0b096b5ecd464f64b5545"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic004/P3.task",
+      "bytes": 35530,
+      "sha256": "5ad3b36af800ca91116b2f750554a9cde3d073bdd1d937ce8929b1fa6a6f89bd"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic004/P4.task",
+      "bytes": 35535,
+      "sha256": "1e83b9739087e3d201a8f7a1bd131bee36d17b7c9e72ddc4c45bd047f1fab18c"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic004/epic.task",
+      "bytes": 253,
+      "sha256": "e4c7a533dab2353885a2651e91f93e5ae0b6db83e81b1e991e28470afaa18c66"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic005/P1.task",
+      "bytes": 35432,
+      "sha256": "a57339e22f8d6a1eedf4bffeed0e7331994bc3acc8364fe17765c542652a4e2e"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic005/P2.task",
+      "bytes": 35537,
+      "sha256": "92e279f396b294f2f5b636aedc3c6f5a633da4f800d1b2da62cc12c7c74c3a64"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic005/P3.task",
+      "bytes": 35530,
+      "sha256": "f6bd097b42ae38cfafe4505c15369fbe4425ac5b89c4f6f54187033883c5b8de"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic005/P4.task",
+      "bytes": 35537,
+      "sha256": "c1132eeb658fe1ed8dd1aeb1a060a557ec3d89e2c5e3b7ace8733e07cca124a2"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic005/epic.task",
+      "bytes": 253,
+      "sha256": "a8c6051d910a7b372136230f934f1be06170d74ed8a8945334128bc1ef46c107"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic006/P1.task",
+      "bytes": 35434,
+      "sha256": "0ded9a0bfb59b817602e1085dd07d880bb6645e1f838621bfa12e016a115307f"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic006/P2.task",
+      "bytes": 35535,
+      "sha256": "6db443ad0e4ca4f6e13e84902a3a992d3e2516e32aa5fe37f3113642017606eb"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic006/P3.task",
+      "bytes": 35530,
+      "sha256": "57f061fe51c3a34bcecb178aa2c15d6924fd1e9e91d95f2304324439a5d26181"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic006/P4.task",
+      "bytes": 35537,
+      "sha256": "92f4d1f02d4f86031ddbb09821b6494221aedce1570e164a2dcdf9b6ac905889"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic006/epic.task",
+      "bytes": 253,
+      "sha256": "ecabd0e2afa034b79bab30d1726c149e25d3cfc7c095158d474dabd5ae699e29"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic007/P1.task",
+      "bytes": 35441,
+      "sha256": "f57ee59443b25cbb0d87fa056c612eac97bc5fc96dd8ab144f930644dcfddf75"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic007/P2.task",
+      "bytes": 35528,
+      "sha256": "74a6f7a168310f0ead7814a197f26e8b0732531aa9830e9dcf6d4816b3a43f41"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic007/P3.task",
+      "bytes": 35530,
+      "sha256": "3661126836c0ce07de536fdd3821b9ab1f1e507dc0849055ff5ff64bbfc67cb7"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic007/P4.task",
+      "bytes": 35922,
+      "sha256": "b17909888bf787239923f798a777d01b13bec16d94354da532cc75b3449bc8f4"
+    },
+    {
+      "path": "workflow/tasks/BenchEpic007/epic.task",
+      "bytes": 253,
+      "sha256": "35b8e68ff2fc3d96c6fa2e23cd2d1f8b0291db3bd71392f1fb667a07d02f5ade"
+    }
+  ],
+  "check": {
+    "ok": true,
+    "diagnostics": []
+  }
+}

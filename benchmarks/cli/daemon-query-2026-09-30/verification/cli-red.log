@@ -1,0 +1,20 @@
+✖ CLI query service reuses a reconciled daemon and returns invalid repository diagnostics (21.565708ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 232.07975
+
+✖ failing tests:
+
+test at dist/test/workflow-cli-daemon.test.js:14:1
+✖ CLI query service reuses a reconciled daemon and returns invalid repository diagnostics (21.565708ms)
+  Error: Unexpected one-shot query fallback.
+      at Object.execute (file:///private/tmp/spec-performance-daemon-query/dist/test/workflow-cli-daemon.test.js:26:33)
+      at Object.execute (file:///private/tmp/spec-performance-daemon-query/dist/specd-workflow-application.js:19:33)
+      at TestContext.<anonymous> (file:///private/tmp/spec-performance-daemon-query/dist/test/workflow-cli-daemon.test.js:29:36)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)

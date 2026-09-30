@@ -51,6 +51,27 @@ async function workspaceRoot(): Promise<string> {
   return root;
 }
 
+test("checked workspace queries reject semantic errors after an invalidating update", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  assert.equal(workspace.getCheckedRepositorySnapshot().result.ok, true);
+
+  await writeFile(
+    join(root, "workflow", "plans", "Roadmap.plan"),
+    planSource("O2"),
+  );
+  await workspace.updateFiles(["workflow/plans/Roadmap.plan"]);
+  const fresh = await checkRepositoryWithDiscovery(root);
+  assert.equal(fresh.result.ok, false);
+  assert.deepEqual(
+    workspace.getCheckedRepositorySnapshot().result,
+    fresh.result,
+  );
+  assert.deepEqual(workspace.snapshot.result, fresh.result);
+});
+
 test("workspace indexes references and updates changed artifacts plus dependents", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));

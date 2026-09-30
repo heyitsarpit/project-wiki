@@ -1,0 +1,18 @@
+[
+  {
+    "file": "candidateDaemon.cpuprofile",
+    "moduleCompileSelfMsAllModules": 40.33400000000001,
+    "discoveryInclusiveMs": 0,
+    "checkedSourceInclusiveMs": 0,
+    "taskProjectionSelfMs": 0,
+    "gcSelfMs": 10.125
+  },
+  {
+    "file": "parentOneShot.cpuprofile",
+    "moduleCompileSelfMsAllModules": 44.375,
+    "discoveryInclusiveMs": 98.375,
+    "checkedSourceInclusiveMs": 9.5,
+    "taskProjectionSelfMs": 12.916,
+    "gcSelfMs": 11.626
+  }
+]

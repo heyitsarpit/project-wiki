@@ -27,7 +27,7 @@ function closeQuietly(client: SpecdClient): void {
   void client.close().catch(() => undefined);
 }
 
-/** Prefer a fresh running daemon for CLI checks; all other operations use the normal service. */
+/** Prefer a reconciled daemon for checks and single queries; batches retain one-shot semantics. */
 export function createSpecdWorkflowApplicationService(
   fallback: WorkflowApplicationService,
 ): WorkflowApplicationService {
@@ -35,7 +35,11 @@ export function createSpecdWorkflowApplicationService(
     async execute<Request extends WorkflowRequest>(
       request: Request,
     ): Promise<WorkflowResultForRequest<Request>> {
-      if (request.op !== "check") return fallback.execute(request);
+      const isQuery =
+        request.op === "query.list" ||
+        request.op === "query.show" ||
+        request.op === "query.next";
+      if (request.op !== "check" && !isQuery) return fallback.execute(request);
 
       let client: SpecdClient | undefined;
       try {
@@ -44,6 +48,26 @@ export function createSpecdWorkflowApplicationService(
           requestTimeoutMs: 300,
           reconnectAttempts: 1,
         });
+        if (
+          request.op === "query.list" ||
+          request.op === "query.show" ||
+          request.op === "query.next"
+        ) {
+          const result = validateWorkflowResult(
+            await client.query({ ...request, root: client.root }),
+          );
+          if (
+            result.op !== request.op ||
+            result.root !== client.root ||
+            result.requestId !== request.requestId
+          )
+            throw new Error("specd query result does not match its request.");
+          closeQuietly(client);
+          return {
+            ...result,
+            root: resolve(request.root),
+          } as WorkflowResultForRequest<Request>;
+        }
         const health = await client.health();
         if (
           health.ready !== true ||

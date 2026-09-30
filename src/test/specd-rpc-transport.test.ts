@@ -26,6 +26,81 @@ import {
 import { SpecdClient } from "../specd-client.js";
 import { specdEndpointForRoot } from "../specd-endpoint.js";
 import { startSpecdServer } from "../specd-server.js";
+import { workflowApplicationService } from "../workflow-application.js";
+
+test("daemon query projection reconciles invalidating edits and retains query errors", async (t) => {
+  const root = await createRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const server = await startSpecdServer(root, { startWatching: false });
+  t.after(() => server.close());
+  const client = await SpecdClient.connect(root);
+  t.after(() => client.close());
+  const request = {
+    version: 1,
+    op: "query.list",
+    root: client.root,
+    input: { kind: "task" },
+  } as const;
+  assert.deepEqual(
+    await client.query(request),
+    await workflowApplicationService.execute(request),
+  );
+  const initialVersion = client.workspaceVersion!;
+
+  await writeFile(
+    join(root, "workflow", "plans", "Roadmap.plan"),
+    planText("O2"),
+  );
+  const fresh = await workflowApplicationService.execute(request);
+  assert.equal(fresh.ok, false);
+  const invalid = await client.query(request);
+  assert.deepEqual(invalid, fresh);
+  assert.ok(client.workspaceVersion! > initialVersion);
+  assert.deepEqual(
+    server.workspace.getCheckedRepositorySnapshot().result,
+    server.workspace.snapshot.result,
+  );
+
+  await writeFile(
+    join(root, "workflow", "plans", "Roadmap.plan"),
+    planText("O1"),
+  );
+  assert.deepEqual(
+    await client.query(request),
+    await workflowApplicationService.execute(request),
+  );
+  for (const query of [
+    {
+      version: 1,
+      op: "query.show",
+      root: client.root,
+      input: { reference: "@task.Build.T1", tree: true },
+    },
+    {
+      version: 1,
+      op: "query.show",
+      root: client.root,
+      input: { reference: "@task.Build.T999" },
+    },
+    {
+      version: 1,
+      op: "query.next",
+      root: client.root,
+      input: { epic: "Build" },
+    },
+    {
+      version: 1,
+      op: "query.list",
+      root: client.root,
+      input: { kind: "epic", ready: true },
+    },
+  ] as const) {
+    assert.deepEqual(
+      await client.query(query),
+      await workflowApplicationService.execute(query),
+    );
+  }
+});
 
 const planText = (id: "O1" | "O2") =>
   `plan Roadmap\n    title Roadmap\n    goal\n        Keep the workspace connected.\n    outcomes\n        ${id} Keep queries current.\n`;
