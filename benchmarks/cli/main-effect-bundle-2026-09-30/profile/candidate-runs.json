@@ -1,0 +1,71 @@
+{
+  "revision": "889d0f22f3cb2ac79a28fb59ab95c045a97b5196",
+  "worktree": "/private/tmp/spec-performance-main-next",
+  "fixtureArchiveSha256": "04e62462671d910119a3e3a524ce0b3fdb333eec943a8e59d51fb1e8e0564aef",
+  "viteConfigSha256": "d307283de01635532eac4b7149ac8ebecc2463c4fbf2276bce493b085a6f39ea",
+  "runs": [
+    {
+      "command": [
+        "/Users/arpit/.local/share/fnm/node-versions/v24.21.0/installation/bin/node",
+        "--cpu-prof",
+        "--cpu-prof-interval=1000",
+        "--cpu-prof-dir=/private/tmp/spec-performance-main-next/benchmarks/cli/main-effect-bundle-2026-09-30/profile",
+        "--cpu-prof-name=candidate-1.cpuprofile",
+        "/private/tmp/spec-performance-main-next/dist/workflow-cli/workflow-cli-bootstrap.mjs",
+        "repair",
+        "format",
+        "--write",
+        "specs/BenchSpec000A.spec",
+        "--json",
+        "--root",
+        "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/spec-targeted-profile-i164tV"
+      ],
+      "wallMs": 299.89941699999997,
+      "exitCode": 0,
+      "stdout": "{\"ok\":true,\"command\":\"repair format\",\"files\":[\"specs/BenchSpec000A.spec\"],\"written\":true}\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/Users/arpit/.local/share/fnm/node-versions/v24.21.0/installation/bin/node",
+        "--cpu-prof",
+        "--cpu-prof-interval=1000",
+        "--cpu-prof-dir=/private/tmp/spec-performance-main-next/benchmarks/cli/main-effect-bundle-2026-09-30/profile",
+        "--cpu-prof-name=candidate-2.cpuprofile",
+        "/private/tmp/spec-performance-main-next/dist/workflow-cli/workflow-cli-bootstrap.mjs",
+        "repair",
+        "format",
+        "--write",
+        "specs/BenchSpec000A.spec",
+        "--json",
+        "--root",
+        "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/spec-targeted-profile-cpuvaL"
+      ],
+      "wallMs": 283.432,
+      "exitCode": 0,
+      "stdout": "{\"ok\":true,\"command\":\"repair format\",\"files\":[\"specs/BenchSpec000A.spec\"],\"written\":true}\n",
+      "stderr": ""
+    },
+    {
+      "command": [
+        "/Users/arpit/.local/share/fnm/node-versions/v24.21.0/installation/bin/node",
+        "--cpu-prof",
+        "--cpu-prof-interval=1000",
+        "--cpu-prof-dir=/private/tmp/spec-performance-main-next/benchmarks/cli/main-effect-bundle-2026-09-30/profile",
+        "--cpu-prof-name=candidate-3.cpuprofile",
+        "/private/tmp/spec-performance-main-next/dist/workflow-cli/workflow-cli-bootstrap.mjs",
+        "repair",
+        "format",
+        "--write",
+        "specs/BenchSpec000A.spec",
+        "--json",
+        "--root",
+        "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/spec-targeted-profile-a02GK7"
+      ],
+      "wallMs": 284.09725000000003,
+      "exitCode": 0,
+      "stdout": "{\"ok\":true,\"command\":\"repair format\",\"files\":[\"specs/BenchSpec000A.spec\"],\"written\":true}\n",
+      "stderr": ""
+    }
+  ]
+}

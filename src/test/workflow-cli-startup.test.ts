@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -93,4 +102,46 @@ test("workflow bootstrap dispatches real commands through Effect", async (t) => 
   assert.equal(packed.stdout, effect.stdout);
   assert.equal(packed.stderr, effect.stderr);
   assert.equal(packed.status, 0);
+});
+
+test("packed commands preserve parser and output contracts without external Effect", async (t) => {
+  const isolated = await realpath(
+    await mkdtemp(join(tmpdir(), "workflow-packed-effect-")),
+  );
+  t.after(async () => rm(isolated, { recursive: true, force: true }));
+  const isolatedCli = join(isolated, "dist", "workflow-cli");
+  await cp(dirname(packagedCli), isolatedCli, { recursive: true });
+  const packageRoot = fileURLToPath(new URL("../../", import.meta.url));
+  await cp(join(packageRoot, "package.json"), join(isolated, "package.json"));
+  await mkdir(join(isolated, "node_modules"));
+  for (const dependency of ["langium", "fs-ext"]) {
+    await symlink(
+      join(packageRoot, "node_modules", dependency),
+      join(isolated, "node_modules", dependency),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+  }
+  const root = join(isolated, "repository");
+  await mkdir(root);
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  for (const args of [
+    ["check", "--root", root, "--json"],
+    ["query", "list", "task", "--root", root, "--json"],
+    ["query", "list", "--bogus"],
+    ["--completions", "bash"],
+    ["--json", "--help"],
+  ]) {
+    const expected = invoke(effectCli, args);
+    const actual = invoke(
+      join(isolatedCli, "workflow-cli-bootstrap.mjs"),
+      args,
+    );
+    assert.equal(
+      actual.status,
+      expected.status,
+      `${args.join(" ")}: ${actual.stderr}`,
+    );
+    assert.equal(actual.stdout, expected.stdout, args.join(" "));
+    assert.equal(actual.stderr, expected.stderr, args.join(" "));
+  }
 });

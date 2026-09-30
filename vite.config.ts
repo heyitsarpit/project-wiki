@@ -3,7 +3,10 @@ import { defineConfig } from "vite-plus";
 export default defineConfig({
   pack: {
     clean: true,
-    deps: { neverBundle: ["effect", "fs-ext", "langium"] },
+    deps: {
+      alwaysBundle: [/^effect(?:\/|$)/],
+      neverBundle: ["fs-ext", "langium"],
+    },
     entry: ["src/workflow-cli-bootstrap.ts"],
     format: "esm",
     outDir: "dist/workflow-cli",

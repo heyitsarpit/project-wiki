@@ -1,0 +1,122 @@
+✔ create help identifies required plan and epic fields (393.55625ms)
+✔ create help identifies required phase and task fields (378.25775ms)
+✔ create spec help identifies required path and metadata (185.982917ms)
+✔ human create descriptors reject missing required flags before handlers (14.952542ms)
+✔ JSON create help preserves its existing output shape (3.685833ms)
+✖ workflow check uses a compatible specd check result (216.853542ms)
+✔ workflow check falls back for a running daemon without a watcher (681.9575ms)
+✔ workflow check reconciles an immediate spec.index edit before replying (378.543708ms)
+✔ workflow check reconciles an immediate external spec edit before replying (388.190833ms)
+✔ workflow check falls back after incompatible or failed daemon transport (549.810583ms)
+✔ workflow CLI built-ins expose version and native shell completions (1550.738792ms)
+✔ workflow CLI JSON help preserves the application output contract (177.792625ms)
+✔ workflow CLI parser errors retain Effect details and command help (180.387917ms)
+✔ workflow CLI rejects repeated native help and version flags (358.480375ms)
+✔ write link add and remove require both endpoint arguments and --type (8.392083ms)
+✔ write link help marks endpoints and relationship type as required (1.466167ms)
+✔ write link JSON help retains its stable application response (7.340333ms)
+✔ repair format rejects unsupported indentation before service execution (7.006083ms)
+✔ repair and data help use Effect metadata and preserve JSON help (578.851417ms)
+✔ query list rejects invalid finite values before calling the service (8.444917ms)
+✔ query list and show require their positional values before service execution (2.059458ms)
+✔ query human help documents required values and JSON help stays stable (8.89ms)
+✔ workflow root help and version startup paths match Effect byte-for-byte (904.973584ms)
+✔ workflow root help and version avoid loading runtime dependencies (101.115083ms)
+✔ workflow bootstrap keeps non-fast-path argument semantics (1138.410042ms)
+✔ workflow bootstrap dispatches real commands through Effect (292.123667ms)
+✔ packed commands preserve parser and output contracts without external Effect (1355.597458ms)
+✔ write link rejects unsupported relationship types in CLI parsing (6.238417ms)
+✔ phase creation help omits task-only flags and documents phase fields (0.864709ms)
+✔ workflow dispatcher usage behavior matches its CLI fixture (210.78175ms)
+✔ workflow dispatcher help behavior matches its CLI fixture (196.870208ms)
+✔ workflow dispatcher help-short behavior matches its CLI fixture (194.617916ms)
+✔ workflow dispatcher help-json behavior matches its CLI fixture (187.191875ms)
+✔ workflow dispatcher version behavior matches its CLI fixture (192.98625ms)
+✔ workflow dispatcher version-after-family behavior matches its CLI fixture (180.003209ms)
+✔ workflow dispatcher leading-delimiter behavior matches its CLI fixture (181.976125ms)
+✔ workflow dispatcher unknown-family behavior matches its CLI fixture (179.514167ms)
+✔ workflow dispatcher check-help behavior matches its CLI fixture (178.921791ms)
+✔ workflow dispatcher check-help-short behavior matches its CLI fixture (178.827875ms)
+✔ workflow dispatcher check-help-json behavior matches its CLI fixture (179.509416ms)
+✔ workflow dispatcher check-help-json-before-family behavior matches its CLI fixture (173.589625ms)
+✔ workflow dispatcher write-family behavior matches its CLI fixture (170.966667ms)
+✔ workflow dispatcher query-family behavior matches its CLI fixture (168.178959ms)
+✔ workflow dispatcher query-list-task-filter-ready behavior matches its CLI fixture (533.127084ms)
+✔ workflow dispatcher query-list-invalid-option behavior matches its CLI fixture (172.545458ms)
+✔ workflow dispatcher query-list-epic-task-filter behavior matches its CLI fixture (658.91675ms)
+✔ workflow dispatcher query-graph-queries behavior matches its CLI fixture (2343.080125ms)
+✔ workflow dispatcher query-invalid-repository-json behavior matches its CLI fixture (529.878375ms)
+✔ workflow dispatcher data-family behavior matches its CLI fixture (165.681667ms)
+✔ workflow dispatcher repair-help-json behavior matches its CLI fixture (169.705916ms)
+✔ workflow dispatcher repair-missing-command behavior matches its CLI fixture (170.772ms)
+✔ workflow dispatcher repair-unknown-command behavior matches its CLI fixture (170.808166ms)
+✔ workflow dispatcher repair-format-missing-flags behavior matches its CLI fixture (168.528625ms)
+✔ workflow dispatcher repair-index-extra-arg behavior matches its CLI fixture (170.098625ms)
+✔ workflow dispatcher check-invalid-argv behavior matches its CLI fixture (169.656875ms)
+✔ workflow dispatcher duplicate-json behavior matches its CLI fixture (168.350291ms)
+✔ workflow dispatcher root-missing-value behavior matches its CLI fixture (167.713959ms)
+✔ workflow dispatcher root-duplicate behavior matches its CLI fixture (170.708708ms)
+✔ workflow dispatcher check-root-and-positional behavior matches its CLI fixture (167.230833ms)
+✔ workflow dispatcher root-operational-error behavior matches its CLI fixture (169.711792ms)
+✔ workflow dispatcher check-valid-human behavior matches its CLI fixture (193.781583ms)
+✔ workflow dispatcher check-valid-json behavior matches its CLI fixture (200.117666ms)
+✔ workflow dispatcher check-valid-positional behavior matches its CLI fixture (194.809292ms)
+✔ workflow dispatcher check-cycle-order-locale behavior matches its CLI fixture (371.206959ms)
+✔ workflow dispatcher check-unicode-diagnostic-order behavior matches its CLI fixture (370.451333ms)
+✔ workflow dispatcher check-positional-selects-root behavior matches its CLI fixture (194.772ms)
+✔ workflow dispatcher check-root-selects-root behavior matches its CLI fixture (193.411041ms)
+✔ workflow dispatcher check-missing-index-human behavior matches its CLI fixture (192.160875ms)
+✔ workflow dispatcher check-missing-index-json behavior matches its CLI fixture (192.690958ms)
+✔ workflow dispatcher check-stale-index-json behavior matches its CLI fixture (205.033125ms)
+✔ workflow dispatcher check-duplicate-spec-json behavior matches its CLI fixture (199.049625ms)
+✔ workflow dispatcher check-unresolved-ref-json behavior matches its CLI fixture (185.986333ms)
+✔ workflow dispatcher check-mixed-derives-json behavior matches its CLI fixture (190.73775ms)
+✔ workflow dispatcher repair-format-write-all behavior matches its CLI fixture (427.8345ms)
+✔ workflow dispatcher repair-format-wrap100 behavior matches its CLI fixture (387.136042ms)
+✔ workflow dispatcher repair-format-plan-wrap100 behavior matches its CLI fixture (373.451125ms)
+✔ workflow dispatcher repair-format-check-needed behavior matches its CLI fixture (195.122416ms)
+✔ workflow dispatcher repair-format-target-scope behavior matches its CLI fixture (211.738ms)
+✔ workflow dispatcher repair-format-refuse-no-partial behavior matches its CLI fixture (203.869833ms)
+✔ workflow dispatcher repair-format-refuse-symlink behavior matches its CLI fixture (209.383292ms)
+✔ workflow dispatcher repair-index-missing-dry-run behavior matches its CLI fixture (180.875208ms)
+✔ workflow dispatcher repair-index-missing-write-idempotent behavior matches its CLI fixture (359.530625ms)
+✔ workflow dispatcher repair-index-stale-dry-run behavior matches its CLI fixture (180.400083ms)
+✔ workflow dispatcher repair-index-stale-write behavior matches its CLI fixture (182.763709ms)
+✔ workflow dispatcher repair-index-write-sorted-idempotent behavior matches its CLI fixture (371.898084ms)
+✔ workflow dispatcher repair-index-duplicate-no-partial behavior matches its CLI fixture (182.553875ms)
+✔ workflow dispatcher repair-index-refuse-symlink behavior matches its CLI fixture (183.420167ms)
+✔ workflow CLI seeded argv adversaries keep bounded exit codes and preserve repositories (131.897208ms)
+✔ repair CLI reports committed backup cleanup warnings without hiding recovery files (60.467458ms)
+✔ repair index dry run refuses a target race and preserves the competing index bytes (4.712458ms)
+ℹ tests 90
+ℹ suites 0
+ℹ pass 89
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15823.997917
+
+✖ failing tests:
+
+test at dist/test/workflow-cli-daemon.test.js:28:1
+✖ workflow check uses a compatible specd check result (216.853542ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    [
+      'initialize',
+  -   'health',
+  -   'check'
+    ]
+  
+      at TestContext.<anonymous> (file:///private/tmp/spec-performance-main-next/dist/test/workflow-cli-daemon.test.js:87:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'initialize' ],
+    expected: [ 'initialize', 'health', 'check' ],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

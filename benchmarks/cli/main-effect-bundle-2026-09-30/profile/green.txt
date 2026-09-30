@@ -1,0 +1,17 @@
+✔ workflow CLI built-ins expose version and native shell completions (1327.981791ms)
+✔ workflow CLI JSON help preserves the application output contract (164.290625ms)
+✔ workflow CLI parser errors retain Effect details and command help (167.809583ms)
+✔ workflow CLI rejects repeated native help and version flags (330.381334ms)
+✔ workflow root help and version startup paths match Effect byte-for-byte (746.471ms)
+✔ workflow root help and version avoid loading runtime dependencies (92.280792ms)
+✔ workflow bootstrap keeps non-fast-path argument semantics (1054.535541ms)
+✔ workflow bootstrap dispatches real commands through Effect (266.511334ms)
+✔ packed commands preserve parser and output contracts without external Effect (1298.583042ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3489.988791
