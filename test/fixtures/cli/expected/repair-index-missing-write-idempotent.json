@@ -2,24 +2,12 @@
   "results": [
     {
       "status": 0,
-      "stdoutJson": {
-        "ok": true,
-        "command": "repair index",
-        "paths": ["specs/One.spec"],
-        "written": true
-      }
+      "stdoutJson": { "ok": true, "command": "index", "paths": ["specs/One.spec"], "written": true }
     },
     {
       "status": 0,
-      "stdoutJson": {
-        "ok": true,
-        "command": "repair index",
-        "paths": ["specs/One.spec"],
-        "written": false
-      }
+      "stdoutJson": { "ok": true, "command": "index", "paths": ["specs/One.spec"], "written": false }
     }
   ],
-  "finalFiles": {
-    "spec.index": "specs/One.spec\n"
-  }
+  "finalFiles": { "spec.index": "specs/One.spec\n" }
 }

@@ -22,7 +22,9 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const writeLinkUsage =
-  "Usage: workflow <link|unlink> <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
+  "Usage: workflow link <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
+const unlinkUsage =
+  "Usage: workflow unlink <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
 
 const linkKinds = [
   "parent",
@@ -49,17 +51,22 @@ function optionalInput<A>(value: A | Option.Option<A>): A | undefined {
   return Option.isOption(value) ? Option.getOrUndefined(value) : value;
 }
 
-function failUsage(state: CliExecutionState, message?: string): void {
-  state.exitCode = usageError(message, writeLinkUsage);
+function failUsage(
+  state: CliExecutionState,
+  usage: string,
+  message?: string,
+): void {
+  state.exitCode = usageError(message, usage);
 }
 
 function linkRoot(
   options: WorkflowOptions,
   state: CliExecutionState,
+  usage: string,
 ): string | undefined {
   const root = Option.getOrUndefined(options.root);
   if (root === "") {
-    failUsage(state, "--root requires a directory path.");
+    failUsage(state, usage, "--root requires a directory path.");
     return undefined;
   }
   return resolve(root ?? process.cwd());
@@ -122,43 +129,45 @@ function handleLink(
   state: CliExecutionState,
   service: WorkflowLinkApplicationService,
 ): Effect.Effect<void> {
+  const command = operation === "add" ? "link" : "unlink";
+  const usage = operation === "add" ? writeLinkUsage : unlinkUsage;
   if (
     versionOrHelp(options, state, () => {
       state.exitCode = writeHelpResult(
         {
           ok: true,
-          command: "link help",
-          usage: writeLinkUsage.trimEnd(),
+          command: `${command} help`,
+          usage: usage.trimEnd(),
         },
         options,
-        writeLinkUsage,
+        usage,
       );
     })
   )
     return Effect.void;
 
-  const root = linkRoot(options, state);
+  const root = linkRoot(options, state, usage);
   if (!root) return Effect.void;
 
   const sourceText = optionalInput(input.source);
   const targetText = optionalInput(input.target);
   const kind = optionalInput(input.type);
   if (sourceText === undefined || targetText === undefined) {
-    failUsage(state, "A source and target reference are required.");
+    failUsage(state, usage, "A source and target reference are required.");
     return Effect.void;
   }
   if (kind === undefined) {
-    failUsage(state, "--type is required.");
+    failUsage(state, usage, "--type is required.");
     return Effect.void;
   }
   const source = parseEndpoint(sourceText);
   if (!source) {
-    failUsage(state, `Invalid source reference: ${sourceText}`);
+    failUsage(state, usage, `Invalid source reference: ${sourceText}`);
     return Effect.void;
   }
   const target = parseEndpoint(targetText);
   if (!target) {
-    failUsage(state, `Invalid target reference: ${targetText}`);
+    failUsage(state, usage, `Invalid target reference: ${targetText}`);
     return Effect.void;
   }
 

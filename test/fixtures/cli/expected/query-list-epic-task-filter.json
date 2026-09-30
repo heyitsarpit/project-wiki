@@ -2,19 +2,19 @@
   "results": [
     {
       "status": 2,
-      "stderrContains": ["require task listing.", "Usage: workflow query list"]
+      "stderrContains": ["require task listing.", "Usage: workflow list"]
     },
     {
       "status": 2,
-      "stderrContains": ["require task listing.", "Usage: workflow query list"]
+      "stderrContains": ["require task listing.", "Usage: workflow list"]
     },
     {
       "status": 2,
-      "stderrContains": ["require task listing.", "Usage: workflow query list"]
+      "stderrContains": ["require task listing.", "Usage: workflow list"]
     },
     {
       "status": 2,
-      "stderrContains": ["require task listing.", "Usage: workflow query list"]
+      "stderrContains": ["require task listing.", "Usage: workflow list"]
     }
   ],
   "repositoryState": "unchanged"

@@ -23,7 +23,10 @@
             "blockedBy": [],
             "derivesFrom": [],
             "satisfies": [],
-            "readiness": { "ready": true, "reasons": [] }
+            "readiness": {
+              "ready": true,
+              "reasons": []
+            }
           }
         ]
       },
@@ -31,10 +34,7 @@
     },
     {
       "status": 2,
-      "stderrContains": [
-        "--ready and --blocked cannot be combined.",
-        "Usage: workflow query list"
-      ]
+      "stderrContains": ["--ready and --blocked cannot be combined.", "Usage: workflow list"]
     }
   ],
   "repositoryState": "unchanged"

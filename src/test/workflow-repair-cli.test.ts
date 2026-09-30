@@ -218,9 +218,9 @@ function checkOutput(root: string): CliOutput {
   };
 }
 
-test("workflow repair format supports two- and four-space indentation in check and write modes", async (t) => {
+test("workflow format supports two- and four-space indentation in check and write modes", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
-  const help = runCli(context, ["repair", "format", "--help"]);
+  const help = runCli(context, ["format", "--help"]);
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /--indent-width choice/);
   assert.match(help.stdout, /choices: 2, 4/);
@@ -255,7 +255,6 @@ test("workflow repair format supports two- and four-space indentation in check a
   await writeFile(markdownPath, markdownSource, "utf8");
 
   const writeTwo = runCli(context, [
-    "repair",
     "format",
     "--write",
     "--indent-width",
@@ -280,7 +279,6 @@ test("workflow repair format supports two- and four-space indentation in check a
 
   assert.equal(
     runCli(context, [
-      "repair",
       "format",
       "--check",
       "--indent-width",
@@ -292,7 +290,6 @@ test("workflow repair format supports two- and four-space indentation in check a
   );
   assert.equal(
     runCli(context, [
-      "repair",
       "format",
       "--check",
       "--indent-width",
@@ -304,7 +301,6 @@ test("workflow repair format supports two- and four-space indentation in check a
   );
 
   const writeDefault = runCli(context, [
-    "repair",
     "format",
     "--write",
     "--root",
@@ -314,7 +310,6 @@ test("workflow repair format supports two- and four-space indentation in check a
   assert.match(await readFile(planPath, "utf8"), /^    O1  /m);
   assert.equal(
     runCli(context, [
-      "repair",
       "format",
       "--check",
       "--indent-width",
@@ -325,7 +320,6 @@ test("workflow repair format supports two- and four-space indentation in check a
     0,
   );
   const writeFour = runCli(context, [
-    "repair",
     "format",
     "--write",
     "--indent-width",
@@ -336,12 +330,11 @@ test("workflow repair format supports two- and four-space indentation in check a
   assert.equal(writeFour.status, 0, writeFour.stderr);
   assert.match(await readFile(planPath, "utf8"), /^    O1  /m);
   assert.equal(
-    runCli(context, ["repair", "format", "--check", "--root", "$ROOT"]).status,
+    runCli(context, ["format", "--check", "--root", "$ROOT"]).status,
     0,
   );
 
   const invalidWidth = runCli(context, [
-    "repair",
     "format",
     "--check",
     "--indent-width",
@@ -375,7 +368,6 @@ test("targeted format write preserves exact CLI refusal for an unselected malfor
   const before = await snapshotFiles(context.root);
 
   const result = runCli(context, [
-    "repair",
     "format",
     "--write",
     "specs/cleanup.spec",
@@ -424,7 +416,6 @@ test("repair JSON keeps the established diagnostic fields while service results 
   );
 
   const actual = runCli(context, [
-    "repair",
     "cleanup",
     "--dry-run",
     "--root",
@@ -449,7 +440,7 @@ test("repair JSON keeps the established diagnostic fields while service results 
     ]);
 });
 
-test("workflow repair cleanup --dry-run previews removals and leaves the repository unchanged", async (t) => {
+test("workflow cleanup --dry-run previews removals and leaves the repository unchanged", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
   const before = await snapshotFiles(context.root);
   const oracle = await cleanupOracle(
@@ -473,7 +464,6 @@ test("workflow repair cleanup --dry-run previews removals and leaves the reposit
   );
 
   const actual = runCli(context, [
-    "repair",
     "cleanup",
     "--dry-run",
     "--root",
@@ -482,7 +472,7 @@ test("workflow repair cleanup --dry-run previews removals and leaves the reposit
   ]);
   assertCliOutput(
     actual,
-    jsonOutput("repair cleanup", context.root, oracle),
+    jsonOutput("cleanup", context.root, oracle),
     "cleanup dry-run",
   );
   assert.deepEqual(
@@ -493,7 +483,7 @@ test("workflow repair cleanup --dry-run previews removals and leaves the reposit
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow repair cleanup removes only unreferenced marked tombstones and keeps spec.index valid", async (t) => {
+test("workflow cleanup removes only unreferenced marked tombstones and keeps spec.index valid", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
   const oracle = await cleanupOracle(context, "repair-cleanup-repository");
 
@@ -509,7 +499,6 @@ test("workflow repair cleanup removes only unreferenced marked tombstones and ke
   );
 
   const actual = runCli(context, [
-    "repair",
     "cleanup",
     "--root",
     "$ROOT",
@@ -517,7 +506,7 @@ test("workflow repair cleanup removes only unreferenced marked tombstones and ke
   ]);
   assertCliOutput(
     actual,
-    jsonOutput("repair cleanup", context.root, oracle),
+    jsonOutput("cleanup", context.root, oracle),
     "cleanup write",
   );
   assert.deepEqual(
@@ -544,7 +533,6 @@ test("cleanup and migration print exact human success output", async (t) => {
     const context = await createContext(subtest, "repair-cleanup-repository");
     const before = await snapshotFiles(context.root);
     const actual = runCli(context, [
-      "repair",
       "cleanup",
       "--dry-run",
       "--root",
@@ -564,7 +552,7 @@ test("cleanup and migration print exact human success output", async (t) => {
 
   await t.test("cleanup", async (subtest) => {
     const context = await createContext(subtest, "repair-cleanup-repository");
-    const actual = runCli(context, ["repair", "cleanup", "--root", "$ROOT"]);
+    const actual = runCli(context, ["cleanup", "--root", "$ROOT"]);
     assertCliOutput(
       actual,
       {
@@ -584,7 +572,6 @@ test("cleanup and migration print exact human success output", async (t) => {
     const context = await createContext(subtest, "repair-migrate-repository");
     const before = await snapshotFiles(context.root);
     const actual = runCli(context, [
-      "repair",
       "migrate",
       "spec-refs",
       "--dry-run",
@@ -606,7 +593,6 @@ test("cleanup and migration print exact human success output", async (t) => {
   await t.test("spec-reference migration", async (subtest) => {
     const context = await createContext(subtest, "repair-migrate-repository");
     const actual = runCli(context, [
-      "repair",
       "migrate",
       "spec-refs",
       "--root",
@@ -628,7 +614,7 @@ test("cleanup and migration print exact human success output", async (t) => {
   });
 });
 
-test("workflow repair cleanup retains a tombstone referenced from a fenced Markdown spec", async (t) => {
+test("workflow cleanup retains a tombstone referenced from a fenced Markdown spec", async (t) => {
   const context = await createContext(
     t,
     "repair-cleanup-markdown-reference-repository",
@@ -644,7 +630,6 @@ test("workflow repair cleanup retains a tombstone referenced from a fenced Markd
   assert.deepEqual(oracle.preview, []);
 
   const actual = runCli(context, [
-    "repair",
     "cleanup",
     "--root",
     "$ROOT",
@@ -652,7 +637,7 @@ test("workflow repair cleanup retains a tombstone referenced from a fenced Markd
   ]);
   assertCliOutput(
     actual,
-    jsonOutput("repair cleanup", context.root, oracle),
+    jsonOutput("cleanup", context.root, oracle),
     "Markdown reference retention",
   );
   assert.deepEqual(
@@ -667,7 +652,7 @@ test("workflow repair cleanup retains a tombstone referenced from a fenced Markd
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow repair migrate spec-refs --dry-run previews every file and leaves the repository unchanged", async (t) => {
+test("workflow migrate spec-refs --dry-run previews every file and leaves the repository unchanged", async (t) => {
   const context = await createContext(t, "repair-migrate-repository");
   const before = await snapshotFiles(context.root);
   const oracle = await migrationOracle(
@@ -693,7 +678,6 @@ test("workflow repair migrate spec-refs --dry-run previews every file and leaves
   }
 
   const actual = runCli(context, [
-    "repair",
     "migrate",
     "spec-refs",
     "--dry-run",
@@ -703,7 +687,7 @@ test("workflow repair migrate spec-refs --dry-run previews every file and leaves
   ]);
   assertCliOutput(
     actual,
-    jsonOutput("repair migrate spec-refs", context.root, oracle),
+    jsonOutput("migrate spec-refs", context.root, oracle),
     "migration dry-run",
   );
   assert.deepEqual(
@@ -714,7 +698,7 @@ test("workflow repair migrate spec-refs --dry-run previews every file and leaves
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow repair migrate spec-refs migrates multiple files and keeps spec.index valid", async (t) => {
+test("workflow migrate spec-refs migrates multiple files and keeps spec.index valid", async (t) => {
   const context = await createContext(t, "repair-migrate-repository");
   const oracle = await migrationOracle(context, "repair-migrate-repository");
 
@@ -726,7 +710,6 @@ test("workflow repair migrate spec-refs migrates multiple files and keeps spec.i
   );
 
   const actual = runCli(context, [
-    "repair",
     "migrate",
     "spec-refs",
     "--root",
@@ -735,7 +718,7 @@ test("workflow repair migrate spec-refs migrates multiple files and keeps spec.i
   ]);
   assertCliOutput(
     actual,
-    jsonOutput("repair migrate spec-refs", context.root, oracle),
+    jsonOutput("migrate spec-refs", context.root, oracle),
     "migration write",
   );
   assert.deepEqual(
@@ -783,7 +766,6 @@ test("ambiguous spec-reference migration reports diagnostics and performs zero w
   );
 
   const actual = runCli(context, [
-    "repair",
     "migrate",
     "spec-refs",
     "--root",
@@ -792,7 +774,7 @@ test("ambiguous spec-reference migration reports diagnostics and performs zero w
   ]);
   assertCliOutput(
     actual,
-    jsonOutput("repair migrate spec-refs", context.root, oracle),
+    jsonOutput("migrate spec-refs", context.root, oracle),
     "ambiguous migration",
   );
   assert.deepEqual(
@@ -816,12 +798,12 @@ test("cleanup and migration report lock setup failures on stderr without reposit
     {
       name: "cleanup",
       repositoryFixture: "repair-cleanup-repository",
-      args: ["repair", "cleanup", "--root", "$ROOT", "--json"],
+      args: ["cleanup", "--root", "$ROOT", "--json"],
     },
     {
       name: "spec-reference migration",
       repositoryFixture: "repair-migrate-repository",
-      args: ["repair", "migrate", "spec-refs", "--root", "$ROOT", "--json"],
+      args: ["migrate", "spec-refs", "--root", "$ROOT", "--json"],
     },
   ] as const;
 
@@ -853,13 +835,13 @@ test("cleanup and migration report transaction preflight failures without changi
       name: "cleanup",
       repositoryFixture: "repair-cleanup-repository",
       relativePath: "workflow/tasks/Demo/P1.task",
-      args: ["repair", "cleanup", "--root", "$ROOT", "--json"],
+      args: ["cleanup", "--root", "$ROOT", "--json"],
     },
     {
       name: "spec-reference migration",
       repositoryFixture: "repair-migrate-repository",
       relativePath: "specs/MigrationSlice.spec",
-      args: ["repair", "migrate", "spec-refs", "--root", "$ROOT", "--json"],
+      args: ["migrate", "spec-refs", "--root", "$ROOT", "--json"],
     },
   ] as const;
 
@@ -904,13 +886,13 @@ test("cleanup and migration reject extra positional arguments with usage status 
   const cases = [
     {
       name: "cleanup",
-      args: ["repair", "cleanup", "extra", "--root", "$ROOT"],
-      usage: "workflow repair cleanup [flags]",
+      args: ["cleanup", "extra", "--root", "$ROOT"],
+      usage: "workflow cleanup [flags]",
     },
     {
       name: "spec-reference migration",
-      args: ["repair", "migrate", "spec-refs", "extra", "--root", "$ROOT"],
-      usage: "workflow repair migrate spec-refs [flags]",
+      args: ["migrate", "spec-refs", "extra", "--root", "$ROOT"],
+      usage: "workflow migrate spec-refs [flags]",
     },
   ] as const;
 

@@ -1,7 +1,7 @@
 {
   "runs": [
-    ["query", "references", "@spec.Alpha", "--json"],
-    ["query", "references", "@spec.Alpha"]
+    ["refs", "@spec.Alpha", "--json"],
+    ["refs", "@spec.Alpha"]
   ],
   "files": {
     "spec.index": "specs/a/Shared.spec\nspecs/z/Shared.spec\n",

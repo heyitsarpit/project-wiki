@@ -1,7 +1,7 @@
 {
   "runs": [
-    ["query", "show", "@spec.Alpha", "--json"],
-    ["query", "show", "@spec.Alpha"]
+    ["show", "@spec.Alpha", "--json"],
+    ["show", "@spec.Alpha"]
   ],
   "files": {
     "spec.index": "specs/Alpha.spec\n",

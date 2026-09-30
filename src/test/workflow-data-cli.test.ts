@@ -69,14 +69,14 @@ test("data argv import dry-run leaves multiple missing ancestors absent", async 
 
   const dryRun = runCli(
     sandbox,
-    ["data", "import", "--dry-run", "--json", "--root", root],
+    ["import", "--dry-run", "--json", "--root", root],
     JSON.stringify(envelope),
   );
   assert.equal(dryRun.status, 0, dryRun.stderr);
   assert.equal(dryRun.stderr, "");
   assert.deepEqual(JSON.parse(dryRun.stdout) as unknown, {
     ok: true,
-    command: "data import",
+    command: "import",
     root,
     diagnostics: [],
     preview: [
@@ -113,7 +113,7 @@ test("data argv import rejects malformed file entries before execution", async (
 
   const result = runCli(
     sandbox,
-    ["data", "import", "--root", root],
+    ["import", "--root", root],
     JSON.stringify({
       format: "code-spec-workflow-data",
       version: 1,
@@ -145,7 +145,7 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
 
   const dryRun = runCli(
     sandbox,
-    ["data", "import", "--dry-run", "--json", "--root", root],
+    ["import", "--dry-run", "--json", "--root", root],
     JSON.stringify(envelope),
   );
   assert.equal(dryRun.status, 0, dryRun.stderr);
@@ -170,7 +170,7 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
 
   const imported = runCli(
     sandbox,
-    ["data", "import", "--json", "--root", root],
+    ["import", "--json", "--root", root],
     JSON.stringify(envelope),
   );
   assert.equal(imported.status, 0, imported.stderr);
@@ -186,7 +186,7 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
   };
   assert.deepEqual(importedResult, {
     ok: true,
-    command: "data import",
+    command: "import",
     root,
     diagnostics: [],
     preview: [
@@ -244,13 +244,13 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
 
   const noOp = runCli(
     sandbox,
-    ["data", "import", "--json", "--root", root],
+    ["import", "--json", "--root", root],
     JSON.stringify(envelope),
   );
   assert.equal(noOp.status, 0, noOp.stderr);
   assert.deepEqual(JSON.parse(noOp.stdout) as unknown, {
     ok: true,
-    command: "data import",
+    command: "import",
     root,
     diagnostics: [],
     preview: [],
@@ -260,7 +260,7 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
 
   const conflict = runCli(
     sandbox,
-    ["data", "import", "--json", "--root", root],
+    ["import", "--json", "--root", root],
     JSON.stringify({
       ...envelope,
       files: [
@@ -284,7 +284,7 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
     importedContent,
   );
 
-  const exported = runCli(sandbox, ["data", "export", "--root", root]);
+  const exported = runCli(sandbox, ["export", "--root", root]);
   assert.equal(exported.status, 0, exported.stderr);
   assert.equal(exported.stderr, "");
   assert.deepEqual(JSON.parse(exported.stdout) as unknown, {
@@ -297,7 +297,6 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
 
   const outputPath = join(sandbox, "portable.json");
   const exportedToFile = runCli(sandbox, [
-    "data",
     "export",
     "--root",
     root,
@@ -312,7 +311,6 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
   );
 
   const invalidUsage = runCli(sandbox, [
-    "data",
     "import",
     "extra-argument",
     "--root",
@@ -324,10 +322,10 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
     invalidUsage.stderr,
     /Unexpected positional argument: "extra-argument"/,
   );
-  assert.match(invalidUsage.stderr, /USAGE\n  workflow data import/);
+  assert.match(invalidUsage.stderr, /USAGE\n  workflow import/);
 });
 
-test("top-level workflow --json stdin dispatch routes data export and import", async (t) => {
+test("top-level workflow --json stdin dispatch routes export and import", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-data-protocol-cli-"));
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const sourceRoot = join(sandbox, "source");

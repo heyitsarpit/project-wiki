@@ -27,7 +27,7 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   for (const shell of ["bash", "zsh", "fish"] as const) {
     const script = completionScripts.get(shell)!;
     for (const expected of [
-      "query",
+      "list",
       "--priority",
       "low",
       "medium",
@@ -46,22 +46,17 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   const rootHelp = invoke("--help");
   assert.equal(rootHelp.status, 0, rootHelp.stderr);
   assert.equal(rootHelp.stderr, "");
-  assert.match(rootHelp.stdout, /DESCRIPTION/);
-  assert.match(rootHelp.stdout, /Inspect and manage workflow repositories/);
-  assert.match(rootHelp.stdout, /SUBCOMMANDS/);
+  assert.match(rootHelp.stdout, /Workflow CLI — Plans, Tasks, Specs/);
+  assert.match(rootHelp.stdout, /Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]/);
+  assert.match(rootHelp.stdout, /Global options: --root DIR, --json/);
   assert.match(rootHelp.stdout, /check/);
-  assert.match(rootHelp.stdout, /--json\s+Emit command results as JSON\./);
-  assert.match(
-    rootHelp.stdout,
-    /--root DIR\s+Use this repository root instead of the current directory\./,
-  );
 
   const noArguments = invoke();
   assert.equal(noArguments.status, 0, noArguments.stderr);
   assert.equal(noArguments.stderr, "");
-  assert.match(noArguments.stdout, /Inspect and manage workflow repositories/);
+  assert.match(noArguments.stdout, /Workflow CLI — Plans, Tasks, Specs/);
 
-  const queryHelp = invoke("query", "list", "--help");
+  const queryHelp = invoke("list", "--help");
   assert.equal(queryHelp.status, 0, queryHelp.stderr);
   assert.equal(queryHelp.stderr, "");
   assert.match(queryHelp.stdout, /DESCRIPTION/);
@@ -75,13 +70,13 @@ test("workflow CLI JSON help preserves the application output contract", () => {
   assert.equal(help.status, 0);
   assert.equal(
     help.stdout,
-    '{"ok":true,"command":"help","families":["check","write","query","repair","data"]}\n',
+    '{"ok":true,"command":"help","commands":["init","check","format","list","next","show","edit","create","refs","link","unlink","index","cleanup","migrate","export","import"]}\n',
   );
   assert.equal(help.stderr, "");
 });
 
 test("workflow CLI parser errors retain Effect details and command help", () => {
-  const invalid = invoke("query", "list", "--bogus");
+  const invalid = invoke("list", "--bogus");
   assert.equal(invalid.status, 2);
   assert.equal(invalid.stdout, "");
   assert.match(invalid.stderr, /Unrecognized flag: --bogus/);

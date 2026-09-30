@@ -82,7 +82,7 @@ test("packed workflow entry runs through an npm bin link and reads its package v
     encoding: "utf8",
   });
   assert.equal(help.status, 0, help.stderr);
-  assert.match(help.stdout, /workflow <subcommand> \[flags\]/);
+  assert.match(help.stdout, /Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]/);
 
   const version = spawnSync(process.execPath, [executable, "--version"], {
     encoding: "utf8",

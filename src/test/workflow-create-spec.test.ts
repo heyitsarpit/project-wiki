@@ -55,7 +55,7 @@ type SnapshotEntry =
   | { readonly kind: "other"; readonly mode: number };
 type RepositorySnapshot = Record<string, SnapshotEntry>;
 
-test("workflow write create spec matches paired CLI and repository fixtures", async (t) => {
+test("workflow create spec matches paired CLI and repository fixtures", async (t) => {
   const input = JSON.parse(await readFile(inputPath, "utf8")) as {
     readonly scenarios: readonly Scenario[];
   };
@@ -209,7 +209,7 @@ test("workflow write create spec matches paired CLI and repository fixtures", as
   }
 });
 
-test("workflow write create spec reports committed stage-cleanup warnings in JSON", async (t) => {
+test("workflow create spec reports committed stage-cleanup warnings in JSON", async (t) => {
   const sandbox = await mkdtemp(
     join(tmpdir(), "workflow-create-spec-cleanup-"),
   );
@@ -242,7 +242,6 @@ test("workflow write create spec reports committed stage-cleanup warnings in JSO
     process.execPath,
     [
       cli,
-      "write",
       "create",
       "spec",
       "--id",

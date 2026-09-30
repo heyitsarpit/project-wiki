@@ -3,10 +3,7 @@
     {
       "status": 0,
       "stderr": "",
-      "stdoutJson": {
-        "ok": true,
-        "command": "query show"
-      },
+      "stdoutJson": { "ok": true, "command": "show" },
       "stdoutContains": [
         "\"filePath\":\"specs/Alpha.spec\"",
         "\"name\":\"Alpha\"",

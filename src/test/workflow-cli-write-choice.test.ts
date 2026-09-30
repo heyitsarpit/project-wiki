@@ -36,7 +36,7 @@ async function renderCommandHelp(command: CliCommand.Any): Promise<string> {
   }
 }
 
-test("write link rejects unsupported relationship types in CLI parsing", async () => {
+test("link rejects unsupported relationship types in CLI parsing", async () => {
   let serviceCalled = false;
   const applicationService: WorkflowApplicationService = {
     async execute<Request extends WorkflowRequest>(
@@ -64,9 +64,7 @@ test("write link rejects unsupported relationship types in CLI parsing", async (
   try {
     const status = await runWorkflowCli(
       [
-        "write",
         "link",
-        "add",
         "@task.Demo.T1",
         "@task.Demo.T2",
         "--type",

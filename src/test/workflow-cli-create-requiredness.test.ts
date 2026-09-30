@@ -45,20 +45,20 @@ async function captureCli(
 }
 
 test("create help identifies required plan and epic fields", () => {
-  const plan = help("write", "create", "plan");
+  const plan = help("create", "plan");
   assert.equal(plan.status, 0, plan.stderr);
   assert.match(plan.stdout, /Required stable identifier for the new plan/);
   assert.match(plan.stdout, /Set plan fields; title is required/);
   assert.match(plan.stdout, /required plan goal/);
 
-  const epic = help("write", "create", "epic");
+  const epic = help("create", "epic");
   assert.equal(epic.status, 0, epic.stderr);
   assert.match(epic.stdout, /Required stable identifier for the new epic/);
   assert.match(epic.stdout, /Set Epic fields; title and status are required/);
 });
 
 test("create help identifies required phase and task fields", () => {
-  const phase = help("write", "create", "phase");
+  const phase = help("create", "phase");
   assert.equal(phase.status, 0, phase.stderr);
   assert.match(phase.stdout, /Required Epic that owns the new phase/);
   assert.match(phase.stdout, /Optional requested phase identifier/);
@@ -67,7 +67,7 @@ test("create help identifies required phase and task fields", () => {
   assert.doesNotMatch(phase.stdout, /--phase/);
   assert.doesNotMatch(phase.stdout, /--file/);
 
-  const task = help("write", "create", "task");
+  const task = help("create", "task");
   assert.equal(task.status, 0, task.stderr);
   assert.match(task.stdout, /Required Epic that owns the new task/);
   assert.match(task.stdout, /Required existing phase that owns the new task/);
@@ -80,7 +80,7 @@ test("create help identifies required phase and task fields", () => {
 });
 
 test("create spec help identifies required path and metadata", () => {
-  const spec = help("write", "create", "spec");
+  const spec = help("create", "spec");
   assert.equal(spec.status, 0, spec.stderr);
   assert.match(
     spec.stdout,
@@ -114,7 +114,7 @@ test("human create descriptors reject missing required flags before handlers", a
   ] as const;
   for (const [command, flag] of requiredSingleFlags) {
     const result = await captureCli(
-      ["write", "create", command],
+      ["create", command],
       applicationService,
     );
     assert.equal(result.status, 2, command);
@@ -133,7 +133,7 @@ test("human create descriptors reject missing required flags before handlers", a
   ] as const;
   for (const [command, flags, missingFlag] of requiredRepeatedFlags) {
     const result = await captureCli(
-      ["write", "create", command, ...flags],
+      ["create", command, ...flags],
       applicationService,
     );
     assert.equal(result.status, 2, command);
@@ -158,36 +158,36 @@ test("JSON create help preserves its existing output shape", async () => {
   const helpCases = [
     [
       "plan",
-      "workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]",
+      "workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]",
     ],
     [
       "epic",
-      "workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]",
+      "workflow create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]",
     ],
     [
       "phase",
-      "workflow write create phase --epic <id> [--id <phase-id>] --set title=<title>",
+      "workflow create phase --epic <id> [--id <phase-id>] --set title=<title>",
     ],
     [
       "task",
-      "workflow write create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]",
+      "workflow create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]",
     ],
     [
       "spec",
-      "workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]",
+      "workflow create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]",
     ],
   ] as const;
 
   for (const [kind, usage] of helpCases) {
     const result = await captureCli(
-      ["--json", "write", "create", kind, "--help"],
+      ["--json", "create", kind, "--help"],
       applicationService,
     );
     assert.equal(result.status, 0, `${kind}: ${result.stderr}`);
     assert.equal(result.stderr, "", kind);
     assert.deepEqual(JSON.parse(result.stdout) as unknown, {
       ok: true,
-      command: `write create ${kind} help`,
+      command: `create ${kind} help`,
       usage,
     });
   }

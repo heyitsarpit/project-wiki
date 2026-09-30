@@ -103,7 +103,7 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
         filePath: "spec.index",
         line: 1,
         code: "SPEC_INDEX_MISSING",
-        message: "spec.index is missing; run workflow repair index.",
+        message: "spec.index is missing; run workflow index.",
       },
       {
         filePath: "specs/z/Shared.spec",
@@ -275,7 +275,7 @@ test("checkRepository diagnoses a stale index from discovered file paths", async
         line: 1,
         code: "SPEC_INDEX_STALE",
         message:
-          "spec.index does not match discovered .spec paths; run workflow repair index.",
+          "spec.index does not match discovered .spec paths; run workflow index.",
       },
     ],
   });

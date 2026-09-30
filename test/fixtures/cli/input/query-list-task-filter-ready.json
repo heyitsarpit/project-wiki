@@ -1,7 +1,6 @@
 {
   "runs": [
     [
-      "query",
       "list",
       "task",
       "--text",
@@ -21,7 +20,6 @@
       "--ready"
     ],
     [
-      "query",
       "list",
       "task",
       "--text",
@@ -41,7 +39,13 @@
       "--ready",
       "--json"
     ],
-    ["query", "list", "task", "--ready", "--blocked", "--json"]
+    [
+      "list",
+      "task",
+      "--ready",
+      "--blocked",
+      "--json"
+    ]
   ],
   "files": {
     "spec.index": "",

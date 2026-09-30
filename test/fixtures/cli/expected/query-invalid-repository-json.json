@@ -4,13 +4,13 @@
       "status": 1,
       "stdoutJson": {
         "ok": false,
-        "command": "query list",
+        "command": "list",
         "diagnostics": [
           {
             "filePath": "spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "spec.index is missing; run workflow repair index."
+            "message": "spec.index is missing; run workflow index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",
@@ -28,13 +28,13 @@
       "status": 1,
       "stdoutJson": {
         "ok": false,
-        "command": "query show",
+        "command": "show",
         "diagnostics": [
           {
             "filePath": "spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "spec.index is missing; run workflow repair index."
+            "message": "spec.index is missing; run workflow index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",
@@ -52,13 +52,13 @@
       "status": 1,
       "stdoutJson": {
         "ok": false,
-        "command": "query next",
+        "command": "next",
         "diagnostics": [
           {
             "filePath": "spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "spec.index is missing; run workflow repair index."
+            "message": "spec.index is missing; run workflow index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",

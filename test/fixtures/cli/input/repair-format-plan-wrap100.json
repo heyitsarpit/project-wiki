@@ -1,7 +1,7 @@
 {
   "runs": [
-    ["repair", "format", "--write", "--root", "$ROOT", "--json"],
-    ["repair", "format", "--check", "--root", "$ROOT", "--json"]
+    ["format", "--write", "--root", "$ROOT", "--json"],
+    ["format", "--check", "--root", "$ROOT", "--json"]
   ],
   "files": {
     "workflow/plans/WrapWidth.plan": {

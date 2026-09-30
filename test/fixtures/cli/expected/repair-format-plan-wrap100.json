@@ -2,17 +2,15 @@
   "results": [
     {
       "status": 0,
-      "stdoutJson": { "ok": true, "command": "repair format" }
+      "stdoutJson": { "ok": true, "command": "format" }
     },
     {
       "status": 0,
-      "stdoutJson": { "ok": true, "command": "repair format" }
+      "stdoutJson": { "ok": true, "command": "format" }
     }
   ],
   "maxLineLength": 100,
   "finalFiles": {
-    "workflow/plans/WrapWidth.plan": {
-      "fixture": "../../workflow/expected/plans/WrapWidth.plan"
-    }
+    "workflow/plans/WrapWidth.plan": { "fixture": "../../workflow/expected/plans/WrapWidth.plan" }
   }
 }

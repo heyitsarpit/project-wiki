@@ -1,3 +1,5 @@
 {
-  "args": ["repair", "format"]
+  "args": [
+    "format"
+  ]
 }

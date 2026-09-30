@@ -1,5 +1,5 @@
 {
-  "args": ["repair", "format", "--write", "--root", "$ROOT"],
+  "args": ["format", "--write", "--root", "$ROOT"],
   "files": {
     "specs/AValid.spec": {
       "fixture": "../../input/actor-lifecycle.spec"

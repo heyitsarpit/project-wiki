@@ -5,7 +5,7 @@
       "stderr": "",
       "stdoutJson": {
         "ok": true,
-        "command": "query list",
+        "command": "list",
         "specs": [
           {
             "name": "Alpha",

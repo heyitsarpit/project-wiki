@@ -1,3 +1,6 @@
 {
-  "args": ["repair", "index", "extra"]
+  "args": [
+    "index",
+    "extra"
+  ]
 }

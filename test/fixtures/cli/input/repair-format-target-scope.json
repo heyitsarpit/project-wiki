@@ -1,11 +1,5 @@
 {
-  "args": [
-    "repair",
-    "format",
-    "specs/ActorLeaseDisposal.spec",
-    "--write",
-    "--json"
-  ],
+  "args": ["format", "specs/ActorLeaseDisposal.spec", "--write", "--json"],
   "files": {
     "specs/ActorLeaseDisposal.spec": {
       "fixture": "../../input/actor-lifecycle.spec"

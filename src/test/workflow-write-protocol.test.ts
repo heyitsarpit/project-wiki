@@ -159,7 +159,7 @@ const validRequests = [
   },
 ] as const;
 
-test("write edit and link requests are admitted by the inferred schema union", () => {
+test("edit and link requests are admitted by the inferred schema union", () => {
   for (const request of validRequests) {
     const decoded = Schema.decodeUnknownResult(WorkflowRequestSchema)(request);
     assert.equal(
@@ -205,7 +205,6 @@ test("JSON and argv dispatch all edit and link routes through the shared service
         input: { planId: "Roadmap", fields: { title: "Updated roadmap" } },
       },
       argv: (repository: string) => [
-        "write",
         "edit",
         "@plan.Roadmap",
         "--set",
@@ -230,7 +229,6 @@ test("JSON and argv dispatch all edit and link routes through the shared service
         input: { epicId: "Demo", fields: { title: "Updated epic" } },
       },
       argv: (repository: string) => [
-        "write",
         "edit",
         "@epic.Demo",
         "--set",
@@ -259,7 +257,6 @@ test("JSON and argv dispatch all edit and link routes through the shared service
         },
       },
       argv: (repository: string) => [
-        "write",
         "edit",
         "@phase.Demo.P1",
         "--set",
@@ -288,7 +285,6 @@ test("JSON and argv dispatch all edit and link routes through the shared service
         },
       },
       argv: (repository: string) => [
-        "write",
         "edit",
         "@task.Demo.T1",
         "--set",
@@ -315,7 +311,6 @@ test("JSON and argv dispatch all edit and link routes through the shared service
         input: { specId: "Design", fields: { basis: "Updated basis" } },
       },
       argv: (repository: string) => [
-        "write",
         "edit",
         "@spec.Design",
         "--set",
@@ -342,9 +337,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
         },
       },
       argv: (repository: string) => [
-        "write",
         "link",
-        "add",
         "@task.Demo.T1",
         "@plan.Roadmap.D1",
         "--type",
@@ -422,7 +415,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       assert.equal(argvJson.ok, true);
       assert.equal(argvJson.root, argvRoot);
       if (route.request.op.startsWith("write.edit.")) {
-        assert.equal(argvJson.command, "write edit");
+        assert.equal(argvJson.command, "edit");
         assert.equal("version" in argvJson, false);
       }
     });
@@ -457,34 +450,34 @@ test("write application failures retain WRITE_FAILED and protocol metadata", asy
   }
 });
 
-test("write root help lists supported command families", async () => {
+test("root help lists supported commands", async () => {
   const result = await captureArgv(
-    ["write", "--help"],
+    ["--help"],
     workflowApplicationService,
   );
 
   assert.equal(result.status, 0);
   assert.match(
     result.stdout,
-    /^DESCRIPTION\n  Create, edit, and link workflow artifacts\.$/m,
+    /^Workflow CLI — Plans, Tasks, Specs$/m,
   );
   assert.match(
     result.stdout,
-    /^USAGE\n  workflow write <subcommand> \[flags\]$/m,
-  );
-  assert.match(result.stdout, /^SUBCOMMANDS$/m);
-  assert.match(
-    result.stdout,
-    /^  create\s+Create a plan, epic, phase, task, or specification\.$/m,
+    /^Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]$/m,
   );
   assert.match(
     result.stdout,
-    /^  edit\s+Edit one addressed workflow artifact\.$/m,
+    /^  create task --epic ID/m,
   );
   assert.match(
     result.stdout,
-    /^  link\s+Add or remove one typed workflow relationship\.$/m,
+    /^  edit REF \[--set FIELD=VALUE\]/m,
   );
+  assert.match(
+    result.stdout,
+    /^  link SOURCE TARGET --type TYPE/m,
+  );
+  assert.match(result.stdout, /^  unlink SOURCE TARGET --type TYPE/m);
   assert.equal(result.stderr, "");
 });
 

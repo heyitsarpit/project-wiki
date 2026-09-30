@@ -1,18 +1,18 @@
 {
   "runs": [
-    ["query", "next", "--json"],
-    ["query", "show", "@task.Demo.T1", "--why", "--json"],
-    ["query", "show", "@task.Demo.T9", "--tree"],
-    ["query", "list", "task", "--blocked", "--json"],
-    ["query", "show", "@epic.Demo", "--json"],
-    ["query", "list", "epic", "--status", "active", "--text", "Demo", "--json"],
-    ["query", "list", "task", "--text", "no match", "--json"],
-    ["query", "show", "@task.Demo.T9", "--why", "--json"],
-    ["query", "show", "@phase.Demo.P2", "--tree", "--json"],
-    ["query", "next", "--epic", "Nowhere", "--json"],
-    ["query", "list", "task", "--blocked"],
-    ["query", "show", "@task.Demo.T9"],
-    ["query", "show", "@epic.Demo"]
+    ["next", "--json"],
+    ["show", "@task.Demo.T1", "--why", "--json"],
+    ["show", "@task.Demo.T9", "--tree"],
+    ["list", "task", "--blocked", "--json"],
+    ["show", "@epic.Demo", "--json"],
+    ["list", "epic", "--status", "active", "--text", "Demo", "--json"],
+    ["list", "task", "--text", "no match", "--json"],
+    ["show", "@task.Demo.T9", "--why", "--json"],
+    ["show", "@phase.Demo.P2", "--tree", "--json"],
+    ["next", "--epic", "Nowhere", "--json"],
+    ["list", "task", "--blocked"],
+    ["show", "@task.Demo.T9"],
+    ["show", "@epic.Demo"]
   ],
   "files": {
     "spec.index": "",

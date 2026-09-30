@@ -3,7 +3,6 @@
     {
       "name": "create-spec-human-and-index",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -27,12 +26,17 @@
     },
     {
       "name": "create-spec-help-documents-all-set-fields",
-      "args": ["write", "create", "spec", "--help", "--root", "$ROOT"]
+      "args": [
+        "create",
+        "spec",
+        "--help",
+        "--root",
+        "$ROOT"
+      ]
     },
     {
       "name": "create-spec-json-mixed-derives-multiline-same-basename",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -65,7 +69,6 @@
     {
       "name": "create-spec-refuses-missing-index",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -86,7 +89,6 @@
     {
       "name": "create-spec-refuses-stale-index",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -102,12 +104,13 @@
         "--root",
         "$ROOT"
       ],
-      "files": { "spec.index": "ghost.spec\n" }
+      "files": {
+        "spec.index": "ghost.spec\n"
+      }
     },
     {
       "name": "create-spec-refuses-duplicate-id",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -131,7 +134,6 @@
     {
       "name": "create-spec-refuses-path-collision",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -155,7 +157,6 @@
     {
       "name": "create-spec-validates-mixed-derives-from-targets",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -177,7 +178,6 @@
     {
       "name": "create-spec-rejects-invalid-id",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -197,7 +197,6 @@
     {
       "name": "create-spec-rejects-path-escape",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -217,7 +216,6 @@
     {
       "name": "create-spec-rejects-symlink-parent",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -238,7 +236,6 @@
     {
       "name": "create-spec-lock-failure-preserves-index",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",
@@ -259,7 +256,6 @@
     {
       "name": "create-spec-transaction-rollback-preserves-index",
       "args": [
-        "write",
         "create",
         "spec",
         "--id",

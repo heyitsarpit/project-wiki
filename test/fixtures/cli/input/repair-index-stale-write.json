@@ -1,5 +1,5 @@
 {
-  "args": ["repair", "index", "--json"],
+  "args": ["index", "--json"],
   "files": {
     "specs/One.spec": "spec One\nstatus proposed\nbasis inferred\nlocation docs/one\n",
     "spec.index": "specs/Removed.spec\n"

@@ -1,7 +1,7 @@
 {
   "runs": [
-    ["query", "list", "spec", "--json"],
-    ["query", "list", "spec"]
+    ["list", "spec", "--json"],
+    ["list", "spec"]
   ],
   "files": {
     "spec.index": "specs/a/Shared.spec\nspecs/z/Shared.spec\n",

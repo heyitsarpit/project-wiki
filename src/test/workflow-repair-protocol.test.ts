@@ -186,7 +186,6 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
   try {
     status = await runWorkflowCli(
       [
-        "repair",
         "format",
         "--check",
         "--indent-width",
@@ -218,7 +217,7 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
   ]);
   assert.deepEqual(JSON.parse(stdout), {
     ok: protocol.response.ok,
-    command: "repair format",
+    command: "format",
     files: protocol.response.data.files,
     written: protocol.response.data.written,
   });
@@ -270,7 +269,7 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
   });
 
   const argv = await captureArgv(
-    ["repair", "index", "--dry-run", "--json", "--root", root],
+    ["index", "--dry-run", "--json", "--root", root],
     service,
   );
   assert.equal(argv.status, 0);
@@ -286,7 +285,7 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
   ]);
   assert.deepEqual(JSON.parse(argv.stdout), {
     ok: true,
-    command: "repair index",
+    command: "index",
     paths: [],
     written: false,
     preview: [
@@ -405,7 +404,7 @@ test("repair.cleanup JSON and argv share one typed dry-run result", async (t) =>
   });
 
   const argv = await captureArgv(
-    ["repair", "cleanup", "--dry-run", "--json", "--root", root],
+    ["cleanup", "--dry-run", "--json", "--root", root],
     service,
   );
   assert.equal(argv.status, 0);
@@ -421,7 +420,7 @@ test("repair.cleanup JSON and argv share one typed dry-run result", async (t) =>
   ]);
   assert.deepEqual(JSON.parse(argv.stdout), {
     ok: true,
-    command: "repair cleanup",
+    command: "cleanup",
     root,
     preview: [],
     diagnostics: [],
@@ -500,7 +499,7 @@ test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", as
   });
 
   const argv = await captureArgv(
-    ["repair", "migrate", "spec-refs", "--dry-run", "--json", "--root", root],
+    ["migrate", "spec-refs", "--dry-run", "--json", "--root", root],
     service,
   );
   assert.equal(argv.status, 0);
@@ -516,7 +515,7 @@ test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", as
   ]);
   assert.deepEqual(JSON.parse(argv.stdout), {
     ok: true,
-    command: "repair migrate spec-refs",
+    command: "migrate spec-refs",
     root,
     preview: [],
     diagnostics: [],

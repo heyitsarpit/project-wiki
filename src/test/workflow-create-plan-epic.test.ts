@@ -64,7 +64,7 @@ type SnapshotEntry =
 
 type RepositorySnapshot = Record<string, SnapshotEntry>;
 
-test("workflow write create plan/epic matches paired CLI and repository fixtures", async (t) => {
+test("workflow create plan/epic matches paired CLI and repository fixtures", async (t) => {
   const input = JSON.parse(await readFile(inputPath, "utf8")) as {
     readonly scenarios: readonly Scenario[];
   };
@@ -170,7 +170,7 @@ test("workflow write create plan/epic matches paired CLI and repository fixtures
   }
 });
 
-test("workflow write create reports transaction cleanup warnings in JSON", async (t) => {
+test("workflow create reports transaction cleanup warnings in JSON", async (t) => {
   const sandbox = await mkdtemp(
     join(tmpdir(), "workflow-create-cleanup-warning-"),
   );
@@ -206,7 +206,6 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
     process.execPath,
     [
       cli,
-      "write",
       "create",
       "plan",
       "--id",
@@ -261,7 +260,6 @@ test("workflow write create reports transaction cleanup warnings in JSON", async
     process.execPath,
     [
       cli,
-      "write",
       "create",
       "plan",
       "--id",
@@ -342,7 +340,6 @@ test("seeded plan ID path adversaries exit before any repository write", async (
         process.execPath,
         [
           cli,
-          "write",
           "create",
           "plan",
           "--id",

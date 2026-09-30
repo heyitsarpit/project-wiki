@@ -1,6 +1,6 @@
 {
   "status": 1,
-  "stdout": "Repository check found 1 diagnostic:\nspec.index:1: SPEC_INDEX_MISSING: spec.index is missing; run workflow repair index.\n",
+  "stdout": "Repository check found 1 diagnostic:\nspec.index:1: SPEC_INDEX_MISSING: spec.index is missing; run workflow index.\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

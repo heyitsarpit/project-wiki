@@ -3,7 +3,6 @@
     {
       "name": "phase-auto-id-human",
       "args": [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -22,7 +21,6 @@
     {
       "name": "phase-auto-id-json-after-existing-keys",
       "args": [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -48,7 +46,6 @@
     {
       "name": "phase-explicit-P1A-inserts-between-root-phases",
       "args": [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -75,7 +72,6 @@
     {
       "name": "phase-invalid-id",
       "args": [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -96,7 +92,6 @@
     {
       "name": "phase-id-conflict",
       "args": [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -120,7 +115,6 @@
     {
       "name": "phase-missing-epic",
       "args": [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -134,7 +128,6 @@
     {
       "name": "task-auto-id-arrays-and-multiline-json",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -192,7 +185,6 @@
     {
       "name": "task-explicit-T1A-inserts-before-T2",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -222,7 +214,6 @@
     {
       "name": "task-leading-zero-ID-uses-text-tie-break",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -252,7 +243,6 @@
     {
       "name": "task-explicit-T1B-inserts-after-T1A",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -282,7 +272,6 @@
     {
       "name": "task-deep-ID-sorts-and-local-reference-is-bare",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -314,7 +303,6 @@
     {
       "name": "task-local-reference-is-bare-and-cross-phase-stays-qualified",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -349,7 +337,6 @@
     {
       "name": "task-invalid-id",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -379,7 +366,6 @@
     {
       "name": "task-unresolved-reference",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -409,7 +395,6 @@
     {
       "name": "task-parent-cycle",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -439,7 +424,6 @@
     {
       "name": "task-bare-reference-does-not-resolve-in-another-phase",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -474,7 +458,6 @@
     {
       "name": "task-id-conflict",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -504,7 +487,6 @@
     {
       "name": "task-missing-phase",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",
@@ -532,7 +514,6 @@
     {
       "name": "repository-lock-failure",
       "args": [
-        "write",
         "create",
         "task",
         "--epic",

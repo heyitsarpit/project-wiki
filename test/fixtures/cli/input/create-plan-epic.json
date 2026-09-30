@@ -3,7 +3,6 @@
     {
       "name": "plan-creates-one-parent",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -15,13 +14,14 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "Create one parent transactionally.\n" },
+      "values": {
+        "goal.md": "Create one parent transactionally.\n"
+      },
       "missingPlanDirectory": true
     },
     {
       "name": "plan-missing-workflow-parent",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -33,13 +33,14 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "This cannot be written partially.\n" },
+      "values": {
+        "goal.md": "This cannot be written partially.\n"
+      },
       "missingWorkflowDirectory": true
     },
     {
       "name": "plan-missing-id",
       "args": [
-        "write",
         "create",
         "plan",
         "--set",
@@ -49,12 +50,13 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "Must never be written.\n" }
+      "values": {
+        "goal.md": "Must never be written.\n"
+      }
     },
     {
       "name": "plan-missing-title",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -64,12 +66,13 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "Must never be written.\n" }
+      "values": {
+        "goal.md": "Must never be written.\n"
+      }
     },
     {
       "name": "plan-missing-goal",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -83,7 +86,6 @@
     {
       "name": "epic-missing-id",
       "args": [
-        "write",
         "create",
         "epic",
         "--set",
@@ -97,7 +99,6 @@
     {
       "name": "epic-missing-title",
       "args": [
-        "write",
         "create",
         "epic",
         "--id",
@@ -111,7 +112,6 @@
     {
       "name": "epic-missing-status",
       "args": [
-        "write",
         "create",
         "epic",
         "--id",
@@ -125,7 +125,6 @@
     {
       "name": "plan-file-human",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -146,7 +145,6 @@
     {
       "name": "plan-stdin-json",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -164,7 +162,6 @@
     {
       "name": "epic-derived-json",
       "args": [
-        "write",
         "create",
         "epic",
         "--id",
@@ -189,7 +186,6 @@
     {
       "name": "invalid-plan-id",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -201,12 +197,13 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "Must never be written.\n" }
+      "values": {
+        "goal.md": "Must never be written.\n"
+      }
     },
     {
       "name": "plan-id-collision",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -218,7 +215,9 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "Must never be written.\n" },
+      "values": {
+        "goal.md": "Must never be written.\n"
+      },
       "files": {
         "workflow/plans/Alpha.plan": "plan Alpha\n    title Existing plan\n    goal\n        Keep this plan.\n"
       }
@@ -226,7 +225,6 @@
     {
       "name": "epic-path-collision",
       "args": [
-        "write",
         "create",
         "epic",
         "--id",
@@ -245,7 +243,6 @@
     {
       "name": "epic-unresolved-derives-from",
       "args": [
-        "write",
         "create",
         "epic",
         "--id",
@@ -263,7 +260,6 @@
     {
       "name": "repository-lock-failure",
       "args": [
-        "write",
         "create",
         "plan",
         "--id",
@@ -275,7 +271,9 @@
         "--root",
         "$ROOT"
       ],
-      "values": { "goal.md": "Lock refusal must leave files unchanged.\n" },
+      "values": {
+        "goal.md": "Lock refusal must leave files unchanged.\n"
+      },
       "lockStateHome": "file"
     }
   ]

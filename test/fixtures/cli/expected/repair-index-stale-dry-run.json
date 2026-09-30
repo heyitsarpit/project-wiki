@@ -2,7 +2,7 @@
   "status": 0,
   "stdoutJson": {
     "ok": true,
-    "command": "repair index",
+    "command": "index",
     "paths": ["specs/One.spec"],
     "written": false,
     "preview": [

@@ -881,7 +881,7 @@ test("batch readiness returns deterministic 1,024-task results with one index an
 
   const nextResult = spawnSync(
     process.execPath,
-    [cli, "query", "next", "--json"],
+    [cli, "next", "--json"],
     {
       cwd: root,
       encoding: "utf8",
@@ -889,7 +889,7 @@ test("batch readiness returns deterministic 1,024-task results with one index an
       timeout: 10_000,
     },
   );
-  assert.equal(nextResult.error, undefined, "query next subprocess starts");
+  assert.equal(nextResult.error, undefined, "next subprocess starts");
   assert.equal(nextResult.status, 0, nextResult.stderr);
   assert.equal(nextResult.stderr, "");
 
@@ -943,7 +943,7 @@ test("batch readiness returns deterministic 1,024-task results with one index an
       satisfies: [],
       readiness: { ready: true, reasons: [] },
     },
-    "query next uses the production priority/key selector and projection",
+    "next uses the production priority/key selector and projection",
   );
   assert.deepEqual(epicProgress, {
     totalLeafTasks: 1,

@@ -22,42 +22,42 @@
       "name": "plan-missing-id",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow write create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow write create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-missing-title",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --set\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow write create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow write create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --set\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-missing-goal",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --file\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow write create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow write create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --file\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "epic-missing-id",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create an epic and its task directory.\n\nUSAGE\n  workflow write create epic [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new epic.\n  --set FIELD=VALUE      Set Epic fields; title and status are required.\n  --file FIELD=PATH|-    Read an optional Epic description from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create an epic with its required fields.\n  workflow write create epic --id Rebuild --set title=Rebuild --set status=in_progress\n",
+      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create an epic and its task directory.\n\nUSAGE\n  workflow create epic [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new epic.\n  --set FIELD=VALUE      Set Epic fields; title and status are required.\n  --file FIELD=PATH|-    Read an optional Epic description from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create an epic with its required fields.\n  workflow create epic --id Rebuild --set title=Rebuild --set status=in_progress\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "epic-missing-title",
       "status": 2,
       "stdout": "",
-      "stderr": "title is required.\nUsage: workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
+      "stderr": "title is required.\nUsage: workflow create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "epic-missing-status",
       "status": 2,
       "stdout": "",
-      "stderr": "status is required.\nUsage: workflow write create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
+      "stderr": "status is required.\nUsage: workflow create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {
@@ -73,7 +73,7 @@
     {
       "name": "plan-stdin-json",
       "status": 0,
-      "stdout": "{\"ok\":true,\"command\":\"write create plan\",\"id\":\"@plan.StdinPlan\",\"path\":\"workflow/plans/StdinPlan.plan\"}\n",
+      "stdout": "{\"ok\":true,\"command\":\"create plan\",\"id\":\"@plan.StdinPlan\",\"path\":\"workflow/plans/StdinPlan.plan\"}\n",
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
@@ -83,7 +83,7 @@
     {
       "name": "epic-derived-json",
       "status": 0,
-      "stdout": "{\"ok\":true,\"command\":\"write create epic\",\"id\":\"@epic.DerivedEpic\",\"path\":\"workflow/tasks/DerivedEpic/epic.task\"}\n",
+      "stdout": "{\"ok\":true,\"command\":\"create epic\",\"id\":\"@epic.DerivedEpic\",\"path\":\"workflow/tasks/DerivedEpic/epic.task\"}\n",
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
@@ -95,7 +95,7 @@
       "name": "invalid-plan-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid plan ID \"bad id\".\nUsage: workflow write create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
+      "stderr": "Invalid plan ID \"bad id\".\nUsage: workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
       "repositoryState": "unchanged"
     },
     {

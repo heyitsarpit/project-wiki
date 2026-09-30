@@ -43,11 +43,11 @@ async function invoke(
   }
 }
 
-test("write link add and remove require both endpoint arguments and --type", async () => {
+test("link and unlink require both endpoint arguments and --type", async () => {
   for (const args of [
-    ["write", "link", "add"],
-    ["write", "link", "remove", "@task.Demo.T1"],
-    ["write", "link", "add", "@task.Demo.T1", "@task.Demo.T2"],
+    ["link"],
+    ["unlink", "@task.Demo.T1"],
+    ["link", "@task.Demo.T1", "@task.Demo.T2"],
   ]) {
     const serviceCalled = { value: false };
     const result = await invoke(args, serviceCalled);
@@ -59,10 +59,10 @@ test("write link add and remove require both endpoint arguments and --type", asy
   }
 });
 
-test("write link help marks endpoints and relationship type as required", async () => {
+test("link help marks endpoints and relationship type as required", async () => {
   const serviceCalled = { value: false };
   const result = await invoke(
-    ["write", "link", "add", "--help"],
+    ["link", "--help"],
     serviceCalled,
   );
 
@@ -77,17 +77,17 @@ test("write link help marks endpoints and relationship type as required", async 
   assert.equal(result.stderr, "");
 });
 
-test("write link JSON help retains its stable application response", async () => {
+test("link JSON help retains its stable application response", async () => {
   const serviceCalled = { value: false };
   const result = await invoke(
-    ["--json", "write", "link", "add", "--help"],
+    ["--json", "link", "--help"],
     serviceCalled,
   );
 
   assert.equal(result.status, 0);
   assert.equal(
     result.stdout,
-    '{"ok":true,"command":"write link help","usage":"Usage: workflow write link <add|remove> <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]"}\n',
+    '{"ok":true,"command":"link help","usage":"Usage: workflow link <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]"}\n',
   );
   assert.equal(result.stderr, "");
   assert.equal(serviceCalled.value, false);

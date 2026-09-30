@@ -62,7 +62,7 @@ type SnapshotEntry =
 
 type RepositorySnapshot = Record<string, SnapshotEntry>;
 
-test("workflow write create phase/task matches CLI and repository fixtures", async (t) => {
+test("workflow create phase/task matches CLI and repository fixtures", async (t) => {
   const input = JSON.parse(await readFile(inputPath, "utf8")) as {
     readonly scenarios: readonly Scenario[];
   };
@@ -250,7 +250,6 @@ test("phase and task create routes each analyze their written artifact once", as
   };
 
   const phase = await invoke([
-    "write",
     "create",
     "phase",
     "--epic",
@@ -266,7 +265,6 @@ test("phase and task create routes each analyze their written artifact once", as
   assert.equal(phase.schemaDecodes, 1);
 
   const task = await invoke([
-    "write",
     "create",
     "task",
     "--epic",
@@ -328,7 +326,6 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
         const args =
           kind === "phase"
             ? [
-                "write",
                 "create",
                 "phase",
                 "--epic",
@@ -339,7 +336,6 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
                 "title=Adversarial phase",
               ]
             : [
-                "write",
                 "create",
                 "task",
                 "--epic",

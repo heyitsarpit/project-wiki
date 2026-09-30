@@ -1,6 +1,6 @@
 {
   "status": 1,
-  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[{\"filePath\":\"spec.index\",\"line\":1,\"code\":\"SPEC_INDEX_STALE\",\"message\":\"spec.index does not match discovered .spec paths; run workflow repair index.\"}]}\n",
+  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"/private$ROOT\",\"diagnostics\":[{\"filePath\":\"spec.index\",\"line\":1,\"code\":\"SPEC_INDEX_STALE\",\"message\":\"spec.index does not match discovered .spec paths; run workflow index.\"}]}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

@@ -464,10 +464,9 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
                 : choice === 3
                   ? ["check", "--json", "--json", ...suffix]
                   : choice === 4
-                    ? ["repair", "unknown", ...suffix]
+                    ? ["migrate", "unknown", ...suffix]
                     : choice === 5
                       ? [
-                          "repair",
                           "index",
                           "--dry-run",
                           "--root",
@@ -475,7 +474,7 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
                           ...suffix,
                         ]
                       : choice === 6
-                        ? ["write", ...suffix]
+                        ? ["create", ...suffix]
                         : ["--", "check", "--help", ...suffix];
 
       let stdout = "";
@@ -538,7 +537,7 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
   );
 });
 
-test("repair CLI reports committed backup cleanup warnings without hiding recovery files", async (t) => {
+test("format CLI reports committed backup cleanup warnings without hiding recovery files", async (t) => {
   const stateHome = await mkdtemp(
     join(tmpdir(), "workflow-cli-cleanup-warning-state-"),
   );
@@ -598,7 +597,6 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
   };
 
   const json = await invoke([
-    "repair",
     "format",
     "--write",
     "--json",
@@ -627,7 +625,6 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
   );
 
   const human = await invoke([
-    "repair",
     "format",
     "--write",
     "--root",
@@ -649,7 +646,7 @@ test("repair CLI reports committed backup cleanup warnings without hiding recove
   );
 });
 
-test("repair index dry run refuses a target race and preserves the competing index bytes", async (t) => {
+test("index dry run refuses a target race and preserves the competing index bytes", async (t) => {
   const stateHome = await mkdtemp(
     join(tmpdir(), "workflow-cli-index-race-state-"),
   );
@@ -693,7 +690,7 @@ test("repair index dry run refuses a target race and preserves the competing ind
   let status: number;
   try {
     status = await runWorkflowCli(
-      ["repair", "index", "--dry-run", "--json", "--root", root],
+      ["index", "--dry-run", "--json", "--root", root],
       {
         repairIndexSnapshot: async () =>
           writeFile(indexPath, competingIndex, "utf8"),

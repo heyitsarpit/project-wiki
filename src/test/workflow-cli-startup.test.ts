@@ -82,7 +82,7 @@ test("workflow root help and version avoid loading runtime dependencies", async 
 test("workflow bootstrap keeps non-fast-path argument semantics", () => {
   for (const args of [
     ["--json", "--help"],
-    ["query", "list", "--help"],
+    ["list", "--help"],
     ["--help", "-h"],
     ["--version", "--version"],
   ]) {
@@ -126,8 +126,8 @@ test("packed commands preserve parser and output contracts without external Effe
   await writeFile(join(root, "spec.index"), "", "utf8");
   for (const args of [
     ["check", "--root", root, "--json"],
-    ["query", "list", "task", "--root", root, "--json"],
-    ["query", "list", "--bogus"],
+    ["list", "task", "--root", root, "--json"],
+    ["list", "--bogus"],
     ["--completions", "bash"],
     ["--json", "--help"],
   ]) {

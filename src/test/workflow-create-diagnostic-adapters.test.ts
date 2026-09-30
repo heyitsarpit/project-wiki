@@ -63,7 +63,6 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
       code: "UNKNOWN_TOP_LEVEL",
       expectedLine: "unknownField x",
       args: [
-        "write",
         "create",
         "spec",
         "--id",
@@ -96,7 +95,6 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
       code: "PLAN_TITLE",
       expectedLine: "    title ",
       args: [
-        "write",
         "create",
         "plan",
         "--id",
@@ -121,7 +119,6 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
       code: "EPIC_TITLE",
       expectedLine: "    title ",
       args: [
-        "write",
         "create",
         "epic",
         "--id",
@@ -145,7 +142,6 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
       code: "PHASE_TITLE",
       expectedLine: "    title ",
       args: [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -170,7 +166,6 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
       code: "TASK_STATUS",
       expectedLine: "            status invalid",
       args: [
-        "write",
         "create",
         "task",
         "--epic",

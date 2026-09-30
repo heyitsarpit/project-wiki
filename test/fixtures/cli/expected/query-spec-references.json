@@ -5,7 +5,7 @@
       "stderr": "",
       "stdoutJson": {
         "ok": true,
-        "command": "query references",
+        "command": "refs",
         "reference": "@spec.Alpha",
         "filePath": "specs/a/Shared.spec",
         "incoming": [

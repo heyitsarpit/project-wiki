@@ -152,7 +152,7 @@ test("workflow check uses a compatible specd check result", async (t) => {
   const canonicalRoot = await realpath(root);
   const endpoint = await specdEndpointForRoot(root);
   const oneShotQuery = await invoke(
-    ["query", "list", "task", "--json", "--root", root],
+    ["list", "task", "--json", "--root", root],
     root,
     join(sandbox, "state"),
   );
@@ -258,7 +258,7 @@ test("workflow check uses a compatible specd check result", async (t) => {
     [["--help"], 0],
     [["--version"], 0],
     [["check", "--help"], 0],
-    [["query", "list", "--help"], 0],
+    [["list", "--help"], 0],
     [["init"], 2],
   ] as const) {
     const invocation = await invoke(args, root, join(sandbox, "state"));
@@ -270,7 +270,7 @@ test("workflow check uses a compatible specd check result", async (t) => {
     "help, version, and init do not connect to specd",
   );
   const oldDaemonQuery = await invoke(
-    ["query", "list", "task", "--json", "--root", root],
+    ["list", "task", "--json", "--root", root],
     root,
     join(sandbox, "state"),
   );
@@ -333,7 +333,7 @@ test(
     ];
     const invocations = commands.flatMap((args) => [args, [...args, "--json"]]);
     const run = (args: readonly string[]) =>
-      invoke(["query", ...args, "--root", root], root, join(root, ".state"));
+      invoke([...args, "--root", root], root, join(root, ".state"));
     const oneShot = [];
     for (const args of invocations) oneShot.push(await run(args));
     const protocolRequests = [
@@ -555,7 +555,7 @@ test("workflow check falls back after incompatible or failed daemon transport", 
     ["next"],
   ].flatMap((args) => [args, [...args, "--json"]]);
   const queryRun = (args: readonly string[]) =>
-    invoke(["query", ...args, "--root", root], root, join(sandbox, "state"));
+    invoke([...args, "--root", root], root, join(sandbox, "state"));
   const oneShotQueries = [];
   for (const args of queryCommands) oneShotQueries.push(await queryRun(args));
 

@@ -1,8 +1,20 @@
 {
   "runs": [
-    ["query", "list", "task", "--json"],
-    ["query", "show", "@task.Demo.T1", "--why", "--json"],
-    ["query", "next", "--json"]
+    [
+      "list",
+      "task",
+      "--json"
+    ],
+    [
+      "show",
+      "@task.Demo.T1",
+      "--why",
+      "--json"
+    ],
+    [
+      "next",
+      "--json"
+    ]
   ],
   "files": {
     "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n",

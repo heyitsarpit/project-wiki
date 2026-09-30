@@ -42,16 +42,16 @@ test("versioned Spec list, show, and references preserve argv and stdin dispatch
   const root = await specQueryRepository();
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const [op, input, args] of [
-    ["query.list", { kind: "spec" }, ["query", "list", "spec"]],
+    ["query.list", { kind: "spec" }, ["list", "spec"]],
     [
       "query.show",
       { reference: "@spec.Alpha" },
-      ["query", "show", "@spec.Alpha"],
+      ["show", "@spec.Alpha"],
     ],
     [
       "query.references",
       { reference: "@spec.Alpha" },
-      ["query", "references", "@spec.Alpha"],
+      ["refs", "@spec.Alpha"],
     ],
   ] as const) {
     const request = { version: 1, op, root, requestId: op, input };
@@ -583,8 +583,8 @@ test("stdin list, show, and next share outcomes with legacy argv JSON", async (t
         requestId: "list-argv-json",
         input: { kind: "task" },
       },
-      args: ["query", "list", "task", "--json"],
-      command: "query list",
+      args: ["list", "task", "--json"],
+      command: "list",
     },
     {
       request: {
@@ -594,8 +594,8 @@ test("stdin list, show, and next share outcomes with legacy argv JSON", async (t
         requestId: "show-argv-json",
         input: { reference: "@task.Demo.T1", why: true },
       },
-      args: ["query", "show", "@task.Demo.T1", "--why", "--json"],
-      command: "query show",
+      args: ["show", "@task.Demo.T1", "--why", "--json"],
+      command: "show",
     },
     {
       request: {
@@ -605,8 +605,8 @@ test("stdin list, show, and next share outcomes with legacy argv JSON", async (t
         requestId: "next-argv-json",
         input: {},
       },
-      args: ["query", "next", "--json"],
-      command: "query next",
+      args: ["next", "--json"],
+      command: "next",
     },
   ] as const;
 

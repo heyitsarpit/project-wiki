@@ -48,7 +48,7 @@ async function captureCli(
   }
 }
 
-test("repair format rejects unsupported indentation before service execution", async () => {
+test("format rejects unsupported indentation before service execution", async () => {
   let serviceCalls = 0;
   const applicationService: WorkflowApplicationService = {
     async execute<Request extends WorkflowRequest>(_request: Request) {
@@ -57,7 +57,7 @@ test("repair format rejects unsupported indentation before service execution", a
     },
   };
   const result = await captureCli(
-    ["repair", "format", "--check", "--indent-width", "3", "--json"],
+    ["format", "--check", "--indent-width", "3", "--json"],
     applicationService,
   );
 
@@ -70,20 +70,20 @@ test("repair format rejects unsupported indentation before service execution", a
   assert.equal(serviceCalls, 0);
 });
 
-test("repair and data help use Effect metadata and preserve JSON help", () => {
-  const repair = runCli(["repair", "format", "--help"]);
-  assert.equal(repair.status, 0, repair.stderr);
-  assert.equal(repair.stderr, "");
-  assert.match(repair.stdout, /DESCRIPTION/);
+test("format and export help use Effect metadata and preserve JSON help", () => {
+  const format = runCli(["format", "--help"]);
+  assert.equal(format.status, 0, format.stderr);
+  assert.equal(format.stderr, "");
+  assert.match(format.stdout, /DESCRIPTION/);
   assert.match(
-    repair.stdout,
+    format.stdout,
     /Format workflow artifacts using the repository's formatting rules/,
   );
-  assert.match(repair.stdout, /--indent-width/);
-  assert.match(repair.stdout, /choices: 2, 4/);
-  assert.match(repair.stdout, /EXAMPLES/);
+  assert.match(format.stdout, /--indent-width/);
+  assert.match(format.stdout, /choices: 2, 4/);
+  assert.match(format.stdout, /EXAMPLES/);
 
-  const human = runCli(["data", "export", "--help"]);
+  const human = runCli(["export", "--help"]);
 
   assert.equal(human.status, 0, human.stderr);
   assert.equal(human.stderr, "");
@@ -96,12 +96,12 @@ test("repair and data help use Effect metadata and preserve JSON help", () => {
   assert.match(human.stdout, /GLOBAL FLAGS/);
   assert.match(human.stdout, /EXAMPLES/);
 
-  const json = runCli(["data", "export", "--help", "--json"]);
+  const json = runCli(["export", "--help", "--json"]);
   assert.equal(json.status, 0, json.stderr);
   assert.deepEqual(JSON.parse(json.stdout) as unknown, {
     ok: true,
-    command: "data export help",
+    command: "export help",
     usage:
-      "Usage: workflow data export [--output <file>] [--json] [--root <dir>]",
+      "Usage: workflow export [--output <file>] [--json] [--root <dir>]",
   });
 });
