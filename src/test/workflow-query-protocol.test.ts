@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -19,6 +19,164 @@ import type { WorkflowApplicationService } from "../workflow-application.js";
 import { executeWorkflowQueryBatch } from "../workflow-query-service.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
+
+async function specQueryRepository(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "workflow-spec-query-"));
+  const fixture = JSON.parse(
+    await readFile(
+      new URL(
+        "../../test/fixtures/cli/input/query-spec-references.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { files: Record<string, string> };
+  for (const [path, source] of Object.entries(fixture.files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), source);
+  }
+  return root;
+}
+
+test("versioned Spec list, show, and references preserve argv and stdin dispatch parity", async (t) => {
+  const root = await specQueryRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  for (const [op, input, args] of [
+    ["query.list", { kind: "spec" }, ["query", "list", "spec"]],
+    [
+      "query.show",
+      { reference: "@spec.Alpha" },
+      ["query", "show", "@spec.Alpha"],
+    ],
+    [
+      "query.references",
+      { reference: "@spec.Alpha" },
+      ["query", "references", "@spec.Alpha"],
+    ],
+  ] as const) {
+    const request = { version: 1, op, root, requestId: op, input };
+    const outcome = await runWorkflowJsonProtocol(JSON.stringify(request));
+    assert.equal(outcome.exitCode, 0, op);
+    assert.equal(outcome.response.op, op);
+    assert.equal(outcome.response.requestId, op);
+    assert.equal(outcome.response.root, root);
+    assert.equal(outcome.response.ok, true);
+    assert.ok("data" in outcome.response);
+    const argv = spawnSync(
+      process.execPath,
+      [cli, ...args, "--root", root, "--json"],
+      { cwd: root, encoding: "utf8" },
+    );
+    assert.equal(argv.status, 0, argv.stderr);
+    assert.equal(argv.stderr, "");
+    const json = JSON.parse(argv.stdout) as Record<string, unknown>;
+    delete json.ok;
+    delete json.command;
+    delete json.root;
+    assert.deepEqual(json, outcome.response.data);
+    const stdin = spawnSync(process.execPath, [cli, "--json"], {
+      input: JSON.stringify(request),
+      encoding: "utf8",
+    });
+    assert.equal(stdin.status, 0, stdin.stderr);
+    assert.equal(stdin.stderr, "");
+    assert.deepEqual(JSON.parse(stdin.stdout), outcome.response);
+  }
+});
+
+test("Spec queries refuse duplicate IDs and cross-Spec links before returning any partial results", async (t) => {
+  const root = await specQueryRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = join(root, "specs/z/Shared.spec");
+  const source = await readFile(path, "utf8");
+  for (const [invalid, code] of [
+    [source.replace("spec AlphaBeta", "spec Alpha"), "DUPLICATE_SPEC_ID"],
+    [
+      source.replace(
+        "        must Keep local references local.\n",
+        "        must Keep local references local.\n        supersedes [@spec.Alpha.R1]\n",
+      ),
+      "REFERENCE_SCOPE",
+    ],
+  ]) {
+    await writeFile(path, invalid!);
+    for (const [op, input] of [
+      ["query.list", { kind: "spec" }],
+      ["query.show", { reference: "@spec.Alpha" }],
+      ["query.references", { reference: "@spec.Alpha" }],
+    ] as const) {
+      const outcome = await runWorkflowJsonProtocol(
+        JSON.stringify({ version: 1, op, root, input }),
+      );
+      assert.equal(outcome.exitCode, 1, `${op}: ${code}`);
+      assert.equal(outcome.response.ok, false);
+      assert.ok("data" in outcome.response);
+      assert.deepEqual(Object.keys(outcome.response.data), ["diagnostics"]);
+      const data = outcome.response.data as {
+        diagnostics: readonly { code: string }[];
+      };
+      assert.ok(
+        data.diagnostics.some((diagnostic) => diagnostic.code === code),
+      );
+    }
+  }
+});
+
+test("Spec queries reject unsupported options and references before dispatch", async () => {
+  let calls = 0;
+  const service: WorkflowApplicationService = {
+    async execute() {
+      calls += 1;
+      throw new Error("Invalid Spec query dispatched.");
+    },
+  };
+  for (const [op, input] of [
+    ["query.list", { kind: "spec", text: "filter" }],
+    ["query.show", { reference: "@spec.Alpha", tree: true }],
+    ["query.show", { reference: "@spec.Alpha", why: true }],
+    ["query.references", { reference: "@spec.Alpha.R1" }],
+    ["query.references", { reference: "@task.Demo.T1" }],
+  ] as const) {
+    const outcome = await runWorkflowJsonProtocol(
+      JSON.stringify({ version: 1, op, root: "/unused", input }),
+      service,
+    );
+    assert.equal(outcome.exitCode, 2, op);
+  }
+  assert.equal(calls, 0);
+});
+
+test("empty Spec lists and unresolved whole Spec references have stable results", async (t) => {
+  const root = await queryRepository();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const listed = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "query.list",
+      root,
+      input: { kind: "spec" },
+    }),
+  );
+  assert.equal(listed.exitCode, 0);
+  assert.ok("data" in listed.response);
+  assert.deepEqual(listed.response.data, { specs: [] });
+  for (const op of ["query.show", "query.references"]) {
+    const outcome = await runWorkflowJsonProtocol(
+      JSON.stringify({
+        version: 1,
+        op,
+        root,
+        input: { reference: "@spec.Missing" },
+      }),
+    );
+    assert.equal(outcome.exitCode, 1);
+    assert.ok("error" in outcome.response);
+    assert.deepEqual(outcome.response.error, {
+      code: "QUERY_NOT_FOUND",
+      message: "Spec reference @spec.Missing does not resolve.",
+    });
+  }
+});
 
 function batchResults(value: unknown): readonly unknown[] | undefined {
   if (typeof value !== "object" || value === null || !("data" in value)) {
@@ -565,7 +723,7 @@ test("query stdin rejects inputs that do not match the operation schema", async 
       op: "query.list",
       root,
       requestId: "bad-kind",
-      input: { kind: "spec" },
+      input: { kind: "plan" },
     }),
   );
 

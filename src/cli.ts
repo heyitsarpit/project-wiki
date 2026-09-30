@@ -19,7 +19,7 @@ import {
   type SpecArtifactCodecObserver,
 } from "./formatter.js";
 import { parseDocument, type SpecDocumentKind } from "./document.js";
-import type { SpecModel } from "./spec-model.js";
+import { modelJson } from "./spec-model-json.js";
 import {
   checkProposedRepositoryWithSourceSnapshot,
   readCheckedRepositorySnapshot,
@@ -44,44 +44,6 @@ function usage(): string {
     "          Use --check or --write for explicit file actions.",
     "          .md input formats only the single fenced spec block.",
   ].join("\n");
-}
-
-function modelJson(model: SpecModel) {
-  return {
-    name: model.name,
-    header: model.header,
-    sections: model.sections.map(({ kind, title, target, line }) => ({
-      kind,
-      title,
-      target,
-      line,
-    })),
-    requirements: model.requirements,
-    openItems: model.openItems,
-    modelDefinitions: model.modelDefinitions,
-    owners: model.owners,
-    invariants: model.invariants,
-    operations: model.operations.map((operation) => ({
-      ...operation,
-      fields: Object.fromEntries(operation.fields),
-    })),
-    coverage: model.coverage,
-    attacks: model.attacks,
-    tests: model.tests,
-    composition: model.composition
-      ? {
-          flow: model.composition.flow,
-          uses: model.composition.uses.map((use) => ({
-            ...use,
-            fields: Object.fromEntries(use.fields),
-          })),
-          boundaries: model.composition.boundaries.map((boundary) => ({
-            ...boundary,
-            fields: Object.fromEntries(boundary.fields),
-          })),
-        }
-      : undefined,
-  };
 }
 
 function writeDiagnostics(

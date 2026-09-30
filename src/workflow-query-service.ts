@@ -17,6 +17,9 @@ import type {
   TaskReadinessSummary,
 } from "./repository-graph.js";
 import { compareRepositoryText } from "./repository-order.js";
+import { modelJson } from "./spec-model-json.js";
+import { collectSpecReferences } from "./workflow-workspace.js";
+import { parseQualifiedReference } from "./spec-references.js";
 import type {
   RepositoryDiagnostic,
   RepositoryDiscovery,
@@ -260,6 +263,21 @@ function listQuery(
   discovery: RepositoryDiscovery,
   input: Extract<WorkflowQueryRequest, { op: "query.list" }>["input"],
 ): unknown {
+  if (input.kind === "spec") {
+    return {
+      specs: [...discovery.specs]
+        .sort(
+          (left, right) =>
+            compareRepositoryText(left.model.name, right.model.name) ||
+            compareRepositoryText(left.path, right.path),
+        )
+        .map(({ path, model }) => ({
+          name: model.name,
+          filePath: path,
+          header: model.header,
+        })),
+    };
+  }
   if (input.kind === "epic") {
     const text = input.text?.toLowerCase();
     const epics = discovery.epics
@@ -327,12 +345,15 @@ function listQuery(
 }
 
 type ShowSelector =
+  | { readonly kind: "spec"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
   | { readonly kind: "epic"; readonly id: string }
   | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
 
 function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
+  const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
+  if (spec) return { kind: "spec", id: spec[1]! };
   const task = new RegExp(
     `^@task\\.${identifier}\\.(T\\d+(?:[A-Za-z]\\d*)*)$`,
   ).exec(value);
@@ -350,8 +371,30 @@ function parseShowSelector(value: string): ShowSelector | undefined {
 export function validateWorkflowQueryRequest(
   request: WorkflowQueryRequest,
 ): string | undefined {
+  if (request.op === "query.references") {
+    if (parseShowSelector(request.input.reference)?.kind !== "spec") {
+      return "References require a whole Spec reference such as @spec.ID.";
+    }
+    return undefined;
+  }
   if (request.op === "query.list") {
     const input = request.input;
+    if (
+      input.kind === "spec" &&
+      (input.ready ||
+        input.blocked ||
+        [
+          input.text,
+          input.status,
+          input.epic,
+          input.phase,
+          input.assignee,
+          input.priority,
+          input.label,
+        ].some((value) => value !== undefined))
+    ) {
+      return "Spec listing does not accept filters.";
+    }
     if (input.kind === "epic" && (input.ready || input.blocked)) {
       return "--ready and --blocked require task listing.";
     }
@@ -379,6 +422,9 @@ export function validateWorkflowQueryRequest(
     if (input.why && selector.kind !== "task") {
       return "--why requires a task reference.";
     }
+    if (input.tree && selector.kind === "spec") {
+      return "--tree requires a task, Epic, or phase reference.";
+    }
   }
   return undefined;
 }
@@ -391,6 +437,19 @@ function showQuery(
   const selector = parseShowSelector(input.reference);
   if (!selector)
     return { notFound: `Invalid query reference: ${input.reference}` };
+
+  if (selector.kind === "spec") {
+    const artifact = discovery.specs.find(
+      ({ model }) => model.name === selector.id,
+    );
+    return artifact
+      ? {
+          data: {
+            spec: { filePath: artifact.path, ...modelJson(artifact.model) },
+          },
+        }
+      : { notFound: `Spec reference ${input.reference} does not resolve.` };
+  }
 
   if (selector.kind === "task") {
     const records = taskRecords(discovery);
@@ -543,6 +602,31 @@ export function executeWorkflowQueryAgainstChecked(
       if ("notFound" in result)
         return { kind: "not-found", message: result.notFound };
       data = result.data;
+    } else if (request.op === "query.references") {
+      const selector = parseShowSelector(request.input.reference);
+      const artifact = checked.discovery.specs.find(
+        ({ model }) => model.name === selector?.id,
+      );
+      if (!artifact)
+        return {
+          kind: "not-found",
+          message: `Spec reference ${request.input.reference} does not resolve.`,
+        };
+      const references = collectSpecReferences(checked.discovery);
+      data = {
+        reference: request.input.reference,
+        filePath: artifact.path,
+        incoming: references.filter((reference) => {
+          const target = parseQualifiedReference(reference.target);
+          return (
+            target?.artifactKind === "spec" &&
+            target.artifactId === artifact.model.name
+          );
+        }),
+        outgoing: references.filter(
+          ({ sourcePath }) => sourcePath === artifact.path,
+        ),
+      };
     } else {
       data = nextQuery(checked, request.input.epic);
     }
@@ -654,6 +738,41 @@ function humanEpicLine(epic: Schema.JsonObject): string {
   return `@epic.${escapeTerminalControls(stringField(epic, "id"))} [${escapeTerminalControls(stringField(epic, "status"))}] ${escapeTerminalControls(stringField(epic, "title"))}`;
 }
 
+function humanSpecLine(spec: Schema.JsonObject): string {
+  const header = record(spec.header) ?? {};
+  return `@spec.${escapeTerminalControls(stringField(spec, "name"))} [${stringArray(header, "status").map(escapeTerminalControls).join(", ")}] ${escapeTerminalControls(stringField(spec, "filePath"))}`;
+}
+
+function humanSpecFields(value: Schema.JsonObject, indent = 2): string[] {
+  return Object.entries(value).flatMap(([key, field]) => {
+    if (indent === 2 && (key === "name" || key === "filePath")) return [];
+    const label = escapeTerminalControls(
+      key.replace(/([a-z])([A-Z])/g, "$1 $2"),
+    );
+    const prefix = `${" ".repeat(indent)}${label[0]!.toUpperCase()}${label.slice(1)}:`;
+    if (Array.isArray(field)) {
+      if (field.length === 0) return [];
+      return field.every((item) => typeof item === "string")
+        ? [
+            `${prefix} ${field.map((item) => escapeTerminalControls(String(item))).join(", ")}`,
+          ]
+        : [
+            prefix,
+            ...field.flatMap((item) => {
+              const itemRecord = record(item);
+              return itemRecord ? humanSpecFields(itemRecord, indent + 2) : [];
+            }),
+          ];
+    }
+    const nested = record(field);
+    return nested
+      ? [prefix, ...humanSpecFields(nested, indent + 2)]
+      : field === undefined
+        ? []
+        : [`${prefix} ${escapeTerminalControls(jsonScalar(field))}`];
+  });
+}
+
 function humanPhaseLine(phase: Schema.JsonObject): string {
   return `@phase.${escapeTerminalControls(stringField(phase, "epicId"))}.${escapeTerminalControls(stringField(phase, "id"))} ${escapeTerminalControls(stringField(phase, "title"))}`;
 }
@@ -691,20 +810,51 @@ export function renderWorkflowQueryHuman(
   value: unknown,
 ): string {
   const data = Schema.decodeUnknownSync(Schema.JsonObject)(value);
+  if (request.op === "query.references") {
+    const lines = [
+      `${escapeTerminalControls(stringField(data, "reference"))} ${escapeTerminalControls(stringField(data, "filePath"))}`,
+    ];
+    for (const [label, key] of [
+      ["Incoming", "incoming"],
+      ["Outgoing", "outgoing"],
+    ] as const) {
+      lines.push(`${label}:`);
+      const links = data[key];
+      if (!Array.isArray(links) || links.length === 0) lines.push("  None.");
+      else
+        for (const link of links) {
+          const value = record(link);
+          if (value)
+            lines.push(
+              `  ${escapeTerminalControls(stringField(value, "sourcePath"))}:${numberField(value, "line")} ${stringField(value, "kind")} -> ${escapeTerminalControls(stringField(value, "target"))}`,
+            );
+        }
+    }
+    return `${lines.join("\n")}\n`;
+  }
   if (request.op === "query.list") {
-    const field = request.input.kind === "task" ? "tasks" : "epics";
+    const field =
+      request.input.kind === "task"
+        ? "tasks"
+        : request.input.kind === "spec"
+          ? "specs"
+          : "epics";
     const rows = data[field];
     if (!Array.isArray(rows) || rows.length === 0) {
       return request.input.kind === "task"
         ? "No tasks found.\n"
-        : "No epics found.\n";
+        : request.input.kind === "spec"
+          ? "No specs found.\n"
+          : "No epics found.\n";
     }
     const lines = rows.flatMap((row) => {
       const value = record(row);
       if (!value) return [];
       return request.input.kind === "task"
         ? [humanTaskLine(value)]
-        : [humanEpicLine(value)];
+        : request.input.kind === "spec"
+          ? [humanSpecLine(value)]
+          : [humanEpicLine(value)];
     });
     return `${lines.join("\n")}\n`;
   }
@@ -719,6 +869,9 @@ export function renderWorkflowQueryHuman(
   const taskTree = record(data.tree);
   const epic = record(data.epic);
   const phase = record(data.phase);
+  const spec = record(data.spec);
+  if (spec)
+    return `${[humanSpecLine(spec), ...humanSpecFields(spec)].join("\n")}\n`;
   const tree = taskTree;
   if (task && request.input.why) {
     lines.push(humanTaskLine(task));

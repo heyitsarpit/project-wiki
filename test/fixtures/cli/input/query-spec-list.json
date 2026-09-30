@@ -1,0 +1,11 @@
+{
+  "runs": [
+    ["query", "list", "spec", "--json"],
+    ["query", "list", "spec"]
+  ],
+  "files": {
+    "spec.index": "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
+    "specs/a/Shared.spec": "spec Zulu\nstatus proposed\nbasis contract\nlocation zulu\n",
+    "specs/z/Shared.spec": "spec Alpha\nstatus accepted\nbasis contract\nlocation alpha\n"
+  }
+}

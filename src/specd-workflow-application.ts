@@ -38,7 +38,8 @@ export function createSpecdWorkflowApplicationService(
       const isQuery =
         request.op === "query.list" ||
         request.op === "query.show" ||
-        request.op === "query.next";
+        request.op === "query.next" ||
+        request.op === "query.references";
       if (request.op !== "check" && !isQuery) return fallback.execute(request);
 
       let client: SpecdClient | undefined;
@@ -51,7 +52,8 @@ export function createSpecdWorkflowApplicationService(
         if (
           request.op === "query.list" ||
           request.op === "query.show" ||
-          request.op === "query.next"
+          request.op === "query.next" ||
+          request.op === "query.references"
         ) {
           const result = validateWorkflowResult(
             await client.query({ ...request, root: client.root }),

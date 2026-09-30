@@ -1,0 +1,54 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stderr": "",
+      "stdoutJson": {
+        "ok": true,
+        "command": "query references",
+        "reference": "@spec.Alpha",
+        "filePath": "specs/a/Shared.spec",
+        "incoming": [
+          {
+            "sourcePath": "specs/a/Shared.spec",
+            "line": 11,
+            "target": "@spec.Alpha.R1",
+            "kind": "spec"
+          },
+          {
+            "sourcePath": "specs/a/Shared.spec",
+            "line": 11,
+            "target": "@spec.Alpha.T1",
+            "kind": "spec"
+          }
+        ],
+        "outgoing": [
+          {
+            "sourcePath": "specs/a/Shared.spec",
+            "line": 5,
+            "target": "@plan.Source.O1",
+            "kind": "derivesFrom"
+          },
+          {
+            "sourcePath": "specs/a/Shared.spec",
+            "line": 11,
+            "target": "@spec.Alpha.R1",
+            "kind": "spec"
+          },
+          {
+            "sourcePath": "specs/a/Shared.spec",
+            "line": 11,
+            "target": "@spec.Alpha.T1",
+            "kind": "spec"
+          }
+        ]
+      }
+    },
+    {
+      "status": 0,
+      "stderr": "",
+      "stdout": "@spec.Alpha specs/a/Shared.spec\nIncoming:\n  specs/a/Shared.spec:11 spec -> @spec.Alpha.R1\n  specs/a/Shared.spec:11 spec -> @spec.Alpha.T1\nOutgoing:\n  specs/a/Shared.spec:5 derivesFrom -> @plan.Source.O1\n  specs/a/Shared.spec:11 spec -> @spec.Alpha.R1\n  specs/a/Shared.spec:11 spec -> @spec.Alpha.T1\n"
+    }
+  ],
+  "repositoryState": "unchanged"
+}

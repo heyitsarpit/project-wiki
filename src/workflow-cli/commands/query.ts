@@ -19,16 +19,19 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const queryUsage =
-  "Usage: workflow query <list|show|next> ...\n" +
-  "List: workflow query list <task|epic> [filters]\n" +
-  "Show: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1> [--tree|--why]\n" +
+  "Usage: workflow query <list|show|references|next> ...\n" +
+  "List: workflow query list <task|epic|spec> [filters]\n" +
+  "Show: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n" +
+  "References: workflow query references <@spec.ID>\n" +
   "Next: workflow query next [--epic <id>]\n";
 
 export const queryListUsage =
-  "Usage: workflow query list <task|epic> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
+  "Usage: workflow query list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
 export const queryShowUsage =
-  "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1> [--tree|--why]\n";
+  "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n";
 export const queryNextUsage = "Usage: workflow query next [--epic <id>]\n";
+export const queryReferencesUsage =
+  "Usage: workflow query references <@spec.ID>\n";
 
 const taskPriorityValues = ["low", "medium", "high", "max"] as const;
 
@@ -106,16 +109,21 @@ function renderDiagnostics(
     : "Repository is valid.\n";
 }
 
-function isQueryResult(
-  result: WorkflowResult,
-): result is Extract<
+function isQueryResult(result: WorkflowResult): result is Extract<
   WorkflowResult,
-  { readonly op: "query.list" | "query.show" | "query.next" }
+  {
+    readonly op:
+      | "query.list"
+      | "query.show"
+      | "query.next"
+      | "query.references";
+  }
 > {
   return (
     result.op === "query.list" ||
     result.op === "query.show" ||
-    result.op === "query.next"
+    result.op === "query.next" ||
+    result.op === "query.references"
   );
 }
 
@@ -192,12 +200,15 @@ function runQuery(
 }
 
 type ShowSelector =
+  | { readonly kind: "spec"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
   | { readonly kind: "epic"; readonly id: string }
   | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
 
 function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
+  const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
+  if (spec) return { kind: "spec", id: spec[1]! };
   const task = new RegExp(
     `^@task\\.${identifier}\\.(T\\d+(?:[A-Za-z]\\d*)*)$`,
   ).exec(value);
@@ -213,7 +224,7 @@ function parseShowSelector(value: string): ShowSelector | undefined {
 
 function listHandler(
   input: {
-    readonly kind: Option.Option<"task" | "epic">;
+    readonly kind: Option.Option<"task" | "epic" | "spec">;
     readonly text: Option.Option<string>;
     readonly status: Option.Option<string>;
     readonly epic: Option.Option<string>;
@@ -256,6 +267,27 @@ function listHandler(
     return Effect.sync(() => {
       state.exitCode = usageError(
         "--ready and --blocked require task listing.",
+        queryListUsage,
+      );
+    });
+  }
+  if (
+    kind === "spec" &&
+    (input.ready ||
+      input.blocked ||
+      [
+        input.text,
+        input.status,
+        input.epic,
+        input.phase,
+        input.assignee,
+        input.priority,
+        input.label,
+      ].some(Option.isSome))
+  ) {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "Spec listing does not accept filters.",
         queryListUsage,
       );
     });
@@ -370,6 +402,14 @@ function showHandler(
       );
     });
   }
+  if (input.tree && selector.kind === "spec") {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--tree requires a task, Epic, or phase reference.",
+        queryShowUsage,
+      );
+    });
+  }
   const root = queryRoot(options, state);
   if (!root) return Effect.void;
 
@@ -419,6 +459,46 @@ function nextHandler(
   return runQuery(request, "query next", options, state, service);
 }
 
+function referencesHandler(
+  input: { readonly reference: Option.Option<string> },
+  options: WorkflowOptions,
+  state: CliExecutionState,
+  service: WorkflowApplicationService,
+): Effect.Effect<void> {
+  if (
+    versionOrHelp(options, state, () => {
+      state.exitCode = writeHelpResult(
+        {
+          ok: true,
+          command: "query references help",
+          usage: queryReferencesUsage.trimEnd(),
+        },
+        options,
+        queryReferencesUsage,
+      );
+    })
+  )
+    return Effect.void;
+  const reference = Option.getOrUndefined(input.reference);
+  if (!reference || parseShowSelector(reference)?.kind !== "spec") {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "References require a whole Spec reference such as @spec.ID.",
+        queryReferencesUsage,
+      );
+    });
+  }
+  const root = queryRoot(options, state);
+  if (!root) return Effect.void;
+  return runQuery(
+    { version: 1, op: "query.references", root, input: { reference } },
+    "query references",
+    options,
+    state,
+    service,
+  );
+}
+
 function queryRootHandler(
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -451,14 +531,17 @@ export function makeQueryCommand(
   const listKindArgument = Argument.choice("kind", [
     "task",
     "epic",
+    "spec",
   ] as const).pipe(
     Argument.withMetavar("KIND"),
-    Argument.withDescription("Choose tasks or Epics to list."),
+    Argument.withDescription(
+      "Choose tasks, Epics, or Specs to list. Specs do not accept filters.",
+    ),
   );
   const showReferenceArgument = Argument.string("reference").pipe(
     Argument.withMetavar("REFERENCE"),
     Argument.withDescription(
-      "Canonical @task, @epic, or @phase reference to show.",
+      "Canonical @task, @epic, @phase, or @spec reference to show.",
     ),
   );
   const list = Command.make(
@@ -561,6 +644,30 @@ export function makeQueryCommand(
     ]),
   );
 
+  const referencesReferenceArgument = Argument.string("reference").pipe(
+    Argument.withMetavar("REFERENCE"),
+    Argument.withDescription("Whole @spec.ID reference to inspect."),
+  );
+  const references = Command.make(
+    "references",
+    {
+      reference: jsonHelp
+        ? Argument.optional(referencesReferenceArgument)
+        : referencesReferenceArgument.pipe(
+            Argument.map((reference) => Option.some(reference)),
+          ),
+    },
+    (input) =>
+      Effect.gen(function* () {
+        const options = yield* workflow;
+        yield* referencesHandler(input, options, state, service);
+      }),
+  ).pipe(
+    Command.withDescription(
+      "Show typed incoming and outgoing links for one Spec.",
+    ),
+  );
+
   return Command.make("query", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
@@ -578,6 +685,6 @@ export function makeQueryCommand(
         description: "Explain task readiness.",
       },
     ]),
-    Command.withSubcommands([list, show, next]),
+    Command.withSubcommands([list, show, references, next]),
   );
 }

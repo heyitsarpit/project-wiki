@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stderr": "",
+      "stdoutJson": {
+        "ok": true,
+        "command": "query show"
+      },
+      "stdoutContains": [
+        "\"filePath\":\"specs/Alpha.spec\"",
+        "\"name\":\"Alpha\"",
+        "\"argument\":[",
+        "Caller provides the value.",
+        "\"flow\":[",
+        "caller -> inspect",
+        "\"kind\":[",
+        "capability",
+        "\"protocol\":[",
+        "inspect() -> value"
+      ]
+    },
+    {
+      "status": 0,
+      "stderr": "",
+      "stdoutContains": [
+        "@spec.Alpha [accepted] specs/Alpha.spec",
+        "Caller provides the value.",
+        "inspect() -> value"
+      ]
+    }
+  ],
+  "repositoryState": "unchanged"
+}

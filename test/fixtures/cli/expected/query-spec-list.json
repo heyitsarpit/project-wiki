@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "status": 0,
+      "stderr": "",
+      "stdoutJson": {
+        "ok": true,
+        "command": "query list",
+        "specs": [
+          {
+            "name": "Alpha",
+            "filePath": "specs/z/Shared.spec",
+            "header": {
+              "status": ["accepted"],
+              "basis": ["contract"],
+              "location": ["alpha"],
+              "realizedBy": [],
+              "derivesFrom": [],
+              "provides": []
+            }
+          },
+          {
+            "name": "Zulu",
+            "filePath": "specs/a/Shared.spec",
+            "header": {
+              "status": ["proposed"],
+              "basis": ["contract"],
+              "location": ["zulu"],
+              "realizedBy": [],
+              "derivesFrom": [],
+              "provides": []
+            }
+          }
+        ]
+      }
+    },
+    {
+      "status": 0,
+      "stderr": "",
+      "stdout": "@spec.Alpha [accepted] specs/z/Shared.spec\n@spec.Zulu [proposed] specs/a/Shared.spec\n"
+    }
+  ],
+  "repositoryState": "unchanged"
+}

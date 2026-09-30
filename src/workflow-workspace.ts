@@ -19,7 +19,7 @@ import {
   type RepositoryDiscovery,
   type RepositorySourceSnapshot,
 } from "./repository-discovery.js";
-import { parseReferenceArray } from "./spec-references.js";
+import { parseReference } from "./spec-references.js";
 import type { RepositoryDiagnostic } from "./repository-discovery.js";
 import { IncrementalWorkspaceValidator } from "./workflow-workspace-validation.js";
 import type {
@@ -297,6 +297,56 @@ function adjustEdgePath(
   else edgePaths.delete(nodeId);
 }
 
+/** Project the existing typed Spec links without rebinding cross-file targets. */
+export function collectSpecReferences(
+  discovery: RepositoryDiscovery,
+): WorkflowWorkspaceReference[] {
+  const references: WorkflowWorkspaceReference[] = [];
+  for (const artifact of discovery.specs) {
+    for (const reference of artifact.model.references) {
+      const target = parseReference(reference.target, {
+        artifactKind: "spec",
+        artifactId: artifact.model.name,
+      });
+      if (!target) continue;
+      addReference(
+        references,
+        artifact.path,
+        reference.line,
+        `@spec.${target.artifactId}.${target.objectId}`,
+        "spec",
+      );
+    }
+    const derivesFromLine = artifact.model.roots.find((root) =>
+      /^derives_from\s/.test(root.content.trim()),
+    )?.line;
+    if (derivesFromLine !== undefined) {
+      for (const target of artifact.model.header.derivesFrom) {
+        addReference(
+          references,
+          artifact.path,
+          derivesFromLine,
+          target,
+          "derivesFrom",
+        );
+      }
+    }
+  }
+  return references.sort(compareWorkspaceReferences);
+}
+
+function compareWorkspaceReferences(
+  left: WorkflowWorkspaceReference,
+  right: WorkflowWorkspaceReference,
+): number {
+  return (
+    compareRepositoryText(left.sourcePath, right.sourcePath) ||
+    left.line - right.line ||
+    compareRepositoryText(left.target, right.target) ||
+    compareRepositoryText(left.kind, right.kind)
+  );
+}
+
 function deriveWorkspaceIndexes(
   discovery: RepositoryDiscovery,
 ): WorkspaceIndexes {
@@ -432,37 +482,10 @@ function deriveWorkspaceIndexes(
       const target = `@spec.${artifact.model.name}.${declaration.id}`;
       declare(artifact.path, target);
     }
-    for (const reference of artifact.model.references) {
-      addReference(
-        references,
-        artifact.path,
-        reference.line,
-        `@spec.${artifact.model.name}.${reference.id}`,
-        "spec",
-      );
-    }
-    for (const root of artifact.model.roots) {
-      const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
-      if (!field) continue;
-      for (const reference of parseReferenceArray(field[1]!) ?? []) {
-        addReference(
-          references,
-          artifact.path,
-          root.line,
-          reference.target,
-          "derivesFrom",
-        );
-      }
-    }
   }
+  references.push(...collectSpecReferences(discovery));
 
-  references.sort(
-    (left, right) =>
-      compareRepositoryText(left.sourcePath, right.sourcePath) ||
-      left.line - right.line ||
-      compareRepositoryText(left.target, right.target) ||
-      compareRepositoryText(left.kind, right.kind),
-  );
+  references.sort(compareWorkspaceReferences);
   const referencesBySource = new Map<string, WorkflowWorkspaceReference[]>();
   const reverseReferences = new Map<string, WorkflowWorkspaceReference[]>();
   const referenceTargetsByPlanId = new Map<string, Map<string, number>>();

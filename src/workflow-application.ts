@@ -32,6 +32,8 @@ import {
   validateWorkflowQueryRequest,
 } from "./workflow-query-service.js";
 import type { WorkflowQueryExecution } from "./workflow-query-service.js";
+import { SpecModelSchema } from "./spec-model.js";
+import { SpecModelJsonSchema } from "./spec-model-json.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import { validRepositorySpecPath } from "./workflow-create-validation.js";
 import { CreateRefusal } from "./workflow-create-errors.js";
@@ -66,7 +68,7 @@ const WorkflowCheckRequestSchema = Schema.Struct({
 });
 
 const WorkflowQueryListInputSchema = Schema.Struct({
-  kind: Schema.Literals(["task", "epic"]),
+  kind: Schema.Literals(["task", "epic", "spec"]),
   text: Schema.optionalKey(Schema.String),
   status: Schema.optionalKey(Schema.String),
   epic: Schema.optionalKey(Schema.String),
@@ -82,6 +84,10 @@ const WorkflowQueryShowInputSchema = Schema.Struct({
   reference: Schema.NonEmptyString,
   tree: Schema.optionalKey(Schema.Boolean),
   why: Schema.optionalKey(Schema.Boolean),
+});
+
+const WorkflowQueryReferencesInputSchema = Schema.Struct({
+  reference: Schema.NonEmptyString,
 });
 
 const WorkflowQueryNextInputSchema = Schema.Struct({
@@ -104,6 +110,14 @@ const WorkflowQueryShowRequestSchema = Schema.Struct({
   input: WorkflowQueryShowInputSchema,
 });
 
+const WorkflowQueryReferencesRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.references"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: WorkflowQueryReferencesInputSchema,
+});
+
 const WorkflowQueryNextRequestSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("query.next"),
@@ -113,6 +127,11 @@ const WorkflowQueryNextRequestSchema = Schema.Struct({
 });
 
 const WorkflowQueryBatchItemSchema = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("query.references"),
+    requestId: Schema.optionalKey(Schema.String),
+    input: WorkflowQueryReferencesInputSchema,
+  }),
   Schema.Struct({
     op: Schema.Literal("query.list"),
     requestId: Schema.optionalKey(Schema.String),
@@ -282,6 +301,7 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowQueryListRequestSchema,
   WorkflowQueryShowRequestSchema,
   WorkflowQueryNextRequestSchema,
+  WorkflowQueryReferencesRequestSchema,
   WorkflowRepairFormatRequestSchema,
   WorkflowRepairIndexRequestSchema,
   WorkflowRepairCleanupRequestSchema,
@@ -299,7 +319,13 @@ export const WorkflowRequestSchema = Schema.Union([
 export type WorkflowRequest = typeof WorkflowRequestSchema.Type;
 export type WorkflowQueryRequest = Extract<
   WorkflowRequest,
-  { readonly op: "query.list" | "query.show" | "query.next" }
+  {
+    readonly op:
+      | "query.list"
+      | "query.show"
+      | "query.next"
+      | "query.references";
+  }
 >;
 export type WorkflowQueryBatchRequest = Extract<
   WorkflowRequest,
@@ -418,6 +444,15 @@ const WorkflowEpicListDataSchema = Schema.Struct({
 const WorkflowQueryListDataSchema = Schema.Union([
   WorkflowTaskListDataSchema,
   WorkflowEpicListDataSchema,
+  Schema.Struct({
+    specs: Schema.Array(
+      Schema.Struct({
+        name: SpecModelSchema.fields.name,
+        filePath: Schema.String,
+        header: SpecModelSchema.fields.header,
+      }),
+    ),
+  }),
 ]);
 
 const WorkflowEpicTreeSchema = Schema.Struct({
@@ -436,6 +471,12 @@ const WorkflowPhaseTreeSchema = Schema.Struct({
 });
 
 const WorkflowQueryShowDataSchema = Schema.Union([
+  Schema.Struct({
+    spec: Schema.Struct({
+      ...SpecModelJsonSchema.fields,
+      filePath: Schema.String,
+    }),
+  }),
   Schema.Struct({ task: WorkflowTaskProjectionSchema }),
   Schema.Struct({ tree: WorkflowTaskTreeSchema }),
   Schema.Struct({
@@ -591,9 +632,41 @@ const WorkflowQueryNextSuccessSchema = Schema.Struct({
   data: WorkflowQueryNextDataSchema,
 });
 
+const WorkflowQueryReferenceSchema = Schema.Struct({
+  sourcePath: Schema.String,
+  line: Schema.Number,
+  target: Schema.String,
+  kind: Schema.Literals([
+    "spec",
+    "derivesFrom",
+    "satisfies",
+    "parent",
+    "blockedBy",
+    "belongsTo",
+  ]),
+});
+const WorkflowQueryReferencesSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.references"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: Schema.Struct({
+    reference: Schema.String,
+    filePath: Schema.String,
+    incoming: Schema.Array(WorkflowQueryReferenceSchema),
+    outgoing: Schema.Array(WorkflowQueryReferenceSchema),
+  }),
+});
+
 const WorkflowQueryInvalidSchema = Schema.Struct({
   version: Schema.Literal(1),
-  op: Schema.Literals(["query.list", "query.show", "query.next"]),
+  op: Schema.Literals([
+    "query.list",
+    "query.show",
+    "query.next",
+    "query.references",
+  ]),
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
@@ -602,7 +675,12 @@ const WorkflowQueryInvalidSchema = Schema.Struct({
 
 const WorkflowQueryErrorResponseSchema = Schema.Struct({
   version: Schema.Literal(1),
-  op: Schema.Literals(["query.list", "query.show", "query.next"]),
+  op: Schema.Literals([
+    "query.list",
+    "query.show",
+    "query.next",
+    "query.references",
+  ]),
   root: Schema.String,
   requestId: Schema.optionalKey(Schema.String),
   ok: Schema.Literal(false),
@@ -613,6 +691,7 @@ const WorkflowQueryBatchItemResultSchema = Schema.Union([
   WorkflowQueryListSuccessSchema,
   WorkflowQueryShowSuccessSchema,
   WorkflowQueryNextSuccessSchema,
+  WorkflowQueryReferencesSuccessSchema,
   WorkflowQueryInvalidSchema,
   WorkflowQueryErrorResponseSchema,
 ]);
@@ -911,6 +990,7 @@ export const WorkflowResultSchema = Schema.Union([
   WorkflowQueryListSuccessSchema,
   WorkflowQueryShowSuccessSchema,
   WorkflowQueryNextSuccessSchema,
+  WorkflowQueryReferencesSuccessSchema,
   WorkflowQueryInvalidSchema,
   WorkflowQueryErrorResponseSchema,
   WorkflowRepairFormatSuccessSchema,
@@ -947,7 +1027,13 @@ export const WorkflowResultSchema = Schema.Union([
 export type WorkflowResult = typeof WorkflowResultSchema.Type;
 export type WorkflowQueryResult = Extract<
   WorkflowResult,
-  { readonly op: "query.list" | "query.show" | "query.next" }
+  {
+    readonly op:
+      | "query.list"
+      | "query.show"
+      | "query.next"
+      | "query.references";
+  }
 >;
 export type WorkflowRepairFormatResult = Extract<
   WorkflowResult,
@@ -1560,6 +1646,7 @@ export async function runWorkflowJsonProtocol(
     value.op !== "query.list" &&
     value.op !== "query.show" &&
     value.op !== "query.next" &&
+    value.op !== "query.references" &&
     value.op !== "repair.format" &&
     value.op !== "repair.index" &&
     value.op !== "repair.cleanup" &&
@@ -1601,7 +1688,8 @@ export async function runWorkflowJsonProtocol(
   if (
     decoded.success.op === "query.list" ||
     decoded.success.op === "query.show" ||
-    decoded.success.op === "query.next"
+    decoded.success.op === "query.next" ||
+    decoded.success.op === "query.references"
   ) {
     const inputError = validateWorkflowQueryRequest(decoded.success);
     if (inputError) {

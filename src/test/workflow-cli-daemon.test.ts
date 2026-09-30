@@ -9,7 +9,7 @@ import {
 } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -35,6 +35,19 @@ test("CLI query service reuses a reconciled daemon and returns invalid repositor
   const phase =
     "phase P1\n    title Foundation\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
   await writeFile(phasePath, phase);
+  const fixture = JSON.parse(
+    await readFile(
+      new URL(
+        "../../test/fixtures/cli/input/query-spec-references.json",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  ) as { files: Record<string, string> };
+  for (const [path, source] of Object.entries(fixture.files)) {
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), source);
+  }
   const server = await startSpecdServer(root, { startWatching: false });
   t.after(() => server.close());
   const service = createSpecdWorkflowApplicationService({
@@ -53,6 +66,34 @@ test("CLI query service reuses a reconciled daemon and returns invalid repositor
     await service.execute(query),
     await workflowApplicationService.execute(query),
   );
+  const specQueries = [
+    {
+      version: 1,
+      op: "query.list",
+      root,
+      requestId: "spec-list",
+      input: { kind: "spec" },
+    },
+    {
+      version: 1,
+      op: "query.show",
+      root,
+      requestId: "spec-show",
+      input: { reference: "@spec.Alpha" },
+    },
+    {
+      version: 1,
+      op: "query.references",
+      root,
+      requestId: "spec-refs",
+      input: { reference: "@spec.Alpha" },
+    },
+  ] as const;
+  for (const request of specQueries) {
+    const expected = await workflowApplicationService.execute(request);
+    assert.equal(expected.ok, true);
+    assert.deepEqual(await service.execute(request), expected);
+  }
 
   await writeFile(
     phasePath,
@@ -61,6 +102,11 @@ test("CLI query service reuses a reconciled daemon and returns invalid repositor
   const fresh = await workflowApplicationService.execute(query);
   assert.equal(fresh.ok, false);
   assert.deepEqual(await service.execute(query), fresh);
+  for (const request of specQueries) {
+    const expected = await workflowApplicationService.execute(request);
+    assert.equal(expected.ok, false);
+    assert.deepEqual(await service.execute(request), expected);
+  }
 });
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));

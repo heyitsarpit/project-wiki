@@ -96,6 +96,7 @@ test("query human help documents required values and JSON help stays stable", as
   for (const [args, metavariable] of [
     [["query", "list", "--help"], "<kind>"],
     [["query", "show", "--help"], "<reference>"],
+    [["query", "references", "--help"], "<reference>"],
   ] as const) {
     const help = await captureCli(args, applicationService);
     assert.equal(help.status, 0, args.join(" "));
@@ -106,18 +107,26 @@ test("query human help documents required values and JSON help stays stable", as
       ),
       args.join(" "),
     );
+    if (args[1] === "references") {
+      assert.match(help.stdout, /Whole @spec\.ID reference/);
+      assert.doesNotMatch(help.stdout, /@task|@epic|@phase/);
+    }
   }
 
   const jsonHelpCases = [
     {
       verb: "list",
       usage:
-        "Usage: workflow query list <task|epic> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]",
+        "Usage: workflow query list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]",
     },
     {
       verb: "show",
       usage:
-        "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1> [--tree|--why]",
+        "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]",
+    },
+    {
+      verb: "references",
+      usage: "Usage: workflow query references <@spec.ID>",
     },
   ] as const;
   for (const { verb, usage } of jsonHelpCases) {

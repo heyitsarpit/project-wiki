@@ -1061,7 +1061,8 @@ export async function startSpecdServerWithDependencies(
         if (
           query.op !== "query.list" &&
           query.op !== "query.show" &&
-          query.op !== "query.next"
+          query.op !== "query.next" &&
+          query.op !== "query.references"
         )
           throw new SpecdRpcError(
             -32602,
