@@ -18,6 +18,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<
       readonly reconnectSpecdForTesting: (
         document: vscode.TextDocument,
       ) => Promise<void>;
+      readonly recoverAfterRequestFailureForTesting: (
+        document: vscode.TextDocument,
+      ) => Promise<{
+        readonly initialPid: number;
+        readonly recoveredPid: number;
+      }>;
+      readonly stopSpecdForTesting: () => Promise<void>;
       readonly enableDocumentSyncTraceForTesting: () => void;
       readonly resetDocumentSyncTraceForTesting: () => void;
       readonly takeDocumentSyncTraceForTesting: () => readonly DocumentSyncTraceEntry[];
@@ -37,6 +44,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<
     return {
       reconnectSpecdForTesting: (document) =>
         adapter!.reconnectForTesting(document),
+      recoverAfterRequestFailureForTesting: (document) =>
+        adapter!.recoverAfterRequestFailureForTesting(document),
+      stopSpecdForTesting: () => adapter!.stop(),
       enableDocumentSyncTraceForTesting: () => {
         documentSyncTrace ??= [];
         adapter!.enableDocumentSyncTraceForTesting((entry) =>

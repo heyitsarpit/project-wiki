@@ -1912,4 +1912,78 @@ suite("Workflow language support", () => {
       "reference tokens must not inherit generic variable theme colors",
     );
   });
+
+  test("keeps ownership across a request failure and stops that child on deactivation", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const testApi = await extension.activate();
+    assert.ok(testApi?.recoverAfterRequestFailureForTesting);
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const scratchRoot = await mkdtemp(
+      path.join(repositoryRoot, "test/fixtures/scratch-owned-recovery-"),
+    );
+    const sourcePath = path.join(scratchRoot, "specs/z/Shared.spec");
+    let daemonPid;
+    let stopped = false;
+    const isAlive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (error) {
+        return error?.code === "EPERM";
+      }
+    };
+    const waitForExit = async (pid) => {
+      const deadline = Date.now() + 3_000;
+      while (Date.now() < deadline && isAlive(pid))
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      return !isAlive(pid);
+    };
+
+    await mkdir(path.dirname(sourcePath), { recursive: true });
+    await cp(
+      path.join(
+        repositoryRoot,
+        "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+      ),
+      sourcePath,
+    );
+    await writeFile(
+      path.join(scratchRoot, "spec.index"),
+      "specs/z/Shared.spec\n",
+    );
+
+    try {
+      const source = await vscode.workspace.openTextDocument(
+        vscode.Uri.file(sourcePath),
+      );
+      const { initialPid, recoveredPid } =
+        await testApi.recoverAfterRequestFailureForTesting(source);
+      daemonPid = initialPid;
+      assert.equal(
+        recoveredPid,
+        initialPid,
+        "recovery reconnects to the same live owned daemon",
+      );
+      assert.equal(
+        isAlive(initialPid),
+        true,
+        "the daemon remains alive after recovery",
+      );
+
+      await testApi.stopSpecdForTesting();
+      stopped = true;
+      await waitForProcessExit(initialPid);
+      assert.equal(isAlive(initialPid), false);
+    } finally {
+      if (!stopped) await testApi.stopSpecdForTesting();
+      if (daemonPid !== undefined && isAlive(daemonPid)) {
+        process.kill(daemonPid, "SIGTERM");
+        await waitForExit(daemonPid);
+      }
+      await rm(scratchRoot, { recursive: true, force: true });
+    }
+  });
 });
