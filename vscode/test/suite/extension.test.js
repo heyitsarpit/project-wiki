@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import * as vscode from "vscode";
@@ -1617,6 +1618,103 @@ suite("Workflow language support", () => {
         recursive: true,
         useTrash: false,
       });
+    }
+  });
+
+  test("resolves references from Specs and Tasks in workflow-exercise", async function () {
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace, "the workflow-exercise workspace is active");
+    if (path.basename(workspace.uri.fsPath) !== "workflow-exercise")
+      this.skip();
+
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const extensionApi = await extension.activate();
+
+    const temporaryRoot = await mkdtemp(
+      path.join(tmpdir(), "workflow-vscode-reference-package-"),
+    );
+    const repositoryRoot = path.join(temporaryRoot, "workflow-exercise");
+    await cp(workspace.uri.fsPath, repositoryRoot, { recursive: true });
+
+    try {
+      const spec = await vscode.workspace.openTextDocument(
+        path.join(repositoryRoot, "specs/CheckedRepositorySnapshot.spec"),
+      );
+      await vscode.window.showTextDocument(spec);
+      const specReference = "@plan.WorkflowSystem.O3";
+      const specHover = await hoverAt(spec, specReference);
+      assert.ok(
+        specHover.includes(
+          "Repository reads answer graph questions from one complete checked view.",
+        ),
+        `a Spec reference hovers the authored Plan outcome; got: ${specHover}`,
+      );
+      const client = await SpecdClient.connect(repositoryRoot);
+      try {
+        const health = await client.health();
+        assert.equal(health.ready, true, "the specd daemon is ready");
+      } finally {
+        await client.close();
+      }
+      const specDefinition = await definitionAt(spec, specReference);
+      assert.equal(
+        specDefinition.path,
+        await realpath(
+          path.join(repositoryRoot, "workflow/plans/WorkflowSystem.plan"),
+        ),
+      );
+      const plan = await vscode.workspace.openTextDocument(specDefinition.path);
+      assert.equal(
+        plan
+          .lineAt(specDefinition.range.start.line)
+          .text.slice(
+            specDefinition.range.start.character,
+            specDefinition.range.end.character,
+          ),
+        "O3",
+        "the definition range selects the Plan declaration",
+      );
+
+      const task = await vscode.workspace.openTextDocument(
+        path.join(repositoryRoot, "workflow/tasks/WorkflowSystem/P3.task"),
+      );
+      await vscode.window.showTextDocument(task);
+      const taskReference = "@task.WorkflowSystem.T2";
+      const taskHover = await hoverAt(task, taskReference);
+      assert.ok(
+        taskHover.includes("Add repository discovery and spec.index repair."),
+        "a Task reference hovers the authored cross-phase task",
+      );
+      const taskDefinition = await definitionAt(task, taskReference);
+      assert.equal(
+        taskDefinition.path,
+        await realpath(
+          path.join(repositoryRoot, "workflow/tasks/WorkflowSystem/P1.task"),
+        ),
+      );
+      const targetTask = await vscode.workspace.openTextDocument(
+        taskDefinition.path,
+      );
+      assert.equal(
+        targetTask
+          .lineAt(taskDefinition.range.start.line)
+          .text.slice(
+            taskDefinition.range.start.character,
+            taskDefinition.range.end.character,
+          ),
+        "T2",
+        "the definition range selects the cross-phase Task declaration",
+      );
+    } finally {
+      if (
+        extensionApi &&
+        typeof extensionApi.stopSpecdForTesting === "function"
+      )
+        await extensionApi.stopSpecdForTesting();
+      await rm(temporaryRoot, { recursive: true, force: true });
     }
   });
 

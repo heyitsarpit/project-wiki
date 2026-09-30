@@ -19,6 +19,7 @@
     "check:cli": "nub run build && node dist/cli.js check",
     "fmt": "vp fmt",
     "fmt:check": "vp fmt --check",
+    "vscode:test:packaged-references": "nub run vscode:bundle && mkdir -p .vscode-test && cd vscode && ../node_modules/.bin/vsce package --out ../.vscode-test/workflow-language-support.vsix && cd .. && node_modules/.bin/vscode-test --config .vscode-test-packaged.mjs --grep \"resolves references from Specs and Tasks in workflow-exercise\"",
     "lint": "vp lint",
     "format": "nub run build && node dist/cli.js format",
     "fuzz": "nub run build && node dist/fuzz.js",

@@ -1,0 +1,6 @@
+{
+  "name": "workflow-vsix-test-harness",
+  "publisher": "workflow-spec",
+  "version": "0.0.1",
+  "engines": { "vscode": "^1.91.0" }
+}

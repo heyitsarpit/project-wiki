@@ -3,11 +3,30 @@ import { readFileSync } from "node:fs";
 import { Effect, Option } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/unstable/cli";
 
-const packageJson = JSON.parse(
-  readFileSync(new URL("../../package.json", import.meta.url), "utf8"),
-) as { readonly version: string };
+export function workflowVersionFromModuleUrl(moduleUrl: string): string {
+  for (const packageUrl of [
+    new URL("../package.json", moduleUrl),
+    new URL("../../package.json", moduleUrl),
+  ]) {
+    try {
+      const packageJson = JSON.parse(readFileSync(packageUrl, "utf8")) as {
+        readonly version?: unknown;
+      };
+      if (typeof packageJson.version === "string") return packageJson.version;
+    } catch (error) {
+      if (
+        !error ||
+        typeof error !== "object" ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      )
+        throw error;
+    }
+  }
+  throw new Error("Unable to locate workflow package metadata.");
+}
 
-export const workflowVersion = packageJson.version;
+export const workflowVersion = workflowVersionFromModuleUrl(import.meta.url);
 
 export const workflowFamilies = [
   "check",
