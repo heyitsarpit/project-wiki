@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { test } from "node:test";
 
@@ -60,4 +61,32 @@ test("workflow version lookup preserves the Node CLI package path", async () => 
   } finally {
     await rm(temporaryRoot, { recursive: true, force: true });
   }
+});
+
+test("packed workflow entry runs through an npm bin link and reads its package version", async (t) => {
+  const packageEntry = fileURLToPath(
+    new URL("../workflow-cli/workflow-cli-bootstrap.mjs", import.meta.url),
+  );
+  const temporaryRoot = await mkdtemp(join(tmpdir(), "workflow-cli-bin-link-"));
+  const binDirectory = join(temporaryRoot, "bin");
+  await mkdir(binDirectory);
+  t.after(async () => rm(temporaryRoot, { recursive: true, force: true }));
+
+  const executable =
+    process.platform === "win32"
+      ? packageEntry
+      : join(binDirectory, "workflow");
+  if (process.platform !== "win32") await symlink(packageEntry, executable);
+
+  const help = spawnSync(process.execPath, [executable, "--help"], {
+    encoding: "utf8",
+  });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /workflow <subcommand> \[flags\]/);
+
+  const version = spawnSync(process.execPath, [executable, "--version"], {
+    encoding: "utf8",
+  });
+  assert.equal(version.status, 0, version.stderr);
+  assert.match(version.stdout, /^workflow v\d+\.\d+\.\d+\n$/);
 });

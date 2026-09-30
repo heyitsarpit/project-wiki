@@ -1,12 +1,31 @@
 {
-  "name": "flow-state-code-spec",
+  "name": "workflow-spec-cli",
   "version": "0.1.0",
-  "private": true,
+  "description": "CLI for planning, validating, querying, and formatting workflow Plan, Task, and Spec artifacts",
+  "keywords": [
+    "cli",
+    "planning",
+    "specification",
+    "task-management",
+    "workflow"
+  ],
+  "homepage": "https://github.com/heyitsarpit/spec-lang#readme",
+  "bugs": {
+    "url": "https://github.com/heyitsarpit/spec-lang/issues"
+  },
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/heyitsarpit/spec-lang.git"
+  },
   "bin": {
-    "workflow": "./dist/workflow-cli/workflow-cli-bootstrap.mjs"
+    "workflow": "dist/workflow-cli/workflow-cli-bootstrap.mjs"
   },
   "files": [
-    "dist/workflow-cli"
+    "docs/workflow-cli.md",
+    "docs/specd-rpc.md",
+    "dist/workflow-cli/workflow-cli-bootstrap.mjs",
+    "dist/workflow-cli/workflow-cli-*.mjs"
   ],
   "type": "module",
   "scripts": {

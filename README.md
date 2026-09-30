@@ -1,76 +1,134 @@
-# Code Spec parser
+# Workflow CLI
 
-Requires Node 22.18+ and `nub` 0.7.5. Install once with `nub install`; build with
-`nub run build` and run all tests with `nub run test`.
+`workflow` is one command-line interface for checking, querying, creating, and
+formatting Plan, Task, and Spec artifacts in a repository.
 
-The repository-native Plan/Task/Spec workflow commands are documented in the
-[workflow CLI inventory](docs/workflow-cli.md), including each route's
-capabilities, limits, JSON output, and typed stdin protocol.
+## Install
 
-The persistent local `specd` workspace daemon is documented in the
-[JSON-RPC transport guide](docs/specd-rpc.md).
-
-Commands accept a raw `.spec` file or a Markdown file with exactly one fenced
-`spec` block. Markdown text outside that block is preserved byte-for-byte.
+Requires Node.js 22.18.0 or newer.
+The `fs-ext` dependency builds a native addon during installation. Build tools
+may be required; this package has been verified on macOS arm64, while Linux and
+Windows have not yet been exercised.
 
 ```sh
-nub run build
-
-# Parse the fenced Spec and print its typed model.
-nub --node dist/cli.js parse "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
-
-# Validate syntax, links, coverage, and structural constraints.
-nub --node dist/cli.js check "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
-
-# Preview canonical output on stdout; this does not modify the source file.
-nub --node dist/cli.js format "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
-
-# Byte check: exit 0 only when the file already equals formatter output.
-nub --node dist/cli.js format --check "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
-
-# Byte/idempotence check: the checked-in canonical golden is unchanged by formatting.
-nub --node dist/cli.js format --check test/fixtures/expected/actor-lifecycle.spec
-nub run test  # includes format(format(input)) === format(input) for all fixture shapes
-
-# Explicitly write canonical output. Markdown outside the Spec fence is retained.
-nub --node dist/cli.js format --write "/Users/arpit/Developer/flow-state/.agents/skills/code-spec/references/example.md"
+npm install --global workflow-spec-cli
+workflow --help
+workflow --version
 ```
 
-When formatted output differs, `format --write` acquires the repository lock before
-reading the file, then uses `applyFileTransaction` with the source bytes as its expected
-snapshot. It refuses symbolic links. Formatting preserves prose semantics, authored hard
-line breaks, blank lines, and declaration order. Every field can span multiple lines;
-formatted lines wrap at 100 columns with indentation-aligned continuations and no visible
-trailing backslash marker. Blank lines preserve paragraph breaks. Indentation defaults to
-four spaces; `--indent-width` accepts `2` or `4`. Formatting does not repair semantic
-errors.
+With npm 11, use this command instead so the native `fs-ext` install script is
+allowed:
 
-Continuation cues distinguish wrapping from authored line breaks: trailing separator
-whitespace before a same-indent continuation marks a soft word wrap and is preserved as
-parser data. An exactly 100-column line followed by a continuation indented one column
-deeper marks a hard token split; that one-column-deeper layout is reserved for token
-splits. Use a same-indent uncued continuation for an authored hard line break. Blank lines
-preserve paragraphs. Trailing spaces are intentional parser data and must survive
-whitespace cleanup.
+```sh
+npm install --global --allow-scripts=fs-ext workflow-spec-cli
+```
+
+## Choose a repository
+
+Repository commands use the current directory by default. Pass `--root DIR` to
+work on another checkout. `workflow check` also accepts the repository path as
+its positional argument.
+
+```sh
+cd /path/to/your/repository
+workflow check
+workflow check --root ../another-repository
+```
+
+The check validates Plans, Tasks, Specs, references, graph rules, formatting,
+and the derived `spec.index`. It reports problems without changing files.
+
+## Find Specs and their references
+
+```sh
+workflow query list spec
+workflow query show @spec.CliGuide
+workflow query references @spec.CliGuide
+```
+
+Add `--root DIR` to any command to select a different repository. Add `--json`
+for structured output. Every query validates the repository before returning
+results.
+
+## Create and edit a Spec
+
+Run this inside the target repository. The create command writes the Spec and
+updates `spec.index` as one validated mutation. For an empty repository with
+no `spec.index`, create the empty index first with `workflow repair index`.
+
+```sh
+workflow repair index
+mkdir -p specs
+workflow write create spec \
+  --id CliGuide \
+  --path specs/CliGuide.spec \
+  --set status=proposed \
+  --set basis=contract \
+  --set location=docs/workflow-cli.md \
+  --file body=- <<'SPEC'
+requirements
+    R1
+        source CLI package contract.
+        must Expose one installed workflow command.
+coverage
+    @R1
+        enforced_by package metadata
+        proven_by [@T1]
+tests
+    T1 Installs the package in a clean consumer.
+SPEC
+
+workflow query show @spec.CliGuide
+workflow query references @spec.CliGuide
+workflow write edit @spec.CliGuide --set status=accepted
+workflow check
+```
+
+To create or edit Plans, Epics, phases, and Tasks, see the [command
+inventory](docs/workflow-cli.md). Mutating commands validate the proposed
+repository before writing.
+
+## Check and apply formatting
+
+Formatting supports `.plan`, `.task`, `.spec`, and Markdown files with one
+fenced `spec` block. Check one artifact without changing it, then apply the
+formatter if needed:
+
+```sh
+workflow repair format specs/CliGuide.spec --check
+workflow repair format specs/CliGuide.spec --write
+```
+
+Use `workflow repair format --check` to check all discovered artifacts or
+`workflow repair format --write` to format them. The formatter preserves
+Markdown outside a fenced Spec block. It does not repair semantic errors.
+
+## More help
+
+- Run `workflow <command> --help` for command-specific options and examples.
+- Read the full [CLI command inventory](docs/workflow-cli.md), including JSON
+  and typed stdin interfaces.
+- Read the [`specd` JSON-RPC guide](docs/specd-rpc.md) for editor and daemon
+  integrations.
+
+## License
+
+The package manifest is marked `UNLICENSED`. No license grant is currently
+provided; choose and add a license before announcing a usable public release.
 
 ## Transaction recovery
 
-File transactions attempt best-effort rollback when a commit failure is caught. They
-recheck target snapshots and do not overwrite external edits. If rollback conflicts or
-cannot finish, the operation reports failure and preserves the external content and any
-needed backup. Dry runs and transactions with no changed bytes do not write.
+File transactions attempt rollback when a commit failure is caught. They
+recheck target snapshots and do not overwrite external edits. If rollback
+conflicts or cannot finish, the operation reports failure and preserves the
+external content and any needed backup. Transactions have no journal and are
+not crash-atomic across multiple paths, so process termination or power loss
+can leave partial writes and sibling `.codex-<uuid>.tmp` or
+`.codex-<uuid>.bak` files. There is no automatic crash-recovery command.
 
-Transactions have no journal and are not crash-atomic across multiple paths. Process
-termination or power loss can leave a partial update, with sibling stage files named
-`<target>.codex-<uuid>.tmp` or backup files named `<target>.codex-<uuid>.bak`. There is
-no automatic crash-recovery command.
-
-After an interrupted transaction:
-
-1. Stop repository writes until the affected files are coherent.
-2. Inspect each affected target and its `<target>.codex-*.tmp` and
-   `<target>.codex-*.bak` siblings against version control or a known pre-transaction
-   copy. Preserve unexplained or externally changed content; do not delete recovery
-   files as routine cleanup.
-3. Restore a target only from bytes whose origin and contents you have verified, then
-   validate the repository before resuming writes.
+After an interrupted transaction, stop repository writes until the affected
+files are coherent. Inspect changed files and recovery siblings against
+version control or a known pre-transaction copy. Preserve unexplained or
+externally changed content; do not delete recovery files as routine cleanup.
+Restore only bytes whose origin and contents you have verified, then validate
+the repository before resuming writes.

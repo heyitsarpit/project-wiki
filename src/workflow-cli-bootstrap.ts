@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -39,10 +39,7 @@ function workflowVersion(): string {
       const metadata = JSON.parse(
         readFileSync(join(directory, "package.json"), "utf8"),
       ) as PackageMetadata;
-      if (
-        metadata.name === "flow-state-code-spec" &&
-        typeof metadata.version === "string"
-      ) {
+      if (typeof metadata.version === "string") {
         return metadata.version;
       }
     } catch (error) {
@@ -120,10 +117,27 @@ async function main(): Promise<void> {
   }
 }
 
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))
-) {
+function isWorkflowMain(): boolean {
+  const invokedPath = process.argv[1];
+  if (!invokedPath) return false;
+  try {
+    return (
+      realpathSync(resolve(invokedPath)) === fileURLToPath(import.meta.url)
+    );
+  } catch (error) {
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    ) {
+      return false;
+    }
+    throw error;
+  }
+}
+
+if (isWorkflowMain()) {
   main().catch((error: unknown) => {
     process.stderr.write(
       `${error instanceof Error ? error.message : String(error)}\n`,
