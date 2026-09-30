@@ -70,7 +70,6 @@ type DocumentSyncTraceEntry =
 interface AdapterOptions {
   readonly extensionPath: string;
   readonly output: vscode.OutputChannel;
-  readonly onDocumentSyncTrace?: (entry: DocumentSyncTraceEntry) => void;
 }
 
 const artifactLanguages = ["code-spec", "code-plan", "code-task"] as const;
@@ -261,6 +260,9 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   private disposed = false;
   private stopping: Promise<void> | undefined;
   private documentEventSequence = 0;
+  private documentSyncTrace:
+    | ((entry: DocumentSyncTraceEntry) => void)
+    | undefined;
 
   constructor(private readonly options: AdapterOptions) {
     this.subscriptions.push(this.diagnostics);
@@ -374,6 +376,12 @@ export class SpecdEditorAdapter implements vscode.Disposable {
 
     for (const document of vscode.workspace.textDocuments)
       void this.syncEventDocument(document, true);
+  }
+
+  enableDocumentSyncTraceForTesting(
+    onTrace: (entry: DocumentSyncTraceEntry) => void,
+  ): void {
+    this.documentSyncTrace = onTrace;
   }
 
   async reconnectForTesting(document: vscode.TextDocument): Promise<void> {
@@ -560,7 +568,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       version: document.version,
       text,
     };
-    this.options.onDocumentSyncTrace?.({
+    this.documentSyncTrace?.({
       kind: "attempt",
       path: context.path,
       reason,
@@ -578,7 +586,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       )
         return;
       if (!current || opening) {
-        this.options.onDocumentSyncTrace?.({
+        this.documentSyncTrace?.({
           kind: "rpc",
           path: context.path,
           reason,
@@ -589,7 +597,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         });
         await session.client.openEditorDocument(input);
       } else {
-        this.options.onDocumentSyncTrace?.({
+        this.documentSyncTrace?.({
           kind: "rpc",
           path: context.path,
           reason,

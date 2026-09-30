@@ -1088,6 +1088,17 @@ suite("Workflow language support", () => {
         vscode.workspace.openTextDocument(indexUri),
       ]);
       await vscode.window.showTextDocument(source);
+
+      testApi.resetDocumentSyncTraceForTesting();
+      await hoverAt(source, "@spec.AlphaSpec.R1");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.deepEqual(
+        testApi.takeDocumentSyncTraceForTesting(),
+        [],
+        "sync tracing stays disabled until a focused regression opts in",
+      );
+
+      testApi.enableDocumentSyncTraceForTesting();
       await hoverAt(source, "@spec.AlphaSpec.R1");
       await new Promise((resolve) => setTimeout(resolve, 50));
       testApi.resetDocumentSyncTraceForTesting();
