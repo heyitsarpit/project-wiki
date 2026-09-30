@@ -430,7 +430,8 @@ async function main() {
       name: "VS Code editor latency",
       supersedesInvalidRun: {
         prefix: "workflow-vscode-editor-latency-2026-09-30-sync-scope",
-        reason: "An orphaned worktree Extension Host and specd child were alive during timing; stale PIDs 36593 and 36661 were verified by command line and cwd and terminated before this rerun.",
+        reason:
+          "An orphaned worktree Extension Host and specd child were alive during timing; stale PIDs 36593 and 36661 were verified by command line and cwd and terminated before this rerun.",
       },
       runStarted: now.toISOString(),
       runStartedDateIST: istTimestamp(now).slice(0, 10),

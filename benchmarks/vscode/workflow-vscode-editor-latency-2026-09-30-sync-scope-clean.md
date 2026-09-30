@@ -11,13 +11,13 @@ Fixture: 8 files, 465 lines; SHA-256 over sorted relative paths and bytes with N
 
 ## Measured routes
 
-| Route | Baseline p50 (ms) | Candidate p50 (ms) | Baseline p90 (ms) | Candidate p90 (ms) | Median paired ratio | Signature parity |
-| --- | ---: | ---: | ---: | ---: | ---: | --- |
-| coldFirstDiagnostics | 181.666 | 204.569 | 201.294 | 224.718 | 0.895× | 20/20 pairs |
-| warmHover | 8.683 | 0.944 | 12.178 | 1.210 | 9.503× | 20/20 pairs |
-| crossFileDefinition | 1.293 | 0.633 | 2.951 | 2.157 | 1.348× | 20/20 pairs |
-| unchangedDocumentDiagnostics | 2.260 | 4.481 | 8.359 | 7.821 | 0.491× | 20/20 pairs |
-| editToDiagnosticPublication | 52.919 | 51.755 | 53.319 | 52.434 | 1.023× | 20/20 pairs |
+| Route                        | Baseline p50 (ms) | Candidate p50 (ms) | Baseline p90 (ms) | Candidate p90 (ms) | Median paired ratio | Signature parity |
+| ---------------------------- | ----------------: | -----------------: | ----------------: | -----------------: | ------------------: | ---------------- |
+| coldFirstDiagnostics         |           181.666 |            204.569 |           201.294 |            224.718 |              0.895× | 20/20 pairs      |
+| warmHover                    |             8.683 |              0.944 |            12.178 |              1.210 |              9.503× | 20/20 pairs      |
+| crossFileDefinition          |             1.293 |              0.633 |             2.951 |              2.157 |              1.348× | 20/20 pairs      |
+| unchangedDocumentDiagnostics |             2.260 |              4.481 |             8.359 |              7.821 |              0.491× | 20/20 pairs      |
+| editToDiagnosticPublication  |            52.919 |             51.755 |            53.319 |             52.434 |              1.023× | 20/20 pairs      |
 
 Exact parity signatures matched for 20/20 coldFirstDiagnostics, 20/20 warmHover, 20/20 crossFileDefinition, 20/20 unchangedDocumentDiagnostics, 20/20 editToDiagnosticPublication. The two pre-timing smoke samples also matched on all five routes. Diagnostic signatures include the preserved VS Code source label (`code-spec`).
 
