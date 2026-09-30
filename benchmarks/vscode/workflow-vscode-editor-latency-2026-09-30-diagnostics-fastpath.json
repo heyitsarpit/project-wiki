@@ -1,0 +1,4575 @@
+{
+  "metadata": {
+    "name": "VS Code editor latency",
+    "supersedesPriorRuns": [],
+    "runStarted": "2026-09-30T02:45:55.100Z",
+    "runStartedDateIST": "2026-09-30",
+    "runStartedIST": "2026-09-30, 08:15:55",
+    "revisions": {
+      "baseline": "f620f67e435003f3574e5bb16b12e322129f62a9",
+      "candidate": "4540a95dcf2698d092d7a80f95a81fea835cd01f"
+    },
+    "vscodeVersion": "1.139.1",
+    "fixture": {
+      "root": "test/fixtures/vscode/input/repository",
+      "fileCount": 8,
+      "lineCount": 465,
+      "sha256PathAndBytesNulDelimited": "89019edb94a0ff6478b5664e3438656c3473512eab47a172675e6ac29c2d46f4"
+    },
+    "environment": {
+      "node": "v24.21.0",
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpuModel": "Apple M4 Pro",
+      "cpuCount": 12
+    },
+    "bundles": {
+      "baseline": {
+        "sha256": "67344f1a7a663c4c43378aa2e57048c2161d1ea25aae7cf615ea20ec82762d27",
+        "fileCount": 6
+      },
+      "candidate": {
+        "sha256": "bca3adf3a415bf223390994d0d791311bdf561291a0748b838963a74d86e8d25",
+        "fileCount": 6
+      }
+    },
+    "bundleHashNote": "Both baseline and candidate bundles were freshly rebuilt from the exact recorded revisions in isolated worktrees before timing.",
+    "discardedAttemptNote": "A preliminary attempt on intermediate candidate a1f6dba completed four warmup Host runs, then failed before the first measured sample because macOS rejected an overlong VS Code IPC socket path. It contributed zero measured pairs. Final candidate 4540a95 was freshly built and measured separately with a shorter unique user-data path, four fresh warmups, and 20 measured pairs.",
+    "backgroundProcessNote": "Pre-run process scan found no related Extension Host, vscode-test, or specd process; baseline and candidate Host runs are awaited serially.",
+    "traceInstrumentation": "disabled; benchmark does not opt in",
+    "protocol": {
+      "warmupsPerVariant": 2,
+      "measuredPairs": 20,
+      "hostRunsPerSample": 1,
+      "pairedOrder": "odd pairs baseline first, even pairs candidate first"
+    },
+    "benchmarkDisposition": "inconclusive_not_accepted"
+  },
+  "smokeParity": {
+    "samples": [
+      {
+        "variant": "baseline",
+        "sampleId": "diagnostics-final-smoke-baseline",
+        "metricsMs": {
+          "coldFirstDiagnostics": 201.41191600000002,
+          "warmHover": 0.9046670000000177,
+          "crossFileDefinition": 2.9761250000000246,
+          "unchangedDocumentDiagnostics": 3.8950829999999996,
+          "editToDiagnosticPublication": 51.05416699999989
+        },
+        "signatures": {
+          "coldFirstDiagnostics": {
+            "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+            "value": [
+              {
+                "code": "REQUIREMENT_COVERAGE_MISSING",
+                "message": "R1 has no coverage row.",
+                "severity": 0,
+                "source": "code-spec",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "character": 0
+                  },
+                  "end": {
+                    "line": 5,
+                    "character": 24
+                  }
+                }
+              }
+            ]
+          },
+          "warmHover": {
+            "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+            "value": {
+              "range": {
+                "start": {
+                  "line": 6,
+                  "character": 21
+                },
+                "end": {
+                  "line": 6,
+                  "character": 25
+                }
+              },
+              "contents": [
+                "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+              ]
+            }
+          },
+          "crossFileDefinition": {
+            "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+            "value": {
+              "path": "specs/a/Shared.spec",
+              "range": {
+                "start": {
+                  "line": 17,
+                  "character": 4
+                },
+                "end": {
+                  "line": 17,
+                  "character": 6
+                }
+              }
+            }
+          },
+          "unchangedDocumentDiagnostics": {
+            "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+            "value": [
+              {
+                "code": "REQUIREMENT_COVERAGE_MISSING",
+                "message": "R1 has no coverage row.",
+                "severity": 0,
+                "source": "code-spec",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "character": 0
+                  },
+                  "end": {
+                    "line": 5,
+                    "character": 24
+                  }
+                }
+              }
+            ]
+          },
+          "editToDiagnosticPublication": {
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "value": []
+          }
+        }
+      },
+      {
+        "variant": "candidate",
+        "sampleId": "diagnostics-final-smoke-candidate",
+        "metricsMs": {
+          "coldFirstDiagnostics": 205.86924999999997,
+          "warmHover": 0.88900000000001,
+          "crossFileDefinition": 1.0631660000000238,
+          "unchangedDocumentDiagnostics": 4.091249999999945,
+          "editToDiagnosticPublication": 51.86420799999996
+        },
+        "signatures": {
+          "coldFirstDiagnostics": {
+            "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+            "value": [
+              {
+                "code": "REQUIREMENT_COVERAGE_MISSING",
+                "message": "R1 has no coverage row.",
+                "severity": 0,
+                "source": "code-spec",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "character": 0
+                  },
+                  "end": {
+                    "line": 5,
+                    "character": 24
+                  }
+                }
+              }
+            ]
+          },
+          "warmHover": {
+            "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+            "value": {
+              "range": {
+                "start": {
+                  "line": 6,
+                  "character": 21
+                },
+                "end": {
+                  "line": 6,
+                  "character": 25
+                }
+              },
+              "contents": [
+                "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+              ]
+            }
+          },
+          "crossFileDefinition": {
+            "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+            "value": {
+              "path": "specs/a/Shared.spec",
+              "range": {
+                "start": {
+                  "line": 17,
+                  "character": 4
+                },
+                "end": {
+                  "line": 17,
+                  "character": 6
+                }
+              }
+            }
+          },
+          "unchangedDocumentDiagnostics": {
+            "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+            "value": [
+              {
+                "code": "REQUIREMENT_COVERAGE_MISSING",
+                "message": "R1 has no coverage row.",
+                "severity": 0,
+                "source": "code-spec",
+                "range": {
+                  "start": {
+                    "line": 5,
+                    "character": 0
+                  },
+                  "end": {
+                    "line": 5,
+                    "character": 24
+                  }
+                }
+              }
+            ]
+          },
+          "editToDiagnosticPublication": {
+            "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "value": []
+          }
+        }
+      }
+    ],
+    "parity": true
+  },
+  "samples": [
+    {
+      "type": "warmup",
+      "pair": 1,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-w1b",
+      "startedAt": "2026-09-30T02:45:55.110Z",
+      "hostProcessWallTimeMs": 2030.969458,
+      "metricsMs": {
+        "coldFirstDiagnostics": 164.456417,
+        "warmHover": 0.8627079999999978,
+        "crossFileDefinition": 0.5748330000000124,
+        "unchangedDocumentDiagnostics": 36.05454199999997,
+        "editToDiagnosticPublication": 51.68983399999996
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "warmup",
+      "pair": 1,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-w1c",
+      "startedAt": "2026-09-30T02:45:57.142Z",
+      "hostProcessWallTimeMs": 2016.3514579999996,
+      "metricsMs": {
+        "coldFirstDiagnostics": 194.267583,
+        "warmHover": 0.8305830000000469,
+        "crossFileDefinition": 0.6236660000000711,
+        "unchangedDocumentDiagnostics": 4.1905419999999935,
+        "editToDiagnosticPublication": 51.84829199999996
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "warmup",
+      "pair": 2,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-w2c",
+      "startedAt": "2026-09-30T02:45:59.159Z",
+      "hostProcessWallTimeMs": 2046.103083,
+      "metricsMs": {
+        "coldFirstDiagnostics": 205.65108300000003,
+        "warmHover": 1.0076249999999618,
+        "crossFileDefinition": 0.6024999999999636,
+        "unchangedDocumentDiagnostics": 26.97083299999997,
+        "editToDiagnosticPublication": 48.49679200000003
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "warmup",
+      "pair": 2,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-w2b",
+      "startedAt": "2026-09-30T02:46:01.206Z",
+      "hostProcessWallTimeMs": 1983.573542,
+      "metricsMs": {
+        "coldFirstDiagnostics": 152.38325000000003,
+        "warmHover": 0.9445840000000771,
+        "crossFileDefinition": 0.5246670000000222,
+        "unchangedDocumentDiagnostics": 4.197707999999977,
+        "editToDiagnosticPublication": 51.557458999999994
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 1,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p01b",
+      "startedAt": "2026-09-30T02:46:03.190Z",
+      "hostProcessWallTimeMs": 2049.50025,
+      "metricsMs": {
+        "coldFirstDiagnostics": 200.82720799999998,
+        "warmHover": 0.9147499999999127,
+        "crossFileDefinition": 0.5949170000000095,
+        "unchangedDocumentDiagnostics": 6.072916000000021,
+        "editToDiagnosticPublication": 52.399666999999965
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 1,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p01c",
+      "startedAt": "2026-09-30T02:46:05.241Z",
+      "hostProcessWallTimeMs": 2025.5292499999996,
+      "metricsMs": {
+        "coldFirstDiagnostics": 197.060833,
+        "warmHover": 0.9275420000000167,
+        "crossFileDefinition": 0.8197079999999914,
+        "unchangedDocumentDiagnostics": 5.419290999999987,
+        "editToDiagnosticPublication": 50.98195800000002
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 2,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p02c",
+      "startedAt": "2026-09-30T02:46:07.267Z",
+      "hostProcessWallTimeMs": 2022.8499159999992,
+      "metricsMs": {
+        "coldFirstDiagnostics": 201.91666600000002,
+        "warmHover": 0.8762500000000273,
+        "crossFileDefinition": 0.8083329999999478,
+        "unchangedDocumentDiagnostics": 4.055917000000022,
+        "editToDiagnosticPublication": 50.301625
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 2,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p02b",
+      "startedAt": "2026-09-30T02:46:09.291Z",
+      "hostProcessWallTimeMs": 2031.9031670000004,
+      "metricsMs": {
+        "coldFirstDiagnostics": 162.58945799999998,
+        "warmHover": 0.8555840000000217,
+        "crossFileDefinition": 0.5736670000000004,
+        "unchangedDocumentDiagnostics": 26.582291999999995,
+        "editToDiagnosticPublication": 50.91945800000002
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 3,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p03b",
+      "startedAt": "2026-09-30T02:46:11.324Z",
+      "hostProcessWallTimeMs": 2073.3170419999988,
+      "metricsMs": {
+        "coldFirstDiagnostics": 202.864125,
+        "warmHover": 0.9588750000000346,
+        "crossFileDefinition": 0.6475410000000466,
+        "unchangedDocumentDiagnostics": 4.8665000000000305,
+        "editToDiagnosticPublication": 52.66820899999999
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 3,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p03c",
+      "startedAt": "2026-09-30T02:46:13.398Z",
+      "hostProcessWallTimeMs": 2027.8281669999997,
+      "metricsMs": {
+        "coldFirstDiagnostics": 164.06799999999998,
+        "warmHover": 0.890166000000022,
+        "crossFileDefinition": 0.6125419999999622,
+        "unchangedDocumentDiagnostics": 44.332708000000025,
+        "editToDiagnosticPublication": 52.27145899999999
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 4,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p04c",
+      "startedAt": "2026-09-30T02:46:15.427Z",
+      "hostProcessWallTimeMs": 2045.2232089999998,
+      "metricsMs": {
+        "coldFirstDiagnostics": 195.361334,
+        "warmHover": 0.8773330000000215,
+        "crossFileDefinition": 0.6210829999999987,
+        "unchangedDocumentDiagnostics": 7.884458999999993,
+        "editToDiagnosticPublication": 52.324208000000056
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 4,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p04b",
+      "startedAt": "2026-09-30T02:46:17.473Z",
+      "hostProcessWallTimeMs": 2036.9280419999996,
+      "metricsMs": {
+        "coldFirstDiagnostics": 203.98325,
+        "warmHover": 0.8752090000000408,
+        "crossFileDefinition": 0.6547910000000456,
+        "unchangedDocumentDiagnostics": 4.238415999999972,
+        "editToDiagnosticPublication": 51.37574999999998
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 5,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p05b",
+      "startedAt": "2026-09-30T02:46:19.510Z",
+      "hostProcessWallTimeMs": 2038.6069580000003,
+      "metricsMs": {
+        "coldFirstDiagnostics": 193.66204199999999,
+        "warmHover": 0.9103750000000446,
+        "crossFileDefinition": 1.211667000000034,
+        "unchangedDocumentDiagnostics": 5.427290999999968,
+        "editToDiagnosticPublication": 50.647374999999954
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 5,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p05c",
+      "startedAt": "2026-09-30T02:46:21.550Z",
+      "hostProcessWallTimeMs": 1992.048834000001,
+      "metricsMs": {
+        "coldFirstDiagnostics": 151.728,
+        "warmHover": 1.0754170000000158,
+        "crossFileDefinition": 0.5571249999999281,
+        "unchangedDocumentDiagnostics": 3.4286670000000186,
+        "editToDiagnosticPublication": 51.41845799999999
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 6,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p06c",
+      "startedAt": "2026-09-30T02:46:23.543Z",
+      "hostProcessWallTimeMs": 2064.7077089999984,
+      "metricsMs": {
+        "coldFirstDiagnostics": 168.794125,
+        "warmHover": 0.9150419999999713,
+        "crossFileDefinition": 0.5933749999999236,
+        "unchangedDocumentDiagnostics": 3.7484170000000177,
+        "editToDiagnosticPublication": 52.581124999999986
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 6,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p06b",
+      "startedAt": "2026-09-30T02:46:25.608Z",
+      "hostProcessWallTimeMs": 2065.8759580000005,
+      "metricsMs": {
+        "coldFirstDiagnostics": 212.973,
+        "warmHover": 0.8622920000000249,
+        "crossFileDefinition": 0.6016669999999067,
+        "unchangedDocumentDiagnostics": 5.732082999999989,
+        "editToDiagnosticPublication": 50.047207999999955
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 7,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p07b",
+      "startedAt": "2026-09-30T02:46:27.675Z",
+      "hostProcessWallTimeMs": 2036.8498749999999,
+      "metricsMs": {
+        "coldFirstDiagnostics": 205.61933300000004,
+        "warmHover": 0.9414590000000089,
+        "crossFileDefinition": 0.5503340000000208,
+        "unchangedDocumentDiagnostics": 4.1006249999999795,
+        "editToDiagnosticPublication": 51.66554199999996
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 7,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p07c",
+      "startedAt": "2026-09-30T02:46:29.712Z",
+      "hostProcessWallTimeMs": 2020.9725420000032,
+      "metricsMs": {
+        "coldFirstDiagnostics": 169.78970900000002,
+        "warmHover": 0.9070840000000544,
+        "crossFileDefinition": 0.5841249999999718,
+        "unchangedDocumentDiagnostics": 3.6212090000000217,
+        "editToDiagnosticPublication": 52.36737499999998
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 8,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p08c",
+      "startedAt": "2026-09-30T02:46:31.734Z",
+      "hostProcessWallTimeMs": 2023.4702919999982,
+      "metricsMs": {
+        "coldFirstDiagnostics": 154.807417,
+        "warmHover": 0.9926669999999831,
+        "crossFileDefinition": 1.74249999999995,
+        "unchangedDocumentDiagnostics": 3.639250000000004,
+        "editToDiagnosticPublication": 51.987166
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 8,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p08b",
+      "startedAt": "2026-09-30T02:46:33.759Z",
+      "hostProcessWallTimeMs": 2048.630041000004,
+      "metricsMs": {
+        "coldFirstDiagnostics": 164.787959,
+        "warmHover": 0.9066249999999627,
+        "crossFileDefinition": 0.826082999999926,
+        "unchangedDocumentDiagnostics": 4.464584000000002,
+        "editToDiagnosticPublication": 49.829624999999965
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 9,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p09b",
+      "startedAt": "2026-09-30T02:46:35.808Z",
+      "hostProcessWallTimeMs": 2039.7722500000018,
+      "metricsMs": {
+        "coldFirstDiagnostics": 160.635333,
+        "warmHover": 0.9552499999999782,
+        "crossFileDefinition": 0.7915000000000418,
+        "unchangedDocumentDiagnostics": 4.210541000000035,
+        "editToDiagnosticPublication": 51.43837500000001
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 9,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p09c",
+      "startedAt": "2026-09-30T02:46:37.849Z",
+      "hostProcessWallTimeMs": 2107.6077089999962,
+      "metricsMs": {
+        "coldFirstDiagnostics": 204.62229100000002,
+        "warmHover": 0.9429169999999658,
+        "crossFileDefinition": 0.5871670000000222,
+        "unchangedDocumentDiagnostics": 39.455916,
+        "editToDiagnosticPublication": 50.256708
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 10,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p10c",
+      "startedAt": "2026-09-30T02:46:39.957Z",
+      "hostProcessWallTimeMs": 2034.0989580000023,
+      "metricsMs": {
+        "coldFirstDiagnostics": 206.007833,
+        "warmHover": 0.8564589999999725,
+        "crossFileDefinition": 0.6032500000000027,
+        "unchangedDocumentDiagnostics": 12.084457999999984,
+        "editToDiagnosticPublication": 50.47320799999994
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 10,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p10b",
+      "startedAt": "2026-09-30T02:46:41.992Z",
+      "hostProcessWallTimeMs": 2041.016208000001,
+      "metricsMs": {
+        "coldFirstDiagnostics": 200.1155,
+        "warmHover": 0.9709589999999935,
+        "crossFileDefinition": 0.6340829999999187,
+        "unchangedDocumentDiagnostics": 4.967416000000014,
+        "editToDiagnosticPublication": 52.10970899999995
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 11,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p11b",
+      "startedAt": "2026-09-30T02:46:44.034Z",
+      "hostProcessWallTimeMs": 2054.553875000005,
+      "metricsMs": {
+        "coldFirstDiagnostics": 222.071375,
+        "warmHover": 0.8971669999999676,
+        "crossFileDefinition": 1.161416000000031,
+        "unchangedDocumentDiagnostics": 5.516291000000024,
+        "editToDiagnosticPublication": 52.12112499999995
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 11,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p11c",
+      "startedAt": "2026-09-30T02:46:46.090Z",
+      "hostProcessWallTimeMs": 2017.5795419999995,
+      "metricsMs": {
+        "coldFirstDiagnostics": 154.81041699999997,
+        "warmHover": 0.8939579999999978,
+        "crossFileDefinition": 0.5880829999999833,
+        "unchangedDocumentDiagnostics": 23.576915999999983,
+        "editToDiagnosticPublication": 51.73970799999995
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 12,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p12c",
+      "startedAt": "2026-09-30T02:46:48.108Z",
+      "hostProcessWallTimeMs": 2064.807832999999,
+      "metricsMs": {
+        "coldFirstDiagnostics": 196.716,
+        "warmHover": 1.165666999999985,
+        "crossFileDefinition": 0.6323330000000169,
+        "unchangedDocumentDiagnostics": 3.89712499999996,
+        "editToDiagnosticPublication": 52.011000000000024
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 12,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p12b",
+      "startedAt": "2026-09-30T02:46:50.174Z",
+      "hostProcessWallTimeMs": 2104.990417000001,
+      "metricsMs": {
+        "coldFirstDiagnostics": 204.57241599999998,
+        "warmHover": 0.9706659999999374,
+        "crossFileDefinition": 0.7991660000000138,
+        "unchangedDocumentDiagnostics": 27.346957999999972,
+        "editToDiagnosticPublication": 49.628165999999965
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 13,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p13b",
+      "startedAt": "2026-09-30T02:46:52.280Z",
+      "hostProcessWallTimeMs": 2033.5579580000049,
+      "metricsMs": {
+        "coldFirstDiagnostics": 152.1085,
+        "warmHover": 0.9809579999999869,
+        "crossFileDefinition": 0.8165830000000369,
+        "unchangedDocumentDiagnostics": 7.61766700000004,
+        "editToDiagnosticPublication": 51.948417000000006
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 13,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p13c",
+      "startedAt": "2026-09-30T02:46:54.315Z",
+      "hostProcessWallTimeMs": 2082.4172089999993,
+      "metricsMs": {
+        "coldFirstDiagnostics": 207.271167,
+        "warmHover": 0.9403750000000173,
+        "crossFileDefinition": 0.6748750000000427,
+        "unchangedDocumentDiagnostics": 8.858457999999985,
+        "editToDiagnosticPublication": 50.29179099999999
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 14,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p14c",
+      "startedAt": "2026-09-30T02:46:56.398Z",
+      "hostProcessWallTimeMs": 2095.071625000004,
+      "metricsMs": {
+        "coldFirstDiagnostics": 196.70970899999998,
+        "warmHover": 0.8785840000000462,
+        "crossFileDefinition": 0.7775419999999258,
+        "unchangedDocumentDiagnostics": 27.588915999999926,
+        "editToDiagnosticPublication": 50.940000000000055
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 14,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p14b",
+      "startedAt": "2026-09-30T02:46:58.494Z",
+      "hostProcessWallTimeMs": 2046.2143750000032,
+      "metricsMs": {
+        "coldFirstDiagnostics": 161.46666700000003,
+        "warmHover": 0.983333000000016,
+        "crossFileDefinition": 0.7016670000000431,
+        "unchangedDocumentDiagnostics": 21.747165999999993,
+        "editToDiagnosticPublication": 52.007292000000064
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 15,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p15b",
+      "startedAt": "2026-09-30T02:47:00.541Z",
+      "hostProcessWallTimeMs": 2072.714375000003,
+      "metricsMs": {
+        "coldFirstDiagnostics": 191.78637499999996,
+        "warmHover": 1.0206249999999955,
+        "crossFileDefinition": 0.5805410000000393,
+        "unchangedDocumentDiagnostics": 4.634624999999971,
+        "editToDiagnosticPublication": 52.12237499999998
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 15,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p15c",
+      "startedAt": "2026-09-30T02:47:02.615Z",
+      "hostProcessWallTimeMs": 2109.1645419999986,
+      "metricsMs": {
+        "coldFirstDiagnostics": 217.15491600000001,
+        "warmHover": 0.9442920000000186,
+        "crossFileDefinition": 0.5601670000000922,
+        "unchangedDocumentDiagnostics": 3.6084169999999745,
+        "editToDiagnosticPublication": 52.544540999999924
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 16,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p16c",
+      "startedAt": "2026-09-30T02:47:04.725Z",
+      "hostProcessWallTimeMs": 2072.681832999995,
+      "metricsMs": {
+        "coldFirstDiagnostics": 198.393083,
+        "warmHover": 0.9329999999999927,
+        "crossFileDefinition": 0.5212910000000193,
+        "unchangedDocumentDiagnostics": 5.396625000000029,
+        "editToDiagnosticPublication": 49.458166000000006
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 16,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p16b",
+      "startedAt": "2026-09-30T02:47:06.799Z",
+      "hostProcessWallTimeMs": 2057.045750000005,
+      "metricsMs": {
+        "coldFirstDiagnostics": 196.88624999999996,
+        "warmHover": 0.8844159999999874,
+        "crossFileDefinition": 0.5264170000000377,
+        "unchangedDocumentDiagnostics": 16.852250000000026,
+        "editToDiagnosticPublication": 50.56016699999998
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 17,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p17b",
+      "startedAt": "2026-09-30T02:47:08.857Z",
+      "hostProcessWallTimeMs": 2051.801541000008,
+      "metricsMs": {
+        "coldFirstDiagnostics": 195.72495800000002,
+        "warmHover": 0.868541999999934,
+        "crossFileDefinition": 0.5865839999999025,
+        "unchangedDocumentDiagnostics": 4.6526250000000005,
+        "editToDiagnosticPublication": 51.98733299999998
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 17,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p17c",
+      "startedAt": "2026-09-30T02:47:10.910Z",
+      "hostProcessWallTimeMs": 2095.892374999996,
+      "metricsMs": {
+        "coldFirstDiagnostics": 200.258084,
+        "warmHover": 0.8433750000000373,
+        "crossFileDefinition": 1.1836250000000064,
+        "unchangedDocumentDiagnostics": 3.873041999999998,
+        "editToDiagnosticPublication": 51.90183400000001
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 18,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p18c",
+      "startedAt": "2026-09-30T02:47:13.007Z",
+      "hostProcessWallTimeMs": 2062.9045840000035,
+      "metricsMs": {
+        "coldFirstDiagnostics": 202.79458300000005,
+        "warmHover": 1.0324170000000095,
+        "crossFileDefinition": 0.5499580000000606,
+        "unchangedDocumentDiagnostics": 3.7993339999999876,
+        "editToDiagnosticPublication": 52.01787499999995
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 18,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p18b",
+      "startedAt": "2026-09-30T02:47:15.070Z",
+      "hostProcessWallTimeMs": 2121.5078750000102,
+      "metricsMs": {
+        "coldFirstDiagnostics": 211.73562500000003,
+        "warmHover": 0.9068340000000035,
+        "crossFileDefinition": 0.7442080000000715,
+        "unchangedDocumentDiagnostics": 29.987291000000027,
+        "editToDiagnosticPublication": 49.084625000000074
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 19,
+      "order": "baseline>candidate",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p19b",
+      "startedAt": "2026-09-30T02:47:17.193Z",
+      "hostProcessWallTimeMs": 2072.0260000000126,
+      "metricsMs": {
+        "coldFirstDiagnostics": 193.82633399999997,
+        "warmHover": 0.9512079999999514,
+        "crossFileDefinition": 2.8307079999999587,
+        "unchangedDocumentDiagnostics": 5.585291999999981,
+        "editToDiagnosticPublication": 50.400833999999975
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 19,
+      "order": "baseline>candidate",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p19c",
+      "startedAt": "2026-09-30T02:47:19.266Z",
+      "hostProcessWallTimeMs": 2072.2087909999973,
+      "metricsMs": {
+        "coldFirstDiagnostics": 200.07124999999996,
+        "warmHover": 0.9362499999999727,
+        "crossFileDefinition": 1.0429579999999987,
+        "unchangedDocumentDiagnostics": 13.980875000000026,
+        "editToDiagnosticPublication": 50.961708999999985
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 20,
+      "order": "candidate>baseline",
+      "variant": "candidate",
+      "token": "diagnostics-fastpath-p20c",
+      "startedAt": "2026-09-30T02:47:21.340Z",
+      "hostProcessWallTimeMs": 2065.6263340000005,
+      "metricsMs": {
+        "coldFirstDiagnostics": 170.779875,
+        "warmHover": 0.8826669999999694,
+        "crossFileDefinition": 0.65625,
+        "unchangedDocumentDiagnostics": 3.647125000000017,
+        "editToDiagnosticPublication": 52.21645799999999
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "pair": 20,
+      "order": "candidate>baseline",
+      "variant": "baseline",
+      "token": "diagnostics-fastpath-p20b",
+      "startedAt": "2026-09-30T02:47:23.406Z",
+      "hostProcessWallTimeMs": 2065.2661669999943,
+      "metricsMs": {
+        "coldFirstDiagnostics": 205.043458,
+        "warmHover": 0.8735420000000431,
+        "crossFileDefinition": 0.5709580000000187,
+        "unchangedDocumentDiagnostics": 5.6089999999999804,
+        "editToDiagnosticPublication": 50.55570800000004
+      },
+      "signatures": {
+        "coldFirstDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "warmHover": {
+          "sha256": "ab985c044e5ae2bc423646f44ac3f01f45d7d702de79dfc3ecc6550f7723e38d",
+          "value": {
+            "range": {
+              "start": {
+                "line": 6,
+                "character": 21
+              },
+              "end": {
+                "line": 6,
+                "character": 25
+              }
+            },
+            "contents": [
+              "Task priority (least to most urgent)\n\n`low` → `medium` → `high` → `max`"
+            ]
+          }
+        },
+        "crossFileDefinition": {
+          "sha256": "39979238cbed315b9f1496af3b14f7b365e2ac579aac4ba52ebee207b3111046",
+          "value": {
+            "path": "specs/a/Shared.spec",
+            "range": {
+              "start": {
+                "line": 17,
+                "character": 4
+              },
+              "end": {
+                "line": 17,
+                "character": 6
+              }
+            }
+          }
+        },
+        "unchangedDocumentDiagnostics": {
+          "sha256": "26d9dc45674ab320bc54fd21e14cafb85b8395d1ef5fa7732101d4c32c693242",
+          "value": [
+            {
+              "code": "REQUIREMENT_COVERAGE_MISSING",
+              "message": "R1 has no coverage row.",
+              "severity": 0,
+              "source": "code-spec",
+              "range": {
+                "start": {
+                  "line": 5,
+                  "character": 0
+                },
+                "end": {
+                  "line": 5,
+                  "character": 24
+                }
+              }
+            }
+          ]
+        },
+        "editToDiagnosticPublication": {
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "value": []
+        }
+      }
+    }
+  ],
+  "paritySummary": {
+    "coldFirstDiagnostics": {
+      "mismatchingPairs": [],
+      "matchingPairs": 20
+    },
+    "warmHover": {
+      "mismatchingPairs": [],
+      "matchingPairs": 20
+    },
+    "crossFileDefinition": {
+      "mismatchingPairs": [],
+      "matchingPairs": 20
+    },
+    "unchangedDocumentDiagnostics": {
+      "mismatchingPairs": [],
+      "matchingPairs": 20
+    },
+    "editToDiagnosticPublication": {
+      "mismatchingPairs": [],
+      "matchingPairs": 20
+    }
+  }
+}
