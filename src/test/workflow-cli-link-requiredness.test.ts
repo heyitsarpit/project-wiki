@@ -92,3 +92,21 @@ test("link JSON help retains its stable application response", async () => {
   assert.equal(result.stderr, "");
   assert.equal(serviceCalled.value, false);
 });
+
+test("unlink JSON help uses unlink-specific usage", async () => {
+  const serviceCalled = { value: false };
+  const result = await invoke(
+    ["unlink", "--help", "--json"],
+    serviceCalled,
+  );
+
+  assert.equal(result.status, 0);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    ok: true,
+    command: "unlink help",
+    usage:
+      "Usage: workflow unlink <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]",
+  });
+  assert.equal(result.stderr, "");
+  assert.equal(serviceCalled.value, false);
+});

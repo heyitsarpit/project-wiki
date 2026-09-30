@@ -1,3 +1,3 @@
 {
-  "args": ["repair", "--help", "--json"]
+  "args": ["format", "--help", "--json"]
 }
