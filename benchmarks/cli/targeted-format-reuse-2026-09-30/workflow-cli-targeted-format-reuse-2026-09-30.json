@@ -1,0 +1,4114 @@
+{
+  "schemaVersion": 1,
+  "status": "completed-with-gate-failures",
+  "metadata": {
+    "startedAtUTC": "2026-09-30T06:16:00.594Z",
+    "startedAtIST": "2026-09-30T11:46:00 IST (+05:30)",
+    "routeId": "repair-format-write-targeted",
+    "targetPath": "specs/BenchSpec000A.spec",
+    "fixture": {
+      "fileCount": 69,
+      "sha256": "35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33"
+    },
+    "measureScriptSha256": "92f6a1cc97f1e1562bdbd9c0f75dff8222231c03250a35c7f5ec49619570823e",
+    "sourceFiles": [
+      "src/workflow-cli/repair-format.ts",
+      "src/test/workflow-repair-format.test.ts"
+    ],
+    "candidateSource": {
+      "files": [
+        {
+          "path": "src/workflow-cli/repair-format.ts",
+          "sizeBytes": 18762,
+          "sha256": "e347f5e846b5b8f73410e21545dbe7e3ce6af32ba1d2100cc8246ccf04ad7430"
+        },
+        {
+          "path": "src/test/workflow-repair-format.test.ts",
+          "sizeBytes": 23564,
+          "sha256": "67b7bc10a6f47aa78ce7ddbbecb4ccf39afd60b691d9d99b418116c20c503c2a"
+        }
+      ],
+      "sha256": "1b5d23f1ead4251f102e43d66803afb27eab1c8aa7cd16fa105dca34340042c6"
+    },
+    "variants": {
+      "baseline": {
+        "commit": "28c6ebe931e8de9af7f4083161183dcee3cb3690",
+        "bundle": {
+          "files": [
+            {
+              "path": "workflow-cli.mjs",
+              "sizeBytes": 586816,
+              "sha256": "9f55948e0636faa2d6b42297a52bbaa2fd77de90f05841acd6928b3c7a5bf268"
+            }
+          ],
+          "sha256": "1d9845fc60585bf5e497473a3fc57d5eb85067d7c564c7c90ce5f9ae456028fc"
+        }
+      },
+      "parent": {
+        "commit": "ce549c925bfa50658d8dea605ec7b77fb8a42922",
+        "bundle": {
+          "files": [
+            {
+              "path": "workflow-cli-Cd5pZZsV.mjs",
+              "sizeBytes": 615663,
+              "sha256": "08e3e62c3f6eb0e12b3fb59cd2c4a1e3ca60d3f62baa24f080c6f4db8726026c"
+            },
+            {
+              "path": "workflow-cli-bootstrap.mjs",
+              "sizeBytes": 3162,
+              "sha256": "b4777e02e73010e780be1ed0c02639b45a81fac65cef13edadb92bf8f63e7a91"
+            }
+          ],
+          "sha256": "1e659bd22dd729d6102bd407d671910a4c2cb5e2823f260e6dcfaf604f88adf6"
+        }
+      },
+      "candidate": {
+        "commit": "ce549c925bfa50658d8dea605ec7b77fb8a42922",
+        "bundle": {
+          "files": [
+            {
+              "path": "workflow-cli-C9rWlCG7.mjs",
+              "sizeBytes": 616013,
+              "sha256": "959f60213e074167838a160224c0c50c87f9c1c3d6f9ad1619662d554e7cd364"
+            },
+            {
+              "path": "workflow-cli-bootstrap.mjs",
+              "sizeBytes": 3162,
+              "sha256": "effb677f64462e7f697e7ae5f6223051a8ad7f229b369837cc5c8fe14ba8fbe6"
+            }
+          ],
+          "sha256": "b0481ef0c5de2fb4698bfd3b99a68ead130c42616a0d56f96e87669190b5f825"
+        }
+      }
+    },
+    "warmupsPerVariant": 1,
+    "measuredOrder": [
+      {
+        "triad": 1,
+        "order": [
+          "baseline",
+          "parent",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 2,
+        "order": [
+          "parent",
+          "candidate",
+          "baseline"
+        ]
+      },
+      {
+        "triad": 3,
+        "order": [
+          "candidate",
+          "baseline",
+          "parent"
+        ]
+      },
+      {
+        "triad": 4,
+        "order": [
+          "baseline",
+          "candidate",
+          "parent"
+        ]
+      },
+      {
+        "triad": 5,
+        "order": [
+          "candidate",
+          "parent",
+          "baseline"
+        ]
+      },
+      {
+        "triad": 6,
+        "order": [
+          "parent",
+          "baseline",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 7,
+        "order": [
+          "baseline",
+          "parent",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 8,
+        "order": [
+          "parent",
+          "candidate",
+          "baseline"
+        ]
+      },
+      {
+        "triad": 9,
+        "order": [
+          "candidate",
+          "baseline",
+          "parent"
+        ]
+      },
+      {
+        "triad": 10,
+        "order": [
+          "baseline",
+          "candidate",
+          "parent"
+        ]
+      },
+      {
+        "triad": 11,
+        "order": [
+          "candidate",
+          "parent",
+          "baseline"
+        ]
+      },
+      {
+        "triad": 12,
+        "order": [
+          "parent",
+          "baseline",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 13,
+        "order": [
+          "baseline",
+          "parent",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 14,
+        "order": [
+          "parent",
+          "candidate",
+          "baseline"
+        ]
+      },
+      {
+        "triad": 15,
+        "order": [
+          "candidate",
+          "baseline",
+          "parent"
+        ]
+      },
+      {
+        "triad": 16,
+        "order": [
+          "baseline",
+          "candidate",
+          "parent"
+        ]
+      },
+      {
+        "triad": 17,
+        "order": [
+          "candidate",
+          "parent",
+          "baseline"
+        ]
+      },
+      {
+        "triad": 18,
+        "order": [
+          "parent",
+          "baseline",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 19,
+        "order": [
+          "baseline",
+          "parent",
+          "candidate"
+        ]
+      },
+      {
+        "triad": 20,
+        "order": [
+          "parent",
+          "candidate",
+          "baseline"
+        ]
+      }
+    ],
+    "baselineLimitP50Ms": 2843.79,
+    "candidateP50LimitMs": 284.379,
+    "parentP95LimitMs": 306.659,
+    "finishedAtUTC": "2026-09-30T06:19:32.964Z",
+    "finishedAtIST": "2026-09-30T11:49:32 IST (+05:30)"
+  },
+  "fixture": {
+    "files": [
+      {
+        "path": ".workflow-benchmark/generated-by.txt",
+        "sizeBytes": 27,
+        "sha256": "2e4d3e2459460894136321def049e1408b9e44e4884aa077840865ba3abda806"
+      },
+      {
+        "path": ".workflow-benchmark/manifest.json",
+        "sizeBytes": 2252,
+        "sha256": "412f534a5414e165d4ca10a3daec75d762412924d631d40317dc2287d8192d8f"
+      },
+      {
+        "path": "spec.index",
+        "sizeBytes": 427,
+        "sha256": "07d7b8e072f8cf337201655fbeb3e126eec10c5e62b8c222506c253ce036d2bf"
+      },
+      {
+        "path": "specs/BenchLegacyRefs.spec",
+        "sizeBytes": 951,
+        "sha256": "93593cf6a5a06ad5dc270a622b3cd397e4c4f282d0b605a9e394bd8232145751"
+      },
+      {
+        "path": "specs/BenchSpec000A.spec",
+        "sizeBytes": 1026,
+        "sha256": "6919191808ff67bab2f90a315a718f32b4bb483d6af298b6fde132edd90e74cd"
+      },
+      {
+        "path": "specs/BenchSpec000B.spec",
+        "sizeBytes": 1026,
+        "sha256": "0a8e5a91596e2822c180b0911728ccb0501f28bdc037ac8b23d522d9ebc0581f"
+      },
+      {
+        "path": "specs/BenchSpec001A.spec",
+        "sizeBytes": 1026,
+        "sha256": "02e62fa2499c931d067bcc5a9acc95b802c9161e4015201d35c9df8d8643aca8"
+      },
+      {
+        "path": "specs/BenchSpec001B.spec",
+        "sizeBytes": 1026,
+        "sha256": "fd29976f9f1ebc8e954532ee0a533f4cf07860d95aefcc16bbd136a8d3a3dbe7"
+      },
+      {
+        "path": "specs/BenchSpec002A.spec",
+        "sizeBytes": 1026,
+        "sha256": "3691aa9f3ef9035a64aedef27810aed020ac6f33efb8d2d17b4b6a2d19638be5"
+      },
+      {
+        "path": "specs/BenchSpec002B.spec",
+        "sizeBytes": 1026,
+        "sha256": "a89e953232d1828b0636643f6dc0cd5aa0d2f658e0a549f33009ae2107197da2"
+      },
+      {
+        "path": "specs/BenchSpec003A.spec",
+        "sizeBytes": 1026,
+        "sha256": "cb15c8ff7fa68125aeab2ea70b78e694680f6d022d6425fba6d84e7869471c3b"
+      },
+      {
+        "path": "specs/BenchSpec003B.spec",
+        "sizeBytes": 1026,
+        "sha256": "b391851023e1fd892ae6d58c43d573b3cd8d6c4b0d33f5df64e95a44d6e5ea8b"
+      },
+      {
+        "path": "specs/BenchSpec004A.spec",
+        "sizeBytes": 1026,
+        "sha256": "8a3a0501cdbfdc14b01c7eb14ba3c1f3e889efd4251b7904b9a0d71af6de9352"
+      },
+      {
+        "path": "specs/BenchSpec004B.spec",
+        "sizeBytes": 1026,
+        "sha256": "23c4cb796b1289441566740db59cc24fb2556e2d9837828931adf2cffe145d04"
+      },
+      {
+        "path": "specs/BenchSpec005A.spec",
+        "sizeBytes": 1026,
+        "sha256": "5128427cec908e549fa8fcade044f6d81136d83b133b4389b42e9069d6a6483f"
+      },
+      {
+        "path": "specs/BenchSpec005B.spec",
+        "sizeBytes": 1026,
+        "sha256": "5bf5f39782eaf6a19869f1c887eab6fc2eb5b585d1a4760174ddfe1fb93bf42f"
+      },
+      {
+        "path": "specs/BenchSpec006A.spec",
+        "sizeBytes": 1026,
+        "sha256": "e7c7769aaa6e3388f153a3830344cea5cff72d15fe75bc035b5f3ca95a8ded67"
+      },
+      {
+        "path": "specs/BenchSpec006B.spec",
+        "sizeBytes": 1026,
+        "sha256": "df3c6e2554943d64d0ae557f95ed76b8ef68b6cf4c8659d9c30700b4e0e0d11f"
+      },
+      {
+        "path": "specs/BenchSpec007A.spec",
+        "sizeBytes": 1026,
+        "sha256": "30d1d74dfb8e55e35619beeb821019cffde5c996db67f46f14088ee95ff25b42"
+      },
+      {
+        "path": "specs/BenchSpec007B.spec",
+        "sizeBytes": 1026,
+        "sha256": "8aa4e5f8eabc6346db97b328b8784cd20efd94d45f002866e96f9df2ab34ba86"
+      },
+      {
+        "path": "workflow/plans/BenchPlan.plan",
+        "sizeBytes": 93445,
+        "sha256": "526b829c1fdc85251c1719010aa0678d2a00833afe349d5f9bc90e22f079ceea"
+      },
+      {
+        "path": "workflow/plans/BenchPlan000.plan",
+        "sizeBytes": 1332,
+        "sha256": "91da3ce604659da0a1cdcf8e9c1856e26bff4a1a8850022e3d5018c6f53f61d0"
+      },
+      {
+        "path": "workflow/plans/BenchPlan001.plan",
+        "sizeBytes": 1332,
+        "sha256": "79f4e2a8dcc8164e6c2f3817a82d7b2732c5cc7a255da8f675250cf2478952b3"
+      },
+      {
+        "path": "workflow/plans/BenchPlan002.plan",
+        "sizeBytes": 1332,
+        "sha256": "94ace002700bbae71324f88f91e0fe2b181f7e31fcc8629f3b63625c4c76e1fb"
+      },
+      {
+        "path": "workflow/plans/BenchPlan003.plan",
+        "sizeBytes": 1332,
+        "sha256": "c8874f522288392d56a214c023ed09d90edc24b981b6537896974c0e0a6e13c5"
+      },
+      {
+        "path": "workflow/plans/BenchPlan004.plan",
+        "sizeBytes": 1332,
+        "sha256": "0a13b7347cf00a0a8717979c78daa73a88b80df6e833eaaeb9eb6bac903da1a1"
+      },
+      {
+        "path": "workflow/plans/BenchPlan005.plan",
+        "sizeBytes": 1332,
+        "sha256": "41080c45bc945d173e2e65027d032d542e77d299e2b2f4a7e4254467dc998ede"
+      },
+      {
+        "path": "workflow/plans/BenchPlan006.plan",
+        "sizeBytes": 1332,
+        "sha256": "e573e482e4f9abb17aee57dad0e0707eb3bf18cd090a708566331b7ca4c57e76"
+      },
+      {
+        "path": "workflow/plans/BenchPlan007.plan",
+        "sizeBytes": 1332,
+        "sha256": "78eef78adbbba6e46eaa1bda70ddaf33d5a90d6f6e2b24b1927b826b1ed4169c"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic000/P1.task",
+        "sizeBytes": 35391,
+        "sha256": "9362e6c5388b31d2006aba39b3e9e273401664c28127d2d1c50c25c132df9c7a"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic000/P2.task",
+        "sizeBytes": 35498,
+        "sha256": "84a190d79326a20f4691835bdd6ca460a7f939fb3a8677689788c738ded5d017"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic000/P3.task",
+        "sizeBytes": 35505,
+        "sha256": "f8ba8f01bf9149f84b663778f5f1412e56b26859cbcf63dbb796f26c6d035bb1"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic000/P4.task",
+        "sizeBytes": 35525,
+        "sha256": "d1c992f80e8091e6897e6cde5ba1b75e4abab198f5ba486a311f1698dae79483"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic000/epic.task",
+        "sizeBytes": 253,
+        "sha256": "c2379afaf47ba30d63a7866dbc60409802eca1111a72272866477801729c4552"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic001/P1.task",
+        "sizeBytes": 35432,
+        "sha256": "16c76138cb17eb5c729d4461190b77e08e8adb58142d6b0e3b842a3968db1600"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic001/P2.task",
+        "sizeBytes": 35537,
+        "sha256": "cd8ea0ac7e8aa336f3ea539f4320df81880e33a4b8a4a1feb71169ec1adf6952"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic001/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "53c1cb9d85cf55c0802cdb2862ab3decd0512accf13f48ba9f0eb201bcb1101d"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic001/P4.task",
+        "sizeBytes": 35528,
+        "sha256": "f00fcb753bdd7e6e54e1c6ec3b4d6dd800eae42c7e6147c840b248568773f58a"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic001/epic.task",
+        "sizeBytes": 253,
+        "sha256": "347c3676cffa9d1751ae2d5f16ddad1386fa4b279c3e0f6ebd1b5dc48ac0676d"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic002/P1.task",
+        "sizeBytes": 35432,
+        "sha256": "308d34f90cfa80ed73c0477e52c20081988c61477e15c143f4495e36ac1a20a2"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic002/P2.task",
+        "sizeBytes": 35537,
+        "sha256": "4e344c8cefe4c7f616cd4eb11ccba71871db91021c0df6b8773153189b4162b7"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic002/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "3348ca00318147573ae19b3d07f29edd99a39d54b0e80bcaadeb95a3cb507a7b"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic002/P4.task",
+        "sizeBytes": 35535,
+        "sha256": "7e67f3154e9f8c2c69157d18f15607cb92f74d3f1361f295aff1c78774da2c81"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic002/epic.task",
+        "sizeBytes": 253,
+        "sha256": "87abfe49434f1856b4098dadc404dbcbbf14ecf918bf402c0b9b8c0fcfe8f0f7"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic003/P1.task",
+        "sizeBytes": 35432,
+        "sha256": "cf05c37b5082488d6b75ee925d00fc90ab60d56834ec6d31b5ad7a3b7e1cc34c"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic003/P2.task",
+        "sizeBytes": 35537,
+        "sha256": "b62cdb2329e2feb238573079507688c5ba30a970afb62d5cd613955e7849a1f8"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic003/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "f24f62cde435f737a7f251e14ec70e2989ce193f0faf9bccbb504f5a40e9cfe4"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic003/P4.task",
+        "sizeBytes": 35535,
+        "sha256": "1bf5afb14968c8aaeefa6d9cbb69f2d60fc4286800501d24e18717a28592d34d"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic003/epic.task",
+        "sizeBytes": 253,
+        "sha256": "03add56e595e4bc559661f1508c4ba8719cfa430c7dd0284d5ad1b899862223a"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic004/P1.task",
+        "sizeBytes": 35432,
+        "sha256": "8b4a90fb4788ba6c9a5437236d3c95fc09076efd759d7bbd8dcca0942782409b"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic004/P2.task",
+        "sizeBytes": 35537,
+        "sha256": "01bceab8cc63ebd15d715dd2989f8253b07162560ee0b096b5ecd464f64b5545"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic004/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "5ad3b36af800ca91116b2f750554a9cde3d073bdd1d937ce8929b1fa6a6f89bd"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic004/P4.task",
+        "sizeBytes": 35535,
+        "sha256": "1e83b9739087e3d201a8f7a1bd131bee36d17b7c9e72ddc4c45bd047f1fab18c"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic004/epic.task",
+        "sizeBytes": 253,
+        "sha256": "e4c7a533dab2353885a2651e91f93e5ae0b6db83e81b1e991e28470afaa18c66"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic005/P1.task",
+        "sizeBytes": 35432,
+        "sha256": "a57339e22f8d6a1eedf4bffeed0e7331994bc3acc8364fe17765c542652a4e2e"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic005/P2.task",
+        "sizeBytes": 35537,
+        "sha256": "92e279f396b294f2f5b636aedc3c6f5a633da4f800d1b2da62cc12c7c74c3a64"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic005/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "f6bd097b42ae38cfafe4505c15369fbe4425ac5b89c4f6f54187033883c5b8de"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic005/P4.task",
+        "sizeBytes": 35537,
+        "sha256": "c1132eeb658fe1ed8dd1aeb1a060a557ec3d89e2c5e3b7ace8733e07cca124a2"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic005/epic.task",
+        "sizeBytes": 253,
+        "sha256": "a8c6051d910a7b372136230f934f1be06170d74ed8a8945334128bc1ef46c107"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic006/P1.task",
+        "sizeBytes": 35434,
+        "sha256": "0ded9a0bfb59b817602e1085dd07d880bb6645e1f838621bfa12e016a115307f"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic006/P2.task",
+        "sizeBytes": 35535,
+        "sha256": "6db443ad0e4ca4f6e13e84902a3a992d3e2516e32aa5fe37f3113642017606eb"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic006/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "57f061fe51c3a34bcecb178aa2c15d6924fd1e9e91d95f2304324439a5d26181"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic006/P4.task",
+        "sizeBytes": 35537,
+        "sha256": "92f4d1f02d4f86031ddbb09821b6494221aedce1570e164a2dcdf9b6ac905889"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic006/epic.task",
+        "sizeBytes": 253,
+        "sha256": "ecabd0e2afa034b79bab30d1726c149e25d3cfc7c095158d474dabd5ae699e29"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic007/P1.task",
+        "sizeBytes": 35441,
+        "sha256": "f57ee59443b25cbb0d87fa056c612eac97bc5fc96dd8ab144f930644dcfddf75"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic007/P2.task",
+        "sizeBytes": 35528,
+        "sha256": "74a6f7a168310f0ead7814a197f26e8b0732531aa9830e9dcf6d4816b3a43f41"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic007/P3.task",
+        "sizeBytes": 35530,
+        "sha256": "3661126836c0ce07de536fdd3821b9ab1f1e507dc0849055ff5ff64bbfc67cb7"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic007/P4.task",
+        "sizeBytes": 35922,
+        "sha256": "b17909888bf787239923f798a777d01b13bec16d94354da532cc75b3449bc8f4"
+      },
+      {
+        "path": "workflow/tasks/BenchEpic007/epic.task",
+        "sizeBytes": 253,
+        "sha256": "35b8e68ff2fc3d96c6fa2e23cd2d1f8b0291db3bd71392f1fb667a07d02f5ade"
+      }
+    ],
+    "fileCount": 69,
+    "sha256": "35cb4811bd108c645a3842884f6dddfa9ae6f5ccdb031056f6f3c7f483d0be33"
+  },
+  "runs": [
+    {
+      "type": "warmup",
+      "triad": null,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:00.628Z",
+      "startedAtIST": "2026-09-30T11:46:00 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:07.580Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-warmup-01-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-warmup-01-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-warmup-01-baseline.csv",
+        "sample": {
+          "elapsedMs": 2694.861,
+          "setupMs": 17.523,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-sf1GE2/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "warmup",
+      "triad": null,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:07.580Z",
+      "startedAtIST": "2026-09-30T11:46:07 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:08.991Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-warmup-01-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-warmup-01-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-warmup-01-parent.csv",
+        "sample": {
+          "elapsedMs": 295.485,
+          "setupMs": 17.529,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-qHFnJo/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "warmup",
+      "triad": null,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:08.991Z",
+      "startedAtIST": "2026-09-30T11:46:08 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:10.398Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-warmup-01-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-warmup-01-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-warmup-01-candidate.csv",
+        "sample": {
+          "elapsedMs": 289.812,
+          "setupMs": 17.917,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-LNrlH8/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 1,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:10.399Z",
+      "startedAtIST": "2026-09-30T11:46:10 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:17.392Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-01-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-01-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-01-baseline.csv",
+        "sample": {
+          "elapsedMs": 2704.715,
+          "setupMs": 17.552,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-aJjayk/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 1,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:17.393Z",
+      "startedAtIST": "2026-09-30T11:46:17 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:18.816Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-01-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-01-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-01-parent.csv",
+        "sample": {
+          "elapsedMs": 297.354,
+          "setupMs": 17.467,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-3YJunG/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 1,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:18.816Z",
+      "startedAtIST": "2026-09-30T11:46:18 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:20.227Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-01-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-01-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-01-candidate.csv",
+        "sample": {
+          "elapsedMs": 289.663,
+          "setupMs": 17.637,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-oOyzYa/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 2,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:20.228Z",
+      "startedAtIST": "2026-09-30T11:46:20 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:21.646Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-02-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-02-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-02-parent.csv",
+        "sample": {
+          "elapsedMs": 296.2,
+          "setupMs": 17.575,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-RLPOQu/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 2,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:21.647Z",
+      "startedAtIST": "2026-09-30T11:46:21 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:23.070Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-02-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-02-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-02-candidate.csv",
+        "sample": {
+          "elapsedMs": 294.055,
+          "setupMs": 17.483,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-8wML2C/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 2,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:23.070Z",
+      "startedAtIST": "2026-09-30T11:46:23 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:30.057Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-02-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-02-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-02-baseline.csv",
+        "sample": {
+          "elapsedMs": 2699.722,
+          "setupMs": 17.838,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-Qt7poH/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 3,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:30.057Z",
+      "startedAtIST": "2026-09-30T11:46:30 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:31.474Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-03-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-03-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-03-candidate.csv",
+        "sample": {
+          "elapsedMs": 294.414,
+          "setupMs": 17.611,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-T4VqhF/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 3,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:31.474Z",
+      "startedAtIST": "2026-09-30T11:46:31 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:38.591Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-03-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-03-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-03-baseline.csv",
+        "sample": {
+          "elapsedMs": 2766.481,
+          "setupMs": 19.071,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-W8a0cD/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 3,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:38.592Z",
+      "startedAtIST": "2026-09-30T11:46:38 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:40.024Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-03-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-03-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-03-parent.csv",
+        "sample": {
+          "elapsedMs": 297.327,
+          "setupMs": 17.73,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-kqAxFW/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 4,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:40.024Z",
+      "startedAtIST": "2026-09-30T11:46:40 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:47.744Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-04-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-04-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-04-baseline.csv",
+        "sample": {
+          "elapsedMs": 3431.559,
+          "setupMs": 17.712,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-EEznAD/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 4,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:47.744Z",
+      "startedAtIST": "2026-09-30T11:46:47 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:49.165Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-04-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-04-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-04-candidate.csv",
+        "sample": {
+          "elapsedMs": 292.443,
+          "setupMs": 17.71,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-55DER0/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 4,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:49.166Z",
+      "startedAtIST": "2026-09-30T11:46:49 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:50.594Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-04-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-04-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-04-parent.csv",
+        "sample": {
+          "elapsedMs": 299.303,
+          "setupMs": 17.675,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-MB58H2/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 5,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:50.594Z",
+      "startedAtIST": "2026-09-30T11:46:50 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:52.011Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-05-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-05-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-05-candidate.csv",
+        "sample": {
+          "elapsedMs": 292.942,
+          "setupMs": 17.462,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-WzHrMn/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 5,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:52.011Z",
+      "startedAtIST": "2026-09-30T11:46:52 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:16:53.442Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-05-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-05-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-05-parent.csv",
+        "sample": {
+          "elapsedMs": 298.593,
+          "setupMs": 17.72,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-fiFFvj/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 5,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:16:53.443Z",
+      "startedAtIST": "2026-09-30T11:46:53 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:00.529Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-05-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-05-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-05-baseline.csv",
+        "sample": {
+          "elapsedMs": 2764.911,
+          "setupMs": 17.856,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-UqHU7v/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 6,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:00.530Z",
+      "startedAtIST": "2026-09-30T11:47:00 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:01.967Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-06-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-06-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-06-parent.csv",
+        "sample": {
+          "elapsedMs": 299.358,
+          "setupMs": 18.249,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-LBeycs/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 6,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:01.967Z",
+      "startedAtIST": "2026-09-30T11:47:01 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:09.063Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-06-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-06-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-06-baseline.csv",
+        "sample": {
+          "elapsedMs": 2773.73,
+          "setupMs": 17.865,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-eLER26/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 6,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:09.063Z",
+      "startedAtIST": "2026-09-30T11:47:09 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:10.491Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-06-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-06-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-06-candidate.csv",
+        "sample": {
+          "elapsedMs": 293.681,
+          "setupMs": 17.6,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-25CpoZ/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 7,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:10.491Z",
+      "startedAtIST": "2026-09-30T11:47:10 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:17.569Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-07-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-07-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-07-baseline.csv",
+        "sample": {
+          "elapsedMs": 2740.153,
+          "setupMs": 18.173,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-k97OAT/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 7,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:17.569Z",
+      "startedAtIST": "2026-09-30T11:47:17 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:18.997Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-07-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-07-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-07-parent.csv",
+        "sample": {
+          "elapsedMs": 298.155,
+          "setupMs": 17.657,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-8MjROd/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 7,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:18.997Z",
+      "startedAtIST": "2026-09-30T11:47:18 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:20.435Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-07-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-07-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-07-candidate.csv",
+        "sample": {
+          "elapsedMs": 297.051,
+          "setupMs": 18.054,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-FGal0E/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 8,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:20.435Z",
+      "startedAtIST": "2026-09-30T11:47:20 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:21.881Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-08-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-08-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-08-parent.csv",
+        "sample": {
+          "elapsedMs": 302.151,
+          "setupMs": 17.791,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-kVmUUY/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 8,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:21.881Z",
+      "startedAtIST": "2026-09-30T11:47:21 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:23.329Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-08-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-08-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-08-candidate.csv",
+        "sample": {
+          "elapsedMs": 298.829,
+          "setupMs": 17.461,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-0XqLX8/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 8,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:23.329Z",
+      "startedAtIST": "2026-09-30T11:47:23 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:30.510Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-08-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-08-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-08-baseline.csv",
+        "sample": {
+          "elapsedMs": 2778.294,
+          "setupMs": 17.774,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-bLNAw7/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 9,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:30.511Z",
+      "startedAtIST": "2026-09-30T11:47:30 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:31.948Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-09-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-09-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-09-candidate.csv",
+        "sample": {
+          "elapsedMs": 298.474,
+          "setupMs": 17.349,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-D16Uot/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 9,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:31.948Z",
+      "startedAtIST": "2026-09-30T11:47:31 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:39.031Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-09-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-09-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-09-baseline.csv",
+        "sample": {
+          "elapsedMs": 2737.59,
+          "setupMs": 17.805,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-6QxVeB/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 9,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:39.032Z",
+      "startedAtIST": "2026-09-30T11:47:39 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:40.474Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-09-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-09-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-09-parent.csv",
+        "sample": {
+          "elapsedMs": 298.928,
+          "setupMs": 17.666,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-lclfBR/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 10,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:40.475Z",
+      "startedAtIST": "2026-09-30T11:47:40 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:47.624Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-10-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-10-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-10-baseline.csv",
+        "sample": {
+          "elapsedMs": 2773.322,
+          "setupMs": 17.29,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-M9LSzX/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 10,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:47.625Z",
+      "startedAtIST": "2026-09-30T11:47:47 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:49.070Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-10-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-10-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-10-candidate.csv",
+        "sample": {
+          "elapsedMs": 296.696,
+          "setupMs": 17.841,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-md6JmU/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 10,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:49.071Z",
+      "startedAtIST": "2026-09-30T11:47:49 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:50.517Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-10-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-10-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-10-parent.csv",
+        "sample": {
+          "elapsedMs": 306.621,
+          "setupMs": 17.338,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-qdFMDL/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 11,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:50.518Z",
+      "startedAtIST": "2026-09-30T11:47:50 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:51.959Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-11-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-11-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-11-candidate.csv",
+        "sample": {
+          "elapsedMs": 299.98,
+          "setupMs": 17.925,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-e1WURz/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 11,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:51.959Z",
+      "startedAtIST": "2026-09-30T11:47:51 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:17:53.400Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-11-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-11-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-11-parent.csv",
+        "sample": {
+          "elapsedMs": 301.147,
+          "setupMs": 17.104,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-ZmWvfX/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 11,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:17:53.400Z",
+      "startedAtIST": "2026-09-30T11:47:53 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:00.550Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-11-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-11-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-11-baseline.csv",
+        "sample": {
+          "elapsedMs": 2763.375,
+          "setupMs": 17.67,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-dBU3fy/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 12,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:00.551Z",
+      "startedAtIST": "2026-09-30T11:48:00 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:02.000Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-12-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-12-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-12-parent.csv",
+        "sample": {
+          "elapsedMs": 308.372,
+          "setupMs": 17.554,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-o3RRtb/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 12,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:02.000Z",
+      "startedAtIST": "2026-09-30T11:48:02 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:09.237Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-12-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-12-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-12-baseline.csv",
+        "sample": {
+          "elapsedMs": 2816.056,
+          "setupMs": 21.173,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-aONwZL/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 12,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:09.237Z",
+      "startedAtIST": "2026-09-30T11:48:09 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:10.687Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-12-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-12-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-12-candidate.csv",
+        "sample": {
+          "elapsedMs": 301.321,
+          "setupMs": 18.873,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-h0foQh/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 13,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:10.688Z",
+      "startedAtIST": "2026-09-30T11:48:10 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:18.626Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-13-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-13-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-13-baseline.csv",
+        "sample": {
+          "elapsedMs": 3487.858,
+          "setupMs": 17.705,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-NoCDO1/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 13,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:18.626Z",
+      "startedAtIST": "2026-09-30T11:48:18 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:20.081Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-13-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-13-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-13-parent.csv",
+        "sample": {
+          "elapsedMs": 308.733,
+          "setupMs": 17.429,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-FPlKQm/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 13,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:20.081Z",
+      "startedAtIST": "2026-09-30T11:48:20 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:21.528Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-13-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-13-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-13-candidate.csv",
+        "sample": {
+          "elapsedMs": 297.197,
+          "setupMs": 20.378,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-kKvbiR/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 14,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:21.529Z",
+      "startedAtIST": "2026-09-30T11:48:21 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:22.985Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-14-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-14-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-14-parent.csv",
+        "sample": {
+          "elapsedMs": 303.866,
+          "setupMs": 20.792,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-VAWilI/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 14,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:22.986Z",
+      "startedAtIST": "2026-09-30T11:48:22 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:24.434Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-14-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-14-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-14-candidate.csv",
+        "sample": {
+          "elapsedMs": 299.035,
+          "setupMs": 19.306,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-lt7g5z/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 14,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:24.434Z",
+      "startedAtIST": "2026-09-30T11:48:24 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:31.634Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-14-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-14-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-14-baseline.csv",
+        "sample": {
+          "elapsedMs": 2772.405,
+          "setupMs": 18.883,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-VD95C1/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 15,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:31.635Z",
+      "startedAtIST": "2026-09-30T11:48:31 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:33.078Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-15-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-15-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-15-candidate.csv",
+        "sample": {
+          "elapsedMs": 299.782,
+          "setupMs": 20.743,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-iv9Kiz/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 15,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:33.079Z",
+      "startedAtIST": "2026-09-30T11:48:33 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:40.269Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-15-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-15-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-15-baseline.csv",
+        "sample": {
+          "elapsedMs": 2773.023,
+          "setupMs": 18.161,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-zBUbiv/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 15,
+      "order": [
+        "candidate",
+        "baseline",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:40.269Z",
+      "startedAtIST": "2026-09-30T11:48:40 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:41.714Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-15-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-15-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-15-parent.csv",
+        "sample": {
+          "elapsedMs": 305.67,
+          "setupMs": 18.962,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-OzKbd9/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 16,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:41.715Z",
+      "startedAtIST": "2026-09-30T11:48:41 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:48.934Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-16-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-16-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-16-baseline.csv",
+        "sample": {
+          "elapsedMs": 2800.361,
+          "setupMs": 17.841,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-IaRUg4/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 16,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:48.934Z",
+      "startedAtIST": "2026-09-30T11:48:48 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:50.408Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-16-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-16-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-16-candidate.csv",
+        "sample": {
+          "elapsedMs": 298.082,
+          "setupMs": 18.826,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-dD4tuJ/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 16,
+      "order": [
+        "baseline",
+        "candidate",
+        "parent"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:50.409Z",
+      "startedAtIST": "2026-09-30T11:48:50 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:51.869Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-16-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-16-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-16-parent.csv",
+        "sample": {
+          "elapsedMs": 303.917,
+          "setupMs": 19.53,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-h3lp0c/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 17,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:51.870Z",
+      "startedAtIST": "2026-09-30T11:48:51 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:53.339Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-17-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-17-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-17-candidate.csv",
+        "sample": {
+          "elapsedMs": 302.458,
+          "setupMs": 19.51,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-9wC9iO/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 17,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:53.340Z",
+      "startedAtIST": "2026-09-30T11:48:53 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:18:54.897Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-17-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-17-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-17-parent.csv",
+        "sample": {
+          "elapsedMs": 309.189,
+          "setupMs": 17.579,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-C3P5Ny/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 17,
+      "order": [
+        "candidate",
+        "parent",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:18:54.898Z",
+      "startedAtIST": "2026-09-30T11:48:54 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:02.228Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-17-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-17-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-17-baseline.csv",
+        "sample": {
+          "elapsedMs": 2823.229,
+          "setupMs": 18.005,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-QguGSV/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 18,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:02.229Z",
+      "startedAtIST": "2026-09-30T11:49:02 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:03.703Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-18-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-18-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-18-parent.csv",
+        "sample": {
+          "elapsedMs": 306.71,
+          "setupMs": 17.766,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-m6TkjX/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 18,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:03.704Z",
+      "startedAtIST": "2026-09-30T11:49:03 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:10.955Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-18-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-18-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-18-baseline.csv",
+        "sample": {
+          "elapsedMs": 2811.264,
+          "setupMs": 19.402,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-Hi7iMs/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 18,
+      "order": [
+        "parent",
+        "baseline",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:10.956Z",
+      "startedAtIST": "2026-09-30T11:49:10 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:12.425Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-18-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-18-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-18-candidate.csv",
+        "sample": {
+          "elapsedMs": 303.773,
+          "setupMs": 17.752,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-2cZ0LQ/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 19,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:12.425Z",
+      "startedAtIST": "2026-09-30T11:49:12 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:19.697Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-19-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-19-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-19-baseline.csv",
+        "sample": {
+          "elapsedMs": 2826.907,
+          "setupMs": 17.814,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-31MpIe/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 19,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:19.698Z",
+      "startedAtIST": "2026-09-30T11:49:19 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:21.173Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-19-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-19-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-19-parent.csv",
+        "sample": {
+          "elapsedMs": 309.623,
+          "setupMs": 17.998,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-Elf7hf/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 19,
+      "order": [
+        "baseline",
+        "parent",
+        "candidate"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:21.174Z",
+      "startedAtIST": "2026-09-30T11:49:21 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:22.653Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-19-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-19-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-19-candidate.csv",
+        "sample": {
+          "elapsedMs": 302.672,
+          "setupMs": 18.028,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-OpVFgh/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 20,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:22.654Z",
+      "startedAtIST": "2026-09-30T11:49:22 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:24.135Z",
+      "sample": {
+        "variant": "parent",
+        "label": "triad-20-parent",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-20-parent.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-20-parent.csv",
+        "sample": {
+          "elapsedMs": 308.07,
+          "setupMs": 18.079,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-4qC5Gx/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 20,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:24.136Z",
+      "startedAtIST": "2026-09-30T11:49:24 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:25.633Z",
+      "sample": {
+        "variant": "candidate",
+        "label": "triad-20-candidate",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-20-candidate.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-20-candidate.csv",
+        "sample": {
+          "elapsedMs": 307.921,
+          "setupMs": 18.514,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-Ct1Q6y/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    },
+    {
+      "type": "measured",
+      "triad": 20,
+      "order": [
+        "parent",
+        "candidate",
+        "baseline"
+      ],
+      "startedAtUTC": "2026-09-30T06:19:25.633Z",
+      "startedAtIST": "2026-09-30T11:49:25 IST (+05:30)",
+      "finishedAtUTC": "2026-09-30T06:19:32.963Z",
+      "sample": {
+        "variant": "baseline",
+        "label": "triad-20-baseline",
+        "rawJson": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-20-baseline.json",
+        "rawCsv": "benchmarks/cli/targeted-format-reuse-2026-09-30/raw-runs/workflow-cli-triad-20-baseline.csv",
+        "sample": {
+          "elapsedMs": 2825.142,
+          "setupMs": 17.736,
+          "exitCode": 0,
+          "signal": null,
+          "stdoutBytes": 90,
+          "stderrBytes": 0,
+          "stdoutSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "stdoutNormalizedSha256": "2f314bdce6101d3708a45affc83ec910c6f61171fd64b89faea8b84c8ea7b1c1",
+          "stderrNormalizedSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "args": [
+            "repair",
+            "format",
+            "specs/BenchSpec000A.spec",
+            "--write",
+            "--json",
+            "--root",
+            "/var/folders/wk/8mfcwq6565j1ldx8ghpclqrh0000gn/T/workflow-cli-bench-samples-dIuudc/repair-format-write-targeted-measured-1/repo"
+          ]
+        },
+        "postRunFixture": {
+          "sha256": "e41526255c881b216c46da3337ea79ef09a91ba164177b0f82c2f4edf4cc87c8",
+          "fileCount": 69,
+          "changedPaths": [
+            "specs/BenchSpec000A.spec"
+          ],
+          "selectedPathSha256": "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9",
+          "inventoryUnchanged": true,
+          "untouchedFilesUnchanged": true,
+          "expectedChangedPaths": true
+        }
+      }
+    }
+  ],
+  "summary": {
+    "byVariant": {
+      "baseline": {
+        "count": 20,
+        "p50Ms": 2773.526,
+        "p95Ms": 3431.559,
+        "elapsedMs": [
+          2704.715,
+          2699.722,
+          2766.481,
+          3431.559,
+          2764.911,
+          2773.73,
+          2740.153,
+          2778.294,
+          2737.59,
+          2773.322,
+          2763.375,
+          2816.056,
+          3487.858,
+          2772.405,
+          2773.023,
+          2800.361,
+          2823.229,
+          2811.264,
+          2826.907,
+          2825.142
+        ]
+      },
+      "parent": {
+        "count": 20,
+        "p50Ms": 303.0085,
+        "p95Ms": 309.189,
+        "elapsedMs": [
+          297.354,
+          296.2,
+          297.327,
+          299.303,
+          298.593,
+          299.358,
+          298.155,
+          302.151,
+          298.928,
+          306.621,
+          301.147,
+          308.372,
+          308.733,
+          303.866,
+          305.67,
+          303.917,
+          309.189,
+          306.71,
+          309.623,
+          308.07
+        ]
+      },
+      "candidate": {
+        "count": 20,
+        "p50Ms": 298.278,
+        "p95Ms": 303.773,
+        "elapsedMs": [
+          289.663,
+          294.055,
+          294.414,
+          292.443,
+          292.942,
+          293.681,
+          297.051,
+          298.829,
+          298.474,
+          296.696,
+          299.98,
+          301.321,
+          297.197,
+          299.035,
+          299.782,
+          298.082,
+          302.458,
+          303.773,
+          302.672,
+          307.921
+        ]
+      }
+    },
+    "candidateVsBaseline": {
+      "pairedMedianSpeedup": 9.33586932180431,
+      "perTriad": [
+        {
+          "triad": 1,
+          "speedup": 9.337454214034931
+        },
+        {
+          "triad": 2,
+          "speedup": 9.18101035520566
+        },
+        {
+          "triad": 3,
+          "speedup": 9.396567418668951
+        },
+        {
+          "triad": 4,
+          "speedup": 11.73411228854854
+        },
+        {
+          "triad": 5,
+          "speedup": 9.438424671095301
+        },
+        {
+          "triad": 6,
+          "speedup": 9.444703606974915
+        },
+        {
+          "triad": 7,
+          "speedup": 9.224520368556242
+        },
+        {
+          "triad": 8,
+          "speedup": 9.297270345247616
+        },
+        {
+          "triad": 9,
+          "speedup": 9.171954676119194
+        },
+        {
+          "triad": 10,
+          "speedup": 9.347352171920079
+        },
+        {
+          "triad": 11,
+          "speedup": 9.211864124274951
+        },
+        {
+          "triad": 12,
+          "speedup": 9.345701096173183
+        },
+        {
+          "triad": 13,
+          "speedup": 11.735845247428474
+        },
+        {
+          "triad": 14,
+          "speedup": 9.27117227080442
+        },
+        {
+          "triad": 15,
+          "speedup": 9.250131762414021
+        },
+        {
+          "triad": 16,
+          "speedup": 9.394599472628338
+        },
+        {
+          "triad": 17,
+          "speedup": 9.33428442957369
+        },
+        {
+          "triad": 18,
+          "speedup": 9.254489371998169
+        },
+        {
+          "triad": 19,
+          "speedup": 9.339836522704445
+        },
+        {
+          "triad": 20,
+          "speedup": 9.174892261326768
+        }
+      ]
+    },
+    "candidateVsParent": {
+      "pairedMedianSpeedup": 1.0193105030380343,
+      "perTriad": [
+        {
+          "triad": 1,
+          "speedup": 1.026551544380884
+        },
+        {
+          "triad": 2,
+          "speedup": 1.0072945537399465
+        },
+        {
+          "triad": 3,
+          "speedup": 1.0098942305732743
+        },
+        {
+          "triad": 4,
+          "speedup": 1.0234575626703324
+        },
+        {
+          "triad": 5,
+          "speedup": 1.0192905080186523
+        },
+        {
+          "triad": 6,
+          "speedup": 1.019330498057416
+        },
+        {
+          "triad": 7,
+          "speedup": 1.0037165335245462
+        },
+        {
+          "triad": 8,
+          "speedup": 1.0111167256189995
+        },
+        {
+          "triad": 9,
+          "speedup": 1.0015210705120043
+        },
+        {
+          "triad": 10,
+          "speedup": 1.0334517485911503
+        },
+        {
+          "triad": 11,
+          "speedup": 1.0038902593506234
+        },
+        {
+          "triad": 12,
+          "speedup": 1.0234002940385833
+        },
+        {
+          "triad": 13,
+          "speedup": 1.038816004199235
+        },
+        {
+          "triad": 14,
+          "speedup": 1.0161552995468757
+        },
+        {
+          "triad": 15,
+          "speedup": 1.0196409390824
+        },
+        {
+          "triad": 16,
+          "speedup": 1.0195751504619535
+        },
+        {
+          "triad": 17,
+          "speedup": 1.022254329526744
+        },
+        {
+          "triad": 18,
+          "speedup": 1.0096684037093486
+        },
+        {
+          "triad": 19,
+          "speedup": 1.0229654543532272
+        },
+        {
+          "triad": 20,
+          "speedup": 1.0004838903484985
+        }
+      ]
+    },
+    "outputParity": [
+      {
+        "triad": 1,
+        "matched": true
+      },
+      {
+        "triad": 2,
+        "matched": true
+      },
+      {
+        "triad": 3,
+        "matched": true
+      },
+      {
+        "triad": 4,
+        "matched": true
+      },
+      {
+        "triad": 5,
+        "matched": true
+      },
+      {
+        "triad": 6,
+        "matched": true
+      },
+      {
+        "triad": 7,
+        "matched": true
+      },
+      {
+        "triad": 8,
+        "matched": true
+      },
+      {
+        "triad": 9,
+        "matched": true
+      },
+      {
+        "triad": 10,
+        "matched": true
+      },
+      {
+        "triad": 11,
+        "matched": true
+      },
+      {
+        "triad": 12,
+        "matched": true
+      },
+      {
+        "triad": 13,
+        "matched": true
+      },
+      {
+        "triad": 14,
+        "matched": true
+      },
+      {
+        "triad": 15,
+        "matched": true
+      },
+      {
+        "triad": 16,
+        "matched": true
+      },
+      {
+        "triad": 17,
+        "matched": true
+      },
+      {
+        "triad": 18,
+        "matched": true
+      },
+      {
+        "triad": 19,
+        "matched": true
+      },
+      {
+        "triad": 20,
+        "matched": true
+      }
+    ],
+    "selectedOutputHashes": {
+      "baseline": [
+        "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9"
+      ],
+      "parent": [
+        "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9"
+      ],
+      "candidate": [
+        "f27a9fb5ebc9b939e044559de6ffa7cb9350e8e4421a014556894da90cb745b9"
+      ]
+    },
+    "gates": {
+      "twentyTriads": true,
+      "exactExitParity": true,
+      "exactOutputParity": true,
+      "selectedOutputParity": true,
+      "untouchedFileParity": true,
+      "candidateP50AtMost10xTarget": false,
+      "candidateP95AtMostParentLimit": true,
+      "rawPairedMedianSpeedupAtLeast10x": false
+    }
+  }
+}
