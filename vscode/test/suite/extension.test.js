@@ -27,6 +27,7 @@ const { parseRawGrammar, Registry } = createRequire(import.meta.url)(
   "vscode-textmate",
 );
 const oniguruma = createRequire(import.meta.url)("vscode-oniguruma");
+let transferredRecoveryPidForTeardown;
 
 function grammarPathForScope(extension, scopeName) {
   const grammar = extension.packageJSON.contributes.grammars.find(
@@ -1913,6 +1914,128 @@ suite("Workflow language support", () => {
     );
   });
 
+  test("eagerly restarts once when an owned child exits after same-PID recovery", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    const testApi = await extension.activate();
+    assert.ok(testApi?.enableSpecdLifecycleTraceForTesting);
+    const repositoryRoot = path.resolve(extension.extensionPath, "..");
+    const scratchRoot = await mkdtemp(
+      path.join(repositoryRoot, "test/fixtures/scratch-owned-exit-"),
+    );
+    const sourcePath = path.join(scratchRoot, "specs/z/Shared.spec");
+    const isAlive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch (error) {
+        return error?.code === "EPERM";
+      }
+    };
+    const waitForExit = async (pid) => {
+      const deadline = Date.now() + 3_000;
+      while (Date.now() < deadline && isAlive(pid))
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      return !isAlive(pid);
+    };
+    const childPids = new Set();
+    let replacementRetained = false;
+
+    await mkdir(path.dirname(sourcePath), { recursive: true });
+    await cp(
+      path.join(
+        repositoryRoot,
+        "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+      ),
+      sourcePath,
+    );
+    await writeFile(
+      path.join(scratchRoot, "spec.index"),
+      "specs/z/Shared.spec\n",
+    );
+
+    try {
+      const source = await vscode.workspace.openTextDocument(
+        vscode.Uri.file(sourcePath),
+      );
+      testApi.enableSpecdLifecycleTraceForTesting();
+      const { initialPid, recoveredPid } =
+        await testApi.recoverAfterRequestFailureForTesting(source);
+      childPids.add(initialPid);
+      assert.equal(recoveredPid, initialPid);
+      testApi.resetSpecdLifecycleTraceForTesting();
+
+      process.kill(initialPid, "SIGKILL");
+      const deadline = Date.now() + 10_000;
+      let trace = [];
+      let readyEvent;
+      while (Date.now() < deadline) {
+        trace = testApi.readSpecdLifecycleTraceForTesting();
+        readyEvent = trace.find(
+          (entry) =>
+            entry.type === "owned-child-ready" && entry.pid !== initialPid,
+        );
+        if (readyEvent) break;
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+
+      assert.ok(
+        readyEvent,
+        `the adapter eagerly starts a replacement without another provider request; trace: ${JSON.stringify(trace)}`,
+      );
+      childPids.add(readyEvent.pid);
+      transferredRecoveryPidForTeardown = readyEvent.pid;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      trace = testApi.readSpecdLifecycleTraceForTesting();
+      assert.equal(
+        trace.filter(
+          (entry) =>
+            entry.type === "owned-child-exit" && entry.pid === initialPid,
+        ).length,
+        1,
+      );
+      assert.equal(
+        trace.filter(
+          (entry) =>
+            entry.type === "recovery-start" && entry.pid === initialPid,
+        ).length,
+        1,
+      );
+      assert.equal(
+        trace.filter((entry) => entry.type === "owned-child-spawn").length,
+        1,
+      );
+      assert.equal(
+        trace.filter((entry) => entry.type === "owned-child-ready").length,
+        1,
+      );
+      assert.equal(isAlive(readyEvent.pid), true);
+      replacementRetained = true;
+    } finally {
+      if (!replacementRetained) {
+        await testApi.stopSpecdForTesting();
+        for (const pid of childPids) {
+          if (!isAlive(pid)) continue;
+          process.kill(pid, "SIGTERM");
+          await waitForExit(pid);
+        }
+        for (const event of testApi.readSpecdLifecycleTraceForTesting()) {
+          if (
+            event.type !== "owned-child-spawn" ||
+            event.pid === undefined ||
+            childPids.has(event.pid) ||
+            !isAlive(event.pid)
+          )
+            continue;
+          process.kill(event.pid, "SIGTERM");
+          await waitForExit(event.pid);
+        }
+      }
+      await rm(scratchRoot, { recursive: true, force: true });
+    }
+  });
   test("keeps ownership across a request failure and stops that child on deactivation", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
@@ -1926,7 +2049,10 @@ suite("Workflow language support", () => {
     );
     const sourcePath = path.join(scratchRoot, "specs/z/Shared.spec");
     let daemonPid;
-    let stopped = false;
+    let recoveryPromise;
+    let stopPromise;
+    let releaseRecoveryGap;
+    let stopResolved = false;
     const isAlive = (pid) => {
       try {
         process.kill(pid, 0);
@@ -1973,15 +2099,83 @@ suite("Workflow language support", () => {
         "the daemon remains alive after recovery",
       );
 
-      await testApi.stopSpecdForTesting();
-      stopped = true;
+      daemonPid = initialPid;
+      testApi.enableSpecdLifecycleTraceForTesting();
+      testApi.resetSpecdLifecycleTraceForTesting();
+      let recoveryGapReached;
+      const recoveryGap = new Promise((resolve) => {
+        recoveryGapReached = resolve;
+      });
+      const recoveryGapRelease = new Promise((resolve) => {
+        releaseRecoveryGap = resolve;
+      });
+      testApi.pauseAfterRecoveryMapRemovalForTesting(async () => {
+        recoveryGapReached();
+        await recoveryGapRelease;
+      });
+      recoveryPromise = testApi
+        .recoverAfterRequestFailureForTesting(source)
+        .then(
+          () => undefined,
+          (error) => error,
+        );
+      await recoveryGap;
+
+      stopPromise = testApi.stopSpecdForTesting().then(() => {
+        stopResolved = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      assert.equal(
+        stopResolved,
+        false,
+        "stop waits for recovery paused after the session map entry was removed",
+      );
+      releaseRecoveryGap();
+      const recoveryError = await recoveryPromise;
+      assert.ok(recoveryError instanceof Error);
+      await stopPromise;
+      const trace = testApi.readSpecdLifecycleTraceForTesting();
+      assert.equal(
+        trace.filter((entry) => entry.type === "connection-start").length,
+        0,
+        "stop prevents recovery from reconnecting after the gap",
+      );
+      assert.equal(
+        trace.filter((entry) => entry.type === "owned-child-spawn").length,
+        0,
+        "stop prevents recovery from spawning a child after the gap",
+      );
+      assert.equal(
+        trace.filter(
+          (entry) =>
+            entry.type === "owned-child-stop" && entry.pid === initialPid,
+        ).length,
+        1,
+        "the original owned child is stopped once",
+      );
       await waitForProcessExit(initialPid);
       assert.equal(isAlive(initialPid), false);
+      if (transferredRecoveryPidForTeardown !== undefined) {
+        await waitForProcessExit(transferredRecoveryPidForTeardown);
+        assert.equal(isAlive(transferredRecoveryPidForTeardown), false);
+      }
     } finally {
-      if (!stopped) await testApi.stopSpecdForTesting();
-      if (daemonPid !== undefined && isAlive(daemonPid)) {
-        process.kill(daemonPid, "SIGTERM");
-        await waitForExit(daemonPid);
+      releaseRecoveryGap?.();
+      await recoveryPromise?.catch(() => undefined);
+      await stopPromise?.catch(() => undefined);
+      await testApi.stopSpecdForTesting();
+      const childPids = new Set([
+        daemonPid,
+        transferredRecoveryPidForTeardown,
+        ...testApi
+          .readSpecdLifecycleTraceForTesting()
+          .filter((entry) => entry.type === "owned-child-spawn")
+          .map(({ pid }) => pid),
+      ]);
+      for (const pid of childPids) {
+        if (pid === undefined || !isAlive(pid)) continue;
+        process.kill(pid, "SIGTERM");
+        await waitForExit(pid);
       }
       await rm(scratchRoot, { recursive: true, force: true });
     }

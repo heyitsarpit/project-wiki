@@ -28,6 +28,14 @@ export interface EditorDocumentContext {
   readonly path: string;
 }
 
+export type SpecdAdapterLifecycleTraceEntry =
+  | { readonly type: "owned-child-exit"; readonly pid: number | undefined }
+  | { readonly type: "owned-child-ready"; readonly pid: number }
+  | { readonly type: "owned-child-spawn"; readonly pid: number | undefined }
+  | { readonly type: "owned-child-stop"; readonly pid: number | undefined }
+  | { readonly type: "recovery-start"; readonly pid: number | undefined }
+  | { readonly type: "connection-start" };
+
 interface OpenBuffer {
   readonly version: number;
   readonly text: string;
@@ -40,6 +48,7 @@ interface RootSession {
   readonly ownsChild: boolean;
   readonly buffers: Map<string, OpenBuffer>;
   readonly documentQueues: Map<string, Promise<void>>;
+  ownedChildExitListener?: () => void;
 }
 
 type DocumentSyncReason =
@@ -263,6 +272,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   private documentSyncTrace:
     | ((entry: DocumentSyncTraceEntry) => void)
     | undefined;
+  private lifecycleTrace:
+    | ((entry: SpecdAdapterLifecycleTraceEntry) => void)
+    | undefined;
+  private recoveryGapHookForTesting: (() => Promise<void>) | undefined;
 
   constructor(private readonly options: AdapterOptions) {
     this.subscriptions.push(this.diagnostics);
@@ -384,6 +397,16 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     this.documentSyncTrace = onTrace;
   }
 
+  enableLifecycleTraceForTesting(
+    onTrace: (entry: SpecdAdapterLifecycleTraceEntry) => void,
+  ): void {
+    this.lifecycleTrace = onTrace;
+  }
+
+  pauseAfterRecoveryMapRemovalForTesting(hook: () => Promise<void>): void {
+    this.recoveryGapHookForTesting = hook;
+  }
+
   async reconnectForTesting(document: vscode.TextDocument): Promise<void> {
     const result = await this.withDocumentSession(
       document,
@@ -434,10 +457,12 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   }
 
   private async disposeSessions(): Promise<void> {
+    await Promise.allSettled([...this.recoveries.values()]);
     const sessions = await Promise.allSettled(this.sessions.values());
     for (const item of sessions) {
       if (item.status !== "fulfilled") continue;
       const session = item.value;
+      this.unwatchOwnedChildFailure(session);
       if (session.ownsChild) {
         const childPid = session.child?.pid;
         const stopped =
@@ -457,6 +482,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
 
   private async stopOwnedChild(child: ChildProcess | undefined): Promise<void> {
     if (!child || !this.ownedChildIsAlive(child)) return;
+    this.traceLifecycle({ type: "owned-child-stop", pid: child.pid });
     await Promise.race([
       new Promise<void>((resolveExit) =>
         child.once("exit", () => resolveExit()),
@@ -485,6 +511,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         error.code === "EPERM"
       );
     }
+  }
+
+  private traceLifecycle(entry: SpecdAdapterLifecycleTraceEntry): void {
+    this.lifecycleTrace?.(entry);
   }
 
   private context(document: vscode.TextDocument) {
@@ -673,6 +703,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     rootDirectory: string,
     previousOwner?: RootSession,
   ): Promise<RootSession> {
+    this.assertActive();
     const root = await realpath(rootDirectory).catch(() =>
       resolve(rootDirectory),
     );
@@ -680,6 +711,13 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     if (!pending) {
       pending = this.connectOrStart(root, previousOwner).then(
         async (session) => {
+          if (this.disposed) {
+            await session.client.close();
+            if (session.ownsChild) await this.stopOwnedChild(session.child);
+            throw new SpecdConnectionError(
+              "The VS Code specd adapter stopped during session setup.",
+            );
+          }
           await this.syncOpenDocuments(session);
           return session;
         },
@@ -730,22 +768,42 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   }
 
   private recoverSession(failed: RootSession): Promise<RootSession> {
+    if (this.disposed)
+      return Promise.reject(
+        new SpecdConnectionError("The VS Code specd adapter has stopped."),
+      );
     const existing = this.recoveries.get(failed.root);
     if (existing) return existing;
     const recovery = (async () => {
       const currentPromise = this.sessions.get(failed.root);
       const current = await currentPromise?.catch(() => undefined);
+      if (this.disposed)
+        throw new SpecdConnectionError(
+          "The VS Code specd adapter stopped during recovery.",
+        );
       if (current && current !== failed) return current;
       if (currentPromise && this.sessions.get(failed.root) === currentPromise)
         this.sessions.delete(failed.root);
 
-      const attempts = this.recoveryAttempts.get(failed.root) ?? 0;
-      if (attempts >= 1)
-        throw new SpecdConnectionError(
-          `specd recovery for ${failed.root} already used its one restart attempt.`,
-        );
-      this.recoveryAttempts.set(failed.root, attempts + 1);
       try {
+        const recoveryGapHook = this.recoveryGapHookForTesting;
+        this.recoveryGapHookForTesting = undefined;
+        await recoveryGapHook?.();
+        if (this.disposed)
+          throw new SpecdConnectionError(
+            "The VS Code specd adapter stopped during recovery.",
+          );
+
+        const attempts = this.recoveryAttempts.get(failed.root) ?? 0;
+        if (attempts >= 1)
+          throw new SpecdConnectionError(
+            `specd recovery for ${failed.root} already used its one restart attempt.`,
+          );
+        this.recoveryAttempts.set(failed.root, attempts + 1);
+        this.traceLifecycle({
+          type: "recovery-start",
+          pid: failed.child?.pid,
+        });
         const replacement = await this.sessionFor(
           failed.root,
           failed.ownsChild ? failed : undefined,
@@ -770,15 +828,48 @@ export class SpecdEditorAdapter implements vscode.Disposable {
 
   private onOwnedChildFailure(session: RootSession): void {
     if (this.disposed || this.stopping) return;
-    void this.recoverSession(session).catch((error: unknown) =>
-      this.report("daemon restart", error),
-    );
+    const currentPromise = this.sessions.get(session.root);
+    if (!currentPromise) return;
+    void currentPromise
+      .then((current) => {
+        if (
+          this.disposed ||
+          this.stopping ||
+          this.sessions.get(session.root) !== currentPromise ||
+          !current.ownsChild ||
+          current.child !== session.child
+        )
+          return;
+        return this.recoverSession(current);
+      })
+      .catch((error: unknown) => this.report("daemon restart", error));
+  }
+
+  private watchOwnedChildFailure(session: RootSession): void {
+    const child = session.child;
+    if (!child) return;
+    const listener = () => {
+      this.traceLifecycle({ type: "owned-child-exit", pid: child.pid });
+      this.onOwnedChildFailure(session);
+    };
+    session.ownedChildExitListener = listener;
+    child.once("exit", listener);
+  }
+
+  private unwatchOwnedChildFailure(session: RootSession): void {
+    const child = session.child;
+    const listener = session.ownedChildExitListener;
+    if (!child || !listener) return;
+    child.removeListener("exit", listener);
+    session.ownedChildExitListener = undefined;
   }
 
   private async connectOrStart(
     root: string,
     previousOwner?: RootSession,
   ): Promise<RootSession> {
+    this.assertActive();
+    this.traceLifecycle({ type: "connection-start" });
     const previousChild =
       previousOwner?.ownsChild && this.ownedChildIsAlive(previousOwner.child)
         ? previousOwner.child
@@ -789,9 +880,11 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         connectTimeoutMs: 250,
         reconnectAttempts: 1,
       });
+      this.assertActive();
       if (previousChild) {
         const health = await client.health();
         if (health.pid === previousChild.pid) {
+          if (previousOwner) this.unwatchOwnedChildFailure(previousOwner);
           const session: RootSession = {
             root,
             client,
@@ -800,7 +893,11 @@ export class SpecdEditorAdapter implements vscode.Disposable {
             buffers: new Map(),
             documentQueues: new Map(),
           };
-          previousChild.once("exit", () => this.onOwnedChildFailure(session));
+          this.traceLifecycle({
+            type: "owned-child-ready",
+            pid: health.pid,
+          });
+          this.watchOwnedChildFailure(session);
           return session;
         }
         await this.stopOwnedChild(previousChild);
@@ -823,6 +920,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       if (previousChild) await this.stopOwnedChild(previousChild);
       await previousOwner?.client.close();
       await client?.close();
+      this.assertActive();
       const entrypoint = resolve(
         this.options.extensionPath,
         "dist",
@@ -837,6 +935,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         },
         windowsHide: true,
       });
+      this.traceLifecycle({ type: "owned-child-spawn", pid: child.pid });
       let stderr = "";
       let childFailure: Error | undefined;
       let ownedSession: RootSession | undefined;
@@ -851,6 +950,12 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       const deadline = Date.now() + 10_000;
       let lastError: unknown;
       while (Date.now() < deadline) {
+        if (this.disposed) {
+          await this.stopOwnedChild(child);
+          throw new SpecdConnectionError(
+            "The VS Code specd adapter stopped during daemon startup.",
+          );
+        }
         if (childFailure || (child.exitCode !== null && child.exitCode !== 0))
           break;
         try {
@@ -869,7 +974,11 @@ export class SpecdEditorAdapter implements vscode.Disposable {
               documentQueues: new Map(),
             };
             ownedSession = session;
-            child.once("exit", () => this.onOwnedChildFailure(session));
+            this.traceLifecycle({
+              type: "owned-child-ready",
+              pid: health.pid,
+            });
+            this.watchOwnedChildFailure(session);
             return session;
           }
           child.kill();
@@ -904,6 +1013,11 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       () => undefined,
       () => undefined,
     );
+  }
+
+  private assertActive(): void {
+    if (this.disposed)
+      throw new SpecdConnectionError("The VS Code specd adapter has stopped.");
   }
 
   private report(operation: string, error: unknown): void {

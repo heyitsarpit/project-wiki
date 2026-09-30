@@ -1,6 +1,9 @@
 import * as vscode from "vscode";
 
-import { SpecdEditorAdapter } from "./specd-adapter.js";
+import {
+  SpecdEditorAdapter,
+  type SpecdAdapterLifecycleTraceEntry,
+} from "./specd-adapter.js";
 
 let adapter: SpecdEditorAdapter | undefined;
 type DocumentSyncTraceEntry = {
@@ -28,11 +31,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<
       readonly enableDocumentSyncTraceForTesting: () => void;
       readonly resetDocumentSyncTraceForTesting: () => void;
       readonly takeDocumentSyncTraceForTesting: () => readonly DocumentSyncTraceEntry[];
+      readonly enableSpecdLifecycleTraceForTesting: () => void;
+      readonly readSpecdLifecycleTraceForTesting: () => readonly SpecdAdapterLifecycleTraceEntry[];
+      readonly resetSpecdLifecycleTraceForTesting: () => void;
+      readonly pauseAfterRecoveryMapRemovalForTesting: (
+        hook: () => Promise<void>,
+      ) => void;
     }
   | undefined
 > {
   const output = vscode.window.createOutputChannel("Workflow and Spec");
   let documentSyncTrace: DocumentSyncTraceEntry[] | undefined;
+  let specdLifecycleTrace: SpecdAdapterLifecycleTraceEntry[] | undefined;
   const testing = context.extensionMode === vscode.ExtensionMode.Test;
   adapter = new SpecdEditorAdapter({
     extensionPath: context.extensionPath,
@@ -56,6 +66,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<
       resetDocumentSyncTraceForTesting: () =>
         documentSyncTrace?.splice(0) ?? [],
       takeDocumentSyncTraceForTesting: () => documentSyncTrace?.splice(0) ?? [],
+      enableSpecdLifecycleTraceForTesting: () => {
+        specdLifecycleTrace = [];
+        adapter!.enableLifecycleTraceForTesting((entry) =>
+          specdLifecycleTrace?.push(entry),
+        );
+      },
+      readSpecdLifecycleTraceForTesting: () => [...(specdLifecycleTrace ?? [])],
+      resetSpecdLifecycleTraceForTesting: () => specdLifecycleTrace?.splice(0),
+      pauseAfterRecoveryMapRemovalForTesting: (hook) =>
+        adapter!.pauseAfterRecoveryMapRemovalForTesting(hook),
     };
   }
 }
