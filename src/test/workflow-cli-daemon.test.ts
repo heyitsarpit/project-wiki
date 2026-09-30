@@ -259,7 +259,7 @@ test("workflow check uses a compatible specd check result", async (t) => {
     [["--version"], 0],
     [["check", "--help"], 0],
     [["list", "--help"], 0],
-    [["init"], 2],
+    [["init"], 0],
   ] as const) {
     const invocation = await invoke(args, root, join(sandbox, "state"));
     assert.equal(invocation.status, status, args.join(" "));
