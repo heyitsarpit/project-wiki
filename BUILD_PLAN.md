@@ -67,7 +67,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Cross-file graph validation, readiness, ordering, and progress remain plain functions over schema-admitted models. Effect owns filesystem and repository-lock coordination; it does not replace or wrap pure validation algorithms as effectful services.
 - Pin the `effect` package to `4.0.0-rc.112`, matching the current `/Users/arpit/Developer/flow-state/package.json` and `nub.lock`. Revisit that exact pin only if focused compatibility evidence from this project or official Effect v4 documentation supports changing it.
 - Effect v4 Schema reference: [official introduction](https://effect.website/docs/v4/schema/introduction).
-- These boundaries do not change the approved artifact layout, relationship model, or CLI families.
+- These boundaries do not change the approved artifact layout, relationship model, or pre-release CLI grammar.
 
 ### Stable IDs and ordering
 
@@ -182,7 +182,7 @@ The user reviewed and approved before/after examples for .plan, .task, and .spec
 ### CLI construction
 
 - Build the CLI parser and command tree with `effect/unstable/cli` from the pinned `effect@4.0.0-rc.112`: `Command`, `Argument`, `Flag`, and `Command.runWith`. Verify the API against the local pinned package and `/Users/arpit/Developer/flow-state/packages/flow-state/src/cli/index.ts`, which uses the same import and runner; do not base implementation choices only on current website documentation.
-- Keep exactly five top-level families: `check`, `write`, `query`, `repair`, and `data`. This is an implementation direction, not permission to grow the family list.
+- Pre-release CLI grammar: expose common actions as top-level routes (`init`, `check`, `list`, `next`, `show`, `refs`, `edit`, `create`, `link`, `unlink`, `format`, `index`, `cleanup`, `migrate`, `export`, and `import`). Keep only the route-specific nesting shown in help: `list <task|epic|spec>`, `create <plan|epic|phase|task|spec>`, and `migrate spec-refs`. This supersedes the earlier five-family dispatcher direction; the package is not published.
 - Preserve the settled argv forms and `--root` behavior. Human output remains the default. `--json` emits one machine-readable result to stdout, including check diagnostics. Exit mapping: success, help, and version are `0`; invalid repository/content, lock/transaction/other operational failure, conflict, and `repair format --check` finding changes are `1`; malformed/unknown commands and invalid/missing arguments are `2`. A JSON check with invalid content keeps its diagnostic result on stdout while returning `1`.
 - T3D target behavior uses Effect v4 Schema from the pinned `effect@4.0.0-rc.112` to infer and validate versioned JSON request/result unions. The argv and JSON adapters translate to the same typed `WorkflowApplicationService`; both transports share application behavior. This protocol is not part of the current runtime until T3D is implemented.
 - JSON stdin requests require an explicit `--json` flag: `workflow --json` reads one versioned request from stdin. Piped stdin alone never switches the CLI into protocol mode. Existing argv commands such as `workflow check --json` stay on the argv adapter and emit the same versioned result envelope.

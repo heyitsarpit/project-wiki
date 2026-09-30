@@ -14,7 +14,6 @@ import {
   formatRepairUsage,
   indexRepairUsage,
   migrateRepairUsage,
-  repairUsage,
   usageError,
   versionOrHelp,
   workflow,
@@ -23,7 +22,6 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
-const repairDescription = "Repair derived workflow repository files.";
 const formatDescription =
   "Format workflow artifacts using the repository's formatting rules.";
 const formatPathDescription =
@@ -32,29 +30,29 @@ const formatIndentWidthDescription =
   "Set indentation to 2 or 4 spaces (default: 4).";
 const formatExamples = [
   {
-    command: "workflow repair format --check --root ./repo",
+    command: "workflow format --check --root ./repo",
     description: "Check formatting without writing files.",
   },
   {
-    command: "workflow repair format --write --indent-width 2 --root ./repo",
+    command: "workflow format --write --indent-width 2 --root ./repo",
     description: "Write formatted artifacts with two-space indentation.",
   },
 ] as const;
 const indexDescription = "Rebuild spec.index from repository artifacts.";
 const indexExamples = [
   {
-    command: "workflow repair index --dry-run --root ./repo",
+    command: "workflow index --dry-run --root ./repo",
     description: "Preview the index changes.",
   },
   {
-    command: "workflow repair index --root ./repo",
+    command: "workflow index --root ./repo",
     description: "Write the rebuilt index.",
   },
 ] as const;
 const cleanupDescription = "Remove eligible tombstone task artifacts.";
 const cleanupExamples = [
   {
-    command: "workflow repair cleanup --dry-run --root ./repo",
+    command: "workflow cleanup --dry-run --root ./repo",
     description: "Preview tombstones eligible for removal.",
   },
 ] as const;
@@ -63,7 +61,7 @@ const migrateSpecRefsDescription =
   "Replace legacy spec references with canonical references.";
 const migrateSpecRefsExamples = [
   {
-    command: "workflow repair migrate spec-refs --dry-run --root ./repo",
+    command: "workflow migrate spec-refs --dry-run --root ./repo",
     description: "Preview canonical reference updates.",
   },
 ] as const;
@@ -99,32 +97,10 @@ function stableDiagnosticFields(
   }));
 }
 
-function repairHelp(
-  options: { readonly json: boolean },
-  state: CliExecutionState,
-): void {
-  state.exitCode = writeHelpResult(
-    {
-      ok: true,
-      command: "repair help",
-      subcommands: ["format", "index", "cleanup", "migrate"],
-    },
-    options,
-    `${repairUsage}\n`,
-  );
-}
-
-function repairHandler(options: WorkflowOptions, state: CliExecutionState) {
-  return Effect.sync(() => {
-    if (versionOrHelp(options, state, () => repairHelp(options, state))) return;
-    state.exitCode = usageError(repairUsage);
-  });
-}
-
 function formatHelp(options: WorkflowOptions, state: CliExecutionState): void {
   const usage = formatRepairUsage.slice("Usage: ".length);
   state.exitCode = writeHelpResult(
-    { ok: true, command: "repair format help", usage },
+    { ok: true, command: "format help", usage },
     options,
     `${formatRepairUsage}\n`,
   );
@@ -133,7 +109,7 @@ function formatHelp(options: WorkflowOptions, state: CliExecutionState): void {
 function indexHelp(options: WorkflowOptions, state: CliExecutionState): void {
   const usage = indexRepairUsage.slice("Usage: ".length);
   state.exitCode = writeHelpResult(
-    { ok: true, command: "repair index help", usage },
+    { ok: true, command: "index help", usage },
     options,
     `${indexRepairUsage}\n`,
   );
@@ -142,7 +118,7 @@ function indexHelp(options: WorkflowOptions, state: CliExecutionState): void {
 function cleanupHelp(options: WorkflowOptions, state: CliExecutionState): void {
   const usage = cleanupRepairUsage.slice("Usage: ".length);
   state.exitCode = writeHelpResult(
-    { ok: true, command: "repair cleanup help", usage },
+    { ok: true, command: "cleanup help", usage },
     options,
     `${cleanupRepairUsage}\n`,
   );
@@ -152,11 +128,11 @@ function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     {
       ok: true,
-      command: "repair migrate help",
+      command: "migrate help",
       subcommands: ["spec-refs"],
     },
     options,
-    "Usage: workflow repair migrate <spec-refs> ...\n",
+    "Usage: workflow migrate <spec-refs> ...\n",
   );
 }
 
@@ -166,7 +142,7 @@ function migrateSpecRefsHelp(
 ): void {
   const usage = migrateRepairUsage.slice("Usage: ".length);
   state.exitCode = writeHelpResult(
-    { ok: true, command: "repair migrate spec-refs help", usage },
+    { ok: true, command: "migrate spec-refs help", usage },
     options,
     `${migrateRepairUsage}\n`,
   );
@@ -257,7 +233,7 @@ function cleanupRepairHandler(
         writeWorkflowResult(
           {
             ok,
-            command: "repair cleanup",
+            command: "cleanup",
             root: rootDirectory,
             ...resultFields,
             ...warningFields,
@@ -331,7 +307,7 @@ function migrateSpecRefsHandler(
         writeWorkflowResult(
           {
             ok,
-            command: "repair migrate spec-refs",
+            command: "migrate spec-refs",
             root: rootDirectory,
             ...resultOutput,
             diagnostics: stableDiagnosticFields(resultOutput.diagnostics),
@@ -419,7 +395,7 @@ function formatRepairHandler(
         writeWorkflowResult(
           {
             ok,
-            command: "repair format",
+            command: "format",
             files: result.files,
             written: result.written,
             ...warningFields,
@@ -493,7 +469,7 @@ function indexRepairHandler(
         writeWorkflowResult(
           {
             ok,
-            command: "repair index",
+            command: "index",
             paths: result.paths,
             written: result.written,
             ...(input.dryRun ? { preview: result.preview } : {}),
@@ -510,7 +486,7 @@ function indexRepairHandler(
   );
 }
 
-export function makeRepairCommand(
+export function makeRepairCommands(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
 ) {
@@ -618,7 +594,7 @@ export function makeRepairCommand(
       if (versionOrHelp(options, state, () => migrateHelp(options, state)))
         return;
       state.exitCode = usageError(
-        "Usage: workflow repair migrate <spec-refs> ...",
+        "Usage: workflow migrate <spec-refs> ...",
       );
     }),
   ).pipe(
@@ -627,19 +603,5 @@ export function makeRepairCommand(
     Command.withSubcommands([repairMigrateSpecRefs]),
   );
 
-  return Command.make("repair", {}, () =>
-    Effect.gen(function* () {
-      const options = yield* workflow;
-      yield* repairHandler(options, state);
-    }),
-  ).pipe(
-    Command.withDescription(repairDescription),
-    Command.withExamples(formatExamples.slice(0, 1)),
-    Command.withSubcommands([
-      repairFormat,
-      repairIndex,
-      repairCleanup,
-      repairMigrate,
-    ]),
-  );
+  return [repairFormat, repairIndex, repairCleanup, repairMigrate] as const;
 }

@@ -22,7 +22,7 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const writeLinkUsage =
-  "Usage: workflow write link <add|remove> <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
+  "Usage: workflow <link|unlink> <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
 
 const linkKinds = [
   "parent",
@@ -127,7 +127,7 @@ function handleLink(
       state.exitCode = writeHelpResult(
         {
           ok: true,
-          command: "write link help",
+          command: "link help",
           usage: writeLinkUsage.trimEnd(),
         },
         options,
@@ -213,7 +213,7 @@ function handleLink(
   );
 }
 
-export function makeWriteLinkCommand(
+export function makeWriteLinkCommands(
   state: CliExecutionState,
   service: WorkflowLinkApplicationService,
   jsonHelp = false,
@@ -230,7 +230,7 @@ export function makeWriteLinkCommand(
   const target = jsonHelp ? Argument.optional(targetArgument) : targetArgument;
 
   const add = Command.make(
-    "add",
+    "link",
     {
       source,
       target,
@@ -246,14 +246,14 @@ export function makeWriteLinkCommand(
     Command.withExamples([
       {
         command:
-          "workflow write link add @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+          "workflow link @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
         description: "Set T1 as T2's parent task.",
       },
     ]),
   );
 
   const remove = Command.make(
-    "remove",
+    "unlink",
     {
       source,
       target,
@@ -269,40 +269,11 @@ export function makeWriteLinkCommand(
     Command.withExamples([
       {
         command:
-          "workflow write link remove @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+          "workflow unlink @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
         description: "Remove T1 as T2's parent task.",
       },
     ]),
   );
 
-  return Command.make("link", {}, () =>
-    Effect.gen(function* () {
-      const options = yield* workflow;
-      if (
-        versionOrHelp(options, state, () => {
-          state.exitCode = writeHelpResult(
-            {
-              ok: true,
-              command: "write link help",
-              usage: writeLinkUsage.trimEnd(),
-            },
-            options,
-            writeLinkUsage,
-          );
-        })
-      )
-        return;
-      state.exitCode = usageError(undefined, writeLinkUsage);
-    }),
-  ).pipe(
-    Command.withDescription("Add or remove one typed workflow relationship."),
-    Command.withExamples([
-      {
-        command:
-          "workflow write link add @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
-        description: "Add a task parent relationship.",
-      },
-    ]),
-    Command.withSubcommands([add, remove]),
-  );
+  return [add, remove] as const;
 }

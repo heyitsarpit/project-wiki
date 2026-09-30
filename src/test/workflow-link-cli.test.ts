@@ -9,7 +9,7 @@ import type {
   WorkflowLinkRequest,
   WorkflowLinkResult,
 } from "../workflow-link-application.js";
-import { makeWriteLinkCommand } from "../workflow-cli/commands/write-link.js";
+import { makeWriteLinkCommands } from "../workflow-cli/commands/write-link.js";
 import { workflow } from "../workflow-cli/context.js";
 import type { CliExecutionState } from "../workflow-cli/context.js";
 
@@ -48,12 +48,9 @@ async function runLinkCommand(
   readonly stderr: string;
 }> {
   const state: CliExecutionState = { exitCode: 0 };
-  const write = Command.make("write", {}, () => Effect.void).pipe(
-    Command.withSubcommands([makeWriteLinkCommand(state, service)]),
-  );
   const command = workflow.pipe(
     Command.withHandler(() => Effect.sync(() => undefined)),
-    Command.withSubcommands([write]),
+    Command.withSubcommands([...makeWriteLinkCommands(state, service)]),
   );
   let stdout = "";
   let stderr = "";
@@ -95,9 +92,7 @@ test("write link command parses compact endpoints and renders useful human outpu
   };
   const result = await runLinkCommand(
     [
-      "write",
       "link",
-      "add",
       "@task.Demo.T2",
       "@task.Demo.T1",
       "--type",
@@ -168,9 +163,7 @@ test("write link command accepts all compact endpoint forms and emits typed JSON
     };
     const result = await runLinkCommand(
       [
-        "write",
-        "link",
-        link.operation,
+        link.operation === "add" ? "link" : "unlink",
         link.source,
         link.target,
         "--type",
@@ -195,16 +188,16 @@ test("write link command accepts all compact endpoint forms and emits typed JSON
   }
 });
 
-test("write link help shows the accepted operation and compact syntax", async () => {
+test("link help shows the accepted relationship types and compact syntax", async () => {
   const service: WorkflowLinkApplicationService = {
     async execute(request) {
       return successfulResult(request);
     },
   };
-  const result = await runLinkCommand(["write", "link", "--help"], service);
+  const result = await runLinkCommand(["link", "--help"], service);
 
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /<add\|remove>/);
+  assert.match(result.stdout, /workflow link SOURCE TARGET/);
   assert.match(
     result.stdout,
     /<parent\|blocked-by\|derives-from\|satisfies\|spec-trace>/,

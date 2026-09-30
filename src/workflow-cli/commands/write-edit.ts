@@ -20,7 +20,7 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const writeEditUsage =
-  "Usage: workflow write edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--file field=path|-]\n";
+  "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--file field=path|-]\n";
 
 interface EditArguments {
   readonly target: string;
@@ -408,7 +408,7 @@ function editHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     {
       ok: true,
-      command: "write edit help",
+      command: "edit help",
       usage: writeEditUsage.trimEnd().slice("Usage: ".length),
     },
     options,
@@ -515,7 +515,7 @@ function handleEdit(
           writeWorkflowResult(
             {
               ok: false,
-              command: "write edit",
+              command: "edit",
               root,
               target: input.target,
               error: result.error,
@@ -538,7 +538,7 @@ function handleEdit(
         writeWorkflowResult(
           {
             ok: true,
-            command: "write edit",
+            command: "edit",
             root,
             target: input.target,
             path: result.data.path,
@@ -593,11 +593,11 @@ export function makeWriteEditCommand(
     Command.withExamples([
       {
         command:
-          "workflow write edit @task.RebuildWorkflow.T1 --set priority=high",
+          "workflow edit @task.RebuildWorkflow.T1 --set priority=high",
         description: "Raise a task's priority.",
       },
       {
-        command: "workflow write edit @spec.Runtime --file body=changes.md",
+        command: "workflow edit @spec.Runtime --file body=changes.md",
         description: "Replace a specification body from a file.",
       },
     ]),

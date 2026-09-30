@@ -19,19 +19,19 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const queryUsage =
-  "Usage: workflow query <list|show|references|next> ...\n" +
-  "List: workflow query list <task|epic|spec> [filters]\n" +
-  "Show: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n" +
-  "References: workflow query references <@spec.ID>\n" +
-  "Next: workflow query next [--epic <id>]\n";
+  "Usage: workflow <list|show|refs|next> ...\n" +
+  "List: workflow list <task|epic|spec> [filters]\n" +
+  "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n" +
+  "References: workflow refs <@spec.ID>\n" +
+  "Next: workflow next [--epic <id>]\n";
 
 export const queryListUsage =
-  "Usage: workflow query list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
+  "Usage: workflow list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
 export const queryShowUsage =
-  "Usage: workflow query show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n";
-export const queryNextUsage = "Usage: workflow query next [--epic <id>]\n";
+  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n";
+export const queryNextUsage = "Usage: workflow next [--epic <id>]\n";
 export const queryReferencesUsage =
-  "Usage: workflow query references <@spec.ID>\n";
+  "Usage: workflow refs <@spec.ID>\n";
 
 const taskPriorityValues = ["low", "medium", "high", "max"] as const;
 
@@ -244,7 +244,7 @@ function listHandler(
       state.exitCode = writeHelpResult(
         {
           ok: true,
-          command: "query list help",
+          command: "list help",
           usage: queryListUsage.trimEnd(),
         },
         options,
@@ -340,7 +340,7 @@ function listHandler(
       blocked: input.blocked,
     },
   };
-  return runQuery(request, "query list", options, state, service);
+  return runQuery(request, "list", options, state, service);
 }
 
 function showHandler(
@@ -358,7 +358,7 @@ function showHandler(
       state.exitCode = writeHelpResult(
         {
           ok: true,
-          command: "query show help",
+          command: "show help",
           usage: queryShowUsage.trimEnd(),
         },
         options,
@@ -423,7 +423,7 @@ function showHandler(
       ...(input.why ? { why: true } : {}),
     },
   };
-  return runQuery(request, "query show", options, state, service);
+  return runQuery(request, "show", options, state, service);
 }
 
 function nextHandler(
@@ -437,7 +437,7 @@ function nextHandler(
       state.exitCode = writeHelpResult(
         {
           ok: true,
-          command: "query next help",
+          command: "next help",
           usage: queryNextUsage.trimEnd(),
         },
         options,
@@ -456,7 +456,7 @@ function nextHandler(
     root,
     input: epic === undefined ? {} : { epic },
   };
-  return runQuery(request, "query next", options, state, service);
+  return runQuery(request, "next", options, state, service);
 }
 
 function referencesHandler(
@@ -470,7 +470,7 @@ function referencesHandler(
       state.exitCode = writeHelpResult(
         {
           ok: true,
-          command: "query references help",
+          command: "refs help",
           usage: queryReferencesUsage.trimEnd(),
         },
         options,
@@ -492,38 +492,14 @@ function referencesHandler(
   if (!root) return Effect.void;
   return runQuery(
     { version: 1, op: "query.references", root, input: { reference } },
-    "query references",
+    "refs",
     options,
     state,
     service,
   );
 }
 
-function queryRootHandler(
-  options: WorkflowOptions,
-  state: CliExecutionState,
-): Effect.Effect<void> {
-  if (
-    versionOrHelp(options, state, () => {
-      state.exitCode = writeHelpResult(
-        {
-          ok: true,
-          command: "query help",
-          subcommands: ["list", "show", "next"],
-        },
-        options,
-        queryUsage,
-      );
-    })
-  ) {
-    return Effect.void;
-  }
-  return Effect.sync(() => {
-    state.exitCode = usageError(undefined, queryUsage);
-  });
-}
-
-export function makeQueryCommand(
+export function makeQueryCommands(
   state: CliExecutionState,
   service: WorkflowApplicationService,
   jsonHelp = false,
@@ -569,15 +545,15 @@ export function makeQueryCommand(
     Command.withDescription("List workflow artifacts with optional filters."),
     Command.withExamples([
       {
-        command: "workflow query list task --ready",
+        command: "workflow list task --ready",
         description: "List ready tasks.",
       },
       {
-        command: "workflow query list task --priority high",
+        command: "workflow list task --priority high",
         description: "List high priority tasks.",
       },
       {
-        command: "workflow query list epic --status active",
+        command: "workflow list epic --status active",
         description: "List active Epics.",
       },
     ]),
@@ -605,11 +581,11 @@ export function makeQueryCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow query show @task.Example.T1",
+        command: "workflow show @task.Example.T1",
         description: "Show one task.",
       },
       {
-        command: "workflow query show @task.Example.T1 --why",
+        command: "workflow show @task.Example.T1 --why",
         description: "Explain task readiness.",
       },
     ]),
@@ -634,11 +610,11 @@ export function makeQueryCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow query next",
+        command: "workflow next",
         description: "Find the next ready task.",
       },
       {
-        command: "workflow query next --epic Example",
+        command: "workflow next --epic Example",
         description: "Find the next ready task in one Epic.",
       },
     ]),
@@ -649,7 +625,7 @@ export function makeQueryCommand(
     Argument.withDescription("Whole @spec.ID reference to inspect."),
   );
   const references = Command.make(
-    "references",
+    "refs",
     {
       reference: jsonHelp
         ? Argument.optional(referencesReferenceArgument)
@@ -668,23 +644,5 @@ export function makeQueryCommand(
     ),
   );
 
-  return Command.make("query", {}, () =>
-    Effect.gen(function* () {
-      const options = yield* workflow;
-      yield* queryRootHandler(options, state);
-    }),
-  ).pipe(
-    Command.withDescription("Query workflow artifacts and relationships."),
-    Command.withExamples([
-      {
-        command: "workflow query list task --ready",
-        description: "List ready tasks.",
-      },
-      {
-        command: "workflow query show @task.Example.T1 --why",
-        description: "Explain task readiness.",
-      },
-    ]),
-    Command.withSubcommands([list, show, references, next]),
-  );
+  return [list, show, references, next] as const;
 }

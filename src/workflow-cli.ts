@@ -23,11 +23,12 @@ import {
 } from "./workflow-application.js";
 import type { WorkflowApplicationService } from "./workflow-application.js";
 import { makeCheckCommand } from "./workflow-cli/commands/check.js";
-import { makeDataCommand } from "./workflow-cli/commands/data.js";
-import { makeQueryCommand } from "./workflow-cli/commands/query.js";
-import { makeRepairCommand } from "./workflow-cli/commands/repair.js";
+import { makeDataCommands } from "./workflow-cli/commands/data.js";
+import { makeInitCommand } from "./workflow-cli/commands/init.js";
+import { makeQueryCommands } from "./workflow-cli/commands/query.js";
+import { makeRepairCommands } from "./workflow-cli/commands/repair.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
-import { makeWriteCommand } from "./workflow-cli/commands/write.js";
+import { makeWriteCommands } from "./workflow-cli/commands/write.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import {
   helpText,
@@ -36,7 +37,7 @@ import {
   workflow,
   workflowHuman,
   workflowBuiltIns,
-  workflowFamilies,
+  workflowCommands,
   workflowVersion,
   writeHelpResult,
 } from "./workflow-cli/context.js";
@@ -45,7 +46,7 @@ import type {
   WorkflowOptions,
 } from "./workflow-cli/context.js";
 
-export { workflowFamilies } from "./workflow-cli/context.js";
+export { workflowCommands } from "./workflow-cli/context.js";
 export { writeWorkflowResult } from "./workflow-cli/context.js";
 export type { WorkflowCommandResult } from "./workflow-cli/context.js";
 
@@ -55,7 +56,7 @@ export class WorkflowUsageError extends Error {
 
 function rootHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
-    { ok: true, command: "help", families: workflowFamilies },
+    { ok: true, command: "help", commands: workflowCommands },
     options,
     helpText,
   );
@@ -80,11 +81,12 @@ function workflowCommand(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
+      makeInitCommand(state, applicationService),
       makeCheckCommand(state, applicationService),
-      makeWriteCommand(state, applicationService, jsonHelp),
-      makeQueryCommand(state, applicationService, jsonHelp),
-      makeRepairCommand(state, applicationService),
-      makeDataCommand(state, applicationService),
+      ...makeQueryCommands(state, applicationService, jsonHelp),
+      ...makeWriteCommands(state, applicationService, jsonHelp),
+      ...makeRepairCommands(state, applicationService),
+      ...makeDataCommands(state, applicationService),
     ]),
   );
 }
@@ -283,6 +285,13 @@ export async function runWorkflowCli(
     // command or implicitly enable the JSON protocol.
     if (options.stdinHasData) return usageError();
     commandArgs = ["--help"];
+  }
+  if (
+    commandArgs.length === 1 &&
+    (commandArgs[0] === "--help" || commandArgs[0] === "-h")
+  ) {
+    process.stdout.write(helpText);
+    return 0;
   }
   const state: CliExecutionState = { exitCode: 0 };
   const jsonHelp =

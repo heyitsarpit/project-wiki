@@ -13,7 +13,6 @@ import type { WorkflowDataEnvelope } from "../../workflow-data.js";
 import {
   dataExportUsage,
   dataImportUsage,
-  dataUsage,
   usageError,
   versionOrHelp,
   workflow,
@@ -22,18 +21,17 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
-const dataDescription = "Import and export portable workflow data.";
 const exportDescription =
   "Export workflow artifacts as a portable versioned JSON envelope.";
 const exportOutputDescription =
   "Write the envelope to a file instead of printing it to standard output.";
 const exportExamples = [
   {
-    command: "workflow data export --root ./repo",
+    command: "workflow export --root ./repo",
     description: "Print the workflow data envelope to standard output.",
   },
   {
-    command: "workflow data export --output ./backup.json --root ./repo",
+    command: "workflow export --output ./backup.json --root ./repo",
     description: "Write the envelope to a file.",
   },
 ] as const;
@@ -41,7 +39,7 @@ const importDescription =
   "Import a versioned workflow data envelope from standard input.";
 const importExamples = [
   {
-    command: "cat backup.json | workflow data import --dry-run --root ./repo",
+    command: "cat backup.json | workflow import --dry-run --root ./repo",
     description: "Preview imported files without writing them.",
   },
 ] as const;
@@ -61,27 +59,15 @@ function dataRoot(
 ): string | undefined {
   const root = Option.getOrUndefined(options.root);
   if (root === "") {
-    state.exitCode = usageError("--root requires a directory path.", dataUsage);
+    state.exitCode = usageError("--root requires a directory path.");
     return undefined;
   }
   return resolve(root ?? process.cwd());
 }
 
-function dataHelp(options: WorkflowOptions, state: CliExecutionState): void {
-  state.exitCode = writeHelpResult(
-    {
-      ok: true,
-      command: "data help",
-      subcommands: ["export", "import"],
-    },
-    options,
-    `${dataUsage}\n`,
-  );
-}
-
 function exportHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
-    { ok: true, command: "data export help", usage: dataExportUsage },
+    { ok: true, command: "export help", usage: dataExportUsage },
     options,
     `${dataExportUsage}\n`,
   );
@@ -89,7 +75,7 @@ function exportHelp(options: WorkflowOptions, state: CliExecutionState): void {
 
 function importHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
-    { ok: true, command: "data import help", usage: dataImportUsage },
+    { ok: true, command: "import help", usage: dataImportUsage },
     options,
     `${dataImportUsage}\n`,
   );
@@ -142,7 +128,7 @@ function exportHandler(
         writeWorkflowResult(
           {
             ok: true,
-            command: "data export",
+            command: "export",
             root,
             output: outputPath,
             fileCount: result.data.files.length,
@@ -223,7 +209,7 @@ function importHandler(
       writeWorkflowResult(
         {
           ok: result.ok,
-          command: "data import",
+          command: "import",
           root,
           ...result.data,
         },
@@ -252,7 +238,7 @@ function optionalStringFlag(name: string) {
   );
 }
 
-export function makeDataCommand(
+export function makeDataCommands(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
 ) {
@@ -291,15 +277,5 @@ export function makeDataCommand(
     Command.withExamples(importExamples),
   );
 
-  return Command.make("data", {}, () =>
-    Effect.gen(function* () {
-      const options = yield* workflow;
-      if (versionOrHelp(options, state, () => dataHelp(options, state))) return;
-      state.exitCode = usageError(dataUsage);
-    }),
-  ).pipe(
-    Command.withDescription(dataDescription),
-    Command.withExamples(exportExamples.slice(0, 1)),
-    Command.withSubcommands([dataExport, dataImport]),
-  );
+  return [dataExport, dataImport] as const;
 }

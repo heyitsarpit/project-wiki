@@ -716,7 +716,7 @@ function buildCases({
       id,
       name,
       family: "query",
-      args: () => ["query", "list", "task", ...cliFlags],
+      args: () => ["list", "task", ...cliFlags],
       request: (root) => workflowEnvelope(1, "query.list", root, input),
     });
   }
@@ -738,7 +738,7 @@ function buildCases({
     id: "query-list-epic",
     name: "List epics",
     family: "query",
-    args: () => ["query", "list", "epic"],
+    args: () => ["list", "epic"],
     request: (root) => workflowEnvelope(1, "query.list", root, { kind: "epic" }),
   });
 
@@ -803,7 +803,7 @@ function buildCases({
     addAction({
       ...showRoute,
       family: "query",
-      args: () => ["query", "show", show.reference, ...(show.flags ?? [])],
+      args: () => ["show", show.reference, ...(show.flags ?? [])],
       request: (root) => workflowEnvelope(1, "query.show", root, showInput),
     });
   }
@@ -812,7 +812,7 @@ function buildCases({
     id: "query-next",
     name: "Select next ready task",
     family: "query",
-    args: () => ["query", "next"],
+    args: () => ["next"],
     request: (root) => workflowEnvelope(1, "query.next", root, {}),
   });
   if (epicId) {
@@ -820,7 +820,7 @@ function buildCases({
       id: "query-next-epic",
       name: "Select next ready task in epic",
       family: "query",
-      args: () => ["query", "next", "--epic", epicId],
+      args: () => ["next", "--epic", epicId],
       request: (root) => workflowEnvelope(1, "query.next", root, { epic: epicId }),
     });
   } else {
@@ -842,7 +842,7 @@ function buildCases({
         id,
         name,
         family: "repair",
-        args: () => ["repair", "format", ...(path ? [path] : []), `--${mode}`],
+        args: () => ["format", ...(path ? [path] : []), `--${mode}`],
         request: (root) => workflowEnvelope(1, "repair.format", root, {
           mode,
           ...(path ? { path } : {}),
@@ -859,7 +859,7 @@ function buildCases({
       id: `repair-index-${suffix}`,
       name: `Repair spec index (${suffix})`,
       family: "repair",
-      args: () => ["repair", "index", ...flag],
+      args: () => ["index", ...flag],
       request: (root) => workflowEnvelope(1, "repair.index", root, { dryRun }),
       prepare: async (context) => {
         await writeFile(join(context.root, "spec.index"), "__benchmark_stale__.spec\n", "utf8");
@@ -869,7 +869,7 @@ function buildCases({
       id: `repair-cleanup-${suffix}`,
       name: `Clean tombstones (${suffix})`,
       family: "repair",
-      args: () => ["repair", "cleanup", ...flag],
+      args: () => ["cleanup", ...flag],
       request: (root) => workflowEnvelope(1, "repair.cleanup", root, { dryRun }),
       available: Boolean(targets.tombstone),
       unavailableReason: "Cleanup-eligible tombstone target is missing.",
@@ -878,7 +878,7 @@ function buildCases({
       id: `repair-migrate-spec-refs-${suffix}`,
       name: `Migrate spec references (${suffix})`,
       family: "repair",
-      args: () => ["repair", "migrate", "spec-refs", ...flag],
+      args: () => ["migrate", "spec-refs", ...flag],
       request: (root) => workflowEnvelope(1, "repair.migrate.spec-refs", root, { dryRun }),
       available: Boolean(targets.legacyReferenceCandidate),
       unavailableReason: "Legacy spec-reference candidate is missing.",
@@ -889,14 +889,14 @@ function buildCases({
     id: "data-export-stdout",
     name: "Export workflow data to stdout",
     family: "data",
-    args: () => ["data", "export"],
+    args: () => ["export"],
     request: (root) => workflowEnvelope(1, "data.export", root),
   });
   addAction({
     id: "data-export-file",
     name: "Export workflow data to a file",
     family: "data",
-    args: (context) => ["data", "export", "--output", join(context.scratchDir, "export.json")],
+    args: (context) => ["export", "--output", join(context.scratchDir, "export.json")],
   });
 
   const envelopeAvailable = Boolean(modifiedEnvelope && Array.isArray(modifiedEnvelope.files));
@@ -908,7 +908,7 @@ function buildCases({
       id: `data-import-${suffix}`,
       name: `Import workflow data (${suffix})`,
       family: "data",
-      args: () => ["data", "import", ...flag],
+      args: () => ["import", ...flag],
       input: () => JSON.stringify(inputEnvelope),
       request: (root) => workflowEnvelope(1, "data.import", root, {
         envelope: inputEnvelope,
@@ -1016,7 +1016,7 @@ function buildCases({
       id: "write-edit-plan",
       name: "Edit plan",
       family: "write",
-      args: () => ["write", "edit", `@plan.${planId}`, "--set", "title=Edited by CLI benchmark"],
+      args: () => ["edit", `@plan.${planId}`, "--set", "title=Edited by CLI benchmark"],
       request: (root) => workflowEnvelope(1, "write.edit.plan", root, {
         planId,
         fields: { title: "Edited by CLI benchmark" },
@@ -1031,7 +1031,7 @@ function buildCases({
       id: "write-edit-epic",
       name: "Edit epic",
       family: "write",
-      args: () => ["write", "edit", `@epic.${epicId}`, "--set", "title=Edited by CLI benchmark"],
+      args: () => ["edit", `@epic.${epicId}`, "--set", "title=Edited by CLI benchmark"],
       request: (root) => workflowEnvelope(1, "write.edit.epic", root, {
         epicId,
         fields: { title: "Edited by CLI benchmark" },
@@ -1048,7 +1048,7 @@ function buildCases({
       id: "write-edit-phase",
       name: "Edit phase",
       family: "write",
-      args: () => ["write", "edit", `@phase.${phaseEpicId}.${phaseId}`, "--set", "title=Edited by CLI benchmark"],
+      args: () => ["edit", `@phase.${phaseEpicId}.${phaseId}`, "--set", "title=Edited by CLI benchmark"],
       request: (root) => workflowEnvelope(1, "write.edit.phase", root, {
         epicId: phaseEpicId,
         phaseId,
@@ -1064,7 +1064,7 @@ function buildCases({
       id: "write-edit-task",
       name: "Edit task",
       family: "write",
-      args: () => ["write", "edit", taskRef, "--set", "title=Edited by CLI benchmark"],
+      args: () => ["edit", taskRef, "--set", "title=Edited by CLI benchmark"],
       request: (root) => workflowEnvelope(1, "write.edit.task", root, {
         epicId: taskEpicId,
         taskId: ordinaryTask.id,
@@ -1080,7 +1080,7 @@ function buildCases({
       id: "write-edit-spec",
       name: "Edit spec metadata",
       family: "write",
-      args: () => ["write", "edit", `@spec.${targets.spec.id}`, "--set", "basis=Updated by CLI benchmark"],
+      args: () => ["edit", `@spec.${targets.spec.id}`, "--set", "basis=Updated by CLI benchmark"],
       request: (root) => workflowEnvelope(1, "write.edit.spec", root, {
         specId: targets.spec.id,
         fields: { basis: "Updated by CLI benchmark" },
@@ -1240,7 +1240,7 @@ function operationInput(descriptor, context) {
 async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
   const result = invokeCli(
     cliPath,
-    ["data", "export", "--root", root],
+    ["export", "--root", root],
     root,
     undefined,
     timeoutMs,
@@ -1248,7 +1248,7 @@ async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
   );
   if (result.exitCode !== 0) {
     throw new SetupError(
-      "Could not prepare data import input with `workflow data export`.",
+      "Could not prepare data import input with `workflow export`.",
       { exitCode: result.exitCode, stderr: result.stderr, error: result.error },
     );
   }
@@ -1256,7 +1256,7 @@ async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
   try {
     parsed = JSON.parse(result.stdout);
   } catch {
-    throw new SetupError("`workflow data export` did not return a JSON envelope.");
+    throw new SetupError("`workflow export` did not return a JSON envelope.");
   }
   if (
     !isRecord(parsed) ||
@@ -1264,7 +1264,7 @@ async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
     parsed.version !== 1 ||
     !Array.isArray(parsed.files)
   ) {
-    throw new SetupError("`workflow data export` returned an invalid envelope.");
+    throw new SetupError("`workflow export` returned an invalid envelope.");
   }
   return parsed;
 }
@@ -1446,7 +1446,7 @@ async function validateSetup(options) {
       }
       const shown = invokeCli(
         options.cli,
-        ["query", "show", reference, "--json", "--root", options.root],
+        ["show", reference, "--json", "--root", options.root],
         options.root,
         undefined,
         options.timeoutMs,
@@ -1468,7 +1468,7 @@ async function validateSetup(options) {
       const filter = taskFilterFor(taskDetails, targets.task.id);
       const filtered = invokeCli(
         options.cli,
-        ["query", "list", "task", ...filter.flags, "--json", "--root", options.root],
+        ["list", "task", ...filter.flags, "--json", "--root", options.root],
         options.root,
         undefined,
         options.timeoutMs,
@@ -1813,13 +1813,13 @@ async function benchmark(options, fixture) {
       arch: process.arch,
     },
     coverage: {
-      rootHelpFamilies: ["check", "write", "query", "repair", "data"],
+      rootHelpCommands: ["init", "check", "format", "list", "next", "show", "edit", "create", "refs", "link", "unlink", "index", "cleanup", "migrate", "export", "import"],
       protocol: "Every operational workflow route is paired with a stdin JSON case when its protocol operation exists.",
       linkTypes: ["parent", "blocked-by", "derives-from", "satisfies", "spec-trace"],
       omittedVariants: [
         "--help and --version are argv-only process controls; no repository root or JSON flags are passed.",
         "Legacy file routes are argv-only and have no stdin JSON protocol.",
-        "data export --output is argv-only; data.export protocol covers stdout export but has no output-path input.",
+        "export --output is argv-only; data.export protocol covers stdout export but has no output-path input.",
         "Human-readable presentation for workflow operations is omitted; workflow action routes run with --json.",
       ],
     },

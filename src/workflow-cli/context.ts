@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { Effect, Option } from "effect";
+import { Option } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/unstable/cli";
 
 export function workflowVersionFromModuleUrl(moduleUrl: string): string {
@@ -28,14 +28,24 @@ export function workflowVersionFromModuleUrl(moduleUrl: string): string {
 
 export const workflowVersion = workflowVersionFromModuleUrl(import.meta.url);
 
-export const workflowFamilies = [
+export const workflowCommands = [
+  "init",
   "check",
-  "write",
-  "query",
-  "repair",
-  "data",
+  "format",
+  "list",
+  "next",
+  "show",
+  "edit",
+  "create",
+  "refs",
+  "link",
+  "unlink",
+  "index",
+  "cleanup",
+  "migrate",
+  "export",
+  "import",
 ] as const;
-export type WorkflowFamily = (typeof workflowFamilies)[number];
 
 export interface WorkflowCommandResult {
   readonly ok: boolean;
@@ -54,27 +64,52 @@ export interface CliExecutionState {
   exitCode: number;
 }
 
-export const helpText =
-  "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
-  "Families: check, write, query, repair, data\n";
+export const helpText = [
+  "Workflow CLI — Plans, Tasks, Specs",
+  "Usage: workflow COMMAND [ARGS] [OPTIONS]",
+  "",
+  "  init [--root DIR] — Create workflow directories and rebuild spec.index.",
+  "  check [PATH] — Validate artifacts, references, graph, and index.",
+  "  format [PATH] --check|--write [--indent-width 2|4] — Check or format workflow files.",
+  "  list task [--text TEXT] [--status STATUS] [--epic ID] [--phase ID] [--assignee NAME] [--priority LEVEL] [--label LABEL] [--ready|--blocked] — List tasks.",
+  "  list epic [--text TEXT] [--status STATUS] [--epic ID] — List Epics.",
+  "  list spec — List Specs.",
+  "  next [--epic ID] — Find the highest-priority ready task.",
+  "  show REF [--tree|--why] — Show an artifact, hierarchy, or task readiness.",
+  "  edit REF [--set FIELD=VALUE] [--file FIELD=PATH|-] — Edit supported fields.",
+  "  create task --epic ID --phase Pn [--id Tn] --set title=... --set status=... --set priority=... [--set FIELD=VALUE] [--file description=PATH|-] [--file acceptance=PATH|-] — Create a task.",
+  "  refs @spec.ID — Show incoming and outgoing Spec references.",
+  "  create plan --id ID --set title=... --file goal=PATH|- [--set status=...] — Create a Plan.",
+  "  create epic --id ID --set title=... --set status=... [--set description=...] [--set blocked_by=...] [--set derives_from=...] [--file description=PATH|-] — Create an Epic.",
+  "  create phase --epic ID [--id Pn] --set title=... — Add a phase.",
+  "  create spec --id ID --path PATH --set status=... --set basis=... --set location=... [--set derives_from=...] [--set realized_by=...] [--set provides=...] [--file body=PATH|-] — Create a Spec.",
+  "  link SOURCE TARGET --type parent|blocked-by|derives-from|satisfies|spec-trace — Add a typed link.",
+  "  unlink SOURCE TARGET --type parent|blocked-by|derives-from|satisfies|spec-trace — Remove a typed link.",
+  "  index [--dry-run] — Rebuild spec.index.",
+  "  cleanup [--dry-run] — Remove eligible tombstones.",
+  "  migrate spec-refs [--dry-run] — Migrate legacy Spec references.",
+  "  export [--output FILE] — Export workflow data as JSON.",
+  "  import [--dry-run] — Import a JSON envelope from stdin.",
+  "",
+  "Global options: --root DIR, --json, --help/-h, --version/-v, --completions <bash|zsh|fish|sh>",
+  "Use workflow COMMAND --help for command-specific details.",
+  "",
+].join("\n");
 
 export const checkUsage =
   "Usage: workflow check [path] [--json] [--root <dir>]";
-export const repairUsage =
-  "Usage: workflow repair <format|index|cleanup|migrate> ...";
 export const formatRepairUsage =
-  "Usage: workflow repair format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]";
+  "Usage: workflow format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]";
 export const indexRepairUsage =
-  "Usage: workflow repair index [--dry-run] [--json] [--root <dir>]";
+  "Usage: workflow index [--dry-run] [--json] [--root <dir>]";
 export const cleanupRepairUsage =
-  "Usage: workflow repair cleanup [--dry-run] [--json] [--root <dir>]";
+  "Usage: workflow cleanup [--dry-run] [--json] [--root <dir>]";
 export const migrateRepairUsage =
-  "Usage: workflow repair migrate spec-refs [--dry-run] [--json] [--root <dir>]";
-export const dataUsage = "Usage: workflow data <import|export> ...";
+  "Usage: workflow migrate spec-refs [--dry-run] [--json] [--root <dir>]";
 export const dataExportUsage =
-  "Usage: workflow data export [--output <file>] [--json] [--root <dir>]";
+  "Usage: workflow export [--output <file>] [--json] [--root <dir>]";
 export const dataImportUsage =
-  "Usage: workflow data import [--dry-run] [--json] [--root <dir>]";
+  "Usage: workflow import [--dry-run] [--json] [--root <dir>]";
 
 /** Write one command result according to the shared human or JSON stdout contract. */
 export function writeWorkflowResult(
@@ -203,18 +238,4 @@ export function workflowBuiltIns(includeHelp: boolean) {
   return includeHelp
     ? [helpAction, versionAction, GlobalFlag.Completions]
     : [versionAction, GlobalFlag.Completions];
-}
-
-export function unimplementedHandler(
-  family: Exclude<WorkflowFamily, "check" | "repair">,
-  options: WorkflowOptions,
-  state: CliExecutionState,
-): Effect.Effect<void> {
-  return Effect.sync(() => {
-    if (versionOrHelp(options, state, undefined)) return;
-    process.stderr.write(
-      `workflow ${family} is not implemented in this release stage.\n`,
-    );
-    state.exitCode = 2;
-  });
 }

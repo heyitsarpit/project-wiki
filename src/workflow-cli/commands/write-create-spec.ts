@@ -33,7 +33,7 @@ import {
 } from "../../workflow-create-errors.js";
 
 const usage =
-  "Usage: workflow write create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]";
+  "Usage: workflow create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]";
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 type IndexSnapshot =
@@ -113,7 +113,7 @@ function createHelp(options: WorkflowOptions, state: CliExecutionState): void {
   state.exitCode = writeHelpResult(
     {
       ok: true,
-      command: "write create spec help",
+      command: "create spec help",
       usage: usage.slice("Usage: ".length),
     },
     options,
@@ -194,7 +194,7 @@ async function inspectIndex(
       filePath: "spec.index",
       line: 1,
       code: "SPEC_INDEX_MISSING",
-      message: "spec.index is missing; run workflow repair index.",
+      message: "spec.index is missing; run workflow index.",
     };
   } else if (snapshot.kind === "other") {
     diagnostic = {
@@ -209,7 +209,7 @@ async function inspectIndex(
       line: 1,
       code: "SPEC_INDEX_STALE",
       message:
-        "spec.index does not match discovered .spec paths; run workflow repair index.",
+        "spec.index does not match discovered .spec paths; run workflow index.",
     };
   }
   return { snapshot, diagnostics: diagnostic ? [diagnostic] : [] };
@@ -609,7 +609,7 @@ export function makeCreateSpecCommand(
               writeWorkflowResult(
                 {
                   ok: true,
-                  command: "write create spec",
+                  command: "create spec",
                   id: resultId,
                   path: resultPath,
                   ...warningFields,
@@ -631,7 +631,7 @@ export function makeCreateSpecCommand(
     Command.withExamples([
       {
         command:
-          "workflow write create spec --id Runtime --path specs/runtime/Runtime.spec --set status=active --set basis=contract --set location=runtime",
+          "workflow create spec --id Runtime --path specs/runtime/Runtime.spec --set status=active --set basis=contract --set location=runtime",
         description: "Create a specification with its required header fields.",
       },
     ]),

@@ -4,29 +4,6 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const rootHelp =
-  "DESCRIPTION\n" +
-  "  Inspect and manage workflow repositories.\n" +
-  "\n" +
-  "USAGE\n" +
-  "  workflow <subcommand> [flags]\n" +
-  "\n" +
-  "FLAGS\n" +
-  "  --json        Emit command results as JSON.\n" +
-  "  --root DIR    Use this repository root instead of the current directory.\n" +
-  "\n" +
-  "GLOBAL FLAGS\n" +
-  "  --help, -h                          Show help information\n" +
-  "  --version, -v                       Show version information\n" +
-  "  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n" +
-  "\n" +
-  "SUBCOMMANDS\n" +
-  "  check     Validate repository artifacts and graph consistency.\n" +
-  "  write     Create, edit, and link workflow artifacts.\n" +
-  "  query     Query workflow artifacts and relationships.\n" +
-  "  repair    Repair derived workflow repository files.\n" +
-  "  data      Import and export portable workflow data.\n";
-
 interface PackageMetadata {
   readonly name?: unknown;
   readonly version?: unknown;
@@ -105,9 +82,7 @@ async function runEffectCli(args: readonly string[]): Promise<void> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
-    process.stdout.write(rootHelp);
-  } else if (
+  if (
     args.length === 1 &&
     (args[0] === "--version" || args[0] === "-v")
   ) {

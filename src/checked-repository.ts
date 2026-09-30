@@ -278,7 +278,7 @@ async function checkSpecIndex(
                   line: 1,
                   code: "SPEC_INDEX_STALE",
                   message:
-                    "spec.index does not match discovered .spec paths; run workflow repair index.",
+                    "spec.index does not match discovered .spec paths; run workflow index.",
                 },
               }),
         };
@@ -294,7 +294,7 @@ async function checkSpecIndex(
           filePath: "spec.index",
           line: 1,
           code: "SPEC_INDEX_MISSING",
-          message: "spec.index is missing; run workflow repair index.",
+          message: "spec.index is missing; run workflow index.",
         },
       };
     }
@@ -338,7 +338,7 @@ async function checkSpecIndex(
         line: 1,
         code: "SPEC_INDEX_STALE",
         message:
-          "spec.index does not match discovered .spec paths; run workflow repair index.",
+          "spec.index does not match discovered .spec paths; run workflow index.",
       },
     };
   }

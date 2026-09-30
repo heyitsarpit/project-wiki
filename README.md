@@ -3,25 +3,21 @@
 `workflow` is one command-line interface for checking, querying, creating, and
 formatting Plan, Task, and Spec artifacts in a repository.
 
-## Install
+## Run from this checkout
 
-Requires Node.js 22.18.0 or newer.
-The `fs-ext` dependency builds a native addon during installation. Build tools
-may be required; this package has been verified on macOS arm64, while Linux and
-Windows have not yet been exercised.
+The CLI package is not published yet. Use Node.js 22.18.0 or newer, install the
+repository dependencies, and build the CLI:
 
 ```sh
-npm install --global workflow-spec-cli
-workflow --help
-workflow --version
+nub install
+nub run build
+node dist/workflow-cli-bootstrap.js --help
+node dist/workflow-cli-bootstrap.js --version
 ```
 
-With npm 11, use this command instead so the native `fs-ext` install script is
-allowed:
-
-```sh
-npm install --global --allow-scripts=fs-ext workflow-spec-cli
-```
+In the examples below, use `node dist/workflow-cli-bootstrap.js` in place of
+`workflow` when running from this checkout. The `fs-ext` dependency builds a
+native addon during installation; build tools may be required.
 
 ## Choose a repository
 
@@ -31,19 +27,22 @@ its positional argument.
 
 ```sh
 cd /path/to/your/repository
+workflow init
 workflow check
 workflow check --root ../another-repository
 ```
 
-The check validates Plans, Tasks, Specs, references, graph rules, formatting,
-and the derived `spec.index`. It reports problems without changing files.
+`workflow init` creates the workflow directories and rebuilds `spec.index`
+without creating any Plans, Tasks, or Specs. The check then validates Plans,
+Tasks, Specs, references, graph rules, formatting, and the derived `spec.index`;
+it reports problems without changing files.
 
 ## Find Specs and their references
 
 ```sh
-workflow query list spec
-workflow query show @spec.CliGuide
-workflow query references @spec.CliGuide
+workflow list spec
+workflow show @spec.CliGuide
+workflow refs @spec.CliGuide
 ```
 
 Add `--root DIR` to any command to select a different repository. Add `--json`
@@ -53,13 +52,13 @@ results.
 ## Create and edit a Spec
 
 Run this inside the target repository. The create command writes the Spec and
-updates `spec.index` as one validated mutation. For an empty repository with
-no `spec.index`, create the empty index first with `workflow repair index`.
+updates `spec.index` as one validated mutation. If the repository has not been
+initialized, run `workflow init` first.
 
 ```sh
-workflow repair index
+workflow init
 mkdir -p specs
-workflow write create spec \
+workflow create spec \
   --id CliGuide \
   --path specs/CliGuide.spec \
   --set status=proposed \
@@ -78,9 +77,9 @@ tests
     T1 Installs the package in a clean consumer.
 SPEC
 
-workflow query show @spec.CliGuide
-workflow query references @spec.CliGuide
-workflow write edit @spec.CliGuide --set status=accepted
+workflow show @spec.CliGuide
+workflow refs @spec.CliGuide
+workflow edit @spec.CliGuide --set status=accepted
 workflow check
 ```
 
@@ -95,12 +94,12 @@ fenced `spec` block. Check one artifact without changing it, then apply the
 formatter if needed:
 
 ```sh
-workflow repair format specs/CliGuide.spec --check
-workflow repair format specs/CliGuide.spec --write
+workflow format specs/CliGuide.spec --check
+workflow format specs/CliGuide.spec --write
 ```
 
-Use `workflow repair format --check` to check all discovered artifacts or
-`workflow repair format --write` to format them. The formatter preserves
+Use `workflow format --check` to check all discovered artifacts or
+`workflow format --write` to format them. The formatter preserves
 Markdown outside a fenced Spec block. It does not repair semantic errors.
 
 ## More help
