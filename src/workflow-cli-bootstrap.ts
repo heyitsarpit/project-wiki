@@ -4,6 +4,8 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { helpText } from "./workflow-cli/help-text.js";
+
 interface PackageMetadata {
   readonly name?: unknown;
   readonly version?: unknown;
@@ -82,7 +84,9 @@ async function runEffectCli(args: readonly string[]): Promise<void> {
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  if (
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+    process.stdout.write(helpText);
+  } else if (
     args.length === 1 &&
     (args[0] === "--version" || args[0] === "-v")
   ) {
