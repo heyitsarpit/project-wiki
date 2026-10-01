@@ -483,6 +483,8 @@ export function proposeTaskEdit(
   const taskFields = analysis.sourceFields!.filter(
     ({ owner, ownerId }) => owner === "task" && ownerId === taskId,
   );
+  const fieldIndentation =
+    taskFields[0] && fieldLine(analysis, taskFields[0])?.indentation;
   const edits: SourceEdit[] = [];
   const additions: string[] = [];
   const eol = lineEnding(analysis.layout.source);
@@ -549,7 +551,7 @@ export function proposeTaskEdit(
         },
       ]);
     }
-    const indentation = `${taskHeading.indentation}    `;
+    const indentation = fieldIndentation ?? `${taskHeading.indentation}    `;
     if (update.block) {
       const normalized = normalizedBlockText(update.value);
       additions.push(
@@ -580,7 +582,7 @@ export function proposeTaskEdit(
         },
       ]);
     }
-    const indentation = `${taskHeading.indentation}    `;
+    const indentation = fieldIndentation ?? `${taskHeading.indentation}    `;
     additions.push(
       `${indentation}comment ${patch.comment.timestamp}`,
       ...(normalized

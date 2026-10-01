@@ -301,12 +301,21 @@ function compareTaskIds(left: string, right: string): number {
   );
 }
 
-function sourceBlock(name: string, value: string): string {
+function sourceBlock(
+  name: string,
+  value: string,
+  taskIndentation: number,
+  indentationWidth: number,
+): string {
   const normalized = value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
   const lines = normalized
     .split("\n")
-    .map((line) => (line ? `                ${line}` : ""));
-  return `            ${name}\n${lines.join("\n")}\n`;
+    .map((line) =>
+      line
+        ? `${" ".repeat(taskIndentation + indentationWidth * 2)}${line}`
+        : "",
+    );
+  return `${" ".repeat(taskIndentation + indentationWidth)}${name}\n${lines.join("\n")}\n`;
 }
 
 function buildPhaseSource(id: string, title: string): string {
@@ -317,10 +326,14 @@ function buildTaskSource(
   id: string,
   fields: ReadonlyMap<string, string>,
   files: ReadonlyMap<string, string>,
+  taskIndentation: number,
+  indentationWidth: number,
 ): string {
-  const lines = [`        ${id}`];
+  const fieldIndentation = " ".repeat(taskIndentation + indentationWidth);
+  const lines = [`${" ".repeat(taskIndentation)}${id}`];
   for (const name of ["title", "status", "priority"]) {
-    if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
+    if (fields.has(name))
+      lines.push(`${fieldIndentation}${name} ${fields.get(name)}`);
   }
   for (const name of [
     "labels",
@@ -329,15 +342,18 @@ function buildTaskSource(
     "derives_from",
     "satisfies",
   ]) {
-    if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
+    if (fields.has(name))
+      lines.push(`${fieldIndentation}${name} ${fields.get(name)}`);
   }
   for (const name of ["work_type", "assignee", "defer_until"]) {
-    if (fields.has(name)) lines.push(`            ${name} ${fields.get(name)}`);
+    if (fields.has(name))
+      lines.push(`${fieldIndentation}${name} ${fields.get(name)}`);
   }
   let source = `${lines.join("\n")}\n`;
   for (const name of ["description", "acceptance"]) {
     const value = files.get(name);
-    if (value !== undefined) source += sourceBlock(name, value);
+    if (value !== undefined)
+      source += sourceBlock(name, value, taskIndentation, indentationWidth);
   }
   return source;
 }
@@ -499,7 +515,24 @@ export async function createTask(
         throw new Error(`Mutation target must be a regular file: ${path}`);
       }
 
-      const taskSource = buildTaskSource(id, fields, files).trimEnd();
+      const sourceLines = originalContent.split("\n");
+      const firstTask = phase.model.tasks[0];
+      const sectionLines = sourceLines.slice(0, firstTask?.line);
+      const tasksLine = sectionLines
+        .reverse()
+        .find((line) => /^ *tasks\s*$/.test(line));
+      const tasksIndentation = tasksLine?.match(/^ */)?.[0].length ?? 0;
+      const taskIndentation = firstTask
+        ? sourceLines[firstTask.line - 1]!.match(/^ */)![0].length
+        : tasksIndentation + 4;
+      const indentationWidth = taskIndentation - tasksIndentation;
+      const taskSource = buildTaskSource(
+        id,
+        fields,
+        files,
+        taskIndentation,
+        indentationWidth,
+      ).trimEnd();
       const nextTask = phase.model.tasks.find(
         (task) => compareTaskIds(id, task.id) < 0,
       );

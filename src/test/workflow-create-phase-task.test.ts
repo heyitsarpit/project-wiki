@@ -19,6 +19,8 @@ import test from "node:test";
 import { createCaseRandom } from "../fuzz.js";
 import { compareRepositoryText } from "../repository-order.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { analyzePhaseTasksArtifact } from "../workflow-artifacts.js";
+import { createTask } from "../workflow-cli/commands/write-create-phase-task.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
@@ -284,6 +286,108 @@ test("phase and task create routes each analyze their written artifact once", as
   assert.equal(task.status, 0, task.stderr);
   assert.equal(task.layoutParses, 1);
   assert.equal(task.schemaDecodes, 1);
+});
+
+test("task creation preserves populated phase semantics across source indentation", async (t) => {
+  for (const width of [2, 4]) {
+    for (const newId of ["T1", "T3"]) {
+      await t.test(
+        `${width}-space source inserts ${newId} around existing T2`,
+        async (scenario) => {
+          const root = await mkdtemp(
+            join(tmpdir(), "workflow-create-populated-"),
+          );
+          scenario.after(async () =>
+            rm(root, { recursive: true, force: true }),
+          );
+          const path = "workflow/tasks/Build/P1.task";
+          await mkdir(join(root, "workflow/tasks/Build"), { recursive: true });
+          await writeFile(join(root, "spec.index"), "");
+          await writeFile(
+            join(root, "workflow/tasks/Build/epic.task"),
+            "epic Build\n    title Build\n    status active\n",
+          );
+          const indent = (depth: number) => " ".repeat(width * depth);
+          const original = [
+            "phase P1",
+            "title Foundation",
+            "",
+            "tasks",
+            `${indent(1)}T2`,
+            `${indent(2)}title Existing task`,
+            `${indent(2)}status open`,
+            `${indent(2)}priority medium`,
+            `${indent(2)}description`,
+            `${indent(3)}First paragraph.`,
+            "",
+            `${indent(3)}Second paragraph preserves its meaning.`,
+            `${indent(2)}acceptance`,
+            `${indent(3)}Existing acceptance survives insertion.`,
+            "",
+          ].join("\n");
+          await writeFile(join(root, path), original);
+          const before = analyzePhaseTasksArtifact(original, path);
+          assert.deepEqual(before.diagnostics, []);
+          await createTask(
+            "Build",
+            "P1",
+            newId,
+            new Map([
+              ["title", "New task"],
+              ["status", "open"],
+              ["priority", "high"],
+            ]),
+            new Map([
+              ["description", "New paragraph.\n\nAnother new paragraph."],
+              ["acceptance", "New acceptance."],
+            ]),
+            root,
+          );
+          const first = analyzePhaseTasksArtifact(
+            await readFile(join(root, path), "utf8"),
+            path,
+          );
+          assert.deepEqual(first.diagnostics, []);
+          assert.deepEqual(
+            first.model.tasks.map(({ id }) => id),
+            newId === "T1" ? ["T1", "T2"] : ["T2", "T3"],
+          );
+          const withoutLine = ({
+            line: _line,
+            ...task
+          }: (typeof first.model.tasks)[number]) => task;
+          assert.deepEqual(
+            withoutLine(first.model.tasks.find(({ id }) => id === "T2")!),
+            withoutLine(before.model.tasks[0]!),
+          );
+          // A subsequent write sees the formatter's canonical indentation.
+          await createTask(
+            "Build",
+            "P1",
+            "T4",
+            new Map([
+              ["title", "Next task"],
+              ["status", "open"],
+              ["priority", "low"],
+            ]),
+            new Map(),
+            root,
+          );
+          const after = analyzePhaseTasksArtifact(
+            await readFile(join(root, path), "utf8"),
+            path,
+          );
+          assert.deepEqual(after.diagnostics, []);
+          for (const task of first.model.tasks) {
+            assert.deepEqual(
+              withoutLine(after.model.tasks.find(({ id }) => id === task.id)!),
+              withoutLine(task),
+            );
+          }
+        },
+      );
+    }
+  }
 });
 
 test("seeded phase/task ID path adversaries refuse before repository writes", async (t) => {

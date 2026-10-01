@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +33,69 @@ const phaseSource =
   "            title Initial task\n" +
   "            status open\n" +
   "            priority low\n";
+
+test("write edit rejects multiple stdin fields and accepts stdin with a named file", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-edit-stdin-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const taskDirectory = join(root, "workflow", "tasks", "RebuildWorkflow");
+  await mkdir(taskDirectory, { recursive: true });
+  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(taskDirectory, "epic.task"), epicSource, "utf8");
+  const taskPath = join(taskDirectory, "P1.task");
+  await writeFile(taskPath, phaseSource, "utf8");
+  const before = await readFile(taskPath);
+  const acceptancePath = join(root, "acceptance.md");
+  await writeFile(acceptancePath, "Named file acceptance.\n", "utf8");
+  const runner = `
+    import { Effect } from "effect";
+    import { CliConfig, Command } from "effect/unstable/cli";
+    import { executeWorkflowEditRequest } from ${JSON.stringify(new URL("../workflow-edit-application.js", import.meta.url).href)};
+    import { makeWriteEditCommand } from ${JSON.stringify(new URL("../workflow-cli/commands/write-edit.js", import.meta.url).href)};
+    import { workflow } from ${JSON.stringify(new URL("../workflow-cli/context.js", import.meta.url).href)};
+    const state = { exitCode: 0 };
+    const cli = workflow.pipe(
+      Command.withHandler(() => Effect.void),
+      Command.withSubcommands([makeWriteEditCommand(state, { execute: executeWorkflowEditRequest })]),
+    );
+    await Effect.runPromise(Command.runWith(cli, { version: "0.1.0", renderErrors: false })(process.argv.slice(1)).pipe(Effect.provide(CliConfig.layer({ builtIns: [] }))));
+    process.exitCode = state.exitCode;
+  `;
+  const invoke = (acceptanceFile: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        runner,
+        "edit",
+        "@task.RebuildWorkflow.T1",
+        "--file",
+        "description=-",
+        "--file",
+        `acceptance=${acceptanceFile}`,
+        "--root",
+        root,
+        "--json",
+      ],
+      {
+        input: "Stdin description.\n",
+        encoding: "utf8",
+        env: { ...process.env, XDG_STATE_HOME: join(root, "state") },
+      },
+    );
+
+  const rejected = invoke("-");
+  assert.equal(rejected.status, 2, rejected.stderr);
+  assert.match(rejected.stderr, /stdin can be used by only one --file field\./);
+  assert.deepEqual(await readFile(taskPath), before);
+
+  const accepted = invoke(acceptancePath);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.equal((JSON.parse(accepted.stdout) as { ok: boolean }).ok, true);
+  const updated = await readFile(taskPath, "utf8");
+  assert.match(updated, /description\n\s+Stdin description\./);
+  assert.match(updated, /acceptance\n\s+Named file acceptance\./);
+});
 
 test("write edit reads multiline files and preserves ordered set values", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-edit-cli-"));

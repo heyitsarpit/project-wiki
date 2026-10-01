@@ -171,6 +171,10 @@ function validateFields(
     if (setters.values.has(field) && !(kind === "task" && field === "comment"))
       return `${field} cannot be provided with both --set and --file.`;
   }
+  if (
+    [...files.values.values()].filter((values) => values[0] === "-").length > 1
+  )
+    return "stdin can be used by only one --file field.";
   if (kind === "task") {
     const hasCommentTimestamp = setters.values.has("comment");
     const hasCommentText = files.values.has("comment");
@@ -592,13 +596,12 @@ export function makeWriteEditCommand(
     Command.withDescription("Edit one addressed workflow artifact."),
     Command.withExamples([
       {
-        command:
-          "workflow edit @task.RebuildWorkflow.T1 --set priority=high",
+        command: "workflow edit @task.RebuildWorkflow.T1 --set priority=high",
         description: "Raise a task's priority.",
       },
       {
-        command: "workflow edit @spec.Runtime --file body=changes.md",
-        description: "Replace a specification body from a file.",
+        command: "workflow edit @spec.Runtime --set location=runtime",
+        description: "Update a specification location.",
       },
     ]),
   );
