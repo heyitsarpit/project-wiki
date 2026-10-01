@@ -2221,8 +2221,10 @@ function parseTaskRecord(
         true,
       );
       fieldValue = folded.value;
-      while (consumedNext < folded.next)
-        suppressedLines?.add(lines[consumedNext++]!.number);
+      while (consumedNext < folded.next) {
+        suppressedLines?.add(lines[consumedNext]!.number);
+        consumedNext += 1;
+      }
     } else if (
       fieldValue &&
       field.name !== "comment" &&
@@ -2237,8 +2239,10 @@ function parseTaskRecord(
         legacyWrapMode,
       );
       fieldValue = folded.value;
-      while (consumedNext < folded.next)
-        suppressedLines?.add(lines[consumedNext++]!.number);
+      while (consumedNext < folded.next) {
+        suppressedLines?.add(lines[consumedNext]!.number);
+        consumedNext += 1;
+      }
     }
     if (!repeatable && values.has(fieldKey))
       diagnostic(
@@ -2731,8 +2735,10 @@ function internalPhaseTasks(
           legacyWrapMode,
         );
         titleValue = folded.value;
-        while (consumedNext < folded.next)
-          suppressedLines?.add(lines[consumedNext++]!.number);
+        while (consumedNext < folded.next) {
+          suppressedLines?.add(lines[consumedNext]!.number);
+          consumedNext += 1;
+        }
       }
       title = titleValue;
       sourceFields?.push({
