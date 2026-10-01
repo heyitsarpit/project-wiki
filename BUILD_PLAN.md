@@ -251,6 +251,17 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 11. Parse shared-prefix brace groups as the ordered semantic arrays they represent and migrate approved fixture, documentation, and stress-repository examples.
 12. Apply the approved disambiguating indentation, singleton root-field flattening, ID/title spacing, child-content alignment, and gofmt-style key/value alignment; test and migrate paired fixtures, documentation, and stress-repository examples.
 
+### Approved follow-up: public workflow package and complete Spec CLI
+
+1. Keep `workflow` as the single public executable and preserve the five command families: `check`, `write`, `query`, `repair`, and `data`. Do not publish a second `code-spec` binary.
+2. Complete repository-level Spec inspection through the shared query service: list Specs, show one Spec by reference, and inspect its typed references. Report links to declarations within the selected Spec and its outgoing `derives_from` Plan/Task links. Preserve current reference rules; do not add cross-Spec object references or Task-to-Spec links. Keep human and JSON argv output plus the versioned stdin protocol consistent; reuse the checked repository view and artifact codec.
+3. Keep existing `check`, `write create/edit spec`, and `repair format` behavior as the repository validation and authoring path. Do not add a second parser or make standalone `parse` a release requirement. Keep the old single-file CLI internal if tests or maintainers still need it, and remove it from user-facing quick-start instructions.
+4. Make the `workflow` package publishable: select and verify the npm package name, remove the private-package restriction, add accurate package metadata and license files, and keep the Node `>=22.18.0` engine contract. Retain required runtime dependencies, including the `fs-ext` native install path.
+5. Rewrite the CLI quick start and command inventory around `npm install` plus the installed `workflow` command. Document repository-root selection, Spec list/show/reference inspection, validation, authoring, and formatting with runnable examples.
+6. Verify the packed artifact from a clean npm consumer on each platform the package claims to support. Check tarball contents, dependency installation including `fs-ext`, executable permissions/shebang, help/version, Spec queries, check, write, and format. Run a publish dry run; actual registry publication is a separate release action.
+
+**Acceptance:** A clean consumer can install the tarball with npm and use one `workflow` executable for the supported Spec and workflow operations without a checkout, `nub`, or `dist/cli.js` path. Spec queries return deterministic repository-relative results and have equivalent argv, stdin JSON, and daemon-backed behavior. Package metadata, runtime files, and platform support match the verified tarball; no public-publish claim is made before the registry dry run succeeds.
+
 ## Remaining implementation-level choices
 
 These do not change the settled product direction and can be finalized while writing the detailed grammar and CLI specifications:
