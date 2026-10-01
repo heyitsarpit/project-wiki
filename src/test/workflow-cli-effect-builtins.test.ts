@@ -51,6 +51,14 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.match(rootHelp.stdout, /^Global options$/m);
   assert.match(rootHelp.stdout, /^  --root DIR — Select a repository root\.$/m);
   assert.match(rootHelp.stdout, /^  --json — Emit structured output\.$/m);
+  assert.match(rootHelp.stdout, /^  --help — Show help\.$/m);
+  assert.match(rootHelp.stdout, /^  -h — Alias for --help\.$/m);
+  assert.match(rootHelp.stdout, /^  --version — Show version information\.$/m);
+  assert.match(rootHelp.stdout, /^  -v — Alias for --version\.$/m);
+  assert.match(
+    rootHelp.stdout,
+    /^  --completions <bash\|zsh\|fish\|sh> — Print shell completions\.$/m,
+  );
   assert.match(rootHelp.stdout, /check/);
 
   const noArguments = invoke();

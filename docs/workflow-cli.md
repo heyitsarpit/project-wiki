@@ -20,8 +20,9 @@ running from this checkout.
 Commands use the current directory as their repository root unless given
 `--root DIR`. `workflow check PATH` is also supported as an alternative to
 `workflow check --root PATH`; do not combine the positional path with `--root`.
-The root help groups the full command list by task; `workflow <command> --help`
-shows route details. `--json` selects structured output, and
+The root help groups routes by task and lists command flags separately beneath
+each route; `workflow <command> --help` shows full route details. `--json`
+selects structured output, and
 `--json --help` keeps the structured help response. `--help`/`-h`,
 `--version`/`-v`, and `--completions <bash|zsh|fish|sh>` are global options;
 `sh` is an alias for Bash completion output. Repository routes accept `--root`

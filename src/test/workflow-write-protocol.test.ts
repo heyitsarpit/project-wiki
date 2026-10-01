@@ -475,7 +475,15 @@ test("root help lists supported commands", async () => {
   );
   assert.match(
     result.stdout,
-    /^  create task --epic ID --phase Pn \[--id Tn\] — Create a task\.$/m,
+    /^  create task — Create a task\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^    --epic ID — Select the owning Epic\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^    --phase ID — Select the owning phase\.$/m,
   );
   assert.match(
     result.stdout,
@@ -483,9 +491,16 @@ test("root help lists supported commands", async () => {
   );
   assert.match(
     result.stdout,
-    /^  link SOURCE TARGET --type TYPE/m,
+    /^  link SOURCE TARGET — Add a relationship\.$/m,
   );
-  assert.match(result.stdout, /^  unlink SOURCE TARGET --type TYPE/m);
+  assert.match(
+    result.stdout,
+    /^    --type TYPE — parent, blocked-by, derives-from, satisfies, spec-trace\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^  unlink SOURCE TARGET — Remove a relationship\.$/m,
+  );
   assert.equal(result.stderr, "");
 });
 
