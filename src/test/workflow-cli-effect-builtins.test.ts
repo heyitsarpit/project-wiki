@@ -49,16 +49,50 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.match(rootHelp.stdout, /Workflow CLI — Plans, Tasks, Specs/);
   assert.match(rootHelp.stdout, /Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]/);
   assert.match(rootHelp.stdout, /^Global options$/m);
-  assert.match(rootHelp.stdout, /^  --root DIR — Select a repository root\.$/m);
-  assert.match(rootHelp.stdout, /^  --json — Emit structured output\.$/m);
-  assert.match(rootHelp.stdout, /^  --help — Show help\.$/m);
-  assert.match(rootHelp.stdout, /^  -h — Alias for --help\.$/m);
-  assert.match(rootHelp.stdout, /^  --version — Show version information\.$/m);
-  assert.match(rootHelp.stdout, /^  -v — Alias for --version\.$/m);
   assert.match(
     rootHelp.stdout,
-    /^  --completions <bash\|zsh\|fish\|sh> — Print shell completions\.$/m,
+    /^  --root DIR\s+Use DIR as repository root\.$/m,
   );
+  assert.match(rootHelp.stdout, /^  --json\s+Emit structured output\.$/m);
+  assert.match(rootHelp.stdout, /^  --help, -h\s+Show help\.$/m);
+  assert.match(rootHelp.stdout, /^  --version, -v\s+Show version information\.$/m);
+  assert.ok(rootHelp.stdout.includes("Defaults to the current directory."));
+  assert.match(
+    rootHelp.stdout,
+    /^  --completions <bash\|zsh\|fish\|sh>\s+Print shell completions\.$/m,
+  );
+  assert.match(
+    rootHelp.stdout,
+    /^    --priority PRIORITY\s+Filter by low\|medium\|high\|max\.$/m,
+  );
+  assert.match(
+    rootHelp.stdout,
+    /^    --ready\s+Show only ready tasks; excludes --blocked\.$/m,
+  );
+  assert.match(
+    rootHelp.stdout,
+    /^    --why\s+Explain readiness for task refs only\.$/m,
+  );
+  assert.ok(rootHelp.stdout.includes("Mutually exclusive with --tree."));
+  assert.match(
+    rootHelp.stdout,
+    /^  import < FILE\s+Read a portable, versioned JSON envelope\.$/m,
+  );
+  assert.ok(rootHelp.stdout.includes("Writes to stdout by default."));
+  assert.ok(rootHelp.stdout.includes("Input comes from standard input."));
+  assert.match(rootHelp.stdout, /^    --file goal=PATH\|-\s+Required Plan goal text\.$/m);
+  assert.ok(
+    rootHelp.stdout.includes("For --file, PATH|- means a file path or -"),
+  );
+  assert.ok(rootHelp.stdout.includes("for standard input."));
+  assert.ok(
+    rootHelp.stdout.includes("Relationship types: parent|blocked-by|"),
+  );
+  assert.ok(rootHelp.stdout.includes("REF: @task.Epic.T1, @phase.Epic.P1,"));
+  assert.ok(rootHelp.stdout.includes("@epic.Epic, or @spec.ID."));
+  assert.match(rootHelp.stdout, /workflow export --root \.\/repo/);
+  assert.match(rootHelp.stdout, /cat backup\.json \| workflow import --dry-run/);
+  assert.match(rootHelp.stdout, /^Examples$/m);
   assert.match(rootHelp.stdout, /check/);
 
   const noArguments = invoke();

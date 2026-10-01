@@ -475,31 +475,31 @@ test("root help lists supported commands", async () => {
   );
   assert.match(
     result.stdout,
-    /^  create task — Create a task\.$/m,
+    /^  create task\s+Create a task in an existing phase\.$/m,
   );
   assert.match(
     result.stdout,
-    /^    --epic ID — Select the owning Epic\.$/m,
+    /^    --epic EPIC_ID\s+Required owning Epic\.$/m,
   );
   assert.match(
     result.stdout,
-    /^    --phase ID — Select the owning phase\.$/m,
+    /^    --phase PHASE_ID\s+Required owning phase\.$/m,
   );
   assert.match(
     result.stdout,
-    /^  edit REF — Edit supported artifact fields\.$/m,
+    /^  edit REF\s+Edit supported artifact fields\.$/m,
   );
   assert.match(
     result.stdout,
-    /^  link SOURCE TARGET — Add a relationship\.$/m,
+    /^  link SOURCE TARGET\s+Add a relationship\.$/m,
   );
   assert.match(
     result.stdout,
-    /^    --type TYPE — parent, blocked-by, derives-from, satisfies, spec-trace\.$/m,
+    /^    --type TYPE\s+Required: parent, blocked-by, derives-from, satisfies, spec-trace\.$/m,
   );
   assert.match(
     result.stdout,
-    /^  unlink SOURCE TARGET — Remove a relationship\.$/m,
+    /^  unlink SOURCE TARGET\s+Remove a relationship\.$/m,
   );
   assert.equal(result.stderr, "");
 });
