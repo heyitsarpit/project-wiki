@@ -475,7 +475,7 @@ test("root help lists supported commands", async () => {
   );
   assert.match(
     result.stdout,
-    /^  create task\s+Create a task in an existing phase\.$/m,
+    /^  create task\s+Create a task in a phase\.$/m,
   );
   assert.match(
     result.stdout,
@@ -495,7 +495,15 @@ test("root help lists supported commands", async () => {
   );
   assert.match(
     result.stdout,
-    /^    --type TYPE\s+Required: parent, blocked-by, derives-from, satisfies, spec-trace\.$/m,
+    /^    --type TYPE\s+Required\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^ {36}Relationship types: parent\|blocked-by\|$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^ {36}derives-from\|satisfies\|spec-trace\.$/m,
   );
   assert.match(
     result.stdout,
