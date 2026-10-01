@@ -11,7 +11,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -54,7 +54,7 @@ test("workflow init prepares an explicit root and is idempotent", async (t) => {
   const sandbox = await makeSandbox(t, "workflow-cli-init-explicit-");
   const root = join(sandbox, "repository");
   await mkdir(root);
-  const canonicalRoot = await realpath(root);
+  const resolvedRoot = resolve(root);
   const stateHome = join(sandbox, "state");
 
   const first = successfulResult(
@@ -63,7 +63,7 @@ test("workflow init prepares an explicit root and is idempotent", async (t) => {
   assert.deepEqual(first, {
     ok: true,
     command: "init",
-    root: canonicalRoot,
+    root: resolvedRoot,
     createdDirectories: ["workflow", "workflow/plans", "workflow/tasks"],
     indexedSpecs: [],
     indexWritten: true,
@@ -78,7 +78,7 @@ test("workflow init prepares an explicit root and is idempotent", async (t) => {
   assert.deepEqual(second, {
     ok: true,
     command: "init",
-    root: canonicalRoot,
+    root: resolvedRoot,
     createdDirectories: [],
     indexedSpecs: [],
     indexWritten: false,

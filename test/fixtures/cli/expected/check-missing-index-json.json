@@ -1,6 +1,6 @@
 {
   "status": 1,
-  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"/private$ROOT\",\"diagnostics\":[{\"filePath\":\"spec.index\",\"line\":1,\"code\":\"SPEC_INDEX_MISSING\",\"message\":\"spec.index is missing; run workflow index.\"}]}\n",
+  "stdout": "{\"ok\":false,\"command\":\"check\",\"root\":\"$ROOT\",\"diagnostics\":[{\"filePath\":\"spec.index\",\"line\":1,\"code\":\"SPEC_INDEX_MISSING\",\"message\":\"spec.index is missing; run workflow index.\"}]}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }
