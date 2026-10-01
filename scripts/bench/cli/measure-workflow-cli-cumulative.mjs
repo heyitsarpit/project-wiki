@@ -924,7 +924,7 @@ function buildCases({
     name: "Create plan",
     family: "write",
     args: () => [
-      "write", "create", "plan", "--id", ids.plan,
+      "create", "plan", "--id", ids.plan,
       "--set", "title=CLI benchmark plan", "--file", "goal=-",
     ],
     input: () => "Measure synthetic workflow repository behavior.\n",
@@ -938,7 +938,7 @@ function buildCases({
     name: "Create epic",
     family: "write",
     args: () => [
-      "write", "create", "epic", "--id", ids.epic,
+      "create", "epic", "--id", ids.epic,
       "--set", "title=CLI benchmark epic", "--set", "status=active",
     ],
     request: (root) => workflowEnvelope(1, "write.create.epic", root, {
@@ -955,7 +955,7 @@ function buildCases({
       name: "Create phase",
       family: "write",
       args: () => [
-        "write", "create", "phase", "--epic", createEpicId,
+        "create", "phase", "--epic", createEpicId,
         "--id", ids.phase, "--set", "title=CLI benchmark phase",
       ],
       request: (root) => workflowEnvelope(1, "write.create.phase", root, {
@@ -975,7 +975,7 @@ function buildCases({
       name: "Create task",
       family: "write",
       args: () => [
-        "write", "create", "task", "--epic", createTaskEpicId,
+        "create", "task", "--epic", createTaskEpicId,
         "--phase", createTaskPhaseId, "--id", ids.task,
         "--set", "title=CLI benchmark task", "--set", "status=open",
         "--set", "priority=medium",
@@ -998,7 +998,7 @@ function buildCases({
     name: "Create spec",
     family: "write",
     args: () => [
-      "write", "create", "spec", "--id", ids.spec,
+      "create", "spec", "--id", ids.spec,
       "--path", `specs/${ids.spec}.spec`,
       "--set", "status=proposed", "--set", "basis=CLI benchmark",
       "--set", "location=benchmark/cli.spec",
@@ -1107,7 +1107,7 @@ function buildCases({
         name,
         family: "write",
         args: () => [
-          "write", "link", operation,
+          operation === "add" ? "link" : "unlink",
           link.sourceReference,
           link.targetReference,
           "--type", link.kind,
@@ -1194,7 +1194,7 @@ function linkOperationMessage(result) {
 async function prepareLinkState(context, link, timedOperation) {
   const prepareOperation = timedOperation === "add" ? "remove" : "add";
   const args = [
-    "write", "link", prepareOperation,
+    prepareOperation === "add" ? "link" : "unlink",
     link.sourceReference,
     link.targetReference,
     "--type", link.kind,
@@ -1293,7 +1293,7 @@ async function prepareTaskPhase(context, epicId, phaseId) {
   const created = invokeCli(
     context.cliPath,
     [
-      "write", "create", "phase",
+      "create", "phase",
       "--epic", epicId,
       "--id", phaseId,
       "--set", "title=CLI benchmark task phase",

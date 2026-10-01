@@ -54,6 +54,7 @@ import {
 import { parseLayout } from "./parser.js";
 import { buildSpecModel, decodeSpecModelProjection } from "./spec-model.js";
 import { runWorkflowCli } from "./workflow-cli.js";
+import { helpText } from "./workflow-cli/context.js";
 
 export type FuzzBoundaryId =
   | "syntax-multiline"
@@ -3417,10 +3418,6 @@ interface CliArgvScenario {
   readonly expectedExitCode: number;
 }
 
-const CLI_USAGE =
-  "Usage: workflow <check|write|query|repair|data> [arguments] [--json] [--root <dir>]\n" +
-  "Families: check, write, query, repair, data\n";
-
 function assertEffectHelpDoc(
   output: string,
   command: "workflow" | "workflow check",
@@ -3438,7 +3435,24 @@ function assertEffectHelpDoc(
     assert.match(output, /--json\s+Emit command results as JSON\./);
     assert.match(output, /--root DIR\s+Use this repository root/);
     assert.match(output, /\nSUBCOMMANDS\n/);
-    for (const subcommand of ["check", "write", "query", "repair", "data"]) {
+    for (const subcommand of [
+      "init",
+      "check",
+      "list",
+      "show",
+      "refs",
+      "next",
+      "create",
+      "edit",
+      "link",
+      "unlink",
+      "format",
+      "index",
+      "cleanup",
+      "migrate",
+      "export",
+      "import",
+    ]) {
       assert.match(output, new RegExp(`\\n  ${subcommand}\\s`));
     }
   } else {
@@ -3523,7 +3537,7 @@ async function assertCliScenarioResult(
     assert.ok(result.stderr.endsWith("\n"));
   } else if (scenario.mode === 5) {
     assert.equal(result.stderr, "");
-    assertEffectHelpDoc(result.stdout, "workflow");
+    assert.equal(result.stdout, helpText);
   } else {
     assert.equal(result.stdout, "");
     assert.ok(
@@ -3531,7 +3545,7 @@ async function assertCliScenarioResult(
         "Usage: workflow check [path] [--json] [--root <dir>]\n",
       ),
     );
-    assert.ok(result.stderr.endsWith(CLI_USAGE));
+    assert.ok(result.stderr.endsWith(helpText));
   }
 }
 

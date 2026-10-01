@@ -88,7 +88,6 @@ test("write-create requests and operation results are admitted by their schemas"
           "plan ProtocolPlan\n    title Protocol plan\n    goal\n        Preserve the schema contract.\n",
       },
       argv: (root: string) => [
-        "write",
         "create",
         "plan",
         "--id",
@@ -116,7 +115,6 @@ test("write-create requests and operation results are admitted by their schemas"
           "epic ProtocolEpic\n    title Protocol epic\n    status active\n",
       },
       argv: (root: string) => [
-        "write",
         "create",
         "epic",
         "--id",
@@ -135,7 +133,6 @@ test("write-create requests and operation results are admitted by their schemas"
       op: "write.create.phase",
       input: { epicId: "Demo", id: "P2", title: "Protocol phase" },
       argv: (root: string) => [
-        "write",
         "create",
         "phase",
         "--epic",
@@ -160,7 +157,6 @@ test("write-create requests and operation results are admitted by their schemas"
         files: {},
       },
       argv: (root: string) => [
-        "write",
         "create",
         "task",
         "--epic",
@@ -190,7 +186,6 @@ test("write-create requests and operation results are admitted by their schemas"
           "spec ProtocolSpec\nstatus proposed\nbasis protocol parity\nlocation src/workflow.ts\n",
       },
       argv: (root: string) => [
-        "write",
         "create",
         "spec",
         "--id",
@@ -297,7 +292,7 @@ test("write-create requests and operation results are admitted by their schemas"
         { ...argvRequest, requestId: undefined },
         "protocol and argv send the same operation payload to the service",
       );
-      assert.match(argv.stdout, /"command":"write create /);
+      assert.match(argv.stdout, /"command":"create /);
     });
   }
 });
