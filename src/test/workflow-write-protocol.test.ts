@@ -467,11 +467,19 @@ test("root help lists supported commands", async () => {
   );
   assert.match(
     result.stdout,
-    /^  create task --epic ID/m,
+    /^Start$/m,
   );
   assert.match(
     result.stdout,
-    /^  edit REF \[--set FIELD=VALUE\]/m,
+    /^Find and inspect$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^  create task --epic ID --phase Pn \[--id Tn\] — Create a task\.$/m,
+  );
+  assert.match(
+    result.stdout,
+    /^  edit REF — Edit supported artifact fields\.$/m,
   );
   assert.match(
     result.stdout,

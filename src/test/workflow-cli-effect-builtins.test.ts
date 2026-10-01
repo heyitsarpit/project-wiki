@@ -48,7 +48,9 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.equal(rootHelp.stderr, "");
   assert.match(rootHelp.stdout, /Workflow CLI — Plans, Tasks, Specs/);
   assert.match(rootHelp.stdout, /Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]/);
-  assert.match(rootHelp.stdout, /Global options: --root DIR, --json/);
+  assert.match(rootHelp.stdout, /^Global options$/m);
+  assert.match(rootHelp.stdout, /^  --root DIR — Select a repository root\.$/m);
+  assert.match(rootHelp.stdout, /^  --json — Emit structured output\.$/m);
   assert.match(rootHelp.stdout, /check/);
 
   const noArguments = invoke();
