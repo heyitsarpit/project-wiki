@@ -1,3 +1,5 @@
+import { isPrunedDirectory } from "./repository-path-policy.js";
+export { isPrunedDirectory } from "./repository-path-policy.js";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -66,28 +68,6 @@ const registeredSourceSnapshots = new WeakMap<
   object,
   RegisteredRepositorySourceSnapshot
 >();
-
-export function isPrunedDirectory(path: string): boolean {
-  const segments = path.split("/");
-  return (
-    segments.some(
-      (segment) =>
-        segment === ".git" || segment === "node_modules" || segment === "dist",
-    ) ||
-    segments.some(
-      (segment, index) =>
-        (segment === ".agents" ||
-          segment === ".claude" ||
-          segment === ".cursor" ||
-          segment === ".github") &&
-        segments[index + 1] === "skills",
-    ) ||
-    path === "src/language/generated" ||
-    path.startsWith("src/language/generated/") ||
-    path === "test/fixtures" ||
-    path.startsWith("test/fixtures/")
-  );
-}
 
 function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;

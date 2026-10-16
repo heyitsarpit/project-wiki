@@ -1,3 +1,4 @@
+import { isPrunedDirectory } from "../../repository-path-policy.js";
 import { readFileSync } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -387,6 +388,9 @@ export async function createArtifact(
     kind === "plan"
       ? (planPath ?? `workflow/plans/${id}.plan`)
       : `workflow/tasks/${id}/epic.task`;
+  if (isPrunedDirectory(path)) {
+    throw new Error(`Artifact path is inside an ignored directory: ${path}`);
+  }
 
   return executeRepositoryMutation(
     root,

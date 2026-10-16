@@ -43,6 +43,23 @@ without creating any Plans, Tasks, or Specs. The check then validates Plans,
 Tasks, Specs, references, graph rules, formatting, and the derived `workflow/spec.index`;
 it reports problems without changing files.
 
+## Discovery exclusions
+
+Discovery skips these exact directory names at any depth. Watcher events, artifact creation,
+and data import use the same policy. Similar names such as `build-tools` remain discoverable.
+
+- Dependencies: `node_modules`, `.pnpm-store`, `bower_components`, `.yarn/cache`, `.yarn/unplugged`.
+- Outputs: `build`, `dist`, `out`, `target`, `coverage`, `.nyc_output`, `.next`, `.nuxt`, `.output`,
+  `.svelte-kit`, `.angular`.
+- Caches: `.cache`, `.turbo`, `.parcel-cache`, `.vite`, `.npm`, `.gradle`, `__pycache__`,
+  `.pytest_cache`, `.mypy_cache`, `.ruff_cache`.
+- Environments: `.venv`, `venv`, `.tox`, `.nox`. Version control: `.git`, `.hg`, `.svn`.
+- Existing exclusions: installed `skills/` under `.agents`, `.claude`, `.cursor`, or `.github`;
+  root `src/language/generated/` and `test/fixtures/`.
+
+Keep authored artifacts outside these directories. Ordinary source folders, including `codebases/`,
+remain discoverable. These are built-in exclusions; `.gitignore` is not used as discovery policy.
+
 ## Find Specs and their references
 
 ```sh

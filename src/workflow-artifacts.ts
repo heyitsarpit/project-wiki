@@ -1,3 +1,4 @@
+import { isPrunedDirectory } from "./repository-path-policy.js";
 import {
   parseLayout,
   type ParsedLayout,
@@ -584,19 +585,9 @@ export function planIdFromRepositoryPath(filePath: string): string | undefined {
   const segments = filePath.split("/");
   if (
     segments.some(
-      (segment) =>
-        !segment ||
-        segment === "." ||
-        segment === ".." ||
-        segment === ".git" ||
-        segment === "node_modules" ||
-        segment === "dist",
+      (segment) => !segment || segment === "." || segment === "..",
     ) ||
-    segments.some(
-      (segment, index) =>
-        [".agents", ".claude", ".cursor", ".github"].includes(segment) &&
-        segments[index + 1] === "skills",
-    )
+    isPrunedDirectory(filePath)
   )
     return undefined;
   return /^([A-Za-z][A-Za-z0-9_-]*)\.plan$/.exec(segments.at(-1)!)?.[1];
@@ -1783,7 +1774,7 @@ function internalEpicTask(
   const pathMatch =
     /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/epic\.task$/.exec(filePath);
   const pathId = pathMatch?.[1];
-  if (!pathId)
+  if (!pathId || isPrunedDirectory(filePath))
     diagnostic(
       diagnostics,
       filePath,
@@ -2711,7 +2702,11 @@ function internalPhaseTasks(
     );
   const epicId = pathMatch?.[1] ?? "";
   const phaseId = pathMatch?.[2] ?? "";
-  if (!pathMatch || !phaseIdPattern.test(phaseId))
+  if (
+    !pathMatch ||
+    !phaseIdPattern.test(phaseId) ||
+    isPrunedDirectory(filePath)
+  )
     diagnostic(
       diagnostics,
       filePath,

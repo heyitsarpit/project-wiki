@@ -1,3 +1,4 @@
+import { isPrunedDirectory } from "./repository-path-policy.js";
 import { lstat } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
 
@@ -28,7 +29,6 @@ import {
 import { withRepositoryLock } from "./repository-lock.js";
 
 const workflowDataFormat = "code-spec-workflow-data";
-const prunedDirectories = new Set([".git", "node_modules", "dist"]);
 
 export const WorkflowDataFileSchema = Schema.Struct({
   path: Schema.String,
@@ -91,26 +91,10 @@ class WorkflowDataRefusal extends Error {
   }
 }
 
-function isRepositoryPrunedPath(
-  path: string,
-  segments: readonly string[] = path.split("/"),
-): boolean {
-  return (
-    segments.some((segment) => prunedDirectories.has(segment)) ||
-    path === "src/language/generated" ||
-    path.startsWith("src/language/generated/") ||
-    path === "test/fixtures" ||
-    path.startsWith("test/fixtures/")
-  );
-}
-
-function isWorkflowArtifactPath(
-  path: string,
-  segments: readonly string[] = path.split("/"),
-): boolean {
+function isWorkflowArtifactPath(path: string): boolean {
   const extension = extname(path);
   return (
-    !isRepositoryPrunedPath(path, segments) &&
+    !isPrunedDirectory(path) &&
     (extension === ".spec" ||
       (path.startsWith("workflow/plans/") && extension === ".plan") ||
       (path.startsWith("workflow/tasks/") && extension === ".task"))
@@ -133,7 +117,7 @@ function validateWorkflowDataPath(path: string): void {
     segments.some(
       (segment) => !segment || segment === "." || segment === "..",
     ) ||
-    !isWorkflowArtifactPath(path, segments)
+    !isWorkflowArtifactPath(path)
   ) {
     throw new Error(`Unsupported workflow data path: ${path}`);
   }

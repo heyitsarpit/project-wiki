@@ -1,3 +1,4 @@
+import { isPrunedDirectory } from "./repository-path-policy.js";
 import { planIdFromRepositoryPath } from "./workflow-artifacts.js";
 
 export function validRepositorySpecPath(path: string): boolean {
@@ -15,19 +16,11 @@ export function validRepositorySpecPath(path: string): boolean {
     segments.some(
       (segment) => !segment || segment === "." || segment === "..",
     ) ||
-    segments.some(
-      (segment) =>
-        segment === ".git" || segment === "node_modules" || segment === "dist",
-    )
+    isPrunedDirectory(path)
   ) {
     return false;
   }
-  return (
-    path !== "src/language/generated" &&
-    !path.startsWith("src/language/generated/") &&
-    path !== "test/fixtures" &&
-    !path.startsWith("test/fixtures/")
-  );
+  return true;
 }
 
 /** Repository-relative Plan location; identity is checked when its ID is available. */
