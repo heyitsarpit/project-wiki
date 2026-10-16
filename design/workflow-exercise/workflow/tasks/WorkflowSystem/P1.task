@@ -88,8 +88,8 @@ tasks
             Follow-up tasks T1D–T1F refine same-file reference spelling and canonical formatting.
 
     T2
-        title       Add repository discovery and spec.index repair. Scan candidate .spec files
-                    independently of spec.index; prune `.git/`, `node_modules/`, `dist/`,
+        title       Add repository discovery and workflow/spec.index repair. Scan candidate .spec files
+                    independently of workflow/spec.index; prune `.git/`, `node_modules/`, `dist/`,
                     `src/language/generated/`, and `test/fixtures/`, and do not follow symlinked
                     directories. Allow same basenames because paths identify files. Preflight
                     parsing/local-schema validation and duplicate spec IDs, then atomically write
@@ -103,8 +103,8 @@ tasks
             is done. The source did not assign urgency, so medium is a required neutral format 
             default, not inferred priority.
 
-            Add repository discovery and spec.index repair. Scan candidate .spec files \
-            independently of spec.index; prune `.git/`, `node_modules/`, `dist/`, \
+            Add repository discovery and workflow/spec.index repair. Scan candidate .spec files \
+            independently of workflow/spec.index; prune `.git/`, `node_modules/`, `dist/`, \
             `src/language/generated/`, and `test/fixtures/`, and do not follow symlinked 
             directories. Allow same basenames because paths identify files. Preflight \
             parsing/local-schema validation and duplicate spec IDs, then atomically write sorted 

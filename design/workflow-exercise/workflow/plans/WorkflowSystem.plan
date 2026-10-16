@@ -40,7 +40,7 @@ decisions
     D2  Use repository-relative discovery paths and stable logical IDs.
         Plans live in workflow/plans/<plan-id>.plan. Each Epic has 
         workflow/tasks/<epic-id>/epic.task and one <phase-id>.task per phase. Specs are discovered 
-        independently of spec.index; spec.index contains sorted POSIX-relative Spec paths only.
+        independently of workflow/spec.index; workflow/spec.index contains sorted POSIX-relative Spec paths only.
     D3  Keep one physical-line parser and one artifact codec per kind.
         Langium owns parsing and source spans for Plan, Task, and Spec. Effect v4 Schema is the 
         runtime shape and inferred TypeScript type authority. Codecs project once, decode once, 

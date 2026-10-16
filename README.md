@@ -32,9 +32,15 @@ workflow check
 workflow check --root ../another-repository
 ```
 
-`workflow init` creates the workflow directories and rebuilds `spec.index`
+The canonical index is `workflow/spec.index`. Its entries stay relative to the project root,
+for example `specs/Account.spec`, rather than relative to `workflow/`.
+Run `workflow init` or `workflow index` to migrate a legacy root `spec.index`.
+Migration rebuilds the canonical index and removes the legacy file in one transaction.
+It refuses symlink indexes or a symlink `workflow/` directory.
+
+`workflow init` creates the workflow directories and rebuilds `workflow/spec.index`
 without creating any Plans, Tasks, or Specs. The check then validates Plans,
-Tasks, Specs, references, graph rules, formatting, and the derived `spec.index`;
+Tasks, Specs, references, graph rules, formatting, and the derived `workflow/spec.index`;
 it reports problems without changing files.
 
 ## Find Specs and their references
@@ -52,7 +58,7 @@ results.
 ## Create and edit a Spec
 
 Run this inside the target repository. The create command writes the Spec and
-updates `spec.index` as one validated mutation. If the repository has not been
+updates `workflow/spec.index` as one validated mutation. If the repository has not been
 initialized, run `workflow init` first.
 
 ```sh

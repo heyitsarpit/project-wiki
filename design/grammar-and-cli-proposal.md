@@ -13,13 +13,13 @@
                 P1.task
                 P1A.task
                 P2.task
-    spec.index
+    workflow/spec.index
 
 - The Epic directory supplies the Epic identity.
 - epic.task stores the Epic title, distinct Epic lifecycle status, description, and references.
 - Each phase file declares its phase ID and title and contains all tasks for that phase.
 - Task IDs and phase IDs have separate namespaces. Task order uses T1, T1A, T1B, T2; phase order uses P1, P1A, P1B, P2. Insertion never renumbers an existing ID.
-- .spec files stay distributed near code. spec.index is a sorted, newline-separated list of POSIX repository-relative file paths, not basenames.
+- .spec files stay distributed near code. workflow/spec.index is a sorted, newline-separated list of POSIX repository-relative file paths, not basenames.
 
 ## Files and features
 
@@ -29,20 +29,20 @@
 | workflow/tasks/<epic>/epic.task | Epic identity from epic <id>; title, status, description, plan provenance. Epics cannot nest. |
 | workflow/tasks/<epic>/<phase>.task | Phase ID and title; all tasks in that phase; stable task IDs, separate title fields, status, priority, multiline details, parent, blockers, provenance, and outcome links. |
 | Distributed *.spec | Existing spec sections and local declarations; bare same-file references, qualified cross-file references, and one optional top-level derivation array; preserved multiline algorithm text and surrounding Markdown. |
-| Root spec.index | Sorted POSIX repository-relative spec file paths, one per line; same basenames are allowed. |
+| Root workflow/spec.index | Sorted POSIX repository-relative spec file paths, one per line; same basenames are allowed. |
 | Shared generic line grammar and semantic models | Keep the existing generic line-tree parser as the syntax layer for all artifacts; add typed plan, task, and upgraded spec models, then validate and format those models. |
 | Workflow model, index, validator, formatter, CLI modules (proposed) | Typed records; repository discovery; stable-ID resolution; graph/progress queries; safe writes and diagnostics. |
 
 ## Schema constraints
 
 - The same generic physical-line grammar parses .plan, .task, and .spec files. The EBNF below describes typed records and validation constraints layered over its line tree; it does not propose a second parser.
-- Candidate .spec discovery scans the repository independently of spec.index and prunes .git, node_modules, generated output, and test/fixtures. spec.index is a sorted list of POSIX repository-relative paths; path identity allows same-basename specs.
+- Candidate .spec discovery scans the repository independently of workflow/spec.index and prunes .git, node_modules, generated output, and test/fixtures. workflow/spec.index is a sorted list of POSIX repository-relative paths; path identity allows same-basename specs.
 - A plan has one title and goal and addressable outcomes, decisions, constraints, and questions. It has no task or spec references.
 - An Epic is top-level. The settled policy is that Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, separate from the six settled task statuses; closed or archived Epics have no ready descendants.
 - Each task has exactly one title, status, and priority. Priority values are `low`, `medium`, `high`, and `max`. Optional scalar fields occur at most once. Labels use one array-valued field, `labels [value1, value2]`, and repeated singular label fields are invalid. Dated comments may repeat.
 - Each relationship collection is one array-valued field. Parent accepts zero or one task reference in the same Epic; blocker collections may contain multiple task references; provenance references plans; satisfaction references plan outcomes. Every task in an Epic inherits the Epic's blockers.
 - The relationship vocabulary is finite: parent, blocker, provenance, satisfaction, and spec traceability; no generic relationship-kind registry is part of the schema.
-- Across artifact kinds, plans reference neither tasks nor specs; task `derives_from`/`satisfies` references plans but not specs; a .spec references plans and tasks only through its top-level `derives_from` array. Task `parent`/`blocked_by` fields still reference tasks within the task graph. `spec.index` remains a sorted, newline-separated list of POSIX repository-relative spec paths.
+- Across artifact kinds, plans reference neither tasks nor specs; task `derives_from`/`satisfies` references plans but not specs; a .spec references plans and tasks only through its top-level `derives_from` array. Task `parent`/`blocked_by` fields still reference tasks within the task graph. `workflow/spec.index` remains a sorted, newline-separated list of POSIX repository-relative spec paths.
 - A .spec has at most one optional top-level `derives_from` array, whose entries may mix qualified @plan and @task references.
 - A bare @<logical-id> is always scoped to the current source file and never falls back to repository lookup. Qualified references use existing object notation and usually identify cross-file targets. Qualified references that resolve to the source file are accepted and canonicalized by the formatter to bare @<logical-id>; cross-file references remain qualified. The same-file examples are @T1 for a task, @D2 for a plan object, and @R1 for a spec declaration.
 - Local declaration links use bare @<logical-id> references or arrays of them; `coverage.proven_by` contains local @<test-id> references only. Other .spec field cardinalities remain proposals.
@@ -116,7 +116,7 @@ operations
 
 The .spec semantic model keeps typed local declaration links and a non-owning `derives_from` relation while retaining existing requirement, invariant, algorithm, and coverage meanings. `derives_from` accepts plan/task references as specified in BUILD_PLAN.md. A spec may outlive the task that motivated it. Path-valued metadata such as `location` and `realized_by` is never resolved as a logical reference.
 
-T1C established the initial qualified-reference parser and formatter. Follow-up tasks T1D–T1F accept bare same-file references, validate them only against declarations in their source file, and canonicalize qualified same-file input to bare @<logical-id> while preserving qualified cross-file references. T2 discovers workflow artifacts and candidate specs independently of `spec.index`, preflights parsing/local schema and duplicate spec IDs, then repairs the sorted POSIX path index atomically. T2A performs repository-wide lookup of `derives_from` plan/task targets and validates cross-file direction and graph rules.
+T1C established the initial qualified-reference parser and formatter. Follow-up tasks T1D–T1F accept bare same-file references, validate them only against declarations in their source file, and canonicalize qualified same-file input to bare @<logical-id> while preserving qualified cross-file references. T2 discovers workflow artifacts and candidate specs independently of `workflow/spec.index`, preflights parsing/local schema and duplicate spec IDs, then repairs the sorted POSIX path index atomically. T2A performs repository-wide lookup of `derives_from` plan/task targets and validates cross-file direction and graph rules.
 
 ## Compact workflow CLI
 
@@ -127,7 +127,7 @@ Use one command namespace and shared operations. Keep five top-level `workflow` 
 | `check` | `workflow check [path]` validates syntax, required fields, IDs, reference direction, missing references, graph rules, and index consistency. |
 | `write` | `workflow write create <kind> [options]` creates a plan, Epic, phase, task, or spec from a valid template and suggests the next stable key where applicable. `workflow write edit <@id> [fields]` updates title, status, priority, assignee/claim, labels, defer dates, dated comments, arrays, and tombstones; `--cleanup` opts a tombstone into automatic purge. Multiline values accept stdin or a value file. `workflow write link <add\|remove> <source> <target> --type <parent\|blocked-by\|derives-from\|satisfies\|spec-trace>` changes one finite named relationship and validates direction, cardinality, and relevant cycles; custom relationship kinds are not supported. |
 | `query` | `workflow query list [kind] [filters]` lists artifacts and supports text, status, Epic, phase, assignee, priority, label, ready, and blocked filters. `workflow query show <@id> [--tree\|--why]` shows an artifact, hierarchy, references, progress, and readiness explanation. `workflow query next [filters]` returns the highest-priority ready leaf, then stable task-key order; `workflow query list --ready` returns the full queue. |
-| `repair` | `workflow repair format [path] [--check\|--write]` canonicalizes supported files (`--check` does not write). `workflow repair index [--dry-run]` discovers candidate specs independently of spec.index and rewrites sorted POSIX relative paths; parse/local-schema errors or duplicate spec IDs prevent all writes, and same basenames are allowed. `workflow repair cleanup [--dry-run]` purges cleanup-marked tombstones with no incoming references. `workflow repair migrate spec-refs [--dry-run]` upgrades qualified .spec references and arrays, refusing the entire write if any case is ambiguous. |
+| `repair` | `workflow repair format [path] [--check\|--write]` canonicalizes supported files (`--check` does not write). `workflow repair index [--dry-run]` discovers candidate specs independently of workflow/spec.index and rewrites sorted POSIX relative paths; parse/local-schema errors or duplicate spec IDs prevent all writes, and same basenames are allowed. `workflow repair cleanup [--dry-run]` purges cleanup-marked tombstones with no incoming references. `workflow repair migrate spec-refs [--dry-run]` upgrades qualified .spec references and arrays, refusing the entire write if any case is ambiguous. |
 | `data` | `workflow data <import\|export> [--dry-run]` provides one-time JSON portability; import previews changes before writing. It is not a live sync mechanism. |
 
 Behavior shared across command families:

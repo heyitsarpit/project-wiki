@@ -30,8 +30,8 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Plans live at workflow/plans/<plan-id>.plan.
 - Each Epic is a directory at workflow/tasks/<epic-id>/, with an epic.task metadata file.
 - Each phase has one task file containing all tasks in that Epic phase: workflow/tasks/<epic-id>/<phase-id>.task.
-- .spec files remain distributed beside relevant code. Discovery scans candidate .spec files independently of spec.index, pruning `.git/`, `node_modules/`, `dist/`, `src/language/generated/`, and `test/fixtures/`; it does not follow symlinked directories. Same-basename specs are allowed because paths, not basenames, identify files.
-- The repository root spec.index contains only sorted, newline-separated, POSIX repository-relative file paths. It contains no IDs or other metadata. Index repair preflights candidate specs for parse/local-schema errors and duplicate spec IDs, then writes atomically; any preflight error leaves the index unchanged. Cross-file reference lookup and graph validation belong to T2A.
+- .spec files remain distributed beside relevant code. Discovery scans candidate .spec files independently of workflow/spec.index, pruning `.git/`, `node_modules/`, `dist/`, `src/language/generated/`, and `test/fixtures/`; it does not follow symlinked directories. Same-basename specs are allowed because paths, not basenames, identify files.
+- The repository root workflow/spec.index contains only sorted, newline-separated, POSIX repository-relative file paths. It contains no IDs or other metadata. Index repair preflights candidate specs for parse/local-schema errors and duplicate spec IDs, then writes atomically; any preflight error leaves the index unchanged. Cross-file reference lookup and graph validation belong to T2A.
 - A reference resolves by logical ID through repository discovery, not by embedding the source file path.
 
 ### Grammar and examples
@@ -165,7 +165,7 @@ The user reviewed and approved before/after examples for .plan, .task, and .spec
 
 ### Shared repository and application architecture (T2E–T2F)
 
-- Extend the existing immutable `CheckedRepositorySnapshot` as the single checked repository view. Do not introduce a parallel public `RepositoryView` type. Build it from one discovery/source snapshot; retain admitted artifact models, complete sorted diagnostics, validated `spec.index`, and reusable graph/query indexes for that snapshot.
+- Extend the existing immutable `CheckedRepositorySnapshot` as the single checked repository view. Do not introduce a parallel public `RepositoryView` type. Build it from one discovery/source snapshot; retain admitted artifact models, complete sorted diagnostics, validated `workflow/spec.index`, and reusable graph/query indexes for that snapshot.
 - Read-only commands consume that checked view. They do not rediscover files, decode artifacts, or rebuild graph indexes independently. Invalid repositories return complete diagnostics and no partial query rows. Build each reusable index at most once per view; query work remains O(artifacts + links), within T2C.7's operation-count and write-safety budgets.
 - Route application behavior through one typed `WorkflowApplicationService`. Effect `Schema` defines and infers request and result types; argv and explicit `--json` are transport adapters that produce the same typed request and render the same checked result envelope. Do not replay JSON through argv or use unvalidated `Schema.Unknown` for known operation payloads, data, or diagnostics. Preserve resolved repository root and optional `requestId` on every handled JSON response.
 - Route every state-changing operation through one repository mutation coordinator: acquire lock → take fresh discovery/snapshot → build checked view → produce a pure proposed `FileChange[]` → validate the proposed repository view → apply the existing guarded transaction → verify its postcondition and return its structured result. Create, edit, link, rename, index repair, migration, cleanup, and data import share this path; no per-command lock/snapshot/transaction orchestration or second transaction implementation.
@@ -221,7 +221,7 @@ This is the starting task list, not a frozen commitment. Keep it revisable as gr
 
 1. Specify the typed models and serialized grammar for plans, Epics, phases, tasks, and upgraded specs, including arrays and multiline text.
 2. Implement parsing and canonical formatting for plan and task files; upgrade spec reference parsing and formatting without a legacy reader.
-3. Implement repository discovery for included workflow folders and distributed specs; scan candidate .spec files independently of spec.index, apply the discovery exclusions above, preflight parse/local-schema validity and duplicate spec IDs, and make spec.index repair sorted, POSIX-path-based, and atomic.
+3. Implement repository discovery for included workflow folders and distributed specs; scan candidate .spec files independently of workflow/spec.index, apply the discovery exclusions above, preflight parse/local-schema validity and duplicate spec IDs, and make workflow/spec.index repair sorted, POSIX-path-based, and atomic.
 4. Implement stable ID lookup, cross-file reference resolution, relationship validation, direction rules, uniqueness, and cycle diagnostics.
 5. Implement task graph calculations for parent/child structure, blockers, readiness, claims, priorities, tombstones, and leaf-based progress.
 6. Implement safe ID/phase renames and the one-time spec-reference migration with preview and all-or-nothing writes.

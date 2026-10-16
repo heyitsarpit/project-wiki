@@ -234,7 +234,7 @@ tasks
             and `data import [--dry-run] | export`. Cleanup removes only cleanup-marked tombstones 
             with no incoming references. Migration exposes T2B’s all-or-nothing .spec migration.
             - **Revisable JSON defaults:** `{format, version, files:[{path, content}]}`; omit 
-            `spec.index`; export to stdout unless `--output` is set; import from stdin. Import adds 
+            `workflow/spec.index`; export to stdout unless `--output` is set; import from stdin. Import adds 
             files, treats identical paths as no-ops, refuses path/content or duplicate-ID conflicts 
             before writing, then validates and regenerates the index.
             - **Slices:** [x] T3C.1 cleanup route; [x] T3C.2 spec migration route; [x] T3C.3 JSON 
@@ -245,7 +245,7 @@ tasks
             evidence caught the wrong repository index assertion; the repair verifies the imported 
             `protocolRoot` index and tests top-level import/export plus adapter rollback. A public 
             CLI dry-run case now checks three missing parent levels, the exact preview and stderr, 
-            no created path/file, and unchanged `spec.index`; the focused data CLI suite passed 
+            no created path/file, and unchanged `workflow/spec.index`; the focused data CLI suite passed 
             4/4. Full `nub run test` passed 553/553; `nub run check` reported no formatting, lint, 
             or type errors (260 files formatted; 105 files linted/typed); `nub run fmt:check`, `nub 
             run vscode:bundle`, and `git diff --check` passed. Independent reviews approved the 

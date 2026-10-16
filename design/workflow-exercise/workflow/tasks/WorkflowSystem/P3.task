@@ -33,7 +33,7 @@ tasks
             semantic tokens where the generic AST and repository services can classify resolved 
             declarations and references.
             - **T5.3 reference navigation:** Implement a custom Langium DefinitionProvider for the 
-            opaque-line grammar. Resolve qualified spec targets through spec.index, plans through 
+            opaque-line grammar. Resolve qualified spec targets through workflow/spec.index, plans through 
             workflow/plans/<id>.plan, and task/phase declarations through the Epic phase files. 
             Reuse the admitted models and one-based declaration lines; do not infer spec paths from 
             basenames or add a competing physical-line parser. Phase references remain out of scope 
@@ -70,7 +70,7 @@ tasks
             hand-written workflow parser, schema, validation, cross-file resolution, formatting, 
             and mutation code with Langium's built-in and generated capabilities. Separate language 
             infrastructure Langium can own from repository-domain rules it cannot replace, such as 
-            stable IDs, `spec.index`, graph invariants, and transactional writes.
+            stable IDs, `workflow/spec.index`, graph invariants, and transactional writes.
             - **Research deliverable:** Write `design/langium-capabilities-audit.md` with an 
             evidence-backed map of capability → current files/implementation → keep/adopt/extend 
             recommendation → migration risk and verification. Clarify that Langium's MiniLogo 
