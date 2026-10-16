@@ -216,6 +216,7 @@ function declarationsFor(artifact: ArtifactCodecResult): DocumentSymbol[] {
         ["decision", model.decisions],
         ["constraint", model.constraints],
         ["question", model.questions],
+        ["verification", model.verification],
       ] as const) {
         for (const object of objects) add(object.id, kind, object.line);
       }

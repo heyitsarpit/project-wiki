@@ -504,3 +504,118 @@ test("bare @R1 navigates to the exact local spec declaration range", async (t) =
     });
   }
 });
+
+test("module invariant references navigate to the root declaration", async (t) => {
+  const root = await fixtureRepository(t);
+  const specPath = "specs/a/Shared.spec";
+  const fixtureSource = await readFile(join(root, specPath), "utf8");
+  const source = fixtureSource
+    .replace(
+      "owner ActorLease",
+      "invariants\n    I6 module-wide invariant [@spec.AlphaSpec.R1]\n\nowner ActorLease",
+    )
+    .replace(
+      "        enforced-by  [@spec.ActorLeaseDisposal.{I2,I3}], and the single shared settlement",
+      "        enforced_by [@spec.AlphaSpec.I6]",
+    );
+  assert.notEqual(source, fixtureSource);
+  await writeFile(join(root, specPath), source, "utf8");
+
+  const checked = await checkRepositoryWithDiscovery(root);
+  const service = new WorkflowDocumentAnalysisService();
+  const analysis = service.analyze({
+    uri: pathToFileURL(join(root, specPath)).toString(),
+    path: specPath,
+    version: 1,
+    source,
+  });
+  const localReference = analysis.references.find(
+    ({ value }) => value === "@spec.AlphaSpec.I6",
+  );
+  assert.ok(
+    localReference,
+    "expected the codec to admit the root invariant reference",
+  );
+  const declarationLine = source
+    .split("\n")
+    .findIndex((line) => line.includes("I6 module-wide invariant"));
+
+  for (
+    let offset = 0;
+    offset <
+    localReference.range.end.character - localReference.range.start.character;
+    offset += 1
+  ) {
+    const target = await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      {
+        line: localReference.range.start.line,
+        character: localReference.range.start.character + offset,
+      },
+      checked,
+      service,
+    );
+    assert.deepEqual(target, {
+      path: specPath,
+      line: declarationLine + 1,
+      startCharacter: 4,
+      endCharacter: 6,
+      originLine: localReference.range.start.line + 1,
+      originStartCharacter: localReference.range.start.character,
+      originEndCharacter: localReference.range.end.character,
+    });
+  }
+});
+
+test("qualified Plan verification references navigate to their declaration", async (t) => {
+  const root = await fixtureRepository(t);
+  const planPath = "workflow/plans/RebuildWorkflow.plan";
+  const planSource =
+    (await readFile(join(root, planPath), "utf8")) +
+    "    verification\n        V1  Retain exact verification ranges\n";
+  await writeFile(join(root, planPath), planSource, "utf8");
+
+  const checked = await checkRepositoryWithDiscovery(root);
+  const service = new WorkflowDocumentAnalysisService();
+  const origin = referenceDocument("@plan.RebuildWorkflow.V1");
+  const analysis = service.analyze({
+    uri: pathToFileURL(join(root, origin.path)).toString(),
+    path: origin.path,
+    version: 1,
+    source: origin.source,
+  });
+  const reference = analysis.references.find(
+    ({ value }) => value === "@plan.RebuildWorkflow.V1",
+  );
+  assert.ok(reference, "expected the codec to admit the verification target");
+  const declarationLine = planSource
+    .split("\n")
+    .findIndex((line) => line.includes("V1  Retain exact verification ranges"));
+
+  for (
+    let offset = 0;
+    offset < reference.range.end.character - reference.range.start.character;
+    offset += 1
+  ) {
+    const target = await resolveWorkflowDefinitionFromAnalysis(
+      root,
+      analysis,
+      {
+        line: reference.range.start.line,
+        character: reference.range.start.character + offset,
+      },
+      checked,
+      service,
+    );
+    assert.deepEqual(target, {
+      path: planPath,
+      line: declarationLine + 1,
+      startCharacter: 8,
+      endCharacter: 10,
+      originLine: reference.range.start.line + 1,
+      originStartCharacter: reference.range.start.character,
+      originEndCharacter: reference.range.end.character,
+    });
+  }
+});

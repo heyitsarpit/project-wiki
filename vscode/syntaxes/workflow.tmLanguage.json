@@ -260,7 +260,7 @@
     },
     "plan-object-section": {
       "name": "meta.section.plan-object.workflow",
-      "begin": "^()(outcomes|decisions|constraints|questions)(?=$|[ \\t])",
+      "begin": "^()(outcomes|decisions|constraints|questions|verification)(?=$|[ \\t])",
       "beginCaptures": {
         "2": {
           "name": "entity.name.section.workflow"
@@ -275,7 +275,7 @@
     },
     "plan-object-width-2": {
       "name": "meta.plan-object.workflow",
-      "begin": "^( {2})([ODCQ][0-9]+) {2}(?=\\S)",
+      "begin": "^( {2})([ODCQV][0-9]+) {2}(?=\\S)",
       "beginCaptures": {
         "2": {
           "name": "entity.name.identifier.workflow"
@@ -291,7 +291,7 @@
     },
     "plan-object-width-4": {
       "name": "meta.plan-object.workflow",
-      "begin": "^( {4})([ODCQ][0-9]+) {2}(?=\\S)",
+      "begin": "^( {4})([ODCQV][0-9]+) {2}(?=\\S)",
       "beginCaptures": {
         "2": {
           "name": "entity.name.identifier.workflow"
@@ -361,7 +361,7 @@
       ]
     },
     "section": {
-      "match": "^([ \\t]*)(requirements|open|model|owner|operations|algorithm|composition|rules|realization|coverage|attacks|tests|outcomes|decisions|constraints|questions|tasks|transitions|invariants|flow)(?=$|[ \\t])",
+      "match": "^([ \\t]*)(requirements|open|model|owner|operations|algorithm|composition|rules|realization|coverage|attacks|tests|outcomes|decisions|constraints|questions|verification|tasks|transitions|invariants|flow)(?=$|[ \\t])",
       "captures": {
         "2": {
           "name": "entity.name.section.workflow"

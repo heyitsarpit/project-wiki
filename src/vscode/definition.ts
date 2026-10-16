@@ -90,6 +90,7 @@ function targetCandidate(
       ...plan.model.decisions,
       ...plan.model.constraints,
       ...plan.model.questions,
+      ...plan.model.verification,
     ];
     const object = unique(
       objects.filter((item) => item.id === reference.objectId),

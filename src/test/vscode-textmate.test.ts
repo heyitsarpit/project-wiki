@@ -126,6 +126,130 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
   const grammar = await registry.loadGrammar("source.workflow-artifact");
   assert.ok(grammar);
 
+  const editorLines = [
+    "plan Verification",
+    "title   Verification strategy",
+    "goal",
+    "    Keep a clear goal.",
+    "verification",
+    "    V1  Run **focused checks** for this plan.",
+    "        description References @V1 and @plan.Verification.V1.",
+    "    V2  Confirm the generated workspace view.",
+    "outcomes",
+    "    O1  Expected result",
+    "",
+    "spec RootInvariants",
+    "invariants",
+    "    I1 module-wide invariant [@R1]",
+    "",
+  ];
+  let editorState: StateStack | null = null;
+  const editorTokens: TokenSpan[][] = [];
+  for (const line of editorLines) {
+    const result = grammar.tokenizeLine(line, editorState);
+    editorState = result.ruleStack;
+    editorTokens.push(result.tokens);
+  }
+  const scopesFor = (line: string, lineNumber: number, text: string) => {
+    const start = line.indexOf(text);
+    assert.notEqual(start, -1, `${line} should contain ${text}`);
+    const end = start + text.length;
+    return (editorTokens[lineNumber] ?? [])
+      .filter(({ startIndex, endIndex }) => endIndex > start && startIndex < end)
+      .map(({ scopes }) => scopes);
+  };
+  const verificationLine = editorLines.indexOf("verification");
+  assert.ok(
+    scopesFor(editorLines[verificationLine]!, verificationLine, "verification")
+      .flat()
+      .includes("entity.name.section.workflow"),
+    "Plan verification should use the section scope",
+  );
+  const verificationItemLine = "    V1  Run **focused checks** for this plan.";
+  const verificationItemLineNumber = editorLines.indexOf(verificationItemLine);
+  assert.ok(
+    scopesFor(verificationItemLine, verificationItemLineNumber, "V1")
+      .flat()
+      .includes("entity.name.identifier.workflow"),
+    "verification objects should use the stable-ID scope",
+  );
+  assert.ok(
+    scopesFor(verificationItemLine, verificationItemLineNumber, "focused checks")
+      .flat()
+      .includes("markup.bold.markdown"),
+    "verification object titles should retain Markdown highlighting",
+  );
+  const verificationDescription =
+    "        description References @V1 and @plan.Verification.V1.";
+  const verificationDescriptionLine = editorLines.indexOf(
+    verificationDescription,
+  );
+  for (const reference of ["@V1", "@plan.Verification.V1"]) {
+    assert.ok(
+      scopesFor(
+        verificationDescription,
+        verificationDescriptionLine,
+        reference,
+      )
+        .flat()
+        .includes("variable.other.reference.workflow"),
+      `${reference} should use the workflow reference scope`,
+    );
+  }
+  const outcomesLine = editorLines.indexOf("outcomes");
+  assert.ok(
+    scopesFor(editorLines[outcomesLine]!, outcomesLine, "outcomes")
+      .flat()
+      .includes("entity.name.section.workflow"),
+    "the next Plan section should end verification objects",
+  );
+  const invariantsLine = editorLines.indexOf("invariants");
+  assert.ok(
+    scopesFor("invariants", invariantsLine, "invariants")
+      .flat()
+      .includes("entity.name.section.workflow"),
+    "module invariants should use the shared section scope",
+  );
+  const invariantLine = "    I1 module-wide invariant [@R1]";
+  const invariantLineNumber = editorLines.indexOf(invariantLine);
+  assert.ok(
+    scopesFor(invariantLine, invariantLineNumber, "I1")
+      .flat()
+      .includes("entity.name.identifier.workflow"),
+    "module invariant declarations should use the stable-ID scope",
+  );
+  assert.ok(
+    scopesFor(invariantLine, invariantLineNumber, "@R1")
+      .flat()
+      .includes("variable.other.reference.workflow"),
+    "module invariant citations should use the reference scope",
+  );
+
+  const languageConfiguration = JSON.parse(
+    await readFile(
+      fileURLToPath(
+        new URL("../../vscode/language-configuration.json", import.meta.url),
+      ),
+      "utf8",
+    ),
+  ) as {
+    readonly indentationRules: {
+      readonly increaseIndentPattern: string;
+      readonly decreaseIndentPattern: string;
+    };
+  };
+  const increaseIndent = new RegExp(
+    languageConfiguration.indentationRules.increaseIndentPattern,
+  );
+  const decreaseIndent = new RegExp(
+    languageConfiguration.indentationRules.decreaseIndentPattern,
+  );
+  assert.ok(increaseIndent.test("verification"));
+  assert.ok(increaseIndent.test("invariants"));
+  assert.ok(increaseIndent.test("    invariants"));
+  assert.ok(decreaseIndent.test("invariants"));
+  assert.ok(!decreaseIndent.test("    invariants"));
+
   const formatted = "source **Scope:** _scope_ `scope`";
   const formattedTokens = grammar.tokenizeLine(formatted, null).tokens;
   for (const [text, scope] of [

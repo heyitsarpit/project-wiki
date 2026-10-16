@@ -244,6 +244,200 @@ test("reference styling includes codec-admitted references but excludes prose me
   );
 });
 
+test("Plan verification objects use declaration, hover, and token ranges", () => {
+  const source = [
+    "plan Verification",
+    "title   Verification strategy",
+    "goal",
+    "    Keep a clear goal.",
+    "verification",
+    "    V1  Run the focused workflow checks.",
+    "    V2  Confirm the generated workspace view.",
+    "",
+  ].join("\n");
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/workflow/plans/Verification.plan",
+    path: "workflow/plans/Verification.plan",
+    version: 1,
+    source,
+  });
+
+  assert.ok(analysis.artifactKind === "plan");
+  assert.deepEqual(analysis.diagnostics, []);
+  assert.deepEqual(
+    analysis.model.verification.map(({ id, title }) => ({ id, title })),
+    [
+      { id: "V1", title: "Run the focused workflow checks." },
+      { id: "V2", title: "Confirm the generated workspace view." },
+    ],
+  );
+  assert.deepEqual(
+    analysis.declarations.map(({ id, kind }) => ({ id, kind })),
+    [
+      { id: "Verification", kind: "plan" },
+      { id: "V1", kind: "verification" },
+      { id: "V2", kind: "verification" },
+    ],
+  );
+  assert.deepEqual(analysis.references, []);
+  assert.deepEqual(
+    analysis.semanticTokens.map(({ line, character, length, modifier }) => ({
+      line,
+      character,
+      length,
+      modifier,
+    })),
+    [
+      {
+        line: 0,
+        character: 5,
+        length: "Verification".length,
+        modifier: "declaration",
+      },
+      { line: 5, character: 4, length: 2, modifier: "declaration" },
+      { line: 6, character: 4, length: 2, modifier: "declaration" },
+    ],
+  );
+  const verification = analysis.declarations.find(({ id }) => id === "V1");
+  assert.deepEqual(
+    analysis.hoverAt({ line: 5, character: 4 })?.range,
+    verification?.range,
+  );
+  assert.match(
+    analysis.contentForDeclaration(verification!) ?? "",
+    /V1  Run the focused workflow checks\./,
+  );
+});
+
+test("qualified Plan verification groups retain V-member reference ranges", () => {
+  const source = [
+    "phase RebuildWorkflow",
+    "title   Verification references",
+    "tasks",
+    "    T1",
+    "        title Test a verification link",
+    "        status open",
+    "        priority high",
+    "        derives_from [@plan.Verification.{V1, V2}]",
+    "",
+  ].join("\n");
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
+    path: "workflow/tasks/RebuildWorkflow/P1.task",
+    version: 1,
+    source,
+  });
+  const lineNumber = 7;
+  const line = source.split("\n")[lineNumber]!;
+
+  assert.deepEqual(
+    analysis.references.map(({ value, range }) => ({
+      value,
+      start: range.start,
+      end: range.end,
+    })),
+    [
+      {
+        value: "@plan.Verification.V1",
+        start: { line: lineNumber, character: line.indexOf("V1") },
+        end: { line: lineNumber, character: line.indexOf("V1") + 2 },
+      },
+      {
+        value: "@plan.Verification.V2",
+        start: { line: lineNumber, character: line.indexOf("V2") },
+        end: { line: lineNumber, character: line.indexOf("V2") + 2 },
+      },
+    ],
+  );
+});
+
+test("root and owner invariant declarations share editor ranges and reference styling", () => {
+  const source = [
+    "spec RootInvariants",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "requirements",
+    "    R1 Requirement one",
+    "        source focused test",
+    "        must preserve this behavior",
+    "invariants",
+    "    I1 module-wide invariant [@R1]",
+    "owner Service",
+    "    lifetime one service",
+    "    invariants",
+    "        I2 service invariant [@R1]",
+    "coverage",
+    "    @R1",
+    "        enforced_by [@I1, @I2], through both invariants",
+    "",
+  ].join("\n");
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/specs/RootInvariants.spec",
+    path: "specs/RootInvariants.spec",
+    version: 1,
+    source,
+  });
+  const declarations = new Map(
+    analysis.declarations.map((declaration) => [declaration.id, declaration]),
+  );
+  const moduleInvariant = declarations.get("I1");
+  const ownerInvariant = declarations.get("I2");
+
+  assert.deepEqual(moduleInvariant?.range, {
+    start: { line: 9, character: 4 },
+    end: { line: 9, character: 6 },
+  });
+  assert.deepEqual(ownerInvariant?.range, {
+    start: { line: 13, character: 8 },
+    end: { line: 13, character: 10 },
+  });
+  assert.deepEqual(
+    analysis.semanticTokens
+      .filter(({ modifier }) => modifier === "declaration")
+      .map(({ line, character, length }) => ({ line, character, length })),
+    [
+      { line: 0, character: 5, length: "RootInvariants".length },
+      { line: 5, character: 4, length: 2 },
+      { line: 9, character: 4, length: 2 },
+      { line: 13, character: 8, length: 2 },
+    ],
+  );
+  assert.deepEqual(
+    analysis.references
+      .filter(({ value }) => value === "@I1" || value === "@I2")
+      .map(({ value, range }) => ({ value, start: range.start, end: range.end })),
+    [
+      {
+        value: "@I1",
+        start: { line: 16, character: 21 },
+        end: { line: 16, character: 24 },
+      },
+      {
+        value: "@I2",
+        start: { line: 16, character: 26 },
+        end: { line: 16, character: 29 },
+      },
+    ],
+  );
+  assert.deepEqual(
+    analysis.hoverAt({ line: 9, character: 4 })?.range,
+    moduleInvariant?.range,
+  );
+  assert.deepEqual(
+    analysis.semanticTokens
+      .filter(({ type }) => type === "workflowReference")
+      .map(({ line, character }) => ({ line, character })),
+    [
+      { line: 9, character: 30 },
+      { line: 13, character: 30 },
+      { line: 15, character: 4 },
+      { line: 16, character: 21 },
+      { line: 16, character: 26 },
+    ],
+  );
+});
+
 test("Spec derives_from brace groups expand without styling continuation prose or code", () => {
   const source = [
     "spec Child",
