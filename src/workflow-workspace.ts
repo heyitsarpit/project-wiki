@@ -1351,9 +1351,15 @@ export class WorkflowWorkspace {
 
   private async syncWatchers(): Promise<void> {
     if (this.closed) return;
-    const scannedDirectories = await (
-      this.options.watchDirectoryScanner ?? repositoryDirectories
-    )(this.root);
+    // Native recursive watching avoids thousands of FSEvents handles before readiness.
+    const recursive =
+      !this.options.watchDirectoryScanner &&
+      (process.platform === "darwin" || process.platform === "win32");
+    const scannedDirectories = recursive
+      ? [this.root]
+      : await (this.options.watchDirectoryScanner ?? repositoryDirectories)(
+          this.root,
+        );
     if (this.closed) return;
     const directories = new Set(scannedDirectories);
     for (const [directory, watcher] of this.watchers) {
@@ -1365,13 +1371,20 @@ export class WorkflowWorkspace {
       if (this.closed) return;
       if (this.watchers.has(directory)) continue;
       try {
-        const watcher = watch(directory, (eventType, filename) => {
-          const name = filename?.toString();
-          const path = name
-            ? relative(this.root, resolve(directory, name)).split(sep).join("/")
-            : "";
-          this.scheduleWatcherEvent(path, eventType);
-        });
+        const watcher = watch(
+          directory,
+          { recursive },
+          (eventType, filename) => {
+            const name = filename?.toString();
+            const path = name
+              ? relative(this.root, resolve(directory, name))
+                  .split(sep)
+                  .join("/")
+              : "";
+            if (path && isPrunedDirectory(path)) return;
+            this.scheduleWatcherEvent(path, eventType);
+          },
+        );
         watcher.on("error", (error) => {
           watcher.close();
           this.watchers.delete(directory);
