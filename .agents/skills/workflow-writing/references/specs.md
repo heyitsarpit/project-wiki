@@ -14,6 +14,13 @@
 - In `source`, identify the actual basis. Mark inference and assumptions explicitly.
 - In `must`, state the required behavior. Separate it from today's implementation.
 - Tests describe checks. Writing a test entry does not mean the test was run or passed.
+## Invariants
+
+- Put module-wide guarantees under top-level `invariants`; use owner invariants for scoped guarantees.
+- Both forms may coexist. Keep I IDs unique across the whole Spec and preserve existing IDs/scopes.
+- Cite supported requirements from each invariant. Coverage may cite either form through `enforced_by`.
+- Keep algorithms and code composition in code or design documents; state the observable guarantee.
+
 ## Coverage
 
 - Every requirement needs one coverage row.
@@ -43,12 +50,14 @@ requirements
         must Requesting another link must not change account data.
 open
     Q1 Implement and verify the recovery behavior.
+invariants
+    I1 Requesting another link leaves account data unchanged. [@R2]
 coverage
     @R1
         enforced_by Proposed expiry handler; not implemented.
         open_by [@Q1]
     @R2
-        enforced_by Proposed recovery request boundary; not implemented.
+        enforced_by [@I1], enforcing implementation unresolved.
         open_by [@Q1]
 tests
     T1 Proposed check: an expired link offers another link request.

@@ -7,6 +7,15 @@
 - Write outcomes as observable results. Do not substitute a coding checklist.
 - Keep the backlog in Tasks. Keep durable technical contracts in Specs.
 
+## Verification
+
+- Record repeatable verification strategies under titled `V1`, `V2`, and later entries.
+- Name prerequisites, actions, exact expected values or errors, and real executable paths.
+- Keep missing checks explicit. Planned checks are not passing evidence.
+- Preserve V IDs while targets stay the same; update procedures and links as the work develops.
+- Tasks and Specs may cite `@plan.Recovery.V1` through supported provenance fields.
+  Task `satisfies` still targets outcomes. Keep actual run results in Tasks.
+
 ## Decisions and uncertainty
 
 - A decision records a choice and its rationale.
