@@ -1284,7 +1284,9 @@ function parsePlanAddress(
       filePath,
       "INVALID_PLAN_REFERENCE",
       line,
-      `Invalid plan reference ${value}.`,
+      match && outcomeOnly
+        ? `satisfies accepts only Plan Outcomes, such as @plan.${match[1]}.O1; ${value} is not an Outcome reference. Use derives_from for Decisions, Constraints, Questions, and Verification targets.`
+        : `Invalid Plan reference "${value}". Use @plan.<PlanID> or @plan.<PlanID>.<ObjectID>, where ObjectID names an Outcome (O1), Decision (D1), Constraint (C1), Question (Q1), or Verification target (V1).`,
     );
     return undefined;
   }
