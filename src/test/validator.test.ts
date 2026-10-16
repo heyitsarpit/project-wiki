@@ -307,6 +307,80 @@ test("owner service declarations repeat and each service validates its own invar
   );
 });
 
+test("module invariants resolve citations and enforced_by references globally", async () => {
+  const source = (await canonicalSource())
+    .replace(
+      /^owner ExecutionRun$/m,
+      "invariants\n    I7 module-wide invariant [@R1]\n\nowner ExecutionRun",
+    )
+    .replace(
+      "enforced_by  [@I1, @I2, @I3], execute steps 1-3",
+      "enforced_by  [@I7], execute steps 1-3",
+    );
+
+  assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
+  const accepted = buildSpecModel(parseLayout(source));
+  assert.equal(
+    accepted.declarations.find(({ id }) => id === "I7")?.context,
+    "invariants",
+  );
+  assert.equal(
+    accepted.declarations.find(({ id }) => id === "I1")?.context,
+    "owner.invariants",
+  );
+
+  const unresolvedCitation = source.replace(
+    "I7 module-wide invariant [@R1]",
+    "I7 module-wide invariant [@R99]",
+  );
+  assert.ok(
+    validateSpec(parseLayout(unresolvedCitation)).diagnostics.some(
+      ({ code, line }) => code === "UNRESOLVED_REFERENCE" && line > 1,
+    ),
+  );
+
+  const unresolvedEnforcement = source.replace(
+    "enforced_by  [@I7], execute steps 1-3",
+    "enforced_by  [@I99], execute steps 1-3",
+  );
+  assert.ok(
+    validateSpec(parseLayout(unresolvedEnforcement)).diagnostics.some(
+      ({ code, message }) =>
+        code === "UNRESOLVED_REFERENCE" && message.includes("I99"),
+    ),
+  );
+
+  const duplicate = source.replace(
+    "I7 module-wide invariant",
+    "I1 module-wide invariant",
+  );
+  assert.ok(
+    validateSpec(parseLayout(duplicate)).diagnostics.some(
+      ({ code }) => code === "DUPLICATE_ID",
+    ),
+  );
+});
+
+test("module invariant entries require an I ID and non-empty statement", async () => {
+  const canonical = await canonicalSource();
+  for (const declaration of [
+    "not an invariant declaration",
+    "I7",
+    "I7 [@R1]",
+  ]) {
+    const source = canonical.replace(
+      /^owner ExecutionRun$/m,
+      `invariants\n    ${declaration}\n\nowner ExecutionRun`,
+    );
+    const result = validateSpec(parseLayout(source));
+
+    assert.ok(
+      result.diagnostics.some(({ code }) => code === "INVARIANT_ENTRY"),
+      `expected ${JSON.stringify(declaration)} to be rejected`,
+    );
+  }
+});
+
 test("Spec serialized keys reject uppercase and hyphenated aliases", async () => {
   const source = await readFile(
     fileURLToPath(

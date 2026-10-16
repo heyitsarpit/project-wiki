@@ -90,9 +90,14 @@ export interface WorkflowArtifactSourceField {
   readonly valueSpan?: SourceSpan;
 }
 
-type PlanSection = "outcomes" | "decisions" | "constraints" | "questions";
+type PlanSection =
+  | "outcomes"
+  | "decisions"
+  | "constraints"
+  | "questions"
+  | "verification";
 
-const planObjectId = /^(O|D|C|Q)\d+$/;
+const planObjectId = /^(O|D|C|Q|V)\d+$/;
 
 function diagnostic(
   diagnostics: WorkflowArtifactDiagnostic[],
@@ -213,18 +218,21 @@ function followingIndentedLine(
   return undefined;
 }
 
-function planSourceIndentationWidth(layout: ParsedLayout): IndentationWidth {
+export function planSourceIndentationWidth(
+  layout: ParsedLayout,
+): IndentationWidth {
   const sections = new Set([
     "outcomes",
     "decisions",
     "constraints",
     "questions",
+    "verification",
   ]);
   for (let index = 0; index < layout.lines.length; index += 1) {
     const line = layout.lines[index]!;
     if (!sections.has(line.content.trim())) continue;
     const candidate = followingIndentedLine(layout, index);
-    if (candidate && /^(?:O|D|C|Q)\d+\s/.test(candidate.content.trim())) {
+    if (candidate && /^(?:O|D|C|Q|V)\d+\s/.test(candidate.content.trim())) {
       const step = indentationStep(line, candidate);
       if (step) return step;
     }
@@ -638,6 +646,7 @@ function parsePlanInternal(
     decisions: [],
     constraints: [],
     questions: [],
+    verification: [],
   };
   const sectionLines = new Map<PlanSection, number>();
   const seenFields = new Map<string, number>();
@@ -650,6 +659,7 @@ function parsePlanInternal(
     "decisions",
     "constraints",
     "questions",
+    "verification",
   ]);
   while (index < lines.length) {
     const line = lines[index]!;
@@ -799,6 +809,7 @@ function parsePlanInternal(
     }
     if (sections.has(name as PlanSection) && !(fieldMatch?.[2] ?? "")) {
       const section = name as PlanSection;
+      const sectionStartIndex = index;
       formatRoles.set(line.number, { indentation: 0, content: section });
       const previous = sectionLines.get(section);
       if (previous !== undefined)
@@ -819,7 +830,7 @@ function parsePlanInternal(
         }
         if (entry.indentation.length < line.indentation.length + sourceWidth)
           break;
-        const match = /^(O\d+|D\d+|C\d+|Q\d+)\s+(.+)$/.exec(
+        const match = /^(O\d+|D\d+|C\d+|Q\d+|V\d+)\s+(.+)$/.exec(
           entry.content.trim(),
         );
         if (!match) {
@@ -909,6 +920,7 @@ function parsePlanInternal(
             decisions: "D",
             constraints: "C",
             questions: "Q",
+            verification: "V",
           } as const
         )[section];
         if (!planObjectId.test(objectId) || objectKind !== expectedKind) {
@@ -949,6 +961,19 @@ function parsePlanInternal(
           line: entry.number,
         });
         index = details.next;
+      }
+      if (previous === undefined) {
+        const sectionLinesInSource = lines
+          .slice(sectionStartIndex, index)
+          .filter((sectionLine) => !isBlank(sectionLine));
+        const lastSectionLine = sectionLinesInSource.at(-1) ?? line;
+        sourceFields.push({
+          owner: "plan",
+          ownerId: id,
+          name: section,
+          line: line.number,
+          span: { start: line.span.start, end: lastSectionLine.span.end },
+        });
       }
       continue;
     }
@@ -999,6 +1024,7 @@ function parsePlanInternal(
     title,
     ...(status !== undefined ? { status } : {}),
     goal,
+    verification: collections.verification,
     outcomes: collections.outcomes,
     decisions: collections.decisions,
     constraints: collections.constraints,
@@ -1020,6 +1046,7 @@ function parsePlanInternal(
         filePath,
         title: "",
         goal: "",
+        verification: [],
         outcomes: [],
         decisions: [],
         constraints: [],
@@ -1229,7 +1256,7 @@ function parsePlanAddress(
   diagnostics: WorkflowArtifactDiagnostic[],
   outcomeOnly = false,
 ): WorkflowPlanReference | undefined {
-  const match = /^@plan\.([A-Za-z][A-Za-z0-9_-]*)(?:\.([ODCQ]\d+))?$/.exec(
+  const match = /^@plan\.([A-Za-z][A-Za-z0-9_-]*)(?:\.([ODCQV]\d+))?$/.exec(
     value,
   );
   if (!match || (outcomeOnly && !/^O\d+$/.test(match[2] ?? ""))) {
@@ -1572,7 +1599,7 @@ function wrapSoftMarkedInlineLine(
   line: string,
   continuationIndentation?: number,
 ): string[] {
-  const heading = /^(\s*[ODCQ]\d+\s{2})([\s\S]*)$/.exec(line);
+  const heading = /^(\s*[ODCQV]\d+\s{2})([\s\S]*)$/.exec(line);
   if (!heading) return wrapArtifactLine(line, true);
 
   const prefix = heading[1]!;

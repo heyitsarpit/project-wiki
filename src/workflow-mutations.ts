@@ -1202,7 +1202,7 @@ async function renamePlanObjectId(
     ({ model }) => model.id === request.planId,
   );
   const planArtifact = plans[0];
-  const objectIdPattern = /^[ODCQ]\d+$/;
+  const objectIdPattern = /^[ODCQV]\d+$/;
   if (
     plans.length !== 1 ||
     !objectIdPattern.test(request.oldId) ||
@@ -1218,7 +1218,7 @@ async function renamePlanObjectId(
           filePath: `workflow/plans/${request.planId}.plan`,
           line: 1,
           message:
-            "Plan object rename requires a different ID with the same O/D/C/Q kind.",
+            "Plan object rename requires a different ID with the same O/D/C/Q/V kind.",
         },
       ],
       written: false,
@@ -1230,6 +1230,7 @@ async function renamePlanObjectId(
     ...model.decisions,
     ...model.constraints,
     ...model.questions,
+    ...model.verification,
   ];
   const matchingObjects = objects.filter(({ id }) => id === request.oldId);
   if (matchingObjects.length !== 1) {

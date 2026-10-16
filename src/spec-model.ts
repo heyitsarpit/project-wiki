@@ -53,6 +53,7 @@ const sectionNames = new Set([
   "requirements",
   "open",
   "model",
+  "invariants",
   "operations",
   "algorithm",
   "composition",
@@ -803,12 +804,19 @@ function projectSpecModel(layout: ParsedLayout): unknown {
   const owners = sections
     .filter((entry) => entry.kind === "owner")
     .map((entry) => ({ name: entry.target!, line: entry.line }));
-  const invariantNodes = owners.flatMap((owner) => {
+  const moduleInvariantNodes = section("invariants")?.entries ?? [];
+  const ownerInvariantNodes = owners.flatMap((owner) => {
     const ownerNode = roots.find((root) => root.line === owner.line);
     return (ownerNode?.children ?? [])
       .filter((node) => node.content.trim() === "invariants")
       .flatMap((node) => node.children);
   });
+  const moduleInvariantLines = new Set(
+    moduleInvariantNodes.map((node) => node.line),
+  );
+  const invariantNodes = [...moduleInvariantNodes, ...ownerInvariantNodes].sort(
+    (left, right) => left.line - right.line,
+  );
   const invariantEntries = matches(invariantNodes, /^I\d+\b/);
   const invariants: Invariant[] = invariantEntries.map(({ node }) => {
     const id = /^I\d+/.exec(node.content.trim())![0];
@@ -972,7 +980,9 @@ function projectSpecModel(layout: ParsedLayout): unknown {
       kind: "I" as const,
       id: entry.id,
       line: entry.line,
-      context: "owner.invariants",
+      context: moduleInvariantLines.has(entry.line)
+        ? "invariants"
+        : "owner.invariants",
     })),
     ...attacks.map((entry) => ({
       kind: "A" as const,

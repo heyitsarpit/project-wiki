@@ -186,10 +186,12 @@ test("repository validation resolves repeated plan references across artifact ki
       "        C1 Example constraint.",
       "    questions",
       "        Q1 Example question.",
+      "    verification",
+      "        V1 Example verification target.",
       "",
     ].join("\n");
-    const validObjectIds = ["O1", "D1", "C1", "Q1"];
-    const unresolvedObjectIds = ["O99", "D99", "C99", "Q99"];
+    const validObjectIds = ["O1", "D1", "C1", "Q1", "V1"];
+    const unresolvedObjectIds = ["O99", "D99", "C99", "Q99", "V99"];
     const repeated = (values: readonly string[]) =>
       Array.from({ length: 4 }, () => values).flat();
     const allReferences = repeated([...validObjectIds, ...unresolvedObjectIds]);

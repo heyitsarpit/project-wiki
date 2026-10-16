@@ -52,6 +52,7 @@ test("a plan file projects addressable objects and preserves multiline goal text
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.model.id, "RebuildWorkflow");
   assert.equal(result.model.title, "Rebuild the workflow and spec system");
+  assert.deepEqual(result.model.verification, []);
   assert.equal(
     result.model.goal,
     "Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations.\n" +
@@ -80,6 +81,135 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
 
   assert.equal(formatted, expected);
   assert.equal(formatPlan(expected, planRepoPath), formatted);
+});
+
+test("Plan verification objects preserve titles, descriptions, and formatting", () => {
+  const path = "workflow/plans/Verification.plan";
+  const source = [
+    "plan Verification",
+    "title Verification strategy",
+    "goal",
+    "    Keep the verification instructions with the plan.",
+    "verification",
+    "    V1  Run focused workflow checks.",
+    "        Check parser, schema, and formatter behavior.",
+    "        Keep the authored line break.",
+    "    V2  Review the generated workspace view.",
+    "        Read docs/scenarios/workspace-refresh.md.",
+    "",
+  ].join("\n");
+  const analysis = analyzePlanArtifact(source, path);
+  const formatted = formatPlan(source, path);
+  const parsed = parsePlan(formatted, path);
+  const field = analysis.sourceFields?.find(
+    ({ name }) => name === "verification",
+  );
+
+  assert.deepEqual(analysis.diagnostics, []);
+  assert.deepEqual(
+    analysis.model.verification.map(({ id, title, description }) => ({
+      id,
+      title,
+      description,
+    })),
+    [
+      {
+        id: "V1",
+        title: "Run focused workflow checks.",
+        description:
+          "Check parser, schema, and formatter behavior.\n" +
+          "Keep the authored line break.",
+      },
+      {
+        id: "V2",
+        title: "Review the generated workspace view.",
+        description: "Read docs/scenarios/workspace-refresh.md.",
+      },
+    ],
+  );
+  assert.equal(
+    source.slice(field?.span.start, field?.span.end),
+    "verification\n" +
+      "    V1  Run focused workflow checks.\n" +
+      "        Check parser, schema, and formatter behavior.\n" +
+      "        Keep the authored line break.\n" +
+      "    V2  Review the generated workspace view.\n" +
+      "        Read docs/scenarios/workspace-refresh.md.",
+  );
+  assert.deepEqual(parsed.diagnostics, []);
+  assert.deepEqual(
+    workflowSemantics(parsed.model.verification),
+    workflowSemantics(analysis.model.verification),
+  );
+  assert.equal(
+    JSON.parse(JSON.stringify(parsed.model)).verification[0].id,
+    "V1",
+  );
+  assert.match(formatted, /verification\n    V1  Run focused workflow checks/);
+  assert.equal(formatPlan(formatted, path), formatted);
+  assert.equal(parsed.model.outcomes.length, 0);
+  assert.equal(parsed.model.decisions.length, 0);
+  assert.equal(parsed.model.constraints.length, 0);
+  assert.equal(parsed.model.questions.length, 0);
+});
+
+test("Plan verification sections reject duplicate sections, IDs, and wrong prefixes", () => {
+  const path = "workflow/plans/Verification.plan";
+  const requiredFields = [
+    "plan Verification",
+    "title Verification strategy",
+    "goal",
+    "    Preserve a clear goal.",
+  ];
+  const withoutVerification = parsePlan([...requiredFields, ""].join("\n"), path);
+  assert.deepEqual(withoutVerification.diagnostics, []);
+  assert.deepEqual(withoutVerification.model.verification, []);
+
+  const duplicateSection = parsePlan(
+    [
+      ...requiredFields,
+      "verification",
+      "    V1  Run the checks.",
+      "verification",
+      "    V2  Review the results.",
+      "",
+    ].join("\n"),
+    path,
+  );
+  assert.ok(
+    duplicateSection.diagnostics.some(
+      ({ code }) => code === "DUPLICATE_PLAN_SECTION",
+    ),
+  );
+
+  const duplicateId = parsePlan(
+    [
+      ...requiredFields,
+      "verification",
+      "    V1  Run the checks.",
+      "    V1  Review the results.",
+      "",
+    ].join("\n"),
+    path,
+  );
+  assert.ok(
+    duplicateId.diagnostics.some(
+      ({ code }) => code === "DUPLICATE_PLAN_OBJECT_ID",
+    ),
+  );
+
+  const wrongPrefix = parsePlan(
+    [
+      ...requiredFields,
+      "verification",
+      "    O1  This uses the wrong object prefix.",
+      "",
+    ].join("\n"),
+    path,
+  );
+  assert.ok(
+    wrongPrefix.diagnostics.some(({ code }) => code === "PLAN_OBJECT_KIND"),
+  );
 });
 
 test("a plan formatter soft-wraps long block lines without changing authored breaks", () => {

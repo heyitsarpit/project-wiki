@@ -259,6 +259,115 @@ test("repository check diagnostics retain Spec and workflow source spans", async
   );
 });
 
+test("cross-artifact provenance resolves qualified Plan verification targets", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeRepositoryFile(
+    root,
+    "workflow/plans/Roadmap.plan",
+    "plan Roadmap\n    title Roadmap\n    goal\n        Keep evidence addressable.\n" +
+      "    verification\n        V1 Confirm provenance references resolve.\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/epic.task",
+    "epic Build\n    title Build\n    status active\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/P1.task",
+    "phase P1\n    title Foundation\n    tasks\n        T1\n" +
+      "            title Trace verification\n            status open\n" +
+      "            priority high\n            derives_from [@plan.Roadmap.V1]\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "specs/Trace.spec",
+    "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n" +
+      "derives_from [@plan.Roadmap.V1]\n",
+  );
+  await writeRepositoryFile(root, "spec.index", "specs/Trace.spec\n");
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(result, { ok: true, diagnostics: [] });
+});
+
+test("repository validation rejects missing Plan verification targets", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeRepositoryFile(
+    root,
+    "workflow/plans/Roadmap.plan",
+    "plan Roadmap\n    title Roadmap\n    goal\n        Keep evidence addressable.\n" +
+      "    verification\n        V1 Confirm provenance references resolve.\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/epic.task",
+    "epic Build\n    title Build\n    status active\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/P1.task",
+    "phase P1\n    title Foundation\n    tasks\n        T1\n" +
+      "            title Trace verification\n            status open\n" +
+      "            priority high\n            derives_from [@plan.Roadmap.V2]\n",
+  );
+  await writeRepositoryFile(root, "spec.index", "");
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(
+    result.diagnostics.map(({ code, filePath, line, message }) => ({
+      code,
+      filePath,
+      line,
+      message,
+    })),
+    [
+      {
+        code: "UNRESOLVED_PLAN_OBJECT_REFERENCE",
+        filePath: "workflow/tasks/Build/P1.task",
+        line: 8,
+        message: "Plan object reference @plan.Roadmap.V2 does not resolve.",
+      },
+    ],
+  );
+});
+
+test("satisfies rejects Plan verification targets", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeRepositoryFile(
+    root,
+    "workflow/plans/Roadmap.plan",
+    "plan Roadmap\n    title Roadmap\n    goal\n        Keep evidence addressable.\n" +
+      "    verification\n        V1 Confirm provenance references resolve.\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/epic.task",
+    "epic Build\n    title Build\n    status active\n",
+  );
+  await writeRepositoryFile(
+    root,
+    "workflow/tasks/Build/P1.task",
+    "phase P1\n    title Foundation\n    tasks\n        T1\n" +
+      "            title Trace verification\n            status open\n" +
+      "            priority high\n            satisfies [@plan.Roadmap.V1]\n",
+  );
+
+  const result = await checkRepository(root);
+
+  assert.ok(
+    result.diagnostics.some(
+      ({ code, filePath, line }) =>
+        code === "INVALID_PLAN_REFERENCE" &&
+        filePath === "workflow/tasks/Build/P1.task" &&
+        line === 8,
+    ),
+    JSON.stringify(result.diagnostics),
+  );
+});
+
 test("checkRepository diagnoses a stale index from discovered file paths", async (t) => {
   const root = await temporaryRepository(t);
   const spec = await readFile(validSpecFixture, "utf8");

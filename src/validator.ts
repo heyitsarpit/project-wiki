@@ -41,6 +41,7 @@ const sectionOrder = [
   "requirements",
   "open",
   "model",
+  "invariants",
   "owner",
   "operations",
   "algorithm",
@@ -308,26 +309,27 @@ function validateReferenceSyntax(
     }
   }
 
-  for (const owner of model.roots.filter(
-    (root) => lineField(root) === "owner",
-  )) {
-    const invariantGroups = owner.children.filter(
-      (child) => child.content.trim() === "invariants",
+  const moduleInvariants =
+    model.sections.find((section) => section.kind === "invariants")?.entries ??
+    [];
+  const ownerInvariants = model.roots
+    .filter((root) => lineField(root) === "owner")
+    .flatMap((owner) =>
+      owner.children
+        .filter((child) => child.content.trim() === "invariants")
+        .flatMap((group) => group.children),
     );
-    for (const invariant of invariantGroups.flatMap(
-      (group) => group.children,
-    )) {
-      const citation = /\[[^\]]*\]\s*$/.exec(invariant.content.trim());
-      if (!citation) continue;
-      validateLocalArray(
-        citation[0],
-        invariant.line,
-        "invariant citation",
-        ["R"],
-        specId,
-        diagnostics,
-      );
-    }
+  for (const invariant of [...moduleInvariants, ...ownerInvariants]) {
+    const citation = /\[[^\]]*\]\s*$/.exec(invariant.content.trim());
+    if (!citation) continue;
+    validateLocalArray(
+      citation[0],
+      invariant.line,
+      "invariant citation",
+      ["R"],
+      specId,
+      diagnostics,
+    );
   }
 
   const coverage = model.sections.find(
@@ -566,6 +568,22 @@ function validateLayout(
 }
 
 function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
+  const moduleInvariants = model.sections.find(
+    (section) => section.kind === "invariants",
+  );
+  for (const entry of moduleInvariants?.entries ?? []) {
+    const declaration = /^I\d+\s+(.+)$/.exec(entry.content.trim());
+    const statement = declaration?.[1]?.replace(/\s*\[[^\]]*\]\s*$/, "").trim();
+    if (!statement) {
+      push(
+        diagnostics,
+        "INVARIANT_ENTRY",
+        entry.line,
+        "Expected a module invariant with an I ID and non-empty statement.",
+      );
+    }
+  }
+
   const requirements = model.sections.find(
     (section) => section.kind === "requirements",
   );

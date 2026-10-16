@@ -130,6 +130,23 @@ test("runtime workflow schemas admit Plan, Epic, phase, task, comment, and typed
   const task = phase.tasks[0]!;
 
   check("PlanModelSchema", plan);
+  assert.equal(
+    Schema.is(schema("PlanModelSchema"))({
+      ...plan,
+      verification: [
+        {
+          id: "V1",
+          title: "Run the focused checks.",
+          line: 1,
+        },
+      ],
+    }),
+    true,
+  );
+  assert.equal(
+    Schema.is(schema("PlanModelSchema"))({ ...plan, verification: [1] }),
+    false,
+  );
   check("PlanObjectSchema", plan.outcomes[0]!);
   check("EpicModelSchema", epic);
   check("PhaseTasksModelSchema", phase);

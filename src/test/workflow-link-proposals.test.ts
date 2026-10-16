@@ -21,7 +21,7 @@ function fixtureContext(
   const sources = new Map<string, string>([
     [
       "workflow/plans/Roadmap.plan",
-      "plan Roadmap\n    title Roadmap\n    goal\n        Deliver the workflow.\n    outcomes\n        O1 Stable links\n    decisions\n        D1 Keep IDs stable\n",
+      "plan Roadmap\n    title Roadmap\n    goal\n        Deliver the workflow.\n    outcomes\n        O1 Stable links\n    decisions\n        D1 Keep IDs stable\n    verification\n        V1 Verify provenance links\n",
     ],
     [
       "workflow/plans/OtherPlan.plan",
@@ -494,6 +494,40 @@ test("satisfies is only valid for an existing outcome object", () => {
     ),
     "LINK_SATISFIES_OUTCOME",
   );
+  refused(
+    fixtureContext(),
+    request(
+      "satisfies",
+      { kind: "task", epicId: "Demo", taskId: "T1" },
+      { kind: "plan", planId: "Roadmap", objectId: "V1" },
+    ),
+    "LINK_SATISFIES_OUTCOME",
+  );
+});
+
+test("derives-from and spec-trace can target Plan verification objects", () => {
+  const context = fixtureContext();
+  const taskLink = proposed(
+    context,
+    request(
+      "derives-from",
+      { kind: "task", epicId: "Demo", taskId: "T1" },
+      { kind: "plan", planId: "Roadmap", objectId: "V1" },
+    ),
+  );
+  assert.equal(taskLink.path, "workflow/tasks/Demo/P1.task");
+  assert.match(taskLink.content!, /@plan\.Roadmap\.V1/);
+
+  const specLink = proposed(
+    context,
+    request(
+      "spec-trace",
+      { kind: "spec", specId: "Trace" },
+      { kind: "plan", planId: "Roadmap", objectId: "V1" },
+    ),
+  );
+  assert.equal(specLink.path, "specs/Trace.spec");
+  assert.match(specLink.content!, /@plan\.Roadmap\.V1/);
 });
 
 test("spec trace edits one mixed array while preserving other kinds and order", () => {

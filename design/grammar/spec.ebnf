@@ -16,6 +16,11 @@ SpecRootField  = "status", AlignedSpace, SpecStatus, Newline
                | "provides", AlignedSpace, SingleLineText, Newline ;
 SpecStatus     = "proposed" | "accepted" | "superseded" ;
 
+(* Optional module-wide invariants use the same I namespace and requirement citations as owners. *)
+InvariantSection = "invariants", Newline, { ModuleInvariant4 } ;
+ModuleInvariant4 = Indent4, InvariantId, TwoSpaces, InvariantDescription,
+                   [ Space, OwnerRequirementArray ], Newline ;
+
 (* Owner sections are repeatable top-level service declarations. Each names a
    service and scopes lifetime, state, and invariants to that service. *)
 OwnerDeclaration = "owner", Space, OwnerName, Newline,
@@ -56,7 +61,9 @@ PlanReferenceGroup = "@plan.", PlanId, ".{", PlanObjectId,
                      { ",", PlanObjectId }, "}" ;
 TaskReferenceGroup = "@task.", EpicId, ".{", TaskId,
                      { ",", TaskId }, "}" ;
-PlanObjectId   = PlanOutcomeId | PlanDecisionId | PlanConstraintId | PlanQuestionId ;
+PlanObjectId   = PlanVerificationId | PlanOutcomeId | PlanDecisionId | PlanConstraintId
+               | PlanQuestionId ;
+PlanVerificationId = "V", Integer ;
 PlanOutcomeId  = "O", Integer ;
 PlanDecisionId = "D", Integer ;
 PlanConstraintId = "C", Integer ;
@@ -76,12 +83,12 @@ TitledDeclaration = Indent4, StableSpecObjectId, TwoSpaces, SingleLineText, Newl
 (* Semantic constraints:
    - A .spec has at most one optional top-level derives_from array. Its entries
      may mix @plan and @task references. This is the .spec cross-artifact link.
-     Plan references may address a plan or typed O/D/C/Q objects. Task
+     Plan references may address a plan or typed V/O/D/C/Q objects. Task
      references include the Epic ID and stable task ID.
    - Owner declarations may repeat at the file root. Each names a service that
      owns the described runtime state and may contain lifetime, state, and one
-     nested invariants section. Invariants are scoped to their service and do
-     not form a standalone top-level section.
+     nested invariants section. A standalone top-level invariants section describes module-wide
+     guarantees without an owner. Both forms share the same I namespace; duplicate IDs are invalid.
    - Bare local references use @<logical-id> and resolve only in this source
      file. Qualified same-file references are accepted as input and format
      to the bare form; cross-file targets remain qualified. StableSpecObjectId
@@ -98,7 +105,7 @@ TitledDeclaration = Indent4, StableSpecObjectId, TwoSpaces, SingleLineText, Newl
      @plan.RebuildWorkflow.{D1,C1} expand to the equivalent ordered array.
    - A bare @<logical-id> with no declaration in this file is unresolved; it
      is never searched in other files.
-   - Spec metadata and owner declarations begin at column zero; owner fields
+   - Spec metadata, top-level invariants, and owner declarations begin at column zero; owner fields
      indent four spaces and their invariant records indent eight spaces.
      Operation arguments belong to their operation and are never root items. *)
 

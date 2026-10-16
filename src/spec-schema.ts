@@ -152,6 +152,7 @@ export const SpecSectionSchema = Schema.Struct({
     "requirements",
     "open",
     "model",
+    "invariants",
     "owner",
     "operations",
     "algorithm",

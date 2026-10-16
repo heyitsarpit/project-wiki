@@ -372,6 +372,7 @@ function deriveWorkspaceIndexes(
       ...artifact.model.decisions,
       ...artifact.model.constraints,
       ...artifact.model.questions,
+      ...artifact.model.verification,
     ]) {
       declare(artifact.path, `@plan.${artifact.model.id}.${object.id}`);
     }

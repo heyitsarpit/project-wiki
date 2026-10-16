@@ -170,9 +170,13 @@ function findPlan(
 }
 
 function planObjectExists(plan: PlanModel, objectId: string): boolean {
-  return [plan.outcomes, plan.decisions, plan.constraints, plan.questions].some(
-    (objects) => objects.some(({ id }) => id === objectId),
-  );
+  return [
+    plan.outcomes,
+    plan.decisions,
+    plan.constraints,
+    plan.questions,
+    plan.verification,
+  ].some((objects) => objects.some(({ id }) => id === objectId));
 }
 
 function endpointExists(

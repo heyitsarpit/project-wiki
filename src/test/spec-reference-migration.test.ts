@@ -211,6 +211,40 @@ test("one-time migration uses bare local references and preserves existing mixed
   }
 });
 
+test("one-time migration normalizes module invariant citations and coverage refs", async () => {
+  const root = await mkdtemp(
+    join(tmpdir(), "spec-reference-migration-module-invariants-"),
+  );
+  try {
+    const input = (await readFile(inputFixture, "utf8"))
+      .replace(
+        "\nowner MigrationService",
+        "\ninvariants\n    I3 Module-wide behavior remains coherent [R3]\n\nowner MigrationService",
+      )
+      .replace(
+        "enforced_by repository review",
+        "enforced_by I1 I3, repository review",
+      );
+    await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+
+    const result = await migrateSpecReferences(root);
+    const migrated = await readFile(
+      join(root, "src/MigrationSlice.spec"),
+      "utf8",
+    );
+
+    assert.deepEqual(result.diagnostics, []);
+    assert.equal(result.written, true);
+    assert.match(
+      migrated,
+      /I3[ \t]+Module-wide behavior remains coherent \[@R3\]/,
+    );
+    assert.match(migrated, /enforced_by\s+\[@I1, @I3\], repository review/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("migration writes through the checked repository mutation lifecycle", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "spec-reference-migration-lifecycle-"),

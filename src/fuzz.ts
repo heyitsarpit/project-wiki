@@ -457,6 +457,7 @@ function schemaScenarioForCase(
           : [{ id: "D1", title: `Decision ${randomWord(random)}`, line: 13 }],
         constraints: [],
         questions: [],
+        verification: [],
       },
       expected: {
         admitted: !invalid,
@@ -695,6 +696,7 @@ function minimalSchemaScenario(
             : [],
         constraints: [],
         questions: [],
+        verification: [],
       },
     };
   }
@@ -3000,7 +3002,7 @@ function referenceGraphCase(context: FuzzCaseContext): void {
       "",
     ].join("\n");
   if (context.caseIndex % 64 === 63) {
-    const candidates = ["D1", "C1", "D2", "O1"] as const;
+    const candidates = ["D1", "C1", "D2", "O1", "V1"] as const;
     const selected = new Set<string>();
     const targetCount = 2 + context.random.int(3);
     while (selected.size < targetCount)
@@ -3020,6 +3022,8 @@ function referenceGraphCase(context: FuzzCaseContext): void {
       "        D2 The second decision is addressable.",
       "    constraints",
       "        C1 The constraint is addressable.",
+      "    verification",
+      "        V1 Verification references are addressable.",
       "",
     ].join("\n");
     const taskPhase = (phaseId: string, taskId: string, references: string) =>

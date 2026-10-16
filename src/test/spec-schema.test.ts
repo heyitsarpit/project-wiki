@@ -7,6 +7,7 @@ import { Schema } from "effect";
 import { parseDocument, validateDocument } from "../document.js";
 import { buildSpecModel, SpecModelSchema } from "../spec-model.js";
 import { parseLayout } from "../parser.js";
+import { modelJson, SpecModelJsonSchema } from "../spec-model-json.js";
 import { validateSpecProjection } from "../validator.js";
 
 function nextValue(state: number): number {
@@ -147,6 +148,31 @@ test("Spec models decode through the runtime schema and map nested failures to s
   assert.deepEqual(
     repeatedMultipleValidation.diagnostics,
     multipleValidation.diagnostics,
+  );
+});
+
+test("module invariants survive the runtime and exported model schemas", () => {
+  const source = [
+    "spec ModuleInvariantExport",
+    "requirements",
+    "    R1",
+    "        source the shared contract",
+    "        must preserve the module behavior",
+    "invariants",
+    "    I1  module-wide invariant [@R1]",
+  ].join("\n");
+  const model = buildSpecModel(parseLayout(source));
+  const exported = modelJson(model);
+
+  assert.equal(Schema.is(SpecModelSchema)(model), true);
+  assert.equal(Schema.is(SpecModelJsonSchema)(exported), true);
+  assert.ok(exported.sections.some(({ kind }) => kind === "invariants"));
+  assert.deepEqual(
+    exported.invariants.map(({ id, requirementRefs }) => ({
+      id,
+      requirementRefs,
+    })),
+    [{ id: "I1", requirementRefs: ["@R1"] }],
   );
 });
 

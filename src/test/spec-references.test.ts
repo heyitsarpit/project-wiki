@@ -73,6 +73,21 @@ test("reference arrays bind bare IDs to their physical artifact context", () => 
       },
     ],
   );
+  assert.deepEqual(parseReference("@V1", {
+    artifactKind: "plan",
+    artifactId: "RebuildWorkflow",
+  }), {
+    target: "@V1",
+    artifactKind: "plan",
+    artifactId: "RebuildWorkflow",
+    objectId: "V1",
+  });
+  assert.deepEqual(parseReference("@plan.RebuildWorkflow.V1"), {
+    target: "@plan.RebuildWorkflow.V1",
+    artifactKind: "plan",
+    artifactId: "RebuildWorkflow",
+    objectId: "V1",
+  });
 });
 
 test("shared-prefix reference groups expand to ordered qualified references", () => {

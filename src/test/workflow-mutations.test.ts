@@ -593,23 +593,23 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const planSource =
-    "plan OldPlan\n    title Old plan\n    goal\n        Keep stable object IDs.\n    outcomes\n        O1 Outcome.\n    decisions\n        D1 Decision.\n    constraints\n        C1 Constraint.\n    questions\n        Q1 Question.\n";
+    "plan OldPlan\n    title Old plan\n    goal\n        Keep stable object IDs.\n    outcomes\n        O1 Outcome.\n    decisions\n        D1 Decision.\n    constraints\n        C1 Constraint.\n    questions\n        Q1 Question.\n    verification\n        V1 Verification.\n";
   await writeFixture(root, "workflow/plans/OldPlan.plan", planSource);
   await writeFixture(
     root,
     "workflow/tasks/Demo/epic.task",
-    "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan.O1, @plan.OldPlan.Q1]\n",
+    "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan.O1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\n",
   );
   await writeFixture(
     root,
     "workflow/tasks/Demo/P1.task",
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1]\n            satisfies [@plan.OldPlan.O1]\n",
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\n            satisfies [@plan.OldPlan.O1]\n",
   );
   const specSource =
-    "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1]\n";
+    "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\n";
   await writeFixture(root, "specs/demo.spec", specSource);
   const markdownSource =
-    "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1]\r\n```\r\n\r\nKeep this suffix.\r\n";
+    "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\r\n```\r\n\r\nKeep this suffix.\r\n";
   await writeFixture(root, "notes/trace.md", markdownSource);
 
   const firstPreview = await renameLogicalId(root, {
@@ -644,6 +644,7 @@ test("plan object ID rename preserves object kinds and updates every typed refer
     ["D1", "D9"],
     ["C1", "C9"],
     ["Q1", "Q9"],
+    ["V1", "V9"],
   ]) {
     const result = await renameLogicalId(root, {
       kind: "plan-object",
@@ -665,12 +666,14 @@ test("plan object ID rename preserves object kinds and updates every typed refer
       .replace("O1 Outcome.", "O9 Outcome.")
       .replace("D1 Decision.", "D9 Decision.")
       .replace("C1 Constraint.", "C9 Constraint.")
-      .replace("Q1 Question.", "Q9 Question."),
+      .replace("Q1 Question.", "Q9 Question.")
+      .replace("V1 Verification.", "V9 Verification."),
   );
   assert.match(plan, /O9 Outcome\./);
   assert.match(plan, /D9 Decision\./);
   assert.match(plan, /C9 Constraint\./);
   assert.match(plan, /Q9 Question\./);
+  assert.match(plan, /V9 Verification\./);
   const phase = await readFile(
     join(root, "workflow/tasks/Demo/P1.task"),
     "utf8",
@@ -679,6 +682,7 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   assert.match(phase, /@plan\.OldPlan\.D9/);
   assert.match(phase, /@plan\.OldPlan\.C9/);
   assert.match(phase, /@plan\.OldPlan\.Q9/);
+  assert.match(phase, /@plan\.OldPlan\.V9/);
   assert.match(
     await readFile(join(root, "specs/demo.spec"), "utf8"),
     /@plan\.OldPlan\.Q9/,
@@ -689,7 +693,8 @@ test("plan object ID rename preserves object kinds and updates every typed refer
       .replace("@plan.OldPlan.O1", "@plan.OldPlan.O9")
       .replace("@plan.OldPlan.D1", "@plan.OldPlan.D9")
       .replace("@plan.OldPlan.C1", "@plan.OldPlan.C9")
-      .replace("@plan.OldPlan.Q1", "@plan.OldPlan.Q9"),
+      .replace("@plan.OldPlan.Q1", "@plan.OldPlan.Q9")
+      .replace("@plan.OldPlan.V1", "@plan.OldPlan.V9"),
   );
 });
 

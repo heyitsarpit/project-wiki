@@ -25,7 +25,7 @@ export type ReferenceSyntax = QualifiedReference | LocalReferenceSyntax;
 
 const identifier = "[A-Za-z][A-Za-z0-9_-]*";
 const specObjectId = "(?:FB|RK|ST|R|Q|I|A|T)\\d+";
-const planObjectId = "(?:O|D|C|Q)\\d+";
+const planObjectId = "(?:O|D|C|Q|V)\\d+";
 const orderedKey = "\\d+(?:[A-Za-z]\\d*)*";
 const taskObjectId = new RegExp(`^T${orderedKey}$`);
 
@@ -33,7 +33,7 @@ function localReferenceSyntax(
   target: string,
 ): LocalReferenceSyntax | undefined {
   const match =
-    /^@((?:FB|RK|ST|R|Q|I|A)\d+|T\d+(?:[A-Za-z]\d*)*|[ODC]\d+)$/.exec(target);
+    /^@((?:FB|RK|ST|R|Q|I|A)\d+|T\d+(?:[A-Za-z]\d*)*|[ODCV]\d+)$/.exec(target);
   if (!match) return undefined;
   const objectId = match[1]!;
   const candidateArtifacts: ArtifactKind[] = [];

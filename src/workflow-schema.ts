@@ -40,6 +40,7 @@ export const PlanModelSchema = Schema.Struct({
   title: Schema.String,
   status: Schema.optionalKey(Schema.String),
   goal: Schema.String,
+  verification: Schema.Array(PlanObjectSchema),
   outcomes: Schema.Array(PlanObjectSchema),
   decisions: Schema.Array(PlanObjectSchema),
   constraints: Schema.Array(PlanObjectSchema),

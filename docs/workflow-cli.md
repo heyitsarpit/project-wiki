@@ -3,6 +3,40 @@
 This inventory describes the CLI currently implemented in `src/workflow-cli.ts`.
 The source and application schemas are authoritative if this page drifts.
 
+## Plan verification and module invariants
+
+Plans record verification targets as addressable `V` objects. Each has a title and an indented
+scenario description, including prerequisites, expected observations, and links to executable checks.
+Maintain these procedures as development proceeds; actual run results belong in Task evidence.
+
+```text
+plan Example
+title Safe artifact operations
+goal
+    Preserve user records across repository operations.
+verification
+    V1 Initialize without overwriting records
+        Scenario: src/test/workflow-cli-init.test.ts
+        Run: node --test dist/test/workflow-cli-init.test.js
+        Expect existing authored records to remain unchanged after repeated initialization.
+```
+
+Use `@V1` locally or `@plan.Example.V1` from supported Plan-reference fields elsewhere.
+Task `satisfies` relationships still target outcomes (`O` IDs). Author verification entries directly
+in the Plan source, like decisions and outcomes; the CLI does not add a separate object-edit route.
+Use ordinary path links to scenarios and executables. Plans do not gain outgoing typed Task or Spec
+relationships.
+
+Specs support top-level module-wide invariants using the existing declaration syntax:
+
+```text
+invariants
+    I1 Success is observable only after the complete operation finishes. [@R1]
+```
+
+The containing Spec must declare `R1`. Existing owner-scoped invariants remain valid. Both forms
+share the local invariant ID namespace and can be cited by coverage `enforced_by` references.
+
 ## Start here
 
 ```sh

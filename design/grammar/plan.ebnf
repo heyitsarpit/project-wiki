@@ -11,7 +11,8 @@ PlanField      = "title", AlignedSpace, SingleLineText, Newline
                | "goal", Newline, TextBlock4
                | PlanSection ;
 
-PlanSection    = "outcomes", Newline, { PlanItem4 }
+PlanSection    = "verification", Newline, { PlanItem4 }
+               | "outcomes", Newline, { PlanItem4 }
                | "decisions", Newline, { PlanItem4 }
                | "constraints", Newline, { PlanItem4 }
                | "questions", Newline, { PlanItem4 } ;
@@ -19,7 +20,8 @@ PlanSection    = "outcomes", Newline, { PlanItem4 }
 PlanItem4      = Indent4, PlanObjectId, TwoSpaces, SingleLineText, Newline,
                  [ TextBlock8 ] ;
 
-PlanObjectId   = OutcomeId | DecisionId | ConstraintId | QuestionId ;
+PlanObjectId   = VerificationId | OutcomeId | DecisionId | ConstraintId | QuestionId ;
+VerificationId = "V", Integer ;
 OutcomeId      = "O", Integer ;
 DecisionId     = "D", Integer ;
 ConstraintId   = "C", Integer ;
@@ -28,17 +30,18 @@ PlanStatus     = NonEmptyStatusValue ; (* proposal value, not an enforced enum *
 NonEmptyStatusValue = ? non-empty, trimmed single-line text ? ;
 PlanId         = Identifier ;
 
-(* Same-file plan-object references use bare @<logical-id> tokens such as @D2;
+(* Same-file plan-object references use bare @<logical-id> tokens such as @D2 or @V1;
    target existence and field-allowed target kinds are validated semantically.
    Shared-prefix groups such as @plan.RebuildWorkflow.{D1,C1} represent the
    corresponding ordered reference array. *)
 
 (* Semantic constraints:
    - The header PlanId matches the filename under workflow/plans/.
-   - There is exactly one title and one goal; status is optional and occurs
-     at most once. Each repeated section occurs at most once and contains
-     zero or more sibling PlanItem declarations.
-   - Object IDs are unique within their O, D, C, or Q namespace in this plan
+   - There is exactly one title and one goal; status is optional and occurs at most once.
+     Each repeated section occurs at most once and contains zero or more sibling PlanItem
+     declarations. Verification targets have V IDs, titles, and descriptions of scenarios,
+     prerequisites, expected observations, and links to actual executable checks.
+   - Object IDs are unique within their V, O, D, C, or Q namespace in this plan
      and remain stable when text or meaning changes.
    - Plans contain no references to tasks or specs. Plan status, when present,
      must be non-empty. Its accepted values are proposals, not an enforced

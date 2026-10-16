@@ -168,6 +168,7 @@ function referenceTargetEntriesForPath(
           ...plan.model.decisions,
           ...plan.model.constraints,
           ...plan.model.questions,
+          ...plan.model.verification,
         ].map(({ id }) => id),
       ),
     });

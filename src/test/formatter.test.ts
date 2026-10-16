@@ -960,27 +960,61 @@ test("design invariant citations preserve authored prose and typed references", 
   );
 });
 
-test("standalone top-level invariants and arguments are rejected", async () => {
+test("standalone arguments are rejected", async () => {
   const source = await readFile(
     fixture("workflow-formatting", "expected"),
     "utf8",
   );
-  for (const unsupported of [
-    "invariants\n    I4 this invariant has no owner",
-    "argument\n    this argument has no operation",
-  ]) {
-    const invalid = `${source}\n${unsupported}\n`;
-    const result = validateSpec(parseLayout(invalid));
-    assert.ok(
-      result.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"),
+  const invalid = `${source}\nargument\n    this argument has no operation\n`;
+  const result = validateSpec(parseLayout(invalid));
+  assert.ok(
+    result.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"),
+  );
+  assert.throws(
+    () => formatSpec(invalid),
+    (error: unknown) =>
+      error instanceof SpecValidationError &&
+      error.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"),
+  );
+});
+
+test("module invariants share the local invariant namespace and round-trip", async () => {
+  const source = await readFile(
+    fixture("workflow-formatting", "expected"),
+    "utf8",
+  );
+  const expected = source
+    .replace(
+      "\nowner ExecutionRun",
+      "\ninvariants\n    I4  every module-level claim has a stable source [@R1]\n\nowner ExecutionRun",
+    )
+    .replace("enforced_by  owner-scoping assertions", "enforced_by  [@I4]");
+  const moduleSpec = source
+    .replace(
+      "\nowner ExecutionRun",
+      "\ninvariants\n I4 every module-level claim has a stable source [@spec.WorkflowFormatting.R1]\nowner ExecutionRun",
+    )
+    .replace(
+      "enforced_by  owner-scoping assertions",
+      "enforced_by  [@spec.WorkflowFormatting.I4]",
     );
-    assert.throws(
-      () => formatSpec(invalid),
-      (error: unknown) =>
-        error instanceof SpecValidationError &&
-        error.diagnostics.some(({ code }) => code === "UNKNOWN_TOP_LEVEL"),
-    );
-  }
+  const validation = validateSpec(parseLayout(moduleSpec));
+
+  assert.deepEqual(validation.diagnostics, []);
+  assert.deepEqual(
+    validation.model.invariants.map(({ id }) => id),
+    ["I4", "I1", "I2", "I3"],
+  );
+  assert.deepEqual(
+    validation.model.owners.map(({ name }) => name),
+    ["ExecutionRun", "ConfirmationPoller"],
+  );
+  assert.equal(
+    validation.model.sections.find(({ kind }) => kind === "invariants")?.title,
+    "invariants",
+  );
+  assert.equal(formatSpec(moduleSpec), expected);
+  assert.equal(formatSpec(expected), expected);
 });
 
 test("mangled inputs reach their canonical goldens without changing the typed projection", async (t) => {

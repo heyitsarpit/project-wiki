@@ -422,6 +422,70 @@ test("JSON and argv dispatch all edit and link routes through the shared service
   }
 });
 
+test("JSON Plan creation preserves V verification objects addressable by refs", async (t) => {
+  const repository = await makeRepository(t);
+  const source =
+    "plan Verify\n" +
+    "    title Verification plan\n" +
+    "    goal\n" +
+    "        Verify objects can be referenced.\n" +
+    "    verification\n" +
+    "        V1 Check the resulting Plan.\n";
+  const created = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "write.create.plan",
+      root: repository,
+      input: { id: "Verify", source },
+    }),
+  );
+
+  assert.equal(created.exitCode, 0, JSON.stringify(created.response));
+  assert.equal(created.response.ok, true);
+  assert.match(
+    await readFile(
+      join(repository, "workflow", "plans", "Verify.plan"),
+      "utf8",
+    ),
+    /verification\n    V1  Check the resulting Plan\./,
+  );
+
+  await writeFile(
+    join(repository, "specs", "Design.spec"),
+    "spec Design\nstatus proposed\nbasis Protocol fixture\n" +
+      "location tests\nderives_from [@plan.Verify.V1]\n",
+    "utf8",
+  );
+  const references = await runWorkflowJsonProtocol(
+    JSON.stringify({
+      version: 1,
+      op: "query.references",
+      root: repository,
+      input: { reference: "@spec.Design" },
+    }),
+  );
+
+  assert.equal(references.exitCode, 0, JSON.stringify(references.response));
+  assert.equal(references.response.op, "query.references");
+  assert.equal(references.response.ok, true);
+  if (references.response.op !== "query.references" || !references.response.ok)
+    throw new Error("Expected a successful references query.");
+  assert.deepEqual(
+    references.response.data.outgoing.map(({ target }) => target),
+    ["@plan.Verify.V1"],
+  );
+  const argvReferences = await captureArgv(
+    ["refs", "@spec.Design", "--root", repository, "--json"],
+    workflowApplicationService,
+  );
+  assert.equal(argvReferences.status, 0, argvReferences.stderr);
+  assert.equal(argvReferences.stderr, "");
+  const argvData = JSON.parse(argvReferences.stdout) as {
+    readonly outgoing: readonly { readonly target: string }[];
+  };
+  assert.deepEqual(argvData.outgoing, references.response.data.outgoing);
+});
+
 test("write application failures retain WRITE_FAILED and protocol metadata", async () => {
   const requestId = "write-failure-request";
   const service: WorkflowApplicationService = {

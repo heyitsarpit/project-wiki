@@ -736,6 +736,34 @@ function canonicalize(
         }
         break;
       }
+      case "invariants": {
+        const records = matching(entries, /^I\d+\b/);
+        separate(records);
+        for (const invariant of records) {
+          const id = /^I\d+/.exec(invariant.content.trim())![0];
+          const sourceTitleColumn = invariant.indentation + id.length + 2;
+          const titleColumn = indentationWidth + id.length + 2;
+          const wrappedTitle = foldSoftWrapContinuations(
+            invariant.content,
+            invariant.children,
+            sourceTitleColumn,
+            invariant.line,
+          );
+          setLine(
+            invariant,
+            indentationWidth,
+            titledId(wrappedTitle.value, /^(I\d+)(?:\s+(.*))?$/),
+          );
+          for (const child of invariant.children)
+            if (wrappedTitle.consumed.has(child.line)) {
+              consumedTitleLines.add(child.line);
+              for (const descendant of child.children)
+                generic(descendant, titleColumn + indentationWidth);
+            } else generic(child, indentationWidth * 2);
+          if (wrappedTitle.consumed.size) foldedTitleLines.add(invariant.line);
+        }
+        break;
+      }
       case "owner": {
         const invariantsGroups = entries.filter(
           (node) => node.content.trim() === "invariants",

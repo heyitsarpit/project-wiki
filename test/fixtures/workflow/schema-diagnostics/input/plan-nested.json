@@ -8,6 +8,7 @@
     "filePath": "workflow/plans/SchemaPlan.plan",
     "title": "Schema plan",
     "goal": "Keep nested model projections typed.",
+    "verification": [],
     "outcomes": [
       {
         "id": "O1",

@@ -546,12 +546,17 @@ function migrateLocalReferences(
     }
   }
 
-  for (const owner of model.roots.filter((root) =>
-    /^owner\s+/.test(root.content),
+  for (const root of model.roots.filter(
+    (root) =>
+      /^owner\s+/.test(root.content) || root.content.trim() === "invariants",
   )) {
-    for (const group of owner.children.filter(
-      (child) => child.content.trim() === "invariants",
-    )) {
+    const groups =
+      root.content.trim() === "invariants"
+        ? [root]
+        : root.children.filter(
+            (child) => child.content.trim() === "invariants",
+          );
+    for (const group of groups) {
       for (const invariant of group.children) {
         const line = lineBody(invariant);
         const declaration = line && /^I\d+\b[ \t]*/.exec(line.body);

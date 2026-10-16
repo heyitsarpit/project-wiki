@@ -59,6 +59,7 @@ function planObjects(plan: PlanModel): ReadonlySet<string> {
       ...plan.decisions,
       ...plan.constraints,
       ...plan.questions,
+      ...plan.verification,
     ].map(({ id }) => id),
   );
 }
