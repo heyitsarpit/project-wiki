@@ -20,8 +20,8 @@ description: >-
 
 - Commands default to the current directory. Run from the repository root or pass `--root DIR`.
   The root directory must exist. Create it before initializing a new location.
-- Run `workflow init` only when setup is needed. It creates directories and rebuilds `spec.index`.
-  It creates no artifacts.
+- Run `workflow init` only when setup is needed.
+  It creates directories and rebuilds `workflow/spec.index`. It creates no artifacts.
 - Run `workflow check` when entering an unfamiliar repository.
   Direct reading still works when validation fails.
 - Read `workflow --help`. It lists commands, flags, and examples together.
@@ -94,7 +94,7 @@ workflow edit @task.Example.T1 \
 - Task creation needs an Epic, phase, title, status, and priority.
   Omit `--id` to allocate a task ID. Read the returned ID.
 - Spec creation needs a safe repository-relative `.spec` path, status, basis, and location.
-  It updates `spec.index`.
+  It updates `workflow/spec.index`.
 - Both link endpoints must exist. The source stores the relationship to the target.
 - Prose mentions and resource links do not create graph edges.
 

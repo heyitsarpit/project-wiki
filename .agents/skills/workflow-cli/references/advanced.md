@@ -6,7 +6,7 @@
 - `workflow export --output FILE` saves the envelope.
 - `workflow import --dry-run < FILE` previews import. Omit `--dry-run` to apply.
 - Import creates files and regenerates the index. It does not overwrite differing content.
-- Export excludes `spec.index`, Markdown-wrapped Specs, and unrelated files.
+- Export excludes `workflow/spec.index`, Markdown-wrapped Specs, and unrelated files.
 
 ## Repair
 

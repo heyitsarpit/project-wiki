@@ -5,11 +5,11 @@
 | Artifact | Path | Reference |
 | --- | --- | --- |
 | Plan | `workflow/plans/ID.plan` | `@plan.ID` |
-| Plan object | Inside its Plan | `@plan.ID.O1`, `@plan.ID.D1` |
+| Plan object | Inside its Plan | `@plan.ID.O1`, `@plan.ID.D1`, `@plan.ID.V1` |
 | Epic | `workflow/tasks/EPIC/epic.task` | `@epic.EPIC` |
 | Phase | `workflow/tasks/EPIC/P1.task` | `@phase.EPIC.P1` |
 | Task | Inside its phase file | `@task.EPIC.T1` |
-| Spec | Distributed `.spec`; recorded in `spec.index` | `@spec.ID` |
+| Spec | Distributed `.spec`; recorded in `workflow/spec.index` | `@spec.ID` |
 
 - Paths locate files. References identify objects.
 - Read neighboring syntax before direct edits. Preserve nesting. Use spaces.
@@ -41,7 +41,7 @@ workflow create phase --epic Example --set 'title=Implementation'
 
 ## Edit fields
 
-- Plan: `title`, `status`, `goal`. Directly edit outcomes, decisions, constraints, questions.
+- Plan: `title`, `status`, `goal`. Directly edit outcomes, decisions, constraints, questions, verification.
 - Epic: `title`, `status`, `description`, `blocked_by`, `derives_from`.
 - Phase: `title`.
 - Task: `title`, `status`, `priority`, `assignee`, `labels`, `defer_until`, `description`,
