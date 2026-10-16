@@ -72,6 +72,10 @@ Specs, and reports created directories and index status. It is safe to repeat,
 refuses symlink and non-directory paths, and does not create Plans, Tasks, or
 Specs or overwrite authored artifact files.
 
+Repository scans exclude installed skills under `.agents/skills`, `.claude/skills`,
+`.cursor/skills`, and `.github/skills`, including nested projects. Bundled examples are
+not project artifacts and are not added to `spec.index`.
+
 For most commands, `--json` selects JSON result output. `export` without
 `--output` is an exception: it prints the raw JSON data envelope to stdout even
 without `--json`. A usage error exits 2. Repository validation failures

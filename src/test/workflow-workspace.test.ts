@@ -883,3 +883,20 @@ test("workspace compacts delta indexes after bounded update generations", async 
     (await checkRepositoryWithDiscovery(root)).result,
   );
 });
+
+test("workspace updates ignore installed skill examples", async (t) => {
+  const root = await workspaceRoot();
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const path = ".agents/skills/to-spec/references/example.spec";
+  await mkdir(join(root, path, ".."), { recursive: true });
+  await writeFile(join(root, path), "not a project Spec\n");
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  assert.equal(workspace.snapshot.result.ok, true);
+  const version = workspace.snapshot.version;
+  await writeFile(join(root, path), "changed installed example\n");
+  const change = await workspace.updateFiles([path]);
+  assert.equal(change, undefined);
+  assert.equal(workspace.snapshot.version, version);
+  assert.equal(workspace.snapshot.result.ok, true);
+});

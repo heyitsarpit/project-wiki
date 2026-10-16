@@ -182,3 +182,49 @@ test(
     );
   },
 );
+
+test(
+  "installed skill templates stay out of initialization and repository queries",
+  async (t) => {
+    const sandbox = await makeSandbox(t, "workflow-cli-installed-skills-");
+    const root = join(sandbox, "repository");
+    const stateHome = join(sandbox, "state");
+    const template =
+      "spec SkillExample\nstatus proposed\nbasis example\nlocation example.ts\n" +
+      "derives_from [@plan.Missing.O1]\n";
+    const installedPaths = [
+      ".agents/skills/to-spec/references/example.spec",
+      ".claude/skills/to-spec/references/example.spec",
+      ".cursor/skills/to-spec/references/example.spec",
+      ".github/skills/to-spec/references/example.spec",
+      "packages/app/.agents/skills/to-spec/references/example.spec",
+    ];
+    for (const path of installedPaths) {
+      await mkdir(join(root, path, ".."), { recursive: true });
+      await writeFile(join(root, path), template);
+    }
+    // An ordinary skills directory is still project data.
+    await mkdir(join(root, "skills"), { recursive: true });
+    await writeFile(
+      join(root, "skills/Project.spec"),
+      "spec Project\nstatus proposed\nbasis test\nlocation src/project.ts\n",
+    );
+
+    const initialized = successfulResult(
+      invoke(["init", "--root", root, "--json"], sandbox, stateHome),
+    );
+    assert.deepEqual(initialized.indexedSpecs, ["skills/Project.spec"]);
+    assert.equal(
+      await readFile(join(root, "spec.index"), "utf8"),
+      "skills/Project.spec\n",
+    );
+    for (const args of [["check"], ["list", "task", "--json"]]) {
+      const result = invoke([...args, "--root", root], sandbox, stateHome);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stderr, "");
+    }
+    for (const path of installedPaths) {
+      assert.equal(await readFile(join(root, path), "utf8"), template);
+    }
+  },
+);

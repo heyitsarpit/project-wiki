@@ -13,6 +13,7 @@ import {
 } from "./checked-repository.js";
 import {
   captureRepositorySourceSnapshot,
+  isPrunedDirectory,
   listRepositoryFiles,
   overlayRepositorySourceSnapshot,
   removeRepositorySourceSnapshot,
@@ -32,8 +33,6 @@ import {
   workspaceDeltaMetrics,
   type MutableWorkspaceDeltaMap,
 } from "./workspace-delta-map.js";
-
-const prunedDirectories = new Set([".git", "node_modules", "dist"]);
 
 export interface WorkflowWorkspaceReference {
   readonly sourcePath: string;
@@ -173,17 +172,6 @@ async function readCandidateFile(
   return readFile(absolutePath, "utf8");
 }
 
-function isPrunedDirectory(path: string): boolean {
-  const segments = path.split("/");
-  return (
-    segments.some((segment) => prunedDirectories.has(segment)) ||
-    path === "src/language/generated" ||
-    path.startsWith("src/language/generated/") ||
-    path === "test/fixtures" ||
-    path.startsWith("test/fixtures/")
-  );
-}
-
 function isSourceCandidate(path: string): boolean {
   const extension = extname(path);
   return (
@@ -206,6 +194,7 @@ function isCandidatePath(path: string): boolean {
       .every(
         (segment) => segment.length > 0 && segment !== "." && segment !== "..",
       ) &&
+    !isPrunedDirectory(path) &&
     isSourceCandidate(path)
   );
 }

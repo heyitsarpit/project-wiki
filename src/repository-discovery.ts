@@ -67,12 +67,20 @@ const registeredSourceSnapshots = new WeakMap<
   RegisteredRepositorySourceSnapshot
 >();
 
-function isPrunedDirectory(path: string): boolean {
+export function isPrunedDirectory(path: string): boolean {
   const segments = path.split("/");
   return (
     segments.some(
       (segment) =>
         segment === ".git" || segment === "node_modules" || segment === "dist",
+    ) ||
+    segments.some(
+      (segment, index) =>
+        (segment === ".agents" ||
+          segment === ".claude" ||
+          segment === ".cursor" ||
+          segment === ".github") &&
+        segments[index + 1] === "skills",
     ) ||
     path === "src/language/generated" ||
     path.startsWith("src/language/generated/") ||
@@ -142,10 +150,11 @@ export async function listRepositoryFiles(
 
 function isSourceCandidate(path: string): boolean {
   return (
-    extname(path) === ".spec" ||
-    extname(path) === ".md" ||
-    (path.startsWith("workflow/plans/") && extname(path) === ".plan") ||
-    (path.startsWith("workflow/tasks/") && extname(path) === ".task")
+    !isPrunedDirectory(path) &&
+    (extname(path) === ".spec" ||
+      extname(path) === ".md" ||
+      (path.startsWith("workflow/plans/") && extname(path) === ".plan") ||
+      (path.startsWith("workflow/tasks/") && extname(path) === ".task"))
   );
 }
 
