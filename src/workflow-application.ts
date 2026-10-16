@@ -35,7 +35,10 @@ import type { WorkflowQueryExecution } from "./workflow-query-service.js";
 import { SpecModelSchema } from "./spec-model.js";
 import { SpecModelJsonSchema } from "./spec-model-json.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
-import { validRepositorySpecPath } from "./workflow-create-validation.js";
+import {
+  validRepositoryPlanPath,
+  validRepositorySpecPath,
+} from "./workflow-create-validation.js";
 import { CreateRefusal } from "./workflow-create-errors.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
@@ -227,6 +230,15 @@ const WorkflowCreatePlanRequestSchema = Schema.Struct({
   input: Schema.Struct({
     id: WorkflowLogicalIdSchema,
     source: Schema.NonEmptyString,
+    path: Schema.optionalKey(
+      Schema.String.check(
+        Schema.makeFilter((path) =>
+          validRepositoryPlanPath(path)
+            ? undefined
+            : "Invalid repository plan path.",
+        ),
+      ),
+    ),
   }),
 });
 

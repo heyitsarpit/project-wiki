@@ -89,6 +89,11 @@ workflow edit @spec.CliGuide --set status=accepted
 workflow check
 ```
 
+Plans default to `workflow/plans/ID.plan`. Use `workflow create plan --id ID
+--path workflow/plans/project-1/ID.plan --set title=Title --file goal=goal.md`
+to group Plans in nested directories. The filename must match the Plan ID; missing
+parent directories are created transactionally. Logical references stay `@plan.ID`.
+
 To create or edit Plans, Epics, phases, and Tasks, see the [command
 inventory](docs/workflow-cli.md). Mutating commands validate the proposed
 repository before writing.

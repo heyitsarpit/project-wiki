@@ -1,3 +1,5 @@
+import { planIdFromRepositoryPath } from "./workflow-artifacts.js";
+
 export function validRepositorySpecPath(path: string): boolean {
   if (
     !path ||
@@ -26,4 +28,10 @@ export function validRepositorySpecPath(path: string): boolean {
     path !== "test/fixtures" &&
     !path.startsWith("test/fixtures/")
   );
+}
+
+/** Repository-relative Plan location; identity is checked when its ID is available. */
+export function validRepositoryPlanPath(path: string, id?: string): boolean {
+  const pathId = planIdFromRepositoryPath(path);
+  return pathId !== undefined && (id === undefined || pathId === id);
 }

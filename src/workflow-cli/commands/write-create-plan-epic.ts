@@ -37,8 +37,10 @@ import {
   writeCreateRefusalToStderr,
 } from "../../workflow-create-errors.js";
 
+import { validRepositoryPlanPath } from "../../workflow-create-validation.js";
+
 const planUsage =
-  "Usage: workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]";
+  "Usage: workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]";
 const epicUsage =
   "Usage: workflow create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]";
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
@@ -47,6 +49,7 @@ type Kind = "plan" | "epic";
 
 interface CreateOptions {
   readonly id: Option.Option<string>;
+  readonly path?: Option.Option<string>;
   readonly set: readonly string[];
   readonly file: readonly string[];
 }
@@ -339,19 +342,50 @@ async function transactionDirectory(
   return [parent];
 }
 
+async function planTransactionDirectories(
+  root: string,
+  targetPath: string,
+): Promise<readonly string[]> {
+  const segments = dirname(targetPath).split("/");
+  const missing: string[] = [];
+  for (let index = 1; index <= segments.length; index++) {
+    const path = segments.slice(0, index).join("/");
+    try {
+      const details = await lstat(resolve(root, path));
+      if (details.isSymbolicLink() || !details.isDirectory()) {
+        throw new Error(`Mutation parent must be a real directory: ${path}`);
+      }
+    } catch (error) {
+      if (!isNodeError(error, "ENOENT")) throw error;
+      missing.push(path);
+    }
+  }
+  return missing;
+}
+
 export async function createArtifact(
   kind: Kind,
   id: string,
   source: string,
   root: string,
   observer?: RepositoryMutationObserver,
+  planPath?: string,
 ): Promise<{
   readonly path: string;
   readonly cleanupWarnings: readonly string[];
 }> {
+  if (
+    kind === "plan" &&
+    planPath !== undefined &&
+    !validRepositoryPlanPath(planPath, id)
+  ) {
+    throw new Error(
+      `Invalid plan path "${planPath}"; expected workflow/plans/.../${id}.plan.`,
+    );
+  }
   const path =
     kind === "plan"
-      ? `workflow/plans/${id}.plan`
+      ? (planPath ?? `workflow/plans/${id}.plan`)
       : `workflow/tasks/${id}/epic.task`;
 
   return executeRepositoryMutation(
@@ -482,7 +516,9 @@ export async function createArtifact(
         proposed,
         index.diagnostics,
       );
-      const createDirectories = await transactionDirectory(root, path);
+      const createDirectories = await (kind === "plan"
+        ? planTransactionDirectories(root, path)
+        : transactionDirectory(root, path));
       return {
         changes: [{ path, expected: null, content }],
         transactionOptions: { createDirectories },
@@ -515,6 +551,16 @@ function writeOptions(
   jsonHelp = false,
 ) {
   const fields = {
+    ...(kind === "plan"
+      ? {
+          path: stringFlag(
+            "path",
+            "PATH",
+            "Optional repository-relative Plan path under workflow/plans.",
+            false,
+          ),
+        }
+      : {}),
     id: stringFlag(
       "id",
       "ID",
@@ -585,6 +631,8 @@ function handleCreate(
   if (versionOrHelp(options, state, () => createHelp(kind, options, state)))
     return Effect.void;
   const id = Option.getOrUndefined(input.id);
+  const planPath =
+    input.path === undefined ? undefined : Option.getOrUndefined(input.path);
   const setters = parseFieldEntries(input.set, "set");
   const files = parseFieldEntries(input.file, "file");
   const fields = setters.values;
@@ -595,6 +643,16 @@ function handleCreate(
       failUsage(
         state,
         `Invalid ${kind === "plan" ? "plan" : "Epic"} ID "${id}".`,
+        kind,
+      ),
+    );
+  }
+
+  if (planPath !== undefined && !validRepositoryPlanPath(planPath, id)) {
+    return Effect.sync(() =>
+      failUsage(
+        state,
+        `Invalid plan path "${planPath}"; expected workflow/plans/.../${id}.plan.`,
         kind,
       ),
     );
@@ -696,7 +754,11 @@ function handleCreate(
               version: 1,
               op: "write.create.plan",
               root,
-              input: { id, source },
+              input: {
+                id,
+                source,
+                ...(planPath === undefined ? {} : { path: planPath }),
+              },
             }
           : {
               version: 1,

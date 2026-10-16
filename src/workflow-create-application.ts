@@ -21,6 +21,8 @@ export async function executeWorkflowCreateOperation(
         request.input.id,
         request.input.source,
         root,
+        undefined,
+        request.input.path,
       );
       return {
         id: `@plan.${request.input.id}`,

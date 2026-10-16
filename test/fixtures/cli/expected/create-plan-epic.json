@@ -24,21 +24,21 @@
       "name": "plan-missing-id",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under workflow/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-missing-title",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --set\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --set\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under workflow/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-missing-goal",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --file\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --file\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  workflow create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under workflow/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
@@ -99,7 +99,7 @@
       "name": "invalid-plan-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid plan ID \"bad id\".\nUsage: workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>]\n",
+      "stderr": "Invalid plan ID \"bad id\".\nUsage: workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]\n",
       "repositoryState": "unchanged"
     },
     {

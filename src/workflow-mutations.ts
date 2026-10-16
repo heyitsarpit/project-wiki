@@ -1,5 +1,5 @@
 import { lstat, readFile, readdir, rmdir } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, extname, join, posix, resolve } from "node:path";
 
 import {
   analyzeSpecArtifact,
@@ -1132,7 +1132,10 @@ async function renamePlanId(
     ),
   );
   const changes = new Map<string, FileChange>();
-  const nextPath = `workflow/plans/${request.newId}.plan`;
+  const nextPath = posix.join(
+    posix.dirname(target.path),
+    `${request.newId}.plan`,
+  );
   changes.set(target.path, {
     path: target.path,
     expected: source,

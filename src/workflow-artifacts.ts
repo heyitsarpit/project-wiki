@@ -573,6 +573,35 @@ function workflowFieldValueSpan(
   return { start, end: start + value.length };
 }
 
+/** Return a Plan filename ID only for canonical, discoverable repository paths. */
+export function planIdFromRepositoryPath(filePath: string): string | undefined {
+  if (
+    filePath.includes("\\") ||
+    filePath.includes("\0") ||
+    !filePath.startsWith("workflow/plans/")
+  )
+    return undefined;
+  const segments = filePath.split("/");
+  if (
+    segments.some(
+      (segment) =>
+        !segment ||
+        segment === "." ||
+        segment === ".." ||
+        segment === ".git" ||
+        segment === "node_modules" ||
+        segment === "dist",
+    ) ||
+    segments.some(
+      (segment, index) =>
+        [".agents", ".claude", ".cursor", ".github"].includes(segment) &&
+        segments[index + 1] === "skills",
+    )
+  )
+    return undefined;
+  return /^([A-Za-z][A-Za-z0-9_-]*)\.plan$/.exec(segments.at(-1)!)?.[1];
+}
+
 function parsePlanInternal(
   source: string,
   filePath: string,
@@ -596,15 +625,14 @@ function parsePlanInternal(
   const formatRoles = new Map<number, FormatRole>();
   const sourceFields: WorkflowArtifactSourceField[] = [];
   const suppressedLines = new Set<number>();
-  const expectedPath = /^workflow\/plans\/([A-Za-z][A-Za-z0-9_-]*)\.plan$/;
-  const pathId = expectedPath.exec(filePath)?.[1];
+  const pathId = planIdFromRepositoryPath(filePath);
   if (!pathId) {
     diagnostic(
       diagnostics,
       filePath,
       "PLAN_PATH",
       1,
-      "Expected a repository path shaped like workflow/plans/<plan-id>.plan.",
+      "Expected a canonical repository path under workflow/plans/ ending in <plan-id>.plan.",
     );
   }
 
