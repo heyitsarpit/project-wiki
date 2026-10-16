@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -24,7 +25,7 @@ test("spec help examples create and edit a valid specification", async (t) => {
   await mkdir(join(root, "specs", "runtime"), { recursive: true });
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await mkdir(join(root, "workflow", "tasks"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "");
+  await writeFile(join(root, "workflow/spec.index"), "");
 
   const created = spawnSync(
     process.execPath,
@@ -41,7 +42,7 @@ test("spec help examples create and edit a valid specification", async (t) => {
     /^status\s+proposed$/m,
   );
   assert.equal(
-    await readFile(join(root, "spec.index"), "utf8"),
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
     "specs/runtime/Runtime.spec\n",
   );
   const specPath = join(root, "specs", "runtime", "Runtime.spec");

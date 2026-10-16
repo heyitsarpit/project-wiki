@@ -83,14 +83,14 @@ async function assertCheckedIndexUnchanged(
   if (!indexState) {
     throw new Error("Mutation coordinator received an unchecked index state.");
   }
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   let details;
   try {
     details = await lstat(indexPath);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
       if (indexState.entryType === "missing") return;
-      throw new Error("File changed after preflight: spec.index");
+      throw new Error("File changed after preflight: workflow/spec.index");
     }
     throw error;
   }
@@ -99,10 +99,10 @@ async function assertCheckedIndexUnchanged(
     details.isSymbolicLink() ||
     !details.isFile()
   ) {
-    throw new Error("File changed after preflight: spec.index");
+    throw new Error("File changed after preflight: workflow/spec.index");
   }
   if ((await readFile(indexPath, "utf8")) !== indexState.actualContents) {
-    throw new Error("File changed after preflight: spec.index");
+    throw new Error("File changed after preflight: workflow/spec.index");
   }
 }
 

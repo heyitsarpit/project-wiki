@@ -180,25 +180,25 @@ function resultProposal<Result extends MutationResult>(
 async function assertCheckedSpecIndex(
   context: RepositoryMutationContext,
 ): Promise<void> {
-  const indexPath = join(context.root, "spec.index");
+  const indexPath = join(context.root, "workflow/spec.index");
   let details;
   try {
     details = await lstat(indexPath);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      throw new Error("Repository source changed after preflight: spec.index");
+      throw new Error("Repository source changed after preflight: workflow/spec.index");
     }
     throw error;
   }
   if (details.isSymbolicLink() || !details.isFile()) {
-    throw new Error("Repository source changed after preflight: spec.index");
+    throw new Error("Repository source changed after preflight: workflow/spec.index");
   }
   const expectedPaths = context.checkedSnapshot.discovery.specs
     .map(({ path }) => path)
     .sort(compareRepositoryText);
   const expected = expectedPaths.length ? `${expectedPaths.join("\n")}\n` : "";
   if ((await readFile(indexPath, "utf8")) !== expected) {
-    throw new Error("Repository source changed after preflight: spec.index");
+    throw new Error("Repository source changed after preflight: workflow/spec.index");
   }
 }
 

@@ -120,7 +120,7 @@ function isWorkflowArtifactPath(
 function validateWorkflowDataPath(path: string): void {
   if (
     !path ||
-    path === "spec.index" ||
+    path === "workflow/spec.index" ||
     path.includes("\\") ||
     path.includes("\0") ||
     /^[A-Za-z]:/.test(path) ||
@@ -293,7 +293,7 @@ export function exportWorkflowData(
   });
 }
 
-/** Add validated artifacts without replacing existing paths, then regenerate spec.index. */
+/** Add validated artifacts without replacing existing paths, then regenerate workflow/spec.index. */
 export async function importWorkflowData(
   rootDirectory: string,
   envelope: WorkflowDataEnvelope,
@@ -333,8 +333,8 @@ export async function importWorkflowData(
           throw importRefusal([
             diagnostic(
               "DATA_INDEX_NOT_REGULAR",
-              "spec.index",
-              "Cannot regenerate a non-regular spec.index file.",
+              "workflow/spec.index",
+              "Cannot regenerate a non-regular workflow/spec.index file.",
             ),
           ]);
         }
@@ -377,8 +377,8 @@ export async function importWorkflowData(
           : "";
         const currentIndex = checked.specIndex.actualContents ?? null;
         if (currentIndex !== expectedIndex) {
-          changesByPath.set("spec.index", {
-            path: "spec.index",
+          changesByPath.set("workflow/spec.index", {
+            path: "workflow/spec.index",
             expected: currentIndex,
             content: expectedIndex,
           });

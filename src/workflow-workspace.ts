@@ -1033,7 +1033,7 @@ export class WorkflowWorkspace {
       const diagnostics = [
         ...this.validator.diagnostics,
         ...this.checked.result.diagnostics.filter(
-          (diagnostic) => diagnostic.filePath === "spec.index",
+          (diagnostic) => diagnostic.filePath === "workflow/spec.index",
         ),
       ].sort(
         (left, right) =>
@@ -1088,7 +1088,7 @@ export class WorkflowWorkspace {
     return this.enqueue(() => this.updateFilesNow(paths));
   }
 
-  /** Reconcile source files and spec.index from disk before serving a fresh check. */
+  /** Reconcile source files and workflow/spec.index from disk before serving a fresh check. */
   async reconcileFromDisk(): Promise<void> {
     await this.reconcileCheckedRepositorySnapshot();
   }
@@ -1101,7 +1101,7 @@ export class WorkflowWorkspace {
     this.assertOpen();
     return this.enqueue(async () => {
       await this.reconcileSnapshotContents();
-      await this.updateFilesNow(["spec.index"]);
+      await this.updateFilesNow(["workflow/spec.index"]);
       return { version: this.version, checked: this.checked };
     });
   }
@@ -1174,7 +1174,7 @@ export class WorkflowWorkspace {
 
     for (const path of uniquePaths) {
       this.assertOpen();
-      if (path === "spec.index") {
+      if (path === "workflow/spec.index") {
         let contents: string | null = null;
         try {
           const details = await lstat(resolve(this.root, path));
@@ -1271,14 +1271,14 @@ export class WorkflowWorkspace {
       ...new Set([
         ...impact.paths,
         ...validationUpdate.identityPaths,
-        ...(specMembershipChanged ? ["spec.index"] : []),
+        ...(specMembershipChanged ? ["workflow/spec.index"] : []),
       ]),
     ].sort(compareRepositoryText);
     const diagnosticsByPath = new Map(
       validationUpdate.validator.diagnosticsForPaths(affectedPaths),
     );
     for (const diagnostic of nextChecked.result.diagnostics) {
-      if (diagnostic.filePath !== "spec.index") continue;
+      if (diagnostic.filePath !== "workflow/spec.index") continue;
       if (!diagnosticsByPath.has(diagnostic.filePath)) continue;
       const diagnostics = [
         ...(diagnosticsByPath.get(diagnostic.filePath) ?? []),
@@ -1412,7 +1412,7 @@ export class WorkflowWorkspace {
             reconcileContents = true;
             continue;
           }
-          if (path === "spec.index" || isCandidatePath(path)) {
+          if (path === "workflow/spec.index" || isCandidatePath(path)) {
             filePaths.push(path);
             continue;
           }

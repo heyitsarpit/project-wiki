@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -54,7 +55,7 @@ async function makeRepository(t: test.TestContext): Promise<string> {
     "utf8",
   );
   await writeFile(
-    join(repository, "spec.index"),
+    join(repository, "workflow/spec.index"),
     "specs/Design.spec\n",
     "utf8",
   );
@@ -515,36 +516,18 @@ test("write application failures retain WRITE_FAILED and protocol metadata", asy
 });
 
 test("root help lists supported commands", async () => {
-  const result = await captureArgv(
-    ["--help"],
-    workflowApplicationService,
-  );
+  const result = await captureArgv(["--help"], workflowApplicationService);
 
   assert.equal(result.status, 0);
-  assert.match(
-    result.stdout,
-    /^Workflow CLI — Plans, Tasks, Specs$/m,
-  );
+  assert.match(result.stdout, /^Workflow CLI — Plans, Tasks, Specs$/m);
   assert.match(
     result.stdout,
     /^Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]$/m,
   );
-  assert.match(
-    result.stdout,
-    /^Start$/m,
-  );
-  assert.match(
-    result.stdout,
-    /^Find and inspect$/m,
-  );
-  assert.match(
-    result.stdout,
-    /^  create task\s+Create a task in a phase\.$/m,
-  );
-  assert.match(
-    result.stdout,
-    /^    --epic EPIC_ID\s+Required owning Epic\.$/m,
-  );
+  assert.match(result.stdout, /^Start$/m);
+  assert.match(result.stdout, /^Find and inspect$/m);
+  assert.match(result.stdout, /^  create task\s+Create a task in a phase\.$/m);
+  assert.match(result.stdout, /^    --epic EPIC_ID\s+Required owning Epic\.$/m);
   assert.match(
     result.stdout,
     /^    --phase PHASE_ID\s+Required owning phase\.$/m,
@@ -553,22 +536,13 @@ test("root help lists supported commands", async () => {
     result.stdout,
     /^  edit REF\s+Edit supported artifact fields\.$/m,
   );
-  assert.match(
-    result.stdout,
-    /^  link SOURCE TARGET\s+Add a relationship\.$/m,
-  );
-  assert.match(
-    result.stdout,
-    /^    --type TYPE\s+Required\.$/m,
-  );
+  assert.match(result.stdout, /^  link SOURCE TARGET\s+Add a relationship\.$/m);
+  assert.match(result.stdout, /^    --type TYPE\s+Required\.$/m);
   assert.match(
     result.stdout,
     /^ {36}Relationship types: parent\|blocked-by\|$/m,
   );
-  assert.match(
-    result.stdout,
-    /^ {36}derives-from\|satisfies\|spec-trace\.$/m,
-  );
+  assert.match(result.stdout, /^ {36}derives-from\|satisfies\|spec-trace\.$/m);
   assert.match(
     result.stdout,
     /^  unlink SOURCE TARGET\s+Remove a relationship\.$/m,

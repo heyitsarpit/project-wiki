@@ -8,8 +8,8 @@ import {
   readFile,
   readdir,
   rm,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -55,7 +55,7 @@ function specSource(name: string, basis = "data test"): string {
   ].join("\n");
 }
 
-test("JSON export sorts workflow artifacts and omits spec.index", async () => {
+test("JSON export sorts workflow artifacts and omits workflow/spec.index", async () => {
   await withRepository(async (root) => {
     await mkdir(join(root, "workflow/plans"), { recursive: true });
     await mkdir(join(root, "workflow/tasks/Build"), { recursive: true });
@@ -93,7 +93,7 @@ test("JSON export sorts workflow artifacts and omits spec.index", async () => {
     await writeFile(join(root, "workflow/tasks/Build/epic.task"), epic, "utf8");
     await writeFile(join(root, "workflow/tasks/Build/P1.task"), phase, "utf8");
     await writeFile(
-      join(root, "spec.index"),
+      join(root, "workflow/spec.index"),
       "specs/earlier.spec\nspecs/exported.spec\n",
       "utf8",
     );
@@ -115,7 +115,7 @@ test("JSON export sorts workflow artifacts and omits spec.index", async () => {
       ],
     });
     assert.equal(
-      await readFile(join(root, "spec.index"), "utf8"),
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
       "specs/earlier.spec\nspecs/exported.spec\n",
     );
   });
@@ -127,7 +127,11 @@ test("JSON export refuses a source snapshot changed during checked admission", a
     const changed = specSource("Snapshot", "changed concurrently");
     const path = join(root, "specs/snapshot.spec");
     await writeFile(path, original, "utf8");
-    await writeFile(join(root, "spec.index"), "specs/snapshot.spec\n", "utf8");
+    await writeFile(
+      join(root, "workflow/spec.index"),
+      "specs/snapshot.spec\n",
+      "utf8",
+    );
     let changedDuringCheck = false;
 
     await assert.rejects(
@@ -201,14 +205,14 @@ test("JSON export envelope imports into another repository and round-trips", asy
       "utf8",
     );
     await writeFile(
-      join(sourceRoot, "spec.index"),
+      join(sourceRoot, "workflow/spec.index"),
       "specs/first.spec\nspecs/second.spec\n",
       "utf8",
     );
     const envelope = await exportWorkflowData(sourceRoot);
 
     await withRepository(async (targetRoot) => {
-      await writeFile(join(targetRoot, "spec.index"), "", "utf8");
+      await writeFile(join(targetRoot, "workflow/spec.index"), "", "utf8");
       const result = await importWorkflowData(targetRoot, envelope);
 
       assert.deepEqual(result.diagnostics, []);
@@ -220,7 +224,7 @@ test("JSON export envelope imports into another repository and round-trips", asy
 
 test("JSON import rolls back nested directories when a later install fails", async () => {
   await withRepository(async (root) => {
-    await writeFile(join(root, "spec.index"), "", "utf8");
+    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
     const plan = [
       "plan Roadmap",
       "    title Workflow roadmap",
@@ -261,18 +265,22 @@ test("JSON import rolls back nested directories when a later install fails", asy
     );
 
     assert.equal(linkCalls, 2);
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
-    assert.deepEqual(await readdir(root), ["spec.index", "specs"]);
-    await assert.rejects(lstat(join(root, "workflow")), { code: "ENOENT" });
+    assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
+    assert.deepEqual(await readdir(root), ["specs", "workflow"]);
+    assert.deepEqual(await readdir(join(root, "workflow")), ["spec.index"]);
   });
 });
 
-test("JSON import adds files and regenerates the sorted spec.index", async () => {
+test("JSON import adds files and regenerates the sorted workflow/spec.index", async () => {
   await withRepository(async (root) => {
     const existing = specSource("Existing");
     const imported = specSource("Imported");
     await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
-    await writeFile(join(root, "spec.index"), "specs/existing.spec\n", "utf8");
+    await writeFile(
+      join(root, "workflow/spec.index"),
+      "specs/existing.spec\n",
+      "utf8",
+    );
 
     const result = await importWorkflowData(
       root,
@@ -286,7 +294,7 @@ test("JSON import adds files and regenerates the sorted spec.index", async () =>
       imported,
     );
     assert.equal(
-      await readFile(join(root, "spec.index"), "utf8"),
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
       "specs/existing.spec\nspecs/imported.spec\n",
     );
   });
@@ -297,7 +305,7 @@ test("JSON import treats identical path and content as a no-op", async () => {
     const content = specSource("Existing");
     const index = "specs/existing.spec\n";
     await writeFile(join(root, "specs/existing.spec"), content, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
 
     const result = await importWorkflowData(
       root,
@@ -307,7 +315,10 @@ test("JSON import treats identical path and content as a no-op", async () => {
     assert.deepEqual(result.preview, []);
     assert.deepEqual(result.diagnostics, []);
     assert.equal(result.written, false);
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+    assert.equal(
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
+      index,
+    );
   });
 });
 
@@ -317,7 +328,7 @@ test("JSON import refuses existing and repeated path-content conflicts", async (
     const conflicting = specSource("Existing", "changed");
     const index = "specs/existing.spec\n";
     await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
 
     const existingConflict = await importWorkflowData(
       root,
@@ -344,7 +355,10 @@ test("JSON import refuses existing and repeated path-content conflicts", async (
       await readFile(join(root, "specs/existing.spec"), "utf8"),
       existing,
     );
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+    assert.equal(
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
+      index,
+    );
     assert.deepEqual(await readdir(join(root, "specs")), ["existing.spec"]);
   });
 });
@@ -398,7 +412,7 @@ test("JSON import refuses duplicate IDs across the complete proposed repository"
     const duplicate = specSource("Existing", "imported duplicate");
     const index = "specs/existing.spec\n";
     await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
 
     const result = await importWorkflowData(
       root,
@@ -413,7 +427,10 @@ test("JSON import refuses duplicate IDs across the complete proposed repository"
       await readFile(join(root, "specs/existing.spec"), "utf8"),
       existing,
     );
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+    assert.equal(
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
+      index,
+    );
     await assert.rejects(readFile(join(root, "specs/duplicate.spec"), "utf8"), {
       code: "ENOENT",
     });
@@ -433,7 +450,7 @@ test("JSON import refuses a new unresolved reference before any file is written"
     ].join("\n");
     const index = "specs/existing.spec\n";
     await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
 
     const result = await importWorkflowData(
       root,
@@ -446,7 +463,10 @@ test("JSON import refuses a new unresolved reference before any file is written"
       ),
     );
     assert.equal(result.written, false);
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+    assert.equal(
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
+      index,
+    );
     await assert.rejects(readFile(join(root, "specs/dangling.spec"), "utf8"), {
       code: "ENOENT",
     });
@@ -456,7 +476,7 @@ test("JSON import refuses a new unresolved reference before any file is written"
 test("JSON import dry-run previews artifact and index without changing files", async () => {
   await withRepository(async (root) => {
     const content = specSource("Previewed", "dry run");
-    await writeFile(join(root, "spec.index"), "", "utf8");
+    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
     const result = await importWorkflowData(
       root,
@@ -468,9 +488,9 @@ test("JSON import dry-run previews artifact and index without changing files", a
     assert.equal(result.written, false);
     assert.deepEqual(
       result.preview.map(({ path }) => path),
-      ["spec.index", "specs/previewed.spec"],
+      ["specs/previewed.spec", "workflow/spec.index"],
     );
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+    assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
     await assert.rejects(readFile(join(root, "specs/previewed.spec"), "utf8"), {
       code: "ENOENT",
     });
@@ -483,7 +503,7 @@ test("JSON import transaction failure rolls back every target", async () => {
     const imported = specSource("Imported", "transaction rollback");
     const index = "specs/existing.spec\n";
     await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
     let linkCalls = 0;
 
     await assert.rejects(
@@ -506,12 +526,15 @@ test("JSON import transaction failure rolls back every target", async () => {
     );
 
     assert.equal(linkCalls, 3);
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+    assert.equal(
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
+      index,
+    );
     assert.equal(
       await readFile(join(root, "specs/existing.spec"), "utf8"),
       existing,
     );
-    assert.deepEqual(await readdir(root), ["spec.index", "specs"]);
+    assert.deepEqual(await readdir(root), ["specs", "workflow"]);
     assert.deepEqual(await readdir(join(root, "specs")), ["existing.spec"]);
   });
 });
@@ -521,9 +544,9 @@ test("JSON import rejects reserved, unsafe, non-artifact, and malformed entries 
     const existing = specSource("Existing", "envelope guards");
     const index = "specs/existing.spec\n";
     await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
     const invalidEnvelopes: readonly unknown[] = [
-      workflowData([{ path: "spec.index", content: "bad\n" }]),
+      workflowData([{ path: "workflow/spec.index", content: "bad\n" }]),
       workflowData([{ path: "../escape.spec", content: "bad\n" }]),
       workflowData([{ path: "C:/escape.spec", content: "bad\n" }]),
       workflowData([{ path: "README.md", content: "not an artifact\n" }]),
@@ -545,7 +568,10 @@ test("JSON import rejects reserved, unsafe, non-artifact, and malformed entries 
       await assert.rejects(
         importWorkflowData(root, envelope as WorkflowDataEnvelope),
       );
-      assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+      assert.equal(
+        await readFile(join(root, "workflow/spec.index"), "utf8"),
+        index,
+      );
       assert.equal(
         await readFile(join(root, "specs/existing.spec"), "utf8"),
         existing,
@@ -563,7 +589,7 @@ test("JSON import refuses a source snapshot changed after coordinator admission"
     const path = join(root, "specs/existing.spec");
     const index = "specs/existing.spec\n";
     await writeFile(path, existing, "utf8");
-    await writeFile(join(root, "spec.index"), index, "utf8");
+    await writeFile(join(root, "workflow/spec.index"), index, "utf8");
     let changedAfterAdmission = false;
 
     await assert.rejects(
@@ -586,7 +612,10 @@ test("JSON import refuses a source snapshot changed after coordinator admission"
 
     assert.equal(changedAfterAdmission, true);
     assert.equal(await readFile(path, "utf8"), changed);
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), index);
+    assert.equal(
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
+      index,
+    );
     await assert.rejects(readFile(join(root, "specs/imported.spec"), "utf8"), {
       code: "ENOENT",
     });
@@ -596,7 +625,7 @@ test("JSON import refuses a source snapshot changed after coordinator admission"
 test("JSON import creates one shared missing artifact directory in its transaction", async () => {
   await withRepository(async (root) => {
     await mkdir(join(root, "workflow/tasks"), { recursive: true });
-    await writeFile(join(root, "spec.index"), "", "utf8");
+    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
     const epic = [
       "epic Build",
       "    title Build the workflow CLI",
@@ -633,6 +662,6 @@ test("JSON import creates one shared missing artifact directory in its transacti
       await readFile(join(root, "workflow/tasks/Build/P1.task"), "utf8"),
       phase,
     );
-    assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+    assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
   });
 });

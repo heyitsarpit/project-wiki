@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -38,7 +39,7 @@ async function makeRepository(
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await mkdir(join(root, "workflow", "tasks"), { recursive: true });
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   if (options.withEpic || options.withPhase) {
     await mkdir(join(root, "workflow", "tasks", "Demo"), {
       recursive: true,
@@ -219,9 +220,9 @@ test("create validation refuses a target that appears before transaction preflig
       );
       if (route.name === "spec") {
         assert.equal(
-          await readFile(join(repository.root, "spec.index"), "utf8"),
+          await readFile(join(repository.root, "workflow/spec.index"), "utf8"),
           "",
-          "refusal leaves spec.index unchanged",
+          "refusal leaves workflow/spec.index unchanged",
         );
       }
     });
@@ -297,7 +298,7 @@ test("post-transaction source drift prevents create success postconditions", asy
   }
 });
 
-test("plan and epic postconditions reject spec.index drift after commit", async (t) => {
+test("plan and epic postconditions reject workflow/spec.index drift after commit", async (t) => {
   for (const kind of ["plan", "epic"] as const) {
     await t.test(kind, async (routeTest) => {
       const repository = await makeRepository(
@@ -323,16 +324,19 @@ test("plan and epic postconditions reject spec.index drift after commit", async 
           repository.root,
           stageObserver(stages, (stage) => {
             if (stage === "transaction-applied") {
-              writeFileSync(join(repository.root, "spec.index"), externalIndex);
+              writeFileSync(
+                join(repository.root, "workflow/spec.index"),
+                externalIndex,
+              );
             }
           }),
         ),
-        /Repository source changed after preflight: spec.index/,
+        /Repository source changed after preflight: workflow\/spec.index/,
       );
 
       assert.deepEqual(stages, expectedStages.slice(0, 6));
       assert.equal(
-        await readFile(join(repository.root, "spec.index"), "utf8"),
+        await readFile(join(repository.root, "workflow/spec.index"), "utf8"),
         externalIndex,
         "postcondition preserves the competing index write",
       );

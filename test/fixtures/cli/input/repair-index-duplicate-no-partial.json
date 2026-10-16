@@ -3,9 +3,9 @@
   "files": {
     "specs/a/Shared.spec": "spec Duplicate\nstatus proposed\nbasis inferred\nlocation a\n",
     "specs/z/Shared.spec": "spec Duplicate\nstatus proposed\nbasis inferred\nlocation z\n",
-    "spec.index": "keep this stale index byte-for-byte\n"
+    "workflow/spec.index": "keep this stale index byte-for-byte\n"
   },
   "fileModes": {
-    "spec.index": 384
+    "workflow/spec.index": 384
   }
 }

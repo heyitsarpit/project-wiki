@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, symlink } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -45,7 +39,7 @@ async function workspaceRoot(): Promise<string> {
     "phase P1\n    title Foundation\n\n    tasks\n        T1\n            title Parent\n            status open\n            priority medium\n            blocked_by [@task.Build.T2]\n        T2\n            title Child\n            status open\n            priority low\n",
   );
   await writeFile(
-    join(root, "spec.index"),
+    join(root, "workflow/spec.index"),
     "specs/Unrelated.spec\nspecs/Workspace.spec\n",
   );
   return root;
@@ -624,17 +618,17 @@ test("workspace refreshes a plan target bucket after its final reference moves",
   );
 });
 
-test("workspace publishes spec.index diagnostics when spec membership changes", async (t) => {
+test("workspace publishes workflow/spec.index diagnostics when spec membership changes", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
   const path = "specs/Created.spec";
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   const specPath = join(root, path);
   const stale = (change: WorkflowWorkspaceChange | undefined) =>
     change?.view.diagnosticsByPath
-      .get("spec.index")
+      .get("workflow/spec.index")
       ?.some(({ code }) => code === "SPEC_INDEX_STALE") ?? false;
 
   await writeFile(
@@ -642,7 +636,7 @@ test("workspace publishes spec.index diagnostics when spec membership changes", 
     "spec Created\nstatus proposed\nbasis inferred\nlocation tests\n",
   );
   const created = await workspace.updateFiles([path]);
-  assert.ok(created?.affectedPaths.includes("spec.index"));
+  assert.ok(created?.affectedPaths.includes("workflow/spec.index"));
   assert.equal(stale(created), true);
   assert.deepEqual(
     workspace.snapshot.result,
@@ -653,7 +647,7 @@ test("workspace publishes spec.index diagnostics when spec membership changes", 
     indexPath,
     "specs/Created.spec\nspecs/Unrelated.spec\nspecs/Workspace.spec\n",
   );
-  const repaired = await workspace.updateFiles(["spec.index"]);
+  const repaired = await workspace.updateFiles(["workflow/spec.index"]);
   assert.equal(stale(repaired), false);
   assert.deepEqual(
     workspace.snapshot.result,
@@ -662,7 +656,7 @@ test("workspace publishes spec.index diagnostics when spec membership changes", 
 
   await rm(specPath);
   const deleted = await workspace.updateFiles([path]);
-  assert.ok(deleted?.affectedPaths.includes("spec.index"));
+  assert.ok(deleted?.affectedPaths.includes("workflow/spec.index"));
   assert.equal(stale(deleted), true);
   assert.deepEqual(
     workspace.snapshot.result,
@@ -670,7 +664,7 @@ test("workspace publishes spec.index diagnostics when spec membership changes", 
   );
 
   await writeFile(indexPath, "specs/Unrelated.spec\nspecs/Workspace.spec\n");
-  const repairedAgain = await workspace.updateFiles(["spec.index"]);
+  const repairedAgain = await workspace.updateFiles(["workflow/spec.index"]);
   assert.equal(stale(repairedAgain), false);
   assert.deepEqual(
     workspace.snapshot.result,

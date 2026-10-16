@@ -5,6 +5,6 @@
     "--unknown-filter"
   ],
   "files": {
-    "spec.index": ""
+    "workflow/spec.index": ""
   }
 }

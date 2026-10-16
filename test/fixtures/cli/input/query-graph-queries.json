@@ -15,7 +15,7 @@
     ["show", "@epic.Demo"]
   ],
   "files": {
-    "spec.index": "",
+    "workflow/spec.index": "",
     "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Track query provenance.\n    outcomes\n        O1 Query exposes references.\n",
     "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n    derives_from [@plan.SourcePlan.O1]\n",
     "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T9\n            title Blocked parent\n            status open\n            priority high\n            blocked_by [@task.Other.T9]\n            derives_from [@plan.SourcePlan.O1]\n            satisfies [@plan.SourcePlan.O1]\n",

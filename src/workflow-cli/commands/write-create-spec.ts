@@ -164,7 +164,7 @@ async function inspectIndex(
   root: string,
   discovery: RepositoryDiscovery,
 ): Promise<IndexInspection> {
-  const path = `${root}/spec.index`;
+  const path = `${root}/workflow/spec.index`;
   let snapshot: IndexSnapshot;
   try {
     const details = await lstat(path);
@@ -191,25 +191,25 @@ async function inspectIndex(
   let diagnostic: RepositoryDiagnostic | undefined;
   if (snapshot.kind === "missing") {
     diagnostic = {
-      filePath: "spec.index",
+      filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_MISSING",
-      message: "spec.index is missing; run workflow index.",
+      message: "workflow/spec.index is missing; run workflow index.",
     };
   } else if (snapshot.kind === "other") {
     diagnostic = {
-      filePath: "spec.index",
+      filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_NOT_REGULAR",
-      message: "spec.index must be a regular file.",
+      message: "workflow/spec.index must be a regular file.",
     };
   } else if (!snapshot.bytes.equals(expected)) {
     diagnostic = {
-      filePath: "spec.index",
+      filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
       message:
-        "spec.index does not match discovered .spec paths; run workflow index.",
+        "workflow/spec.index does not match discovered .spec paths; run workflow index.",
     };
   }
   return { snapshot, diagnostics: diagnostic ? [diagnostic] : [] };
@@ -234,7 +234,7 @@ async function assertIndexState(
   expected: IndexSnapshot,
   updated: string,
 ): Promise<void> {
-  const path = `${root}/spec.index`;
+  const path = `${root}/workflow/spec.index`;
   let actual: IndexSnapshot;
   try {
     const details = await lstat(path);
@@ -258,7 +258,7 @@ async function assertIndexState(
     actual.mode === expected.mode &&
     actual.bytes.toString("utf8") === updated;
   if (!sameIndexSnapshot(actual, expected) && !isUpdatedIndex) {
-    throw new Error("Repository source changed after preflight: spec.index");
+    throw new Error("Repository source changed after preflight: workflow/spec.index");
   }
 }
 
@@ -397,7 +397,7 @@ export async function createSpec(
       const proposedDiagnostics = artifactDiagnostics(proposed);
 
       if (index.snapshot.kind !== "file") {
-        throw new Error("spec.index changed after preflight.");
+        throw new Error("workflow/spec.index changed after preflight.");
       }
       const indexContent = Buffer.from(
         `${proposed.specs.map(({ path: specPath }) => specPath).join("\n")}\n`,
@@ -408,7 +408,7 @@ export async function createSpec(
         changes: [
           { path, expected: null, content },
           {
-            path: "spec.index",
+            path: "workflow/spec.index",
             expected: index.snapshot.bytes.toString("utf8"),
             content: indexContent,
           },
@@ -427,7 +427,7 @@ export async function createSpec(
           );
           const updatedIndex = transaction.preview.some(
             (change) =>
-              change.path === "spec.index" && change.action === "update",
+              change.path === "workflow/spec.index" && change.action === "update",
           );
           if (!createdSpec || !updatedIndex) {
             throw new Error(`Create postcondition failed for ${path}.`);
@@ -626,7 +626,7 @@ export function makeCreateSpecCommand(
       }),
   ).pipe(
     Command.withDescription(
-      "Create one specification file and update spec.index atomically.",
+      "Create one specification file and update workflow/spec.index atomically.",
     ),
     Command.withExamples([
       {

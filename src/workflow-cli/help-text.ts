@@ -22,7 +22,7 @@ export const helpText = [
   "Usage: workflow COMMAND [ARGS] [OPTIONS]",
   "",
   "Start",
-  helpRow("init", "Prepare dirs and rebuild spec.index."),
+  helpRow("init", "Prepare dirs and rebuild workflow/spec.index."),
   helpRow(
     "check [PATH]",
     "Validate artifacts and references.",
@@ -124,7 +124,7 @@ export const helpText = [
   helpRow("--write", "Write formatted artifacts.", 4),
   helpRow("--indent-width 2|4", "Choose indentation width (default: 4).", 4),
   helpNote("Choose exactly one of --check or --write."),
-  helpRow("index", "Rebuild spec.index."),
+  helpRow("index", "Rebuild workflow/spec.index."),
   helpRow("--dry-run", "Show planned index changes without writing.", 4),
   helpRow("cleanup", "Remove eligible tombstones."),
   helpRow("--dry-run", "Preview eligible tombstones.", 4),

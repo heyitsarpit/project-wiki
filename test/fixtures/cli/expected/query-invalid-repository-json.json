@@ -7,10 +7,10 @@
         "command": "list",
         "diagnostics": [
           {
-            "filePath": "spec.index",
+            "filePath": "workflow/spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "spec.index is missing; run workflow index."
+            "message": "workflow/spec.index is missing; run workflow index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",
@@ -31,10 +31,10 @@
         "command": "show",
         "diagnostics": [
           {
-            "filePath": "spec.index",
+            "filePath": "workflow/spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "spec.index is missing; run workflow index."
+            "message": "workflow/spec.index is missing; run workflow index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",
@@ -55,10 +55,10 @@
         "command": "next",
         "diagnostics": [
           {
-            "filePath": "spec.index",
+            "filePath": "workflow/spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "spec.index is missing; run workflow index."
+            "message": "workflow/spec.index is missing; run workflow index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",

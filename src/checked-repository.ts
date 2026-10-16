@@ -196,7 +196,7 @@ function compareDiagnostics(
 
 /**
  * Aggregate artifact and graph validation with diagnostics supplied by repository-level checks,
- * such as the filesystem-backed spec.index check.
+ * such as the filesystem-backed workflow/spec.index check.
  */
 export function buildRepositoryCheckResult(
   discovery: RepositoryDiscovery,
@@ -250,14 +250,17 @@ async function checkSpecIndex(
   discoveredPaths: readonly string[],
   overlayContents?: string,
 ): Promise<CheckedSpecIndexResult> {
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   const expectedPaths = [...discoveredPaths].sort(compareRepositoryText);
   const expectedContents = expectedPaths.length
     ? `${expectedPaths.join("\n")}\n`
     : "";
   let details;
+  let invalidParent = false;
   try {
-    details = await lstat(indexPath);
+    const parent = await lstat(join(root, "workflow"));
+    invalidParent = parent.isSymbolicLink() || !parent.isDirectory();
+    details = invalidParent ? parent : await lstat(indexPath);
   } catch (error) {
     if (isNodeError(error, "ENOENT")) {
       if (overlayContents !== undefined) {
@@ -274,11 +277,11 @@ async function checkSpecIndex(
             ? {}
             : {
                 diagnostic: {
-                  filePath: "spec.index",
+                  filePath: "workflow/spec.index",
                   line: 1,
                   code: "SPEC_INDEX_STALE",
                   message:
-                    "spec.index does not match discovered .spec paths; run workflow index.",
+                    "workflow/spec.index does not match discovered .spec paths; run workflow index.",
                 },
               }),
         };
@@ -291,16 +294,16 @@ async function checkSpecIndex(
           expectedContents,
         },
         diagnostic: {
-          filePath: "spec.index",
+          filePath: "workflow/spec.index",
           line: 1,
           code: "SPEC_INDEX_MISSING",
-          message: "spec.index is missing; run workflow index.",
+          message: "workflow/spec.index is missing; run workflow index.",
         },
       };
     }
     throw error;
   }
-  if (details.isSymbolicLink() || !details.isFile()) {
+  if (invalidParent || details.isSymbolicLink() || !details.isFile()) {
     const entryType = details.isSymbolicLink()
       ? "symbolic-link"
       : details.isDirectory()
@@ -314,10 +317,10 @@ async function checkSpecIndex(
         expectedContents,
       },
       diagnostic: {
-        filePath: "spec.index",
+        filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_NOT_REGULAR",
-        message: "spec.index must be a regular file.",
+        message: "workflow/spec.index must be a regular file.",
       },
     };
   }
@@ -334,11 +337,11 @@ async function checkSpecIndex(
         actualContents: currentContents,
       },
       diagnostic: {
-        filePath: "spec.index",
+        filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_STALE",
         message:
-          "spec.index does not match discovered .spec paths; run workflow index.",
+          "workflow/spec.index does not match discovered .spec paths; run workflow index.",
       },
     };
   }
@@ -381,7 +384,7 @@ function registerCheckedRepositorySnapshot(
   return snapshot;
 }
 
-/** Check a caller-captured source snapshot and its filesystem-backed spec.index. */
+/** Check a caller-captured source snapshot and its filesystem-backed workflow/spec.index. */
 export async function checkRepositoryWithSourceSnapshot(
   rootDirectory: string,
   sourceSnapshot: RepositorySourceSnapshot,
@@ -529,10 +532,10 @@ export async function updateRepositoryWithSourceSnapshot(
       previous.sourceSnapshot.contents.has(path) !==
         sourceSnapshot.contents.has(path),
   );
-  const specIndexChanged = changedPaths.includes("spec.index");
+  const specIndexChanged = changedPaths.includes("workflow/spec.index");
   let specIndexState = previous.specIndex;
   let repositoryDiagnostics = previous.result.diagnostics.filter(
-    (diagnostic) => diagnostic.filePath === "spec.index",
+    (diagnostic) => diagnostic.filePath === "workflow/spec.index",
   );
   if (specMembershipChanged || specIndexChanged) {
     const expectedSpecs = new Set(previous.specIndex.expectedPaths);
@@ -566,7 +569,7 @@ export async function updateRepositoryWithSourceSnapshot(
   );
 }
 
-/** Discover and check one repository snapshot, including its filesystem-backed spec.index. */
+/** Discover and check one repository snapshot, including its filesystem-backed workflow/spec.index. */
 export async function checkRepositoryWithDiscovery(
   rootDirectory: string,
   observer?: RepositoryArtifactCodecObserver,
@@ -577,7 +580,7 @@ export async function checkRepositoryWithDiscovery(
   return checkRepositoryWithSourceSnapshot(root, sourceSnapshot, observer);
 }
 
-/** Discover and check a repository, including its filesystem-backed spec.index. */
+/** Discover and check a repository, including its filesystem-backed workflow/spec.index. */
 export async function checkRepository(
   rootDirectory: string,
   observer?: RepositoryArtifactCodecObserver,

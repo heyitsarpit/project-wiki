@@ -128,7 +128,7 @@ function isEditorPath(path: string): boolean {
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     return false;
-  if (path === "spec.index" || path.endsWith(".spec")) return true;
+  if (path === "workflow/spec.index" || path.endsWith(".spec")) return true;
   if (path.startsWith("workflow/plans/") && path.endsWith(".plan")) return true;
   return path.startsWith("workflow/tasks/") && path.endsWith(".task");
 }
@@ -359,7 +359,7 @@ export class SpecdEditorSession {
     readonly analysis: DocumentAnalysis;
     readonly documentVersion?: number;
   } {
-    if (!isEditorPath(path) || path === "spec.index")
+    if (!isEditorPath(path) || path === "workflow/spec.index")
       throw new SpecdRpcError(-32602, "Invalid editor artifact path.");
     const overlay = this.overlays.get(path);
     if (version !== undefined && (!overlay || overlay.version !== version))
@@ -421,12 +421,12 @@ export class SpecdEditorSession {
         "specd checked repository data is unavailable.",
       );
     const overlays = [...this.overlays];
-    const specIndexContents = this.overlays.get("spec.index")?.text;
+    const specIndexContents = this.overlays.get("workflow/spec.index")?.text;
     const root = this.workspace.snapshot.root;
     const checked = (async () => {
       let sourceSnapshot: RepositorySourceSnapshot = data.sourceSnapshot;
       for (const [path, document] of overlays) {
-        if (path === "spec.index") continue;
+        if (path === "workflow/spec.index") continue;
         // Keep the repository candidate inventory disk-backed. Open buffers replace
         // captured sources but do not silently add files that have not been saved.
         if (!data.sourceSnapshot.contents.has(path)) continue;

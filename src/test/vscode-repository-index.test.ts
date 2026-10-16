@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -237,7 +238,11 @@ test("checked cross-file discovery reuses the open document codec model", async 
     "",
   ].join("\n");
   await writeFile(targetPath, source, "utf8");
-  await writeFile(join(root, "spec.index"), "specs/Shared.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/Shared.spec\n",
+    "utf8",
+  );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const targetUri = pathToFileURL(targetPath).toString();
   const { services, openDocuments } = testServices();
@@ -307,7 +312,7 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   await writeFile(originPath, originVersionOne, "utf8");
   await writeFile(targetPath, targetSource, "utf8");
   await writeFile(
-    join(root, "spec.index"),
+    join(root, "workflow/spec.index"),
     "specs/Beta.spec\nspecs/Origin.spec\n",
     "utf8",
   );
@@ -397,7 +402,7 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   );
 });
 
-test("unsaved spec.index additions can target saved unopened spec files", async (t) => {
+test("unsaved workflow/spec.index additions can target saved unopened spec files", async (t) => {
   const root = await fixtureRepository(t);
   const newSpecPath = join(root, "specs/b/Added.spec");
   await mkdir(join(root, "specs/b"), { recursive: true });
@@ -406,7 +411,7 @@ test("unsaved spec.index additions can target saved unopened spec files", async 
     "spec Added\nstatus proposed\nrequirements\n    R1 Added through the open index.\n",
     "utf8",
   );
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   const { services } = testServices();
   const index = new WorkflowRepositoryIndex(services);
   index.updateOpenSpecIndexDocument(

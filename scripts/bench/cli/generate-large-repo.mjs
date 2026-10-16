@@ -467,7 +467,7 @@ async function generate(root) {
   referenceCounter.value += 11;
 
   const specIndex = `${specPaths.sort().join("\n")}\n`;
-  await writeGeneratedFile(root, "spec.index", specIndex);
+  await writeGeneratedFile(root, "workflow/spec.index", specIndex);
 
   const targets = {
     plan: target(targetPaths.plan, LARGE_PLAN_ID),

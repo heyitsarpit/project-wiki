@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -56,7 +57,11 @@ test("checked discovery preserves the full check result and supports batch readi
     "",
   ].join("\n");
   await writeFileAt(root, "specs/CheckedSnapshot.spec", spec);
-  await writeFileAt(root, "spec.index", "specs/CheckedSnapshot.spec\n");
+  await writeFileAt(
+    root,
+    "workflow/spec.index",
+    "specs/CheckedSnapshot.spec\n",
+  );
   await writeFileAt(
     root,
     "workflow/tasks/Demo/epic.task",
@@ -150,7 +155,7 @@ test("checked discovery preserves the full check result and supports batch readi
   );
 });
 
-test("checked snapshots retain the exact spec.index validation state", async (t) => {
+test("checked snapshots retain the exact workflow/spec.index validation state", async (t) => {
   const root = await withRepository(t);
   const specPath = "specs/IndexState.spec";
   const source = [
@@ -166,7 +171,7 @@ test("checked snapshots retain the exact spec.index validation state", async (t)
   ].join("\n");
   await writeFileAt(root, specPath, source);
   const expectedContents = `${specPath}\n`;
-  await writeFileAt(root, "spec.index", expectedContents);
+  await writeFileAt(root, "workflow/spec.index", expectedContents);
 
   const valid = await checkRepositoryWithDiscovery(root);
   const validData = readCheckedRepositorySnapshot(valid);
@@ -184,7 +189,7 @@ test("checked snapshots retain the exact spec.index validation state", async (t)
   assert.ok(Object.isFrozen(validIndex));
   assert.ok(Object.isFrozen(validIndex.expectedPaths));
 
-  await writeFileAt(root, "spec.index", "specs/Other.spec\n");
+  await writeFileAt(root, "workflow/spec.index", "specs/Other.spec\n");
   const stale = await checkRepositoryWithDiscovery(root);
   const staleData = readCheckedRepositorySnapshot(stale);
   assert.ok(staleData);
@@ -196,7 +201,7 @@ test("checked snapshots retain the exact spec.index validation state", async (t)
     actualContents: "specs/Other.spec\n",
   });
 
-  await rm(join(root, "spec.index"));
+  await rm(join(root, "workflow/spec.index"));
   const missing = await checkRepositoryWithDiscovery(root);
   const missingData = readCheckedRepositorySnapshot(missing);
   assert.ok(missingData);
@@ -207,7 +212,7 @@ test("checked snapshots retain the exact spec.index validation state", async (t)
     expectedContents,
   });
 
-  await mkdir(join(root, "spec.index"));
+  await mkdir(join(root, "workflow/spec.index"));
   const nonRegular = await checkRepositoryWithDiscovery(root);
   const nonRegularData = readCheckedRepositorySnapshot(nonRegular);
   assert.ok(nonRegularData);
@@ -251,7 +256,7 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
       code,
     })),
     [
-      { filePath: "spec.index", code: "SPEC_INDEX_MISSING" },
+      { filePath: "workflow/spec.index", code: "SPEC_INDEX_MISSING" },
       {
         filePath: "workflow/tasks/Demo/P1.task",
         code: "UNRESOLVED_TASK_REFERENCE",
@@ -300,7 +305,7 @@ test("checked readiness and progress helpers share one query index per snapshot"
     "workflow/tasks/Demo/P1.task",
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
   );
-  await writeFileAt(root, "spec.index", "");
+  await writeFileAt(root, "workflow/spec.index", "");
   const checked = await checkRepositoryWithDiscovery(root);
   assert.equal(
     checked.result.ok,
@@ -496,7 +501,7 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
     phaseCount += 1;
   }
 
-  await writeFileAt(root, "spec.index", "");
+  await writeFileAt(root, "workflow/spec.index", "");
   assert.equal(tasks.length, 1_024);
   return { tasks, epicIds, epicStatuses, epicBlockers, phaseCount };
 }
@@ -879,16 +884,12 @@ test("batch readiness returns deterministic 1,024-task results with one index an
     instrumentation.restore();
   }
 
-  const nextResult = spawnSync(
-    process.execPath,
-    [cli, "next", "--json"],
-    {
-      cwd: root,
-      encoding: "utf8",
-      env: { ...process.env, XDG_STATE_HOME: join(root, "state") },
-      timeout: 10_000,
-    },
-  );
+  const nextResult = spawnSync(process.execPath, [cli, "next", "--json"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, XDG_STATE_HOME: join(root, "state") },
+    timeout: 10_000,
+  });
   assert.equal(nextResult.error, undefined, "next subprocess starts");
   assert.equal(nextResult.status, 0, nextResult.stderr);
   assert.equal(nextResult.stderr, "");

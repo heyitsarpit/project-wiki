@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,7 +118,7 @@ async function createRepository(t: test.TestContext): Promise<string> {
   await mkdir(join(root, "workflow", "tasks", "RebuildWorkflow"), {
     recursive: true,
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(
     join(root, "workflow", "plans", "RebuildWorkflow.plan"),
     await readFile(planFixture, "utf8"),
@@ -140,7 +141,7 @@ test("plan edit changes only requested source bytes through the mutation coordin
   const root = await mkdtemp(join(tmpdir(), "workflow-edit-plan-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const original = await readFile(planFixture, "utf8");
   const path = join(root, "workflow", "plans", "RebuildWorkflow.plan");
   await writeFile(path, original, "utf8");
@@ -358,7 +359,7 @@ test("Spec edit changes top-level metadata while preserving declaration bytes", 
   const original = await readFile(specFixture, "utf8");
   await writeFile(specPath, original, "utf8");
   await writeFile(
-    join(root, "spec.index"),
+    join(root, "workflow/spec.index"),
     "specs/WorkflowFormatting.spec\n",
     "utf8",
   );
@@ -472,7 +473,11 @@ test("Spec edit purges a tombstone after removing its last derives_from referenc
     "spec CleanupSpec\nstatus proposed\nbasis fixture\nlocation tests\nderives_from [@task.RebuildWorkflow.T1]\n",
     "utf8",
   );
-  await writeFile(join(root, "spec.index"), "specs/CleanupSpec.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/CleanupSpec.spec\n",
+    "utf8",
+  );
   const stages: string[] = [];
 
   const result = await executeWorkflowEditRequest(

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -50,7 +51,11 @@ async function makeRepository(): Promise<{
     "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n",
     "utf8",
   );
-  await writeFile(join(root, "spec.index"), "specs/Trace.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/Trace.spec\n",
+    "utf8",
+  );
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 

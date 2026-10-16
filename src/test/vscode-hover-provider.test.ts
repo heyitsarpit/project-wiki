@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -93,7 +94,7 @@ async function repository(t: test.TestContext) {
   ].join("\n");
   await Promise.all([
     writeFile(
-      join(root, "spec.index"),
+      join(root, "workflow/spec.index"),
       "specs/Origin.spec\nspecs/Target.spec\n",
     ),
     writeFile(join(root, "specs", "Origin.spec"), origin),

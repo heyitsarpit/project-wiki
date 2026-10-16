@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -11,7 +12,7 @@ const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 test("workflow check --json preserves the legacy argv result shape", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const result = spawnSync(
     process.execPath,
@@ -32,7 +33,7 @@ test("workflow check --json preserves the legacy argv result shape", async (t) =
 test("explicit JSON stdin uses the versioned envelope for the same check", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const request = JSON.stringify({ version: 1, op: "check", root });
 
   const argv = spawnSync(
@@ -125,7 +126,7 @@ test("JSON check transports agree on invalid repositories and handled failures",
 test("workflow --json returns an error envelope for an unsupported version", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const result = spawnSync(process.execPath, [cli, "--json"], {
     encoding: "utf8",
@@ -155,7 +156,7 @@ test("workflow --json returns an error envelope for an unsupported version", asy
 test("piped stdin does not select JSON protocol mode without --json", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const request = JSON.stringify({ version: 1, op: "check", root });
 
   const result = spawnSync(process.execPath, [cli], {

@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,7 +44,7 @@ test("format writes through the checked repository mutation lifecycle", async (t
   ]);
 });
 
-test("format refuses a spec.index change after checked admission", async (t) => {
+test("format refuses a workflow/spec.index change after checked admission", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-format-index-race-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const source = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
@@ -65,15 +59,21 @@ test("format refuses a spec.index change after checked admission", async (t) => 
     assertReadSnapshot: async () => {
       if (injected) return;
       injected = true;
-      await writeFile(join(root, "spec.index"), "specs/External.spec\n");
+      await writeFile(
+        join(root, "workflow/spec.index"),
+        "specs/External.spec\n",
+      );
     },
   });
 
-  await assert.rejects(format, /File changed after preflight: spec\.index/);
+  await assert.rejects(
+    format,
+    /File changed after preflight: workflow\/spec\.index/,
+  );
   assert.equal(injected, true);
   assert.equal(await readFile(target, "utf8"), source);
   assert.equal(
-    await readFile(join(root, "spec.index"), "utf8"),
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
     "specs/External.spec\n",
   );
 });

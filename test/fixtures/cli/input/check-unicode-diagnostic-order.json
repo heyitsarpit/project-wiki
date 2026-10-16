@@ -8,6 +8,6 @@
     "specs/äther.spec": {
       "fixture": "../../expected/qualified-references.spec"
     },
-    "spec.index": "specs/zeta.spec\nspecs/äther.spec\n"
+    "workflow/spec.index": "specs/zeta.spec\nspecs/äther.spec\n"
   }
 }

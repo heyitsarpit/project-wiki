@@ -6,6 +6,6 @@
     "workflow/tasks/Alpha/P1.task": {
       "fixture": "./cycles/AlphaP1.task"
     },
-    "spec.index": ""
+    "workflow/spec.index": ""
   }
 }

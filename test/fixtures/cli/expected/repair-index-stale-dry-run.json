@@ -7,7 +7,7 @@
     "written": false,
     "preview": [
       {
-        "path": "spec.index",
+        "path": "workflow/spec.index",
         "action": "update",
         "before": "specs/Removed.spec\n",
         "after": "specs/One.spec\n"

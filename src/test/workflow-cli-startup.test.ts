@@ -7,8 +7,8 @@ import {
   realpath,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -93,7 +93,7 @@ test("workflow bootstrap keeps non-fast-path argument semantics", () => {
 test("workflow bootstrap dispatches real commands through Effect", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-cli-bootstrap-smoke-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const args = ["check", "--root", root, "--json"];
   const packed = invoke(packagedCli, args);
@@ -123,7 +123,7 @@ test("packed commands preserve parser and output contracts without external Effe
   }
   const root = join(isolated, "repository");
   await mkdir(root);
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   for (const args of [
     ["check", "--root", root, "--json"],
     ["list", "task", "--root", root, "--json"],

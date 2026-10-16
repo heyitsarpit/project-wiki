@@ -8,8 +8,8 @@ import {
   readlink,
   realpath,
   rm,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -92,7 +92,7 @@ test("workflow create phase/task matches CLI and repository fixtures", async (t)
       await mkdir(values);
       await mkdir(join(root, "workflow", "tasks"), { recursive: true });
       await writeFile(join(root, "keep.txt"), "keep this file\n", "utf8");
-      await writeFile(join(root, "spec.index"), "", "utf8");
+      await writeFile(join(root, "workflow/spec.index"), "", "utf8");
       await writeFiles(root, scenario.files, inputPath);
       await writeFiles(values, scenario.values, inputPath);
       if (scenario.lockStateHome === "file") {
@@ -191,7 +191,7 @@ test("phase and task create routes each analyze their written artifact once", as
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
   await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   for (const name of ["epic.task", "P1.task"]) {
     const source = await readFile(
       new URL(
@@ -302,7 +302,7 @@ test("task creation preserves populated phase semantics across source indentatio
           );
           const path = "workflow/tasks/Build/P1.task";
           await mkdir(join(root, "workflow/tasks/Build"), { recursive: true });
-          await writeFile(join(root, "spec.index"), "");
+          await writeFile(join(root, "workflow/spec.index"), "");
           await writeFile(
             join(root, "workflow/tasks/Build/epic.task"),
             "epic Build\n    title Build\n    status active\n",
@@ -406,7 +406,7 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
     const stateHome = join(sandbox, "state");
     await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
     await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
-    await writeFile(join(root, "spec.index"), "", "utf8");
+    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
     await writeFile(
       join(root, "workflow", "tasks", "Build", "epic.task"),
       "epic Build\n    title Build\n    status active\n",

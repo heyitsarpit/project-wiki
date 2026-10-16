@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -22,7 +23,7 @@ import type {
 
 async function emptyRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-application-"));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   return root;
 }
 
@@ -82,7 +83,9 @@ test("the application service checks one repository and returns diagnostic data"
   assert.equal(invalid.ok, false);
   assert.ok("data" in invalid);
   if ("data" in invalid) {
-    assert.equal(invalid.data.diagnostics[0]?.code, "SPEC_INDEX_STALE");
+    assert.ok(
+      invalid.data.diagnostics.some(({ code }) => code === "SPEC_INDEX_STALE"),
+    );
   }
   assert.equal(invalid.requestId, "invalid-check");
 });
@@ -151,7 +154,7 @@ test("data export and import are versioned application operations", async (t) =>
       diagnostics: [],
       preview: [
         {
-          path: "spec.index",
+          path: "workflow/spec.index",
           action: "update",
           before: "",
           after: "specs/Imported.spec\n",
@@ -168,7 +171,7 @@ test("data export and import are versioned application operations", async (t) =>
             "",
           ].join("\n"),
         },
-      ],
+      ].sort((a, b) => a.path.localeCompare(b.path)),
       written: true,
       cleanupWarnings: [],
     },
@@ -334,7 +337,12 @@ test("the result envelope encodes and decodes through Effect Schema", async (t) 
     ok: true,
     data: {
       diagnostics: [
-        { filePath: "spec.index", line: "1", code: "X", message: "bad" },
+        {
+          filePath: "workflow/spec.index",
+          line: "1",
+          code: "X",
+          message: "bad",
+        },
       ],
     },
   };

@@ -17,7 +17,7 @@
     "workflow/tasks/RebuildWorkflow/P1.task": {
       "fixture": "../../workflow/input/tasks/RebuildWorkflow/P1.task"
     },
-    "spec.index": "stale/should-remain.spec\n",
+    "workflow/spec.index": "stale/should-remain.spec\n",
     "notes/keep.txt": "keep this unsupported file byte-for-byte\n"
   },
   "fileModes": {

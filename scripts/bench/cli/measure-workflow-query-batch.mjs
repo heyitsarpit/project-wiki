@@ -168,11 +168,11 @@ async function hashPaths(root, paths) {
 
 async function fixtureHashes(root) {
   const allPaths = await allFixturePaths(root);
-  if (!allPaths.includes("spec.index")) {
-    throw new Error("Fixture is missing spec.index.");
+  if (!allPaths.includes("workflow/spec.index")) {
+    throw new Error("Fixture is missing workflow/spec.index.");
   }
   const queryArtifactPaths = [
-    "spec.index",
+    "workflow/spec.index",
     ...allPaths.filter(
       (path) =>
         /^(?:workflow|specs)\//.test(path) &&
@@ -185,7 +185,7 @@ async function fixtureHashes(root) {
       sha256: await hashPaths(root, queryArtifactPaths),
       files: queryArtifactPaths.length,
       scope:
-        "spec.index plus .plan, .task, and .spec files under workflow/ and specs/; excludes .workflow-benchmark/manifest.json and .workflow-benchmark/generated-by.txt",
+        "workflow/spec.index plus .plan, .task, and .spec files under workflow/ and specs/; excludes .workflow-benchmark/manifest.json and .workflow-benchmark/generated-by.txt",
     },
     fullFixture: {
       sha256: await hashPaths(root, fullFixturePaths),

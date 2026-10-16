@@ -144,10 +144,10 @@ function initHandler(
             ? `Created: ${createdDirectories.join(", ")}.`
             : "Workflow directories already existed.";
         const indexStatus = result.data.written
-          ? `Indexed ${result.data.paths.length} Spec${result.data.paths.length === 1 ? "" : "s"} in spec.index.`
+          ? `Indexed ${result.data.paths.length} Spec${result.data.paths.length === 1 ? "" : "s"} in workflow/spec.index.`
           : diagnostics.length > 0
-            ? `spec.index was not updated; ${result.data.paths.length} Spec${result.data.paths.length === 1 ? " was" : "s were"} discovered.`
-            : `spec.index is current (${result.data.paths.length} Spec${result.data.paths.length === 1 ? "" : "s"}).`;
+            ? `workflow/spec.index was not updated; ${result.data.paths.length} Spec${result.data.paths.length === 1 ? " was" : "s were"} discovered.`
+            : `workflow/spec.index is current (${result.data.paths.length} Spec${result.data.paths.length === 1 ? "" : "s"}).`;
         const human = [
           ok
             ? `Workflow repository ready at ${root}.`
@@ -187,7 +187,7 @@ export function makeInitCommand(
     }),
   ).pipe(
     Command.withDescription(
-      "Prepare an existing repository by creating workflow directories and rebuilding spec.index without creating artifacts.",
+      "Prepare an existing repository by creating workflow directories and rebuilding workflow/spec.index without creating artifacts.",
     ),
     Command.withExamples([
       {

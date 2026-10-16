@@ -7,7 +7,7 @@
     "written": true
   },
   "finalFiles": {
-    "spec.index": "specs/A/Shared.spec\nspecs/_/Shared.spec\nspecs/b/Shared.spec\nspecs/ä/Shared.spec\n"
+    "workflow/spec.index": "specs/A/Shared.spec\nspecs/_/Shared.spec\nspecs/b/Shared.spec\nspecs/ä/Shared.spec\n"
   },
-  "finalFileModes": { "spec.index": 416 }
+  "finalFileModes": { "workflow/spec.index": 416 }
 }

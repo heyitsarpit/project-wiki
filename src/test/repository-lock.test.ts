@@ -12,8 +12,8 @@ import {
   readdir,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -484,7 +484,7 @@ test("queued spec-index repair discovers new files after lock acquisition", asyn
   const result = await repair;
   assert.deepEqual(result.paths, ["specs/New.spec"]);
   assert.equal(
-    await readFile(join(root, "spec.index"), "utf8"),
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
     "specs/New.spec\n",
   );
 });
@@ -494,7 +494,7 @@ test("concurrent ID renames validate and commit in lock order", async (t) => {
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  await writeRepositoryFile(root, "spec.index", "");
+  await writeRepositoryFile(root, "workflow/spec.index", "");
 
   const first = renameLogicalId(root, {
     kind: "task",
@@ -549,7 +549,7 @@ test("lock acquisition failure leaves each mutator's repository unchanged", asyn
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
     before,
   );
-  await assert.rejects(readFile(join(root, "spec.index"), "utf8"), {
+  await assert.rejects(readFile(join(root, "workflow/spec.index"), "utf8"), {
     code: "ENOENT",
   });
 });

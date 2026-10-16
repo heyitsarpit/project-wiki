@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -43,16 +44,8 @@ test("versioned Spec list, show, and references preserve argv and stdin dispatch
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const [op, input, args] of [
     ["query.list", { kind: "spec" }, ["list", "spec"]],
-    [
-      "query.show",
-      { reference: "@spec.Alpha" },
-      ["show", "@spec.Alpha"],
-    ],
-    [
-      "query.references",
-      { reference: "@spec.Alpha" },
-      ["refs", "@spec.Alpha"],
-    ],
+    ["query.show", { reference: "@spec.Alpha" }, ["show", "@spec.Alpha"]],
+    ["query.references", { reference: "@spec.Alpha" }, ["refs", "@spec.Alpha"]],
   ] as const) {
     const request = { version: 1, op, root, requestId: op, input };
     const outcome = await runWorkflowJsonProtocol(JSON.stringify(request));
@@ -196,7 +189,7 @@ function batchResults(value: unknown): readonly unknown[] | undefined {
 
 async function queryRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-query-protocol-"));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await mkdir(join(root, "workflow", "tasks", "Demo"), { recursive: true });
   await writeFile(
     join(root, "workflow", "tasks", "Demo", "epic.task"),
@@ -213,7 +206,7 @@ async function queryRepository(): Promise<string> {
 
 async function unorderedTaskQueryRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-query-order-"));
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const directory = join(root, "workflow", "tasks", "Demo");
   await mkdir(directory, { recursive: true });
   await writeFile(
@@ -499,7 +492,7 @@ test("query.batch matches standalone query results and checks one repository sna
 
 test("query.batch returns each query's invalid-repository diagnostics", async (t) => {
   const root = await queryRepository();
-  await rm(join(root, "spec.index"));
+  await rm(join(root, "workflow/spec.index"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const requests = [
@@ -538,7 +531,7 @@ test("query.batch returns each query's invalid-repository diagnostics", async (t
 
 test("query.batch with no items returns an empty success without repository reads", async (t) => {
   const root = await queryRepository();
-  await rm(join(root, "spec.index"));
+  await rm(join(root, "workflow/spec.index"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const layoutParses: Record<string, number> = {};
@@ -651,7 +644,7 @@ test("stdin list, show, and next share outcomes with legacy argv JSON", async (t
 
 test("invalid repositories return diagnostics without partial query rows", async (t) => {
   const root = await queryRepository();
-  await rm(join(root, "spec.index"));
+  await rm(join(root, "workflow/spec.index"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const requests = [

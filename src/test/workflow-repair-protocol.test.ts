@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -185,15 +186,7 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
   let status: number;
   try {
     status = await runWorkflowCli(
-      [
-        "format",
-        "--check",
-        "--indent-width",
-        "2",
-        "--json",
-        "--root",
-        root,
-      ],
+      ["format", "--check", "--indent-width", "2", "--json", "--root", root],
       { applicationService: service },
     );
   } finally {
@@ -262,7 +255,12 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
       diagnostics: [],
       written: false,
       preview: [
-        { path: "spec.index", action: "create", before: null, after: "" },
+        {
+          path: "workflow/spec.index",
+          action: "create",
+          before: null,
+          after: "",
+        },
       ],
       cleanupWarnings: [],
     },
@@ -289,10 +287,17 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
     paths: [],
     written: false,
     preview: [
-      { path: "spec.index", action: "create", before: null, after: "" },
+      {
+        path: "workflow/spec.index",
+        action: "create",
+        before: null,
+        after: "",
+      },
     ],
   });
-  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(root, "workflow/spec.index")), {
+    code: "ENOENT",
+  });
 
   const malformed = await runWorkflowJsonProtocol(
     JSON.stringify({
@@ -317,7 +322,9 @@ test("repair.index JSON and argv share one typed dry-run result", async (t) => {
     },
   });
   assert.equal(requests.length, 2);
-  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(root, "workflow/spec.index")), {
+    code: "ENOENT",
+  });
 });
 
 test("repair.index JSON service failures retain root and requestId", async (t) => {
@@ -361,7 +368,7 @@ test("repair.index JSON service failures retain root and requestId", async (t) =
 test("repair.cleanup JSON and argv share one typed dry-run result", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-cleanup-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "");
+  await writeFile(join(root, "workflow/spec.index"), "");
 
   const requests: WorkflowRequest[] = [];
   const service: WorkflowApplicationService = {
@@ -450,13 +457,13 @@ test("repair.cleanup JSON and argv share one typed dry-run result", async (t) =>
     },
   });
   assert.equal(requests.length, 2);
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
 });
 
 test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-migrate-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "spec.index"), "");
+  await writeFile(join(root, "workflow/spec.index"), "");
 
   const requests: WorkflowRequest[] = [];
   const service: WorkflowApplicationService = {
@@ -547,5 +554,5 @@ test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", as
     },
   });
   assert.equal(requests.length, 2);
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
 });

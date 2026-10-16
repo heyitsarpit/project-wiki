@@ -8,8 +8,8 @@ import {
   rm,
   stat,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,7 +101,11 @@ test("repository discovery finds sorted distributed specs and workflow files ind
       "workflow/tasks/RebuildWorkflow/archive/P3.task",
       phase,
     );
-    await writeRepositoryFile(root, "spec.index", "stale/Removed.spec\n");
+    await writeRepositoryFile(
+      root,
+      "workflow/spec.index",
+      "stale/Removed.spec\n",
+    );
     await writeRepositoryFile(root, ".git/hidden.spec", spec);
     await writeRepositoryFile(root, "node_modules/vendor/hidden.spec", spec);
     await writeRepositoryFile(root, "dist/hidden.spec", spec);
@@ -221,7 +225,7 @@ test("index repair preflights every spec and preserves the existing index bytes 
     );
     await writeRepositoryFile(
       root,
-      "spec.index",
+      "workflow/spec.index",
       originalIndex.toString("utf8"),
     );
 
@@ -238,7 +242,10 @@ test("index repair preflights every spec and preserves the existing index bytes 
         ({ code }) => code !== "SYNTAX_PARSER" && code !== "SYNTAX_LEXER",
       ),
     );
-    assert.deepEqual(await readFile(join(root, "spec.index")), originalIndex);
+    assert.deepEqual(
+      await readFile(join(root, "workflow/spec.index")),
+      originalIndex,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -253,7 +260,7 @@ test("index repair dry run previews a stale index without changing its bytes", a
   );
   const oldIndex = "specs/Removed.spec\n";
   await writeRepositoryFile(root, "src/Existing.spec", spec);
-  await writeRepositoryFile(root, "spec.index", oldIndex);
+  await writeRepositoryFile(root, "workflow/spec.index", oldIndex);
 
   const options = { dryRun: true } as Parameters<typeof repairSpecIndex>[1];
   const result = await repairSpecIndex(root, options);
@@ -263,13 +270,16 @@ test("index repair dry run previews a stale index without changing its bytes", a
   assert.equal(result.written, false);
   assert.deepEqual(result.preview, [
     {
-      path: "spec.index",
+      path: "workflow/spec.index",
       action: "update",
       before: oldIndex,
       after: "src/Existing.spec\n",
     },
   ]);
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), oldIndex);
+  assert.equal(
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
+    oldIndex,
+  );
 });
 
 test("index repair returns cleanup warnings and retains a recovery backup", async (t) => {
@@ -283,7 +293,7 @@ test("index repair returns cleanup warnings and retains a recovery backup", asyn
   );
   const oldIndex = "specs/Removed.spec\n";
   await writeRepositoryFile(root, "src/Existing.spec", spec);
-  await writeRepositoryFile(root, "spec.index", oldIndex);
+  await writeRepositoryFile(root, "workflow/spec.index", oldIndex);
 
   const options = {
     transactionOptions: {
@@ -298,15 +308,20 @@ test("index repair returns cleanup warnings and retains a recovery backup", asyn
   assert.equal(result.cleanupWarnings.length, 1);
   assert.match(
     result.cleanupWarnings[0]!,
-    /Committed spec\.index, but could not remove backup/,
+    /Committed workflow\/spec\.index, but could not remove backup/,
   );
   assert.equal(
-    await readFile(join(root, "spec.index"), "utf8"),
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
     "src/Existing.spec\n",
   );
-  const backup = (await readdir(root)).find((name) => name.endsWith(".bak"));
+  const backup = (await readdir(join(root, "workflow"))).find((name) =>
+    name.endsWith(".bak"),
+  );
   assert.ok(backup, "the committed index backup remains visible for recovery");
-  assert.equal(await readFile(join(root, backup), "utf8"), oldIndex);
+  assert.equal(
+    await readFile(join(root, "workflow", backup), "utf8"),
+    oldIndex,
+  );
 });
 
 test("index dry run rejects a target race without replacing competing bytes", async (t) => {
@@ -317,7 +332,7 @@ test("index dry run rejects a target race without replacing competing bytes", as
     "utf8",
   );
   await writeRepositoryFile(root, "src/Existing.spec", spec);
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
   const competingIndex = "concurrent writer's index\n";
 
@@ -327,7 +342,7 @@ test("index dry run rejects a target race without replacing competing bytes", as
       assertReadSnapshot: async () =>
         writeFile(indexPath, competingIndex, "utf8"),
     }),
-    /File changed after preflight: spec\.index/,
+    /File changed after preflight: workflow\/spec\.index/,
   );
 
   assert.equal(await readFile(indexPath, "utf8"), competingIndex);
@@ -352,7 +367,7 @@ test("index repair rejects duplicate spec IDs before writing", async () => {
     await writeRepositoryFile(root, "src/second/Shared.spec", spec);
     await writeRepositoryFile(
       root,
-      "spec.index",
+      "workflow/spec.index",
       originalIndex.toString("utf8"),
     );
 
@@ -364,7 +379,10 @@ test("index repair rejects duplicate spec IDs before writing", async () => {
         .length,
       1,
     );
-    assert.deepEqual(await readFile(join(root, "spec.index")), originalIndex);
+    assert.deepEqual(
+      await readFile(join(root, "workflow/spec.index")),
+      originalIndex,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -385,20 +403,23 @@ test("index repair writes sorted POSIX paths only and is idempotent", async () =
       "docs/guide.md",
       `\`\`\`spec\n${first}\`\`\`\n`,
     );
-    await writeRepositoryFile(root, "spec.index", "stale\n");
-    await chmod(join(root, "spec.index"), 0o640);
+    await writeRepositoryFile(root, "workflow/spec.index", "stale\n");
+    await chmod(join(root, "workflow/spec.index"), 0o640);
 
     const firstRepair = await repairSpecIndex(root);
 
     assert.deepEqual(firstRepair.diagnostics, []);
     assert.equal(firstRepair.written, true);
-    assert.equal((await stat(join(root, "spec.index"))).mode & 0o777, 0o640);
+    assert.equal(
+      (await stat(join(root, "workflow/spec.index"))).mode & 0o777,
+      0o640,
+    );
     assert.deepEqual(firstRepair.paths, [
       "src/a/Shared.spec",
       "src/z/Shared.spec",
     ]);
     assert.equal(
-      await readFile(join(root, "spec.index"), "utf8"),
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
       "src/a/Shared.spec\nsrc/z/Shared.spec\n",
     );
 
@@ -406,7 +427,7 @@ test("index repair writes sorted POSIX paths only and is idempotent", async () =
     assert.deepEqual(secondRepair.diagnostics, []);
     assert.equal(secondRepair.written, false);
     assert.equal(
-      await readFile(join(root, "spec.index"), "utf8"),
+      await readFile(join(root, "workflow/spec.index"), "utf8"),
       "src/a/Shared.spec\nsrc/z/Shared.spec\n",
     );
   } finally {
@@ -424,9 +445,13 @@ test("index repair refuses a symlink without changing its target", async (t) => 
   const target = join(root, "outside.index");
   await writeRepositoryFile(root, "src/Existing.spec", spec);
   await writeFile(target, "operator index\n", "utf8");
-  await symlink(target, join(root, "spec.index"));
+  await mkdir(join(root, "workflow"), { recursive: true });
+  await symlink(target, join(root, "workflow/spec.index"));
 
-  await assert.rejects(repairSpecIndex(root), /non-regular spec.index/);
+  await assert.rejects(
+    repairSpecIndex(root),
+    /non-regular workflow\/spec.index/,
+  );
   assert.equal(await readFile(target, "utf8"), "operator index\n");
 });
 
@@ -458,7 +483,9 @@ test("index repair refuses a source inventory addition at the staged snapshot bo
     /Repository source inventory changed after preflight/,
   );
   assert.equal(snapshotChecks, 2);
-  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(root, "workflow/spec.index")), {
+    code: "ENOENT",
+  });
 });
 
 test("index repair preserves a source edit made at the staged snapshot boundary", async (t) => {
@@ -486,7 +513,9 @@ test("index repair preserves a source edit made at the staged snapshot boundary"
     /Repository source changed after preflight: src\/Existing\.spec/,
   );
   assert.equal(snapshotChecks, 2);
-  await assert.rejects(readFile(join(root, "spec.index")), { code: "ENOENT" });
+  await assert.rejects(readFile(join(root, "workflow/spec.index")), {
+    code: "ENOENT",
+  });
   assert.equal(await readFile(sourcePath, "utf8"), concurrentSource);
 });
 
@@ -497,7 +526,7 @@ test("index repair does not overwrite an index edit made at the staged snapshot 
     fixture("expected/qualified-references.spec"),
     "utf8",
   );
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   await writeRepositoryFile(root, "src/Existing.spec", spec);
   await writeFile(indexPath, "old.index\n", "utf8");
 
@@ -511,7 +540,10 @@ test("index repair does not overwrite an index edit made at the staged snapshot 
     },
   });
 
-  await assert.rejects(repair, /File changed after preflight: spec\.index/);
+  await assert.rejects(
+    repair,
+    /File changed after preflight: workflow\/spec\.index/,
+  );
   assert.equal(snapshotChecks, 2);
   assert.equal(await readFile(indexPath, "utf8"), concurrentIndex);
 });
@@ -523,7 +555,7 @@ test("idempotent index repair detects an index edit after its snapshot", async (
     fixture("expected/qualified-references.spec"),
     "utf8",
   );
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   await writeRepositoryFile(root, "src/Existing.spec", spec);
   await writeFile(indexPath, "src/Existing.spec\n", "utf8");
   const concurrentIndex = "operator-maintained.index\n";
@@ -533,7 +565,7 @@ test("idempotent index repair detects an index edit after its snapshot", async (
       assertReadSnapshot: async () =>
         writeFile(indexPath, concurrentIndex, "utf8"),
     }),
-    /File changed after preflight: spec\.index/,
+    /File changed after preflight: workflow\/spec\.index/,
   );
   assert.equal(await readFile(indexPath, "utf8"), concurrentIndex);
 });
@@ -545,7 +577,7 @@ test("index repair uses one checked admission and the shared mutation lifecycle"
   t.after(() => rm(root, { recursive: true, force: true }));
   const spec = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
   await writeRepositoryFile(root, "src/Actor.spec", spec);
-  await writeRepositoryFile(root, "spec.index", "stale/Entry.spec\n");
+  await writeRepositoryFile(root, "workflow/spec.index", "stale/Entry.spec\n");
 
   const stages: string[] = [];
   const layouts: string[] = [];
@@ -570,4 +602,90 @@ test("index repair uses one checked admission and the shared mutation lifecycle"
   ]);
   assert.deepEqual(layouts, ["spec"]);
   assert.deepEqual(decodes, ["spec"]);
+});
+
+test("index migrates a legacy root index atomically and remains idempotent", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-index-migration-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "spec.index"), "obsolete.spec\n");
+  const preview = await repairSpecIndex(root, { dryRun: true });
+  assert.deepEqual(
+    preview.preview.map(({ path, action }) => ({ path, action })),
+    [
+      { path: "spec.index", action: "delete" },
+      { path: "workflow/spec.index", action: "create" },
+    ],
+  );
+  assert.equal(
+    await readFile(join(root, "spec.index"), "utf8"),
+    "obsolete.spec\n",
+  );
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+  await repairSpecIndex(root);
+  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
+  assert.deepEqual(await readdir(root), ["workflow"]);
+  assert.equal((await repairSpecIndex(root)).written, false);
+});
+
+test("index migration refuses legacy symlinks and workflow symlink parents", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-index-migration-safety-"),
+  );
+  const outside = await mkdtemp(
+    join(tmpdir(), "workflow-index-migration-outside-"),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const target = join(outside, "operator.index");
+  await writeFile(target, "keep\n");
+  await symlink(target, join(root, "spec.index"));
+  await assert.rejects(repairSpecIndex(root), /non-regular root spec.index/);
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+  await rm(join(root, "spec.index"));
+  await symlink(outside, join(root, "workflow"), "dir");
+  await assert.rejects(repairSpecIndex(root), /non-directory workflow/);
+  assert.equal(await readFile(target, "utf8"), "keep\n");
+});
+
+test("index migration rolls back both locations when installation fails", async (t) => {
+  const root = await mkdtemp(
+    join(tmpdir(), "workflow-index-migration-rollback-"),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, "spec.index"), "old.spec\n");
+  let snapshots = 0;
+  await assert.rejects(
+    repairSpecIndex(root, {
+      assertReadSnapshot: async () => {
+        if (++snapshots === 4) throw new Error("injected snapshot failure");
+      },
+    }),
+    /injected snapshot failure/,
+  );
+  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "old.spec\n");
+  assert.deepEqual(await readdir(root), ["spec.index"]);
+});
+
+test("idempotent index repair rejects a workflow parent swapped for a symlink", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "workflow-index-parent-race-"));
+  const outside = await mkdtemp(
+    join(tmpdir(), "workflow-index-parent-target-"),
+  );
+  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  await repairSpecIndex(root);
+  await writeFile(join(outside, "spec.index"), "");
+  let swapped = false;
+  await assert.rejects(
+    repairSpecIndex(root, {
+      assertReadSnapshot: async () => {
+        if (swapped) return;
+        swapped = true;
+        await rm(join(root, "workflow"), { recursive: true });
+        await symlink(outside, join(root, "workflow"), "dir");
+      },
+    }),
+    /non-directory workflow/,
+  );
+  assert.equal(await readFile(join(outside, "spec.index"), "utf8"), "");
 });

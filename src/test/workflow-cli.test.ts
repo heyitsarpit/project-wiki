@@ -10,8 +10,8 @@ import {
   realpath,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -380,6 +380,8 @@ async function assertFinalRepositoryState(
 ): Promise<void> {
   const after = await snapshotFiles(root);
   const changedPaths = new Set(Object.keys(expected.finalFiles ?? {}));
+  if (changedPaths.has("workflow/spec.index") && !before.workflow)
+    changedPaths.add("workflow");
   for (const [relativePath, value] of Object.entries(
     expected.finalFiles ?? {},
   )) {
@@ -466,13 +468,7 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
                   : choice === 4
                     ? ["migrate", "unknown", ...suffix]
                     : choice === 5
-                      ? [
-                          "index",
-                          "--dry-run",
-                          "--root",
-                          sandbox,
-                          ...suffix,
-                        ]
+                      ? ["index", "--dry-run", "--root", sandbox, ...suffix]
                       : choice === 6
                         ? ["create", ...suffix]
                         : ["--", "check", "--help", ...suffix];
@@ -624,12 +620,7 @@ test("format CLI reports committed backup cleanup warnings without hiding recove
     source,
   );
 
-  const human = await invoke([
-    "format",
-    "--write",
-    "--root",
-    humanRoot,
-  ]);
+  const human = await invoke(["format", "--write", "--root", humanRoot]);
   assert.equal(human.status, 0);
   assert.equal(human.stdout, "Formatted 1 file.\n");
   assert.match(
@@ -669,7 +660,7 @@ test("index dry run refuses a target race and preserves the competing index byte
   );
   await mkdir(join(root, "src"));
   await writeFile(join(root, "src/Existing.spec"), spec, "utf8");
-  const indexPath = join(root, "spec.index");
+  const indexPath = join(root, "workflow/spec.index");
   await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
   const competingIndex = "concurrent writer's index\n";
 
@@ -703,7 +694,7 @@ test("index dry run refuses a target race and preserves the competing index byte
 
   assert.equal(status, 1);
   assert.equal(stdout, "", "a stale preview is never printed");
-  assert.equal(stderr, "File changed after preflight: spec.index\n");
+  assert.equal(stderr, "File changed after preflight: workflow/spec.index\n");
   assert.equal(await readFile(indexPath, "utf8"), competingIndex);
   assert.equal(await readFile(join(root, "src/Existing.spec"), "utf8"), spec);
   assert.deepEqual(

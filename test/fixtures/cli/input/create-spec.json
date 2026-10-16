@@ -60,7 +60,7 @@
       "stdin": "tests\n    T1 a test links both repository artifact kinds\n",
       "files": {
         "docs/Feature.spec": "spec ExistingSpec\nstatus proposed\nbasis test\nlocation docs\n",
-        "spec.index": "docs/Feature.spec\n",
+        "workflow/spec.index": "docs/Feature.spec\n",
         "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Resolve a mixed spec reference.\n    outcomes\n        O1 Keep a stable source outcome.\n",
         "workflow/tasks/SourceEpic/epic.task": "epic SourceEpic\n    title Source epic\n    status active\n",
         "workflow/tasks/SourceEpic/P1.task": "phase P1\n    title Source phase\n\n    tasks\n        T1\n            title Source task\n            status open\n            priority medium\n"
@@ -105,7 +105,7 @@
         "$ROOT"
       ],
       "files": {
-        "spec.index": "ghost.spec\n"
+        "workflow/spec.index": "ghost.spec\n"
       }
     },
     {
@@ -128,7 +128,7 @@
       ],
       "files": {
         "specs/old/Existing.spec": "spec Collision\nstatus proposed\nbasis test\nlocation old\n",
-        "spec.index": "specs/old/Existing.spec\n"
+        "workflow/spec.index": "specs/old/Existing.spec\n"
       }
     },
     {
@@ -151,7 +151,7 @@
       ],
       "files": {
         "specs/occupied.spec": "spec Existing\nstatus proposed\nbasis test\nlocation old\n",
-        "spec.index": "specs/occupied.spec\n"
+        "workflow/spec.index": "specs/occupied.spec\n"
       }
     },
     {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
@@ -41,13 +42,13 @@ async function writeFixture(
   const absolutePath = join(root, path);
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
-  if (path !== "spec.index") {
+  if (path !== "workflow/spec.index") {
     const specPaths = (await listRepositoryFiles(root))
       .map(({ path: candidate }) => candidate)
       .filter((candidate) => candidate.endsWith(".spec"))
       .sort(compareRepositoryText);
     await writeFile(
-      join(root, "spec.index"),
+      join(root, "workflow/spec.index"),
       specPaths.length ? `${specPaths.join("\n")}\n` : "",
     );
   }
@@ -385,7 +386,7 @@ test("cleanup validates a Markdown spec only once when removing a tombstone", as
     "notes.md",
     "# Notes\n\n```spec\nspec MarkdownSpec\nstatus proposed\nbasis inferred\nlocation docs\n```\n",
   );
-  await writeFixture(root, "spec.index", "");
+  await writeFixture(root, "workflow/spec.index", "");
 
   const repository = await checkRepository(root);
   const preview = await cleanupTombstones(root, { dryRun: true });

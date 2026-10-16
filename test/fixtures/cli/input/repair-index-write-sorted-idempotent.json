@@ -6,9 +6,9 @@
     "specs/b/Shared.spec": "spec FromLower\nstatus proposed\nbasis inferred\nlocation lower\nderives_from [@plan.MissingPlan.O1, @task.RemoteEpic.T4]\n",
     "specs/_/Shared.spec": "spec FromPunct\nstatus proposed\nbasis inferred\nlocation punct\n",
     "specs/ä/Shared.spec": "spec FromDiaeresis\nstatus proposed\nbasis inferred\nlocation diaeresis\n",
-    "spec.index": "stale/Removed.spec\n"
+    "workflow/spec.index": "stale/Removed.spec\n"
   },
   "fileModes": {
-    "spec.index": 416
+    "workflow/spec.index": 416
   }
 }

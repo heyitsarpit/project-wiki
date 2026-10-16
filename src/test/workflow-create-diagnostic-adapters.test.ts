@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -20,7 +21,7 @@ async function createRoot(prefix: string): Promise<string> {
   await mkdir(join(root, "specs"), { recursive: true });
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await mkdir(join(root, "workflow", "tasks"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   return root;
 }
 

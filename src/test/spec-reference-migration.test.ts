@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -375,7 +376,7 @@ test("migration rolls back earlier targets when a later target is edited during 
   assert.equal(await readFile(secondPath, "utf8"), concurrentSecond);
 });
 
-test("migration refuses a spec.index change after checked admission", async (t) => {
+test("migration refuses a workflow/spec.index change after checked admission", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "spec-reference-migration-index-race-"),
   );
@@ -388,18 +389,24 @@ test("migration refuses a spec.index change after checked admission", async (t) 
     assertReadSnapshot: async () => {
       if (injected) return;
       injected = true;
-      await writeFile(join(root, "spec.index"), "specs/External.spec\n");
+      await writeFile(
+        join(root, "workflow/spec.index"),
+        "specs/External.spec\n",
+      );
     },
   });
 
-  await assert.rejects(migration, /File changed after preflight: spec\.index/);
+  await assert.rejects(
+    migration,
+    /File changed after preflight: workflow\/spec\.index/,
+  );
   assert.equal(injected, true);
   assert.equal(
     await readFile(join(root, "src/MigrationSlice.spec"), "utf8"),
     input,
   );
   assert.equal(
-    await readFile(join(root, "spec.index"), "utf8"),
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
     "specs/External.spec\n",
   );
 });

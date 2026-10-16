@@ -150,7 +150,7 @@ export class WorkflowRepositoryIndex {
 
   updateOpenSpecIndexDocument(uri: string, text: string | null): void {
     const path = resolve(pathFromUri(uri));
-    if (!path.endsWith(`${sep}spec.index`)) return;
+    if (!path.endsWith(`${sep}workflow${sep}spec.index`)) return;
     if (text === null) this.openSpecIndexContents.delete(path);
     else this.openSpecIndexContents.set(path, text);
     this.invalidateUris([uri]);
@@ -209,7 +209,7 @@ export class WorkflowRepositoryIndex {
       }
     }
 
-    const indexPath = join(root, "spec.index");
+    const indexPath = join(root, "workflow/spec.index");
     const openIndex = this.openSpecIndexContents.get(resolve(indexPath));
     const checked = await this.check(root, captured, openIndex);
     if (!readCheckedRepositorySnapshot(checked)) {

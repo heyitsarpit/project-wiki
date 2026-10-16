@@ -7,6 +7,6 @@
     "specs/second.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
     },
-    "spec.index": "specs/first.spec\nspecs/second.spec\n"
+    "workflow/spec.index": "specs/first.spec\nspecs/second.spec\n"
   }
 }

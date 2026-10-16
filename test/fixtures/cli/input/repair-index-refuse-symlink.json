@@ -5,6 +5,6 @@
     "outside.index": "operator-owned index\n"
   },
   "symlinks": {
-    "spec.index": "outside.index"
+    "workflow/spec.index": "outside.index"
   }
 }

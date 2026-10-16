@@ -8,8 +8,8 @@ import {
   readdir,
   rm,
   unlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -38,7 +38,7 @@ test("repository mutation coordinates lock, snapshot, proposal, validation, tran
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const stages: string[] = [];
   let competingWriterContended = false;
@@ -129,7 +129,7 @@ test("repository mutation rolls back transaction faults and releases its lock", 
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const stages: string[] = [];
   let linkCalls = 0;
   let postconditionCalled = false;
@@ -170,7 +170,7 @@ test("repository mutation rolls back transaction faults and releases its lock", 
     "proposal-built",
     "validated",
   ]);
-  assert.deepEqual(await readdir(root), ["spec.index"]);
+  assert.deepEqual(await readdir(root), ["workflow"]);
   await withRepositoryLock(root, async () => undefined);
 });
 
@@ -187,7 +187,7 @@ test("repository mutation rejects invalid proposals before creating files", asyn
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const stages: string[] = [];
 
   await assert.rejects(
@@ -211,7 +211,7 @@ test("repository mutation rejects invalid proposals before creating files", asyn
     "checked-admitted",
     "proposal-built",
   ]);
-  assert.deepEqual(await readdir(root), ["spec.index"]);
+  assert.deepEqual(await readdir(root), ["workflow"]);
   await withRepositoryLock(root, async () => undefined);
 });
 
@@ -228,7 +228,7 @@ test("repository mutation rechecks proposal read guards after transaction", asyn
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const stages: string[] = [];
 
   await assert.rejects(
@@ -239,8 +239,10 @@ test("repository mutation rechecks proposal read guards after transaction", asyn
           { path: "mutation.marker", expected: null, content: "done\n" },
         ],
         assertReadSnapshot: async () => {
-          if ((await readFile(join(root, "spec.index"), "utf8")) !== "") {
-            throw new Error("spec.index changed during mutation");
+          if (
+            (await readFile(join(root, "workflow/spec.index"), "utf8")) !== ""
+          ) {
+            throw new Error("workflow/spec.index changed during mutation");
           }
         },
         validate: async () => undefined,
@@ -251,13 +253,16 @@ test("repository mutation rechecks proposal read guards after transaction", asyn
           onStage: (stage) => {
             stages.push(stage);
             if (stage === "transaction-applied") {
-              writeFileSync(join(root, "spec.index"), "external change\n");
+              writeFileSync(
+                join(root, "workflow/spec.index"),
+                "external change\n",
+              );
             }
           },
         },
       },
     ),
-    /spec.index/,
+    /workflow\/spec.index/,
   );
 
   assert.deepEqual(stages, [
@@ -281,7 +286,7 @@ test("checked source admission accepts only captured snapshots and canonical sin
     await rm(root, { recursive: true, force: true });
     await rm(otherRoot, { recursive: true, force: true });
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const snapshot = await captureRepositorySourceSnapshot(root);
   assert.equal(Object.isFrozen(snapshot), true);
   assert.equal(Object.isFrozen(snapshot.files), true);
@@ -361,7 +366,11 @@ test("proposed checks reuse unchanged discovery and fully validate the candidate
     ),
     "utf8",
   );
-  await writeFile(join(root, "spec.index"), "specs/Actor.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/Actor.spec\n",
+    "utf8",
+  );
 
   const parseCounts = new Map<string, number>();
   const observer = {
@@ -451,7 +460,11 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
     "utf8",
   );
   await writeFile(join(root, "specs", "Actor.spec"), sourceText, "utf8");
-  await writeFile(join(root, "spec.index"), "specs/Actor.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/Actor.spec\n",
+    "utf8",
+  );
   const source = await captureRepositorySourceSnapshot(root);
   const checked = await checkRepositoryWithSourceSnapshot(root, source);
   assert.equal(
@@ -488,7 +501,11 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
 
   await mkdir(join(otherRoot, "specs"), { recursive: true });
   await writeFile(join(otherRoot, "specs", "Actor.spec"), sourceText, "utf8");
-  await writeFile(join(otherRoot, "spec.index"), "specs/Actor.spec\n", "utf8");
+  await writeFile(
+    join(otherRoot, "workflow/spec.index"),
+    "specs/Actor.spec\n",
+    "utf8",
+  );
   const otherSource = await captureRepositorySourceSnapshot(otherRoot);
   let otherRootParses = 0;
   const otherRootChecked = await checkProposedRepositoryWithSourceSnapshot(

@@ -7,8 +7,8 @@ import {
   readlink,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -100,10 +100,10 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
     ok: false,
     diagnostics: [
       {
-        filePath: "spec.index",
+        filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_MISSING",
-        message: "spec.index is missing; run workflow index.",
+        message: "workflow/spec.index is missing; run workflow index.",
       },
       {
         filePath: "specs/z/Shared.spec",
@@ -126,7 +126,7 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
         code: "UNRESOLVED_PLAN_REFERENCE",
         message: "Plan reference @plan.Missing.O1 does not resolve.",
       },
-    ],
+    ].sort((a, b) => a.filePath.localeCompare(b.filePath)),
   });
   assert.deepEqual(
     await snapshotFiles(root),
@@ -157,7 +157,7 @@ test("repository check admits each artifact through one retained codec analysis"
     "workflow/tasks/Build/P1.task",
     "phase P1\n    title Foundation\n    tasks\n",
   );
-  await writeRepositoryFile(root, "spec.index", "specs/Actor.spec\n");
+  await writeRepositoryFile(root, "workflow/spec.index", "specs/Actor.spec\n");
 
   const layoutParses = new Map<string, number>();
   const schemaDecodes = new Map<string, number>();
@@ -204,7 +204,7 @@ test("repository check diagnostics retain Spec and workflow source spans", async
   ];
   const phaseSource = phaseLines.join("\n");
   await writeRepositoryFile(root, "specs/Actor.spec", specSource);
-  await writeRepositoryFile(root, "spec.index", "specs/Actor.spec\n");
+  await writeRepositoryFile(root, "workflow/spec.index", "specs/Actor.spec\n");
   await writeRepositoryFile(
     root,
     "workflow/tasks/Build/epic.task",
@@ -285,7 +285,7 @@ test("cross-artifact provenance resolves qualified Plan verification targets", a
     "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n" +
       "derives_from [@plan.Roadmap.V1]\n",
   );
-  await writeRepositoryFile(root, "spec.index", "specs/Trace.spec\n");
+  await writeRepositoryFile(root, "workflow/spec.index", "specs/Trace.spec\n");
 
   const result = await checkRepository(root);
 
@@ -312,7 +312,7 @@ test("repository validation rejects missing Plan verification targets", async (t
       "            title Trace verification\n            status open\n" +
       "            priority high\n            derives_from [@plan.Roadmap.V2]\n",
   );
-  await writeRepositoryFile(root, "spec.index", "");
+  await writeRepositoryFile(root, "workflow/spec.index", "");
 
   const result = await checkRepository(root);
 
@@ -372,7 +372,7 @@ test("checkRepository diagnoses a stale index from discovered file paths", async
   const root = await temporaryRepository(t);
   const spec = await readFile(validSpecFixture, "utf8");
   await writeRepositoryFile(root, "specs/Actor.spec", spec);
-  await writeRepositoryFile(root, "spec.index", "specs/Other.spec\n");
+  await writeRepositoryFile(root, "workflow/spec.index", "specs/Other.spec\n");
 
   const result = await checkRepository(root);
 
@@ -380,19 +380,19 @@ test("checkRepository diagnoses a stale index from discovered file paths", async
     ok: false,
     diagnostics: [
       {
-        filePath: "spec.index",
+        filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_STALE",
         message:
-          "spec.index does not match discovered .spec paths; run workflow index.",
+          "workflow/spec.index does not match discovered .spec paths; run workflow index.",
       },
     ],
   });
 });
 
-test("checkRepository rejects a non-regular spec.index", async (t) => {
+test("checkRepository rejects a non-regular workflow/spec.index", async (t) => {
   const root = await temporaryRepository(t);
-  await mkdir(join(root, "spec.index"));
+  await mkdir(join(root, "workflow/spec.index"), { recursive: true });
 
   const result = await checkRepository(root);
 
@@ -400,19 +400,20 @@ test("checkRepository rejects a non-regular spec.index", async (t) => {
     ok: false,
     diagnostics: [
       {
-        filePath: "spec.index",
+        filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_NOT_REGULAR",
-        message: "spec.index must be a regular file.",
+        message: "workflow/spec.index must be a regular file.",
       },
     ],
   });
 });
 
-test("checkRepository rejects a symbolic-link spec.index", async (t) => {
+test("checkRepository rejects a symbolic-link workflow/spec.index", async (t) => {
   const root = await temporaryRepository(t);
   await writeRepositoryFile(root, "target.index", "\n");
-  await symlink(join(root, "target.index"), join(root, "spec.index"));
+  await mkdir(join(root, "workflow"), { recursive: true });
+  await symlink(join(root, "target.index"), join(root, "workflow/spec.index"));
 
   const result = await checkRepository(root);
 
@@ -420,10 +421,10 @@ test("checkRepository rejects a symbolic-link spec.index", async (t) => {
     ok: false,
     diagnostics: [
       {
-        filePath: "spec.index",
+        filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_NOT_REGULAR",
-        message: "spec.index must be a regular file.",
+        message: "workflow/spec.index must be a regular file.",
       },
     ],
   });
@@ -436,7 +437,7 @@ test("checkRepository reports only the duplicate identity when the index matches
   await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
   await writeRepositoryFile(
     root,
-    "spec.index",
+    "workflow/spec.index",
     "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
   );
 
@@ -459,7 +460,7 @@ test("checkRepository reports only the duplicate identity when the index matches
 test("checkRepository reports an unresolved artifact graph reference", async (t) => {
   const root = await temporaryRepository(t);
   await writeInvalidTaskArtifacts(root);
-  await writeRepositoryFile(root, "spec.index", "");
+  await writeRepositoryFile(root, "workflow/spec.index", "");
 
   const result = await checkRepository(root);
 

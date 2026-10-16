@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -39,7 +40,7 @@ test("write edit rejects multiple stdin fields and accepts stdin with a named fi
   t.after(() => rm(root, { recursive: true, force: true }));
   const taskDirectory = join(root, "workflow", "tasks", "RebuildWorkflow");
   await mkdir(taskDirectory, { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(join(taskDirectory, "epic.task"), epicSource, "utf8");
   const taskPath = join(taskDirectory, "P1.task");
   await writeFile(taskPath, phaseSource, "utf8");
@@ -104,7 +105,7 @@ test("write edit reads multiline files and preserves ordered set values", async 
   await mkdir(join(root, "workflow", "tasks", "RebuildWorkflow"), {
     recursive: true,
   });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const original = await readFile(planFixture, "utf8");
   const path = join(root, "workflow", "plans", "RebuildWorkflow.plan");
   await writeFile(path, original, "utf8");

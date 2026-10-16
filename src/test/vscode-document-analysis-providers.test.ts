@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,7 +24,7 @@ test("definition, hover, semantic tokens, and diagnostics consume shared analysi
   const targetPath = join(root, "specs", "Beta.spec");
   await mkdir(join(root, "specs"), { recursive: true });
   await writeFile(
-    join(root, "spec.index"),
+    join(root, "workflow/spec.index"),
     "specs/Alpha.spec\nspecs/Beta.spec\n",
   );
   t.after(async () => rm(root, { recursive: true, force: true }));

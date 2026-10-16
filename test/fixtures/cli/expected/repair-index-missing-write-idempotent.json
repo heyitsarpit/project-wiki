@@ -9,5 +9,5 @@
       "stdoutJson": { "ok": true, "command": "index", "paths": ["specs/One.spec"], "written": false }
     }
   ],
-  "finalFiles": { "spec.index": "specs/One.spec\n" }
+  "finalFiles": { "workflow/spec.index": "specs/One.spec\n" }
 }

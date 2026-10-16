@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -77,7 +78,7 @@ function referenceDocument(reference: string): {
   };
 }
 
-test("definition resolution follows spec.index paths and exact model declaration ranges", async (t) => {
+test("definition resolution follows workflow/spec.index paths and exact model declaration ranges", async (t) => {
   const root = await fixtureRepository(t);
   const expected = JSON.parse(
     await readFile(expectedFile, "utf8"),
@@ -171,7 +172,11 @@ test("definition resolution rejects unknown, out-of-range, and unindexed referen
     undefined,
   );
 
-  await writeFile(join(root, "spec.index"), "specs/a/Shared.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/a/Shared.spec\n",
+    "utf8",
+  );
   const staleIndex = await checkRepositoryWithDiscovery(root);
   assert.equal(
     await resolveWorkflowDefinitionFromAnalysis(

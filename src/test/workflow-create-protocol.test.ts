@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -28,7 +29,7 @@ async function makeRepository(prefix: string): Promise<TestRepository> {
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await mkdir(join(root, "workflow", "tasks"), { recursive: true });
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
@@ -458,7 +459,7 @@ test("create source identity mismatches return structured refusals without write
         },
       );
       assert.equal(
-        await readFile(join(repository.root, "spec.index"), "utf8"),
+        await readFile(join(repository.root, "workflow/spec.index"), "utf8"),
         "",
       );
     });

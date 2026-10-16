@@ -6,7 +6,9 @@
       "stdout": "Created plan @plan.FolderPlan at workflow/plans/FolderPlan.plan.\n",
       "stderr": "",
       "repositoryState": "created-files",
-      "createdDirectories": ["workflow/plans"],
+      "createdDirectories": [
+        "workflow/plans"
+      ],
       "createdFiles": {
         "workflow/plans/FolderPlan.plan": "plan FolderPlan\ntitle   Folder plan\ngoal\n    Create one parent transactionally.\n"
       }
@@ -15,7 +17,7 @@
       "name": "plan-missing-workflow-parent",
       "status": 1,
       "stdout": "",
-      "stderr": "Cannot create workflow/plans/NoWorkflow.plan: parent directory workflow must exist before the transaction.\n",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_MISSING: workflow/spec.index is missing; run workflow index.\n",
       "repositoryState": "unchanged"
     },
     {
@@ -89,7 +91,9 @@
       "createdFiles": {
         "workflow/tasks/DerivedEpic/epic.task": "epic         DerivedEpic\ntitle        Derived epic\nstatus       active\ndescription\n    Coordinate the migration.\n\n    Preserve the source plan link.\nderives_from [@plan.SourcePlan.O1]\n"
       },
-      "createdDirectories": ["workflow/tasks/DerivedEpic"]
+      "createdDirectories": [
+        "workflow/tasks/DerivedEpic"
+      ]
     },
     {
       "name": "invalid-plan-id",

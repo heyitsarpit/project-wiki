@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -26,7 +20,7 @@ test("CLI query service reuses a reconciled daemon and returns invalid repositor
   );
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "");
+  await writeFile(join(root, "workflow/spec.index"), "");
   await writeFile(
     join(root, "workflow", "tasks", "Build", "epic.task"),
     "epic Build\n    title Build\n    status active\n",
@@ -148,7 +142,7 @@ test("workflow check uses a compatible specd check result", async (t) => {
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root, { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const canonicalRoot = await realpath(root);
   const endpoint = await specdEndpointForRoot(root);
   const oneShotQuery = await invoke(
@@ -158,7 +152,7 @@ test("workflow check uses a compatible specd check result", async (t) => {
   );
   const methods: string[] = [];
   const diagnostic = {
-    filePath: "spec.index",
+    filePath: "workflow/spec.index",
     line: 41,
     code: "SPEC_DAEMON_SENTINEL",
     message: "Returned by the connected daemon.",
@@ -292,7 +286,7 @@ test(
     t.after(() => rm(root, { recursive: true, force: true }));
     const directory = join(root, "workflow", "tasks", "Build");
     await mkdir(directory, { recursive: true });
-    await writeFile(join(root, "spec.index"), "");
+    await writeFile(join(root, "workflow/spec.index"), "");
     await writeFile(
       join(directory, "epic.task"),
       "epic Build\n    title Build project\n    status active\n",
@@ -431,7 +425,10 @@ test("workflow check falls back for a running daemon without a watcher", async (
     ),
     "utf8",
   );
-  await writeFile(root + "/spec.index", "specs/ActorLeaseDisposal.spec\n");
+  await writeFile(
+    root + "/workflow/spec.index",
+    "specs/ActorLeaseDisposal.spec\n",
+  );
 
   const runCheck = () =>
     invoke(["check", "--root", root, "--json"], root, join(sandbox, "state"));
@@ -442,7 +439,11 @@ test("workflow check falls back for a running daemon without a watcher", async (
 
   const server = await startSpecdServer(root, { startWatching: false });
   t.after(() => server.close());
-  await writeFile(join(root, "spec.index"), "specs/Missing.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/Missing.spec\n",
+    "utf8",
+  );
 
   const oneShotAfterEdit = await runCheck();
   assert.equal(oneShotAfterEdit.status, 1, oneShotAfterEdit.stderr);
@@ -454,14 +455,14 @@ test("workflow check falls back for a running daemon without a watcher", async (
   assert.equal(withNoWatchDaemon.stderr, oneShotAfterEdit.stderr);
 });
 
-test("workflow check reconciles an immediate spec.index edit before replying", async (t) => {
+test("workflow check reconciles an immediate workflow/spec.index edit before replying", async (t) => {
   const sandbox = await mkdtemp(
     join(tmpdir(), "workflow-cli-specd-index-refresh-"),
   );
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const server = await startSpecdServer(root, {
     startWatching: true,
     workspaceOptions: { watchDebounceMs: 60_000 },
@@ -469,7 +470,11 @@ test("workflow check reconciles an immediate spec.index edit before replying", a
   t.after(() => server.close());
   assert.ok(server.workspace.activeWatcherCount > 0);
 
-  await writeFile(join(root, "spec.index"), "specs/Missing.spec\n", "utf8");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/Missing.spec\n",
+    "utf8",
+  );
   const daemon = await invoke(
     ["check", "--root", root, "--json"],
     root,
@@ -509,7 +514,10 @@ test("workflow check reconciles an immediate external spec edit before replying"
     ),
     "utf8",
   );
-  await writeFile(join(root, "spec.index"), "specs/ActorLeaseDisposal.spec\n");
+  await writeFile(
+    join(root, "workflow/spec.index"),
+    "specs/ActorLeaseDisposal.spec\n",
+  );
   const server = await startSpecdServer(root, {
     startWatching: true,
     workspaceOptions: { watchDebounceMs: 60_000 },
@@ -543,7 +551,7 @@ test("workflow check falls back after incompatible or failed daemon transport", 
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root, { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const canonicalRoot = await realpath(root);
   const runCheck = () =>
     invoke(["check", "--root", root, "--json"], root, join(sandbox, "state"));

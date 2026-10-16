@@ -1,14 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
-import {
-  lstat,
-  mkdtemp,
-  mkdir,
-  rm,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
+import { lstat, mkdtemp, mkdir, rm, symlink } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createConnection, createServer, type Server } from "node:net";
@@ -47,7 +41,7 @@ async function populateRepository(root: string): Promise<void> {
       "",
     ].join("\n"),
   );
-  await writeFile(join(root, "spec.index"), "specs/Origin.spec\n");
+  await writeFile(join(root, "workflow/spec.index"), "specs/Origin.spec\n");
   await writeFile(
     join(root, "workflow", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Keep the workspace connected.\n    outcomes\n        O1 Keep queries current.\n",

@@ -6,7 +6,7 @@ import {
   readFile,
   realpath,
   rm,
-  writeFile,
+  writeFile as writeFileRaw,
 } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -17,6 +17,13 @@ import * as vscode from "vscode";
 
 import { SpecdClient } from "../../../dist/specd-client.js";
 import { specdEndpointForRoot } from "../../../dist/specd-endpoint.js";
+
+async function writeFile(filePath, ...args) {
+  if (typeof filePath === "string" && /[\\/]workflow[\\/]spec\.index$/.test(filePath)) {
+    await mkdir(path.dirname(filePath), { recursive: true });
+  }
+  return writeFileRaw(filePath, ...args);
+}
 
 function definitionUriString(definition) {
   return (
@@ -263,7 +270,7 @@ suite("Workflow language support", () => {
     }
   });
 
-  test("does not treat another .index file as the repository spec.index", async () => {
+  test("does not treat another .index file as the repository workflow/spec.index", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
@@ -826,7 +833,7 @@ suite("Workflow language support", () => {
     assert.equal(targetRange.end.character, 6);
   });
 
-  test("sends unsaved spec.index edits to the server without parsing the index as an artifact", async () => {
+  test("sends unsaved workflow/spec.index edits to the server without parsing the index as an artifact", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
@@ -838,7 +845,7 @@ suite("Workflow language support", () => {
 
     const workspace = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspace, "fixture repository is the active workspace");
-    const indexUri = vscode.Uri.joinPath(workspace.uri, "spec.index");
+    const indexUri = vscode.Uri.joinPath(workspace.uri, "workflow/spec.index");
 
     const source = await vscode.workspace.openTextDocument(
       vscode.Uri.joinPath(workspace.uri, "specs/z/Shared.spec"),
@@ -918,7 +925,7 @@ suite("Workflow language support", () => {
       path.join(repositoryRoot, "test/fixtures/scratch-session-recovery-"),
     );
     let secondSession;
-    const indexUri = vscode.Uri.file(path.join(scratchRoot, "spec.index"));
+    const indexUri = vscode.Uri.file(path.join(scratchRoot, "workflow/spec.index"));
     const sourceUri = vscode.Uri.file(
       path.join(scratchRoot, "specs/z/Shared.spec"),
     );
@@ -1053,7 +1060,7 @@ suite("Workflow language support", () => {
     const scratchRoot = await mkdtemp(
       path.join(repositoryRoot, "test/fixtures/scratch-provider-sync-scope-"),
     );
-    const indexUri = vscode.Uri.file(path.join(scratchRoot, "spec.index"));
+    const indexUri = vscode.Uri.file(path.join(scratchRoot, "workflow/spec.index"));
     const sourceUri = vscode.Uri.file(
       path.join(scratchRoot, "specs/z/Shared.spec"),
     );
@@ -1282,7 +1289,7 @@ suite("Workflow language support", () => {
         path.join(scratchRoot, "specs/z/Shared.spec"),
       ),
       writeFile(
-        path.join(scratchRoot, "spec.index"),
+        path.join(scratchRoot, "workflow/spec.index"),
         "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
       ),
     ]);
@@ -1376,7 +1383,7 @@ suite("Workflow language support", () => {
     );
     const specUri = vscode.Uri.joinPath(root, "specs/m/LocalNavigation.spec");
     const specDirectoryUri = vscode.Uri.joinPath(root, "specs/m");
-    const indexUri = vscode.Uri.joinPath(root, "spec.index");
+    const indexUri = vscode.Uri.joinPath(root, "workflow/spec.index");
     const originalIndex = await vscode.workspace.fs.readFile(indexUri);
     const indexDocument = await vscode.workspace.openTextDocument(indexUri);
     const originalIndexBuffer = indexDocument.getText();
@@ -1685,7 +1692,7 @@ suite("Workflow language support", () => {
       const taskReference = "@task.WorkflowSystem.T2";
       const taskHover = await hoverAt(task, taskReference);
       assert.ok(
-        taskHover.includes("Add repository discovery and spec.index repair."),
+        taskHover.includes("Add repository discovery and workflow/spec.index repair."),
         "a Task reference hovers the authored cross-phase task",
       );
       const taskDefinition = await definitionAt(task, taskReference);
@@ -2050,7 +2057,7 @@ suite("Workflow language support", () => {
       sourcePath,
     );
     await writeFile(
-      path.join(scratchRoot, "spec.index"),
+      path.join(scratchRoot, "workflow/spec.index"),
       "specs/z/Shared.spec\n",
     );
 
@@ -2175,7 +2182,7 @@ suite("Workflow language support", () => {
       sourcePath,
     );
     await writeFile(
-      path.join(scratchRoot, "spec.index"),
+      path.join(scratchRoot, "workflow/spec.index"),
       "specs/z/Shared.spec\n",
     );
 

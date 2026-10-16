@@ -8,8 +8,8 @@ import {
   readlink,
   realpath,
   rm,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -97,7 +97,8 @@ test("workflow create plan/epic matches paired CLI and repository fixtures", asy
         await mkdir(join(root, "workflow", "tasks"));
       }
       await writeFile(join(root, "keep.txt"), "keep this file\n", "utf8");
-      await writeFile(join(root, "spec.index"), "", "utf8");
+      if (!scenario.missingWorkflowDirectory)
+        await writeFile(join(root, "workflow/spec.index"), "", "utf8");
       await writeFiles(root, scenario.files, inputPath);
       await writeFiles(values, scenario.values, inputPath);
       if (scenario.lockStateHome === "file") {
@@ -180,7 +181,7 @@ test("workflow create reports transaction cleanup warnings in JSON", async (t) =
   await mkdir(root);
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await mkdir(join(root, "workflow", "tasks"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(
     preload,
     [
@@ -318,7 +319,7 @@ test("seeded plan ID path adversaries exit before any repository write", async (
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await mkdir(join(root, "workflow", "tasks"), { recursive: true });
   await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const before = await snapshot(sandbox);
   const invalidIds = [

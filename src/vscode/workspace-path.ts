@@ -24,7 +24,9 @@ function isWithin(parent: string, child: string): boolean {
 
 async function hasRegularSpecIndex(directory: string): Promise<boolean> {
   try {
-    const details = await lstat(`${directory}/spec.index`);
+    const parent = await lstat(`${directory}/workflow`);
+    if (parent.isSymbolicLink() || !parent.isDirectory()) return false;
+    const details = await lstat(`${directory}/workflow/spec.index`);
     return details.isFile() && !details.isSymbolicLink();
   } catch {
     return false;
@@ -55,7 +57,7 @@ export async function repositoryDocumentContext(
   const workflowIndex = pathSegments.findIndex(
     (segment, index) =>
       segment === "workflow" &&
-      ["plans", "tasks"].includes(pathSegments[index + 1] ?? ""),
+      ["plans", "tasks", "spec.index"].includes(pathSegments[index + 1] ?? ""),
   );
   if (workflowIndex > 0) {
     const root = pathSegments.slice(0, workflowIndex).join(sep) || sep;

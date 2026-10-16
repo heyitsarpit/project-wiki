@@ -11,6 +11,6 @@
     "specs/QualifiedReferences.spec": {
       "fixture": "./mixed/QualifiedReferences.spec"
     },
-    "spec.index": "specs/QualifiedReferences.spec\n"
+    "workflow/spec.index": "specs/QualifiedReferences.spec\n"
   }
 }

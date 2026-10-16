@@ -49,7 +49,7 @@ export interface RepositoryMutationProposal<Result> {
     FileTransactionOptions,
     "assertReadSnapshot" | "dryRun"
   >;
-  /** Additional source-side state, such as spec.index, guarded at transaction boundaries. */
+  /** Additional source-side state, such as workflow/spec.index, guarded at transaction boundaries. */
   readonly assertReadSnapshot?: () => Promise<void>;
   /** Validate the complete proposed repository view before any target is staged. */
   readonly validate: (

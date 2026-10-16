@@ -38,7 +38,7 @@ const formatExamples = [
     description: "Write formatted artifacts with two-space indentation.",
   },
 ] as const;
-const indexDescription = "Rebuild spec.index from repository artifacts.";
+const indexDescription = "Rebuild workflow/spec.index from repository artifacts.";
 const indexExamples = [
   {
     command: "workflow index --dry-run --root ./repo",
@@ -456,10 +456,10 @@ function indexRepairHandler(
         );
         const human = ok
           ? result.written
-            ? `Updated spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
+            ? `Updated workflow/spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
             : input.dryRun && result.preview.length > 0
-              ? `Would ${result.preview[0]!.action === "create" ? "create" : "update"} spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
-              : "spec.index is up to date.\n"
+              ? `Would ${result.preview[0]!.action === "create" ? "create" : "update"} workflow/spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
+              : "workflow/spec.index is up to date.\n"
           : `Index repair found ${result.diagnostics.length} ${result.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${result.diagnostics
               .map(
                 ({ filePath, line, code, message }) =>

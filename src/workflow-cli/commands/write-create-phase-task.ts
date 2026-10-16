@@ -187,7 +187,7 @@ async function inspectSpecIndex(
   root: string,
   discovery: RepositoryDiscovery,
 ): Promise<SpecIndexInspection> {
-  const path = `${root}/spec.index`;
+  const path = `${root}/workflow/spec.index`;
   const expected = Buffer.from(
     discovery.specs.length
       ? `${discovery.specs.map(({ path }) => path).join("\n")}\n`
@@ -198,25 +198,25 @@ async function inspectSpecIndex(
   let diagnostic: RepositoryDiagnostic | undefined;
   if (snapshot.kind === "missing") {
     diagnostic = {
-      filePath: "spec.index",
+      filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_MISSING",
-      message: "spec.index is missing; run workflow index.",
+      message: "workflow/spec.index is missing; run workflow index.",
     };
   } else if (snapshot.kind === "other") {
     diagnostic = {
-      filePath: "spec.index",
+      filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_NOT_REGULAR",
-      message: "spec.index must be a regular file.",
+      message: "workflow/spec.index must be a regular file.",
     };
   } else if (!snapshot.bytes.equals(expected)) {
     diagnostic = {
-      filePath: "spec.index",
+      filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
       message:
-        "spec.index does not match discovered .spec paths; run workflow index.",
+        "workflow/spec.index does not match discovered .spec paths; run workflow index.",
     };
   }
   return {
@@ -224,7 +224,7 @@ async function inspectSpecIndex(
     assertUnchanged: async () => {
       if (!sameIndexSnapshot(await indexPathSnapshot(path), snapshot)) {
         throw new Error(
-          "Repository source changed after preflight: spec.index",
+          "Repository source changed after preflight: workflow/spec.index",
         );
       }
     },

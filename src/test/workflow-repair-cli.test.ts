@@ -8,8 +8,8 @@ import {
   realpath,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -483,7 +483,7 @@ test("workflow cleanup --dry-run previews removals and leaves the repository unc
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow cleanup removes only unreferenced marked tombstones and keeps spec.index valid", async (t) => {
+test("workflow cleanup removes only unreferenced marked tombstones and keeps workflow/spec.index valid", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
   const oracle = await cleanupOracle(context, "repair-cleanup-repository");
 
@@ -498,12 +498,7 @@ test("workflow cleanup removes only unreferenced marked tombstones and keeps spe
     [["workflow/tasks/Demo/P1.task", "update"]],
   );
 
-  const actual = runCli(context, [
-    "cleanup",
-    "--root",
-    "$ROOT",
-    "--json",
-  ]);
+  const actual = runCli(context, ["cleanup", "--root", "$ROOT", "--json"]);
   assertCliOutput(
     actual,
     jsonOutput("cleanup", context.root, oracle),
@@ -515,7 +510,7 @@ test("workflow cleanup removes only unreferenced marked tombstones and keeps spe
     "only T1 is removed; referenced, unmarked, and non-tombstone records remain",
   );
   assert.equal(
-    await readFile(join(context.root, "spec.index"), "utf8"),
+    await readFile(join(context.root, "workflow/spec.index"), "utf8"),
     "specs/cleanup.spec\n",
   );
 
@@ -532,12 +527,7 @@ test("cleanup and migration print exact human success output", async (t) => {
   await t.test("cleanup dry-run", async (subtest) => {
     const context = await createContext(subtest, "repair-cleanup-repository");
     const before = await snapshotFiles(context.root);
-    const actual = runCli(context, [
-      "cleanup",
-      "--dry-run",
-      "--root",
-      "$ROOT",
-    ]);
+    const actual = runCli(context, ["cleanup", "--dry-run", "--root", "$ROOT"]);
     assertCliOutput(
       actual,
       {
@@ -592,12 +582,7 @@ test("cleanup and migration print exact human success output", async (t) => {
 
   await t.test("spec-reference migration", async (subtest) => {
     const context = await createContext(subtest, "repair-migrate-repository");
-    const actual = runCli(context, [
-      "migrate",
-      "spec-refs",
-      "--root",
-      "$ROOT",
-    ]);
+    const actual = runCli(context, ["migrate", "spec-refs", "--root", "$ROOT"]);
     assertCliOutput(
       actual,
       {
@@ -629,12 +614,7 @@ test("workflow cleanup retains a tombstone referenced from a fenced Markdown spe
   assert.equal(oracle.written, false);
   assert.deepEqual(oracle.preview, []);
 
-  const actual = runCli(context, [
-    "cleanup",
-    "--root",
-    "$ROOT",
-    "--json",
-  ]);
+  const actual = runCli(context, ["cleanup", "--root", "$ROOT", "--json"]);
   assertCliOutput(
     actual,
     jsonOutput("cleanup", context.root, oracle),
@@ -698,7 +678,7 @@ test("workflow migrate spec-refs --dry-run previews every file and leaves the re
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow migrate spec-refs migrates multiple files and keeps spec.index valid", async (t) => {
+test("workflow migrate spec-refs migrates multiple files and keeps workflow/spec.index valid", async (t) => {
   const context = await createContext(t, "repair-migrate-repository");
   const oracle = await migrationOracle(context, "repair-migrate-repository");
 
@@ -727,7 +707,7 @@ test("workflow migrate spec-refs migrates multiple files and keeps spec.index va
     "both the .spec file and fenced Markdown spec are migrated",
   );
   assert.equal(
-    await readFile(join(context.root, "spec.index"), "utf8"),
+    await readFile(join(context.root, "workflow/spec.index"), "utf8"),
     "specs/MigrationSlice.spec\n",
   );
 

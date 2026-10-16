@@ -862,7 +862,7 @@ function buildCases({
       args: () => ["index", ...flag],
       request: (root) => workflowEnvelope(1, "repair.index", root, { dryRun }),
       prepare: async (context) => {
-        await writeFile(join(context.root, "spec.index"), "__benchmark_stale__.spec\n", "utf8");
+        await writeFile(join(context.root, "workflow/spec.index"), "__benchmark_stale__.spec\n", "utf8");
       },
     });
     addAction({

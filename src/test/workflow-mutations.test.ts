@@ -1,14 +1,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import {
-  chmod,
-  lstat,
-  mkdtemp,
-  mkdir,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, lstat, mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
@@ -43,13 +36,13 @@ async function writeFixture(
   const absolutePath = join(root, path);
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
-  if (path !== "spec.index") {
+  if (path !== "workflow/spec.index") {
     const specPaths = (await listRepositoryFiles(root))
       .map(({ path: candidate }) => candidate)
       .filter((candidate) => candidate.endsWith(".spec"))
       .sort(compareRepositoryText);
     await writeFile(
-      join(root, "spec.index"),
+      join(root, "workflow/spec.index"),
       specPaths.length ? `${specPaths.join("\n")}\n` : "",
     );
   }
@@ -196,7 +189,7 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   });
 });
 
-test("rename refuses stale non-target, source inventory, and spec.index changes before writes", async (t) => {
+test("rename refuses stale non-target, source inventory, and workflow/spec.index changes before writes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2f-drift-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
@@ -231,10 +224,14 @@ test("rename refuses stale non-target, source inventory, and spec.index changes 
         ),
     },
     {
-      name: "spec.index bytes",
-      expectedError: /Repository source changed after preflight: spec\.index/,
+      name: "workflow/spec.index bytes",
+      expectedError:
+        /Repository source changed after preflight: workflow\/spec\.index/,
       interfere: () =>
-        writeFileSync(join(root, "spec.index"), "specs/Unexpected.spec\n"),
+        writeFileSync(
+          join(root, "workflow/spec.index"),
+          "specs/Unexpected.spec\n",
+        ),
     },
   ] as const;
 
@@ -717,7 +714,7 @@ test("plan object rename previews and rewrites one grouped member while preservi
   const phaseSource =
     "phase P1\n    title Build\n    tasks\n        T1\n            title Mentions @plan.Roadmap.D1 as prose.\n            status open\n            priority high\n            derives_from @plan.Roadmap.{D1,C1}\n        T2\n            title Direct array reference\n            status open\n            priority medium\n            derives_from [@plan.Roadmap.D1, @plan.Roadmap.C1]\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
-  await writeFixture(root, "spec.index", "");
+  await writeFixture(root, "workflow/spec.index", "");
   assert.equal((await checkRepository(root)).ok, true);
 
   const preview = await renameLogicalId(root, {
@@ -775,7 +772,7 @@ test("task rename previews and rewrites one grouped blocker while preserving arr
   const phaseSource =
     "phase P1\n    title Build\n    tasks\n        T1\n            title First blocker\n            status open\n            priority high\n        T2\n            title Second blocker\n            status open\n            priority medium\n        T3\n            title Mentions @task.Demo.T1 as prose.\n            status open\n            priority high\n            blocked_by @task.Demo.{T1,T2}\n        T4\n            title Direct array blocker\n            status open\n            priority low\n            blocked_by [@task.Demo.T1, @task.Demo.T2]\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
-  await writeFixture(root, "spec.index", "");
+  await writeFixture(root, "workflow/spec.index", "");
   assert.equal((await checkRepository(root)).ok, true);
 
   const preview = await renameLogicalId(root, {
@@ -1042,7 +1039,7 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@task.OldEpic.T3]\r\n```\r\n\r\nKeep this suffix.\r\n";
   await writeFixture(root, "notes/trace.md", markdownSource);
   const indexSource = "specs/distributed.spec\n";
-  await writeFixture(root, "spec.index", indexSource);
+  await writeFixture(root, "workflow/spec.index", indexSource);
 
   const oldEpicPath = join(root, "workflow/tasks/OldEpic/epic.task");
   const oldEpicDirectory = join(root, "workflow/tasks/OldEpic");
@@ -1102,7 +1099,10 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     await readFile(join(root, "notes/trace.md"), "utf8"),
     markdownSource,
   );
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), indexSource);
+  assert.equal(
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
+    indexSource,
+  );
 
   const result = await renameLogicalId(root, {
     kind: "epic",
@@ -1138,7 +1138,10 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     await readFile(join(root, "notes/trace.md"), "utf8"),
     markdownSource.replace("@task.OldEpic.T3", "@task.NewEpic.T3"),
   );
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), indexSource);
+  assert.equal(
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
+    indexSource,
+  );
   assert.deepEqual(
     await Promise.all(
       ["epic.task", "P1.task", "P2.task"].map(

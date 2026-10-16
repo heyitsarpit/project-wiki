@@ -9,8 +9,8 @@ import {
   realpath,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -82,7 +82,7 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
       await mkdir(join(root, "workflow", "tasks"), { recursive: true });
       await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
       if (!scenario.missingIndex)
-        await writeFile(join(root, "spec.index"), "", "utf8");
+        await writeFile(join(root, "workflow/spec.index"), "", "utf8");
       for (const [path, content] of Object.entries(scenario.files ?? {})) {
         const target = join(root, ...path.split("/"));
         await mkdir(join(target, ".."), { recursive: true });
@@ -217,7 +217,7 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
   const stateHome = join(sandbox, "state");
   const preload = join(sandbox, "fail-stage-cleanup.mjs");
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(
     preload,
     [
@@ -289,7 +289,7 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
     ),
   );
   assert.equal(
-    await readFile(join(root, "spec.index"), "utf8"),
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
     "specs/CleanupWarning.spec\n",
   );
   assert.equal(

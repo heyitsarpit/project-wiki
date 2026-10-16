@@ -106,14 +106,16 @@ function isArtifactPath(path: string): boolean {
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     return false;
-  if (path === "spec.index" || path.endsWith(".spec")) return true;
+  if (path === "workflow/spec.index" || path.endsWith(".spec")) return true;
   if (path.startsWith("workflow/plans/") && path.endsWith(".plan")) return true;
   return path.startsWith("workflow/tasks/") && path.endsWith(".task");
 }
 
 async function hasRegularIndex(directory: string): Promise<boolean> {
   try {
-    const stat = await lstat(resolve(directory, "spec.index"));
+    const parent = await lstat(`${directory}/workflow`);
+    if (parent.isSymbolicLink() || !parent.isDirectory()) return false;
+    const stat = await lstat(resolve(directory, "workflow/spec.index"));
     return stat.isFile() && !stat.isSymbolicLink();
   } catch {
     return false;
@@ -130,11 +132,13 @@ async function contextForDocument(
   if (!isIndex && ![".spec", ".plan", ".task"].includes(extension))
     return undefined;
 
-  let directory = isIndex ? dirname(documentPath) : dirname(documentPath);
+  let directory = dirname(documentPath);
   if (isIndex) {
+    if (basename(directory) !== "workflow") return undefined;
+    directory = dirname(directory);
     return {
       root: await realpath(directory).catch(() => directory),
-      path: "spec.index",
+      path: "workflow/spec.index",
     };
   }
 
@@ -565,7 +569,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       await this.withDocumentSession(
         document,
         async (currentContext, session) => {
-          if (currentContext.path !== "spec.index")
+          if (currentContext.path !== "workflow/spec.index")
             await this.publishDiagnostics(session, currentContext, document);
         },
         opening ? "open-event" : "change-event",

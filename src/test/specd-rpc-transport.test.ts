@@ -8,8 +8,8 @@ import {
   realpath,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -118,7 +118,7 @@ async function createRepository(): Promise<string> {
   await mkdir(join(root, "specs"), { recursive: true });
   await mkdir(join(root, "workflow", "plans"), { recursive: true });
   await writeFile(join(root, "specs", "Origin.spec"), originText);
-  await writeFile(join(root, "spec.index"), "specs/Origin.spec\n");
+  await writeFile(join(root, "workflow/spec.index"), "specs/Origin.spec\n");
   await writeFile(
     join(root, "workflow", "plans", "Roadmap.plan"),
     planText("O1"),
@@ -368,7 +368,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
   await writeFile(join(root, "specs", "Origin.spec"), origin);
   await writeFile(join(root, "specs", "Target.spec"), target);
   await writeFile(
-    join(root, "spec.index"),
+    join(root, "workflow/spec.index"),
     "specs/Origin.spec\nspecs/Target.spec\n",
   );
 
@@ -415,7 +415,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
   );
 
   await first.openEditorDocument({
-    path: "spec.index",
+    path: "workflow/spec.index",
     version: 4,
     text: "specs/Origin.spec\n",
   });
@@ -426,7 +426,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
       position,
     }),
     undefined,
-    "the first connection resolves against its unsaved spec.index",
+    "the first connection resolves against its unsaved workflow/spec.index",
   );
   assert.equal(
     (
@@ -436,7 +436,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
       })
     )?.target.path,
     "specs/Target.spec",
-    "the second connection still resolves against the disk spec.index",
+    "the second connection still resolves against the disk workflow/spec.index",
   );
 
   await first.reconnect();
@@ -445,7 +445,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
     undefined,
     "a reconnect replays this connection's unsaved overlays",
   );
-  await first.closeEditorDocument({ path: "spec.index", version: 4 });
+  await first.closeEditorDocument({ path: "workflow/spec.index", version: 4 });
   assert.equal(
     (await first.editorDefinition({ path: "specs/Origin.spec", position }))
       ?.target.path,

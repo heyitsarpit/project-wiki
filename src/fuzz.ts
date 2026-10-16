@@ -2801,7 +2801,8 @@ async function assertCheckedReferenceGraphScenario(
   await mkdir(dirname(epicPath), { recursive: true });
   await writeFile(epicPath, epic, "utf8");
   await writeFile(phasePath, phase, "utf8");
-  await writeFile(join(root, "spec.index"), "", "utf8");
+  await mkdir(join(root, "workflow"), { recursive: true });
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const layoutParses: string[] = [];
   const schemaDecodes: string[] = [];
@@ -3867,7 +3868,10 @@ async function prepareTransactionScenario(
   coordinator = false,
 ): Promise<void> {
   await prepareTransactionSentinels(root);
-  if (coordinator) await writeFile(join(root, "spec.index"), "", "utf8");
+  if (coordinator) {
+    await mkdir(join(root, "workflow"), { recursive: true });
+    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  }
   const changes = scenario.changes as FileChange[];
   const parents = new Set(changes.map(({ path }) => dirname(join(root, path))));
   for (const parent of parents) {
@@ -4274,7 +4278,10 @@ async function transactionFaultCase(
   await mkdir(caseRoot);
   try {
     await prepareTransactionSentinels(caseRoot);
-    if (coordinator) await writeFile(join(caseRoot, "spec.index"), "", "utf8");
+    if (coordinator) {
+      await mkdir(join(caseRoot, "workflow"), { recursive: true });
+      await writeFile(join(caseRoot, "workflow/spec.index"), "", "utf8");
+    }
     // The three routine seed windows span all ten operation/fault modes.
     const routineSeedIndex = ROUTINE_SEEDS.indexOf(
       context.seed as (typeof ROUTINE_SEEDS)[number],
@@ -4589,7 +4596,8 @@ async function withBoundarySandbox<T>(
     if (boundary === "cli-argv-path") {
       const root = join(sandboxRoot, "repo space Ω");
       await mkdir(root);
-      await writeFile(join(root, "spec.index"), "", "utf8");
+      await mkdir(join(root, "workflow"), { recursive: true });
+      await writeFile(join(root, "workflow/spec.index"), "", "utf8");
     }
     if (
       boundary === "repository-lock" ||

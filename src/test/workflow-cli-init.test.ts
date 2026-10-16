@@ -8,8 +8,8 @@ import {
   realpath,
   rm,
   symlink,
-  writeFile,
 } from "node:fs/promises";
+import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -68,7 +68,7 @@ test("workflow init prepares an explicit root and is idempotent", async (t) => {
     indexedSpecs: [],
     indexWritten: true,
   });
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
   assert.deepEqual(await readdir(join(root, "workflow", "plans")), []);
   assert.deepEqual(await readdir(join(root, "workflow", "tasks")), []);
 
@@ -100,7 +100,7 @@ test("workflow init uses the current directory when root is omitted", async (t) 
     "workflow/tasks",
   ]);
   assert.equal(result.indexWritten, true);
-  assert.equal(await readFile(join(root, "spec.index"), "utf8"), "");
+  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
 });
 
 test("workflow init refuses a file root without modifying it", async (t) => {
@@ -121,110 +121,104 @@ test("workflow init refuses a file root without modifying it", async (t) => {
   await assert.rejects(lstat(join(sandbox, "workflow")), { code: "ENOENT" });
 });
 
-test(
-  "workflow init refuses symlinked roots and workflow directories safely",
-  async (t) => {
-    const sandbox = await makeSandbox(t, "workflow-cli-init-symlinks-");
-    const symlinkType = process.platform === "win32" ? "junction" : "dir";
-    const stateHome = join(sandbox, "state");
+test("workflow init refuses symlinked roots and workflow directories safely", async (t) => {
+  const sandbox = await makeSandbox(t, "workflow-cli-init-symlinks-");
+  const symlinkType = process.platform === "win32" ? "junction" : "dir";
+  const stateHome = join(sandbox, "state");
 
-    const rootTarget = join(sandbox, "root-target");
-    const rootAlias = join(sandbox, "root-alias");
-    await mkdir(rootTarget);
-    const rootSentinel = join(rootTarget, "keep.txt");
-    await writeFile(rootSentinel, "root target stays unchanged\n", "utf8");
-    await symlink(rootTarget, rootAlias, symlinkType);
+  const rootTarget = join(sandbox, "root-target");
+  const rootAlias = join(sandbox, "root-alias");
+  await mkdir(rootTarget);
+  const rootSentinel = join(rootTarget, "keep.txt");
+  await writeFile(rootSentinel, "root target stays unchanged\n", "utf8");
+  await symlink(rootTarget, rootAlias, symlinkType);
 
-    const rootResult = invoke(
-      ["init", "--root", rootAlias, "--json"],
-      sandbox,
-      stateHome,
-    );
-    assert.equal(rootResult.status, 1);
-    assert.match(rootResult.stderr, /Repository root must be a real directory/);
-    assert.equal((await lstat(rootAlias)).isSymbolicLink(), true);
-    assert.deepEqual(await readdir(rootTarget), ["keep.txt"]);
-    assert.equal(
-      await readFile(rootSentinel, "utf8"),
-      "root target stays unchanged\n",
-    );
+  const rootResult = invoke(
+    ["init", "--root", rootAlias, "--json"],
+    sandbox,
+    stateHome,
+  );
+  assert.equal(rootResult.status, 1);
+  assert.match(rootResult.stderr, /Repository root must be a real directory/);
+  assert.equal((await lstat(rootAlias)).isSymbolicLink(), true);
+  assert.deepEqual(await readdir(rootTarget), ["keep.txt"]);
+  assert.equal(
+    await readFile(rootSentinel, "utf8"),
+    "root target stays unchanged\n",
+  );
 
-    const repository = join(sandbox, "workflow-link-repository");
-    const workflowTarget = join(sandbox, "workflow-target");
-    await mkdir(repository);
-    await mkdir(workflowTarget);
-    const workflowSentinel = join(workflowTarget, "keep.txt");
-    await writeFile(
-      workflowSentinel,
-      "workflow target stays unchanged\n",
-      "utf8",
-    );
-    await symlink(workflowTarget, join(repository, "workflow"), symlinkType);
+  const repository = join(sandbox, "workflow-link-repository");
+  const workflowTarget = join(sandbox, "workflow-target");
+  await mkdir(repository);
+  await mkdir(workflowTarget);
+  const workflowSentinel = join(workflowTarget, "keep.txt");
+  await writeFile(
+    workflowSentinel,
+    "workflow target stays unchanged\n",
+    "utf8",
+  );
+  await symlink(workflowTarget, join(repository, "workflow"), symlinkType);
 
-    const workflowResult = invoke(
-      ["init", "--root", repository, "--json"],
-      sandbox,
-      stateHome,
-    );
-    assert.equal(workflowResult.status, 1);
-    assert.match(
-      workflowResult.stderr,
-      /Refusing to initialize through a non-directory path: workflow/,
-    );
-    assert.equal(
-      (await lstat(join(repository, "workflow"))).isSymbolicLink(),
-      true,
-    );
-    assert.deepEqual(await readdir(workflowTarget), ["keep.txt"]);
-    assert.equal(
-      await readFile(workflowSentinel, "utf8"),
-      "workflow target stays unchanged\n",
-    );
-  },
-);
+  const workflowResult = invoke(
+    ["init", "--root", repository, "--json"],
+    sandbox,
+    stateHome,
+  );
+  assert.equal(workflowResult.status, 1);
+  assert.match(
+    workflowResult.stderr,
+    /Refusing to initialize through a non-directory path: workflow/,
+  );
+  assert.equal(
+    (await lstat(join(repository, "workflow"))).isSymbolicLink(),
+    true,
+  );
+  assert.deepEqual(await readdir(workflowTarget), ["keep.txt"]);
+  assert.equal(
+    await readFile(workflowSentinel, "utf8"),
+    "workflow target stays unchanged\n",
+  );
+});
 
-test(
-  "installed skill templates stay out of initialization and repository queries",
-  async (t) => {
-    const sandbox = await makeSandbox(t, "workflow-cli-installed-skills-");
-    const root = join(sandbox, "repository");
-    const stateHome = join(sandbox, "state");
-    const template =
-      "spec SkillExample\nstatus proposed\nbasis example\nlocation example.ts\n" +
-      "derives_from [@plan.Missing.O1]\n";
-    const installedPaths = [
-      ".agents/skills/to-spec/references/example.spec",
-      ".claude/skills/to-spec/references/example.spec",
-      ".cursor/skills/to-spec/references/example.spec",
-      ".github/skills/to-spec/references/example.spec",
-      "packages/app/.agents/skills/to-spec/references/example.spec",
-    ];
-    for (const path of installedPaths) {
-      await mkdir(join(root, path, ".."), { recursive: true });
-      await writeFile(join(root, path), template);
-    }
-    // An ordinary skills directory is still project data.
-    await mkdir(join(root, "skills"), { recursive: true });
-    await writeFile(
-      join(root, "skills/Project.spec"),
-      "spec Project\nstatus proposed\nbasis test\nlocation src/project.ts\n",
-    );
+test("installed skill templates stay out of initialization and repository queries", async (t) => {
+  const sandbox = await makeSandbox(t, "workflow-cli-installed-skills-");
+  const root = join(sandbox, "repository");
+  const stateHome = join(sandbox, "state");
+  const template =
+    "spec SkillExample\nstatus proposed\nbasis example\nlocation example.ts\n" +
+    "derives_from [@plan.Missing.O1]\n";
+  const installedPaths = [
+    ".agents/skills/to-spec/references/example.spec",
+    ".claude/skills/to-spec/references/example.spec",
+    ".cursor/skills/to-spec/references/example.spec",
+    ".github/skills/to-spec/references/example.spec",
+    "packages/app/.agents/skills/to-spec/references/example.spec",
+  ];
+  for (const path of installedPaths) {
+    await mkdir(join(root, path, ".."), { recursive: true });
+    await writeFile(join(root, path), template);
+  }
+  // An ordinary skills directory is still project data.
+  await mkdir(join(root, "skills"), { recursive: true });
+  await writeFile(
+    join(root, "skills/Project.spec"),
+    "spec Project\nstatus proposed\nbasis test\nlocation src/project.ts\n",
+  );
 
-    const initialized = successfulResult(
-      invoke(["init", "--root", root, "--json"], sandbox, stateHome),
-    );
-    assert.deepEqual(initialized.indexedSpecs, ["skills/Project.spec"]);
-    assert.equal(
-      await readFile(join(root, "spec.index"), "utf8"),
-      "skills/Project.spec\n",
-    );
-    for (const args of [["check"], ["list", "task", "--json"]]) {
-      const result = invoke([...args, "--root", root], sandbox, stateHome);
-      assert.equal(result.status, 0, result.stderr);
-      assert.equal(result.stderr, "");
-    }
-    for (const path of installedPaths) {
-      assert.equal(await readFile(join(root, path), "utf8"), template);
-    }
-  },
-);
+  const initialized = successfulResult(
+    invoke(["init", "--root", root, "--json"], sandbox, stateHome),
+  );
+  assert.deepEqual(initialized.indexedSpecs, ["skills/Project.spec"]);
+  assert.equal(
+    await readFile(join(root, "workflow/spec.index"), "utf8"),
+    "skills/Project.spec\n",
+  );
+  for (const args of [["check"], ["list", "task", "--json"]]) {
+    const result = invoke([...args, "--root", root], sandbox, stateHome);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, "");
+  }
+  for (const path of installedPaths) {
+    assert.equal(await readFile(join(root, path), "utf8"), template);
+  }
+});
