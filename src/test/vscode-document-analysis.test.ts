@@ -204,7 +204,7 @@ test("diagnostic ranges preserve exact LF and CRLF source positions", () => {
   });
 });
 
-test("reference styling includes codec-admitted references but excludes prose mentions", () => {
+test("reference styling includes prose mentions but excludes inline code", () => {
   const source = [
     "spec Styled",
     "status proposed",
@@ -230,7 +230,10 @@ test("reference styling includes codec-admitted references but excludes prose me
       line: range.start.line,
       character: range.start.character,
     })),
-    [{ value: "@spec.Other.R2", line: 8, character: 20 }],
+    [
+      { value: "@spec.Other.R2", line: 6, character: 30 },
+      { value: "@spec.Other.R2", line: 8, character: 20 },
+    ],
   );
   assert.deepEqual(
     analysis.semanticTokens
@@ -240,7 +243,10 @@ test("reference styling includes codec-admitted references but excludes prose me
         type,
       }))
       .filter(({ type }) => type === "workflowReference"),
-    [{ line: 8, character: 20, type: "workflowReference" }],
+    [
+      { line: 6, character: 30, type: "workflowReference" },
+      { line: 8, character: 20, type: "workflowReference" },
+    ],
   );
 });
 
@@ -406,7 +412,11 @@ test("root and owner invariant declarations share editor ranges and reference st
   assert.deepEqual(
     analysis.references
       .filter(({ value }) => value === "@I1" || value === "@I2")
-      .map(({ value, range }) => ({ value, start: range.start, end: range.end })),
+      .map(({ value, range }) => ({
+        value,
+        start: range.start,
+        end: range.end,
+      })),
     [
       {
         value: "@I1",
@@ -438,7 +448,7 @@ test("root and owner invariant declarations share editor ranges and reference st
   );
 });
 
-test("Spec derives_from brace groups expand without styling continuation prose or code", () => {
+test("Spec derives_from brace groups and prose mentions exclude inline code", () => {
   const source = [
     "spec Child",
     "status proposed",
@@ -474,6 +484,11 @@ test("Spec derives_from brace groups expand without styling continuation prose o
         start: { line: 4, character: groupStart + group.indexOf("R2") },
         end: { line: 4, character: groupStart + group.indexOf("R2") + 2 },
       },
+      {
+        target: "@spec.Parent.R1",
+        start: { line: 5, character: 25 },
+        end: { line: 5, character: 40 },
+      },
     ],
   );
   assert.deepEqual(
@@ -483,6 +498,13 @@ test("Spec derives_from brace groups expand without styling continuation prose o
         line: 4,
         character: groupStart,
         length: group.length,
+        type: "workflowReference",
+        modifier: "readonly",
+      },
+      {
+        line: 5,
+        character: 25,
+        length: 15,
         type: "workflowReference",
         modifier: "readonly",
       },

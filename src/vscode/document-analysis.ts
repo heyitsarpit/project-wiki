@@ -713,7 +713,7 @@ function referencesInSyntax(
   line: SourceLine,
   syntax: ReferenceSyntaxSpan,
   context: ReferenceContext,
-  admittedTargets: ReadonlySet<string>,
+  admittedTargets?: ReadonlySet<string>,
 ): DocumentReference[] {
   const references: DocumentReference[] = [];
   for (const match of syntax.value.matchAll(referenceTokenPattern)) {
@@ -731,7 +731,7 @@ function referencesInSyntax(
       );
     const members = group?.[2]?.split(",").map((member) => member.trim());
     for (const [index, target] of targets.entries()) {
-      if (!admittedTargets.has(target.target)) continue;
+      if (admittedTargets && !admittedTargets.has(target.target)) continue;
       const member = members?.[index];
       const rawMembers = group?.[2]?.split(",");
       const rawMember = rawMembers?.[index];
@@ -769,6 +769,68 @@ function referencesInSyntax(
         syntaxRange: matchRange,
         syntaxRanges,
       });
+    }
+  }
+  return references;
+}
+
+/** Editor-only mentions do not add relationship edges or contract obligations. */
+function proseReferencesFor(
+  artifact: ArtifactCodecResult,
+): DocumentReference[] {
+  const context = referenceContext(artifact);
+  const references: DocumentReference[] = [];
+  let fence: { marker: string; length: number } | undefined;
+  for (const line of artifact.layout.lines) {
+    const text = line.content;
+    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(text);
+    if (fence) {
+      if (
+        fenceMatch &&
+        fenceMatch[1]![0] === fence.marker &&
+        fenceMatch[1]!.length >= fence.length &&
+        !fenceMatch[2]!.trim()
+      ) {
+        fence = undefined;
+      }
+      continue;
+    }
+    if (fenceMatch) {
+      fence = { marker: fenceMatch[1]![0]!, length: fenceMatch[1]!.length };
+      continue;
+    }
+    // Blank paired code spans while preserving UTF-16 positions for editor ranges.
+    let prose = text;
+    const runs = [...text.matchAll(/`+/g)];
+    for (let index = 0; index < runs.length; index++) {
+      const start = runs[index]!;
+      if (text[start.index! - 1] === "\\") continue;
+      const endIndex = runs.findIndex(
+        (run, candidate) =>
+          candidate > index && run[0].length === start[0].length,
+      );
+      if (endIndex < 0) continue;
+      const end = runs[endIndex]!;
+      const until = end.index! + end[0].length;
+      prose =
+        prose.slice(0, start.index) +
+        " ".repeat(until - start.index!) +
+        prose.slice(until);
+      index = endIndex;
+    }
+    for (const match of prose.matchAll(referenceTokenPattern)) {
+      const before = prose[match.index! - 1];
+      if (before && /[\w@\\]/.test(before)) continue;
+      references.push(
+        ...referencesInSyntax(
+          line,
+          {
+            value: match[0],
+            startCharacter: line.indentation.length + match.index!,
+          },
+          context,
+        ),
+      );
     }
   }
   return references;
@@ -812,7 +874,17 @@ function referencesFor(artifact: ArtifactCodecResult): DocumentReference[] {
       }
     }
   }
-  return references;
+  for (const reference of proseReferencesFor(artifact)) {
+    const key = `${reference.target.target}:${reference.range.start.line}:${reference.range.start.character}:${reference.range.end.character}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    references.push(reference);
+  }
+  return references.sort(
+    (left, right) =>
+      left.range.start.line - right.range.start.line ||
+      left.range.start.character - right.range.start.character,
+  );
 }
 
 function sourcePosition(
