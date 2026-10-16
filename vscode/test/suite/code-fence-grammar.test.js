@@ -261,6 +261,44 @@ suite("Workflow fenced code grammar integration", () => {
         assert.ok(!scopes.includes("variable.other.reference.workflow"));
       }
 
+      // Spec prose uses the generic field rule, unlike Plan goals and Task descriptions.
+      const nestedFenceLines = [
+        "spec NestedFences",
+        "status proposed",
+        "requirements",
+        "    R1 Language blocks",
+        "        source Regression fixture.",
+        "        must",
+        "                TypeScript example:",
+        "                ```ts",
+        '                const nestedValue: string = "nested";',
+        "                ```",
+        "                After the block, **bold prose** remains Markdown.",
+        "        source Next field retains workflow syntax.",
+      ];
+      for (const scope of ["source.workflow-artifact", "source.workflow-plan", "source.workflow-task"]) {
+        const nestedGrammar = await registry.loadGrammar(scope);
+        const nestedTokens = [];
+        let nestedState = null;
+        for (const line of nestedFenceLines) {
+          const result = nestedGrammar.tokenizeLine(line, nestedState);
+          nestedState = result.ruleStack;
+          nestedTokens.push(result.tokens);
+        }
+        assert.ok(
+          scopesFor(nestedTokens, nestedFenceLines, "const nestedValue").includes("storage.type.ts"),
+          `${scope}: Spec field continuations retain TypeScript highlighting`,
+        );
+        assert.ok(
+          !scopesFor(nestedTokens, nestedFenceLines, "After the block").includes("meta.embedded.block.typescript"),
+          `${scope}: the closing fence restores prose`,
+        );
+        assert.ok(
+          scopesFor(nestedTokens, nestedFenceLines, "source Next field").includes("string.unquoted.attribute.workflow"),
+          `${scope}: following fields retain workflow highlighting`,
+        );
+      }
+
       const markerlessLines = [
         "spec Markerless",
         "status        proposed",
