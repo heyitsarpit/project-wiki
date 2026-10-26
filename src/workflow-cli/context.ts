@@ -33,6 +33,7 @@ export const workflowVersion = workflowVersionFromModuleUrl(import.meta.url);
 export const workflowCommands = [
   "init",
   "check",
+  "lint",
   "format",
   "list",
   "next",
@@ -70,6 +71,8 @@ export { helpText };
 
 export const checkUsage =
   "Usage: workflow check [path] [--json] [--root <dir>]";
+export const lintUsage =
+  "Usage: workflow lint [path] [--json] [--root <dir>] [--strict]";
 export const formatRepairUsage =
   "Usage: workflow format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]";
 export const indexRepairUsage =

@@ -1,12 +1,9 @@
 const helpDescriptionColumn = 36;
 
-function helpRow(
-  syntax: string,
-  description: string,
-  indent = 2,
-): string {
-  return `${" ".repeat(indent)}${syntax}`.padEnd(helpDescriptionColumn) +
-    description;
+function helpRow(syntax: string, description: string, indent = 2): string {
+  return (
+    `${" ".repeat(indent)}${syntax}`.padEnd(helpDescriptionColumn) + description
+  );
 }
 
 function helpNote(description: string): string {
@@ -23,12 +20,12 @@ export const helpText = [
   "",
   "Start",
   helpRow("init", "Prepare dirs and rebuild workflow/spec.index."),
-  helpRow(
-    "check [PATH]",
-    "Validate artifacts and references.",
-  ),
+  helpRow("check [PATH]", "Validate artifacts and references."),
   helpNote("Also checks graph and index."),
   helpNote("PATH cannot combine with --root."),
+  helpRow("lint [PATH]", "Report advisory record findings."),
+  helpRow("--strict", "Exit 1 when findings are present.", 4),
+  helpNote("Read-only; PATH cannot combine with --root."),
   "",
   "Find and inspect",
   helpRow("list task", "List tasks."),
@@ -51,16 +48,8 @@ export const helpText = [
   helpRow("show REF", "Show an artifact or task readiness."),
   helpNote("REF: @task.Epic.T1, @phase.Epic.P1,"),
   helpNote("@epic.Epic, or @spec.ID."),
-  helpRow(
-    "--tree",
-    "Task/phase/Epic hierarchy; excludes --why.",
-    4,
-  ),
-  helpRow(
-    "--why",
-    "Explain readiness for task refs only.",
-    4,
-  ),
+  helpRow("--tree", "Task/phase/Epic hierarchy; excludes --why.", 4),
+  helpRow("--why", "Explain readiness for task refs only.", 4),
   helpNote("Mutually exclusive with --tree."),
   helpRow("refs @spec.ID", "Show incoming/outgoing Spec references."),
   "",
@@ -81,20 +70,12 @@ export const helpText = [
   helpRow("--epic EPIC_ID", "Required owning Epic.", 4),
   helpRow("--phase PHASE_ID", "Required owning phase.", 4),
   helpRow("--id ID", "Optional; generated if omitted.", 4),
-  helpRow(
-    "--set FIELD=VALUE",
-    "Required fields: title, status, priority.",
-    4,
-  ),
+  helpRow("--set FIELD=VALUE", "Required fields: title, status, priority.", 4),
   helpRow("--file FIELD=PATH|-", "Optional description or acceptance text.", 4),
   helpRow("create spec", "Create a Spec."),
   helpRow("--id ID", "Required Spec ID.", 4),
   helpRow("--path PATH", "Required repository-relative .spec path.", 4),
-  helpRow(
-    "--set FIELD=VALUE",
-    "Required fields: status, basis, location.",
-    4,
-  ),
+  helpRow("--set FIELD=VALUE", "Required fields: status, basis, location.", 4),
   helpRow("--file body=PATH|-", "Supply an optional Spec body.", 4),
   helpNote("For --file, PATH|- means a file path or -"),
   helpNote("for standard input."),
@@ -104,17 +85,9 @@ export const helpText = [
   helpRow("--set FIELD=VALUE", "Set scalar or list fields.", 4),
   helpRow("--file FIELD=PATH|-", "Read a multiline field.", 4),
   helpRow("link SOURCE TARGET", "Add a relationship."),
-  helpRow(
-    "--type TYPE",
-    "Required.",
-    4,
-  ),
+  helpRow("--type TYPE", "Required.", 4),
   helpRow("unlink SOURCE TARGET", "Remove a relationship."),
-  helpRow(
-    "--type TYPE",
-    "Required.",
-    4,
-  ),
+  helpRow("--type TYPE", "Required.", 4),
   helpNote("Relationship types: parent|blocked-by|"),
   helpNote("derives-from|satisfies|spec-trace."),
   "",
@@ -123,6 +96,10 @@ export const helpText = [
   helpRow("--check", "Report diffs; do not write.", 4),
   helpRow("--write", "Write formatted artifacts.", 4),
   helpRow("--indent-width 2|4", "Choose indentation width (default: 4).", 4),
+  helpNote("Aligns tables in ordinary Markdown under workflow/."),
+  helpNote(
+    "Fenced code stays unchanged; fenced-Spec Markdown keeps its formatter.",
+  ),
   helpNote("Choose exactly one of --check or --write."),
   helpRow("index", "Rebuild workflow/spec.index."),
   helpRow("--dry-run", "Show planned index changes without writing.", 4),
@@ -149,22 +126,17 @@ export const helpText = [
   "",
   "Examples",
   helpExample("workflow list task --ready", "List ready tasks."),
-  helpExample(
-    "workflow show @task.Demo.T1 --why",
-    "Explain task blockers.",
-  ),
+  helpExample("workflow show @task.Demo.T1 --why", "Explain task blockers."),
   helpExample(
     "workflow edit @task.Demo.T1 --set priority=high",
     "Change one task field.",
   ),
+  helpExample("workflow format --check --root ./repo", "Check formatting."),
   helpExample(
-    "workflow format --check --root ./repo",
-    "Check formatting.",
+    "workflow lint --strict --root ./repo",
+    "Fail when advisory findings are present.",
   ),
-  helpExample(
-    "workflow export --root ./repo",
-    "Print envelope to stdout.",
-  ),
+  helpExample("workflow export --root ./repo", "Print envelope to stdout."),
   helpExample(
     "cat backup.json | workflow import --dry-run",
     "Preview import from stdin.",

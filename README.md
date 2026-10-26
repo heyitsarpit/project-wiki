@@ -117,9 +117,9 @@ repository before writing.
 
 ## Check and apply formatting
 
-Formatting supports `.plan`, `.task`, `.spec`, and Markdown files with one
-fenced `spec` block. Check one artifact without changing it, then apply the
-formatter if needed:
+Formatting supports `.plan`, `.task`, `.spec`, Markdown files with one fenced
+`spec` block, and GFM tables in ordinary Markdown files under `workflow/`.
+Check one artifact without changing it, then apply the formatter if needed:
 
 ```sh
 workflow format specs/CliGuide.spec --check
@@ -127,8 +127,10 @@ workflow format specs/CliGuide.spec --write
 ```
 
 Use `workflow format --check` to check all discovered artifacts or
-`workflow format --write` to format them. The formatter preserves
-Markdown outside a fenced Spec block. It does not repair semantic errors.
+`workflow format --write` to format them. The formatter preserves Markdown
+outside a fenced Spec block, except for GFM tables in ordinary Markdown under
+`workflow/`. Fenced code blocks stay unchanged. It does not repair semantic
+errors.
 
 ## More help
 
