@@ -119,9 +119,9 @@ attacks
         blocked_by  state-changing routes delegate to RepositoryMutationCoordinator
 
 tests
-    T1  src/test/workflow-application.test.ts and src/test/workflow-write-protocol.test.ts check 
-        request/result schemas, root metadata, and optional requestId behavior.
-    T2  src/test/workflow-query-protocol.test.ts checks argv and JSON query parity and no partial 
-        rows for invalid repositories.
-    T3  src/test/repository-mutation.test.ts and src/test/workflow-write-protocol.test.ts check 
-        shared mutation sequencing and write-route protocol behavior.
+    T1  src/test/workflow-application.test.ts and src/test/workflow-write-protocol.test.ts check request/result 
+        schemas, root metadata, and optional requestId behavior.
+    T2  src/test/workflow-query-protocol.test.ts checks argv and JSON query parity and no partial rows for invalid 
+        repositories.
+    T3  src/test/repository-mutation.test.ts and src/test/workflow-write-protocol.test.ts check shared mutation 
+        sequencing and write-route protocol behavior.

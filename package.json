@@ -43,6 +43,7 @@
     "format": "nub run build && node dist/cli.js format",
     "fuzz": "nub run build && node dist/fuzz.js",
     "vscode:bundle": "vp build --config vscode/vite.config.ts",
+    "vscode:grammar": "nub run build && node dist/vscode/write-workflow-grammar.js && vp fmt vscode/syntaxes/workflow.tmLanguage.json vscode/package.json",
     "vscode:test": "vscode-test"
   },
   "dependencies": {

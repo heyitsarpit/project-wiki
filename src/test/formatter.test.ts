@@ -274,12 +274,12 @@ test("all canonical Specs validate and format idempotently", async (t) => {
       assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
       assert.equal(formatted, source);
       assert.equal(formatSpec(formatted), formatted);
-      assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+      assert.ok(formatted.split("\n").every((line) => line.length <= 120));
     });
   }
 });
 
-test("long prose fields and reference arrays wrap at 100 columns without changing meaning", async () => {
+test("long prose fields and reference arrays wrap at 120 columns without changing meaning", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
     "utf8",
@@ -313,7 +313,7 @@ test("long prose fields and reference arrays wrap at 100 columns without changin
       length: line.length,
       text: line,
     }))
-    .filter(({ length }) => length > 100);
+    .filter(({ length }) => length > 120);
 
   assert.deepEqual(overlong, []);
   assert.match(formatted, /^ {8}source +[^\n]* \n {20}/m);
@@ -344,7 +344,7 @@ test("repeated separator spaces survive forced wraps across multiple rows", asyn
     "utf8",
   );
   for (const spaceCount of [80, 300]) {
-    const authoredValue = `${"x".repeat(83)}${" ".repeat(spaceCount)}tail`;
+    const authoredValue = `${"x".repeat(103)}${" ".repeat(spaceCount)}tail`;
     const source = canonical.replace(
       "the requirements introduce stable local declaration IDs",
       authoredValue,
@@ -365,12 +365,31 @@ test("repeated separator spaces survive forced wraps across multiple rows", asyn
     assert.equal(sourceValue(formatted), authoredValue);
     assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
     assert.equal(formatSpec(formatted), formatted);
-    assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+    assert.ok(formatted.split("\n").every((line) => line.length <= 120));
     assert.deepEqual(
       whitespaceRows.map((line) => line.length),
-      spaceCount === 80 ? [95] : [100, 100, 100, 63],
+      spaceCount === 80 ? [95] : [120, 120, 107],
     );
   }
+});
+
+test("prose never wraps so a continuation starts with a Spec field name", async () => {
+  const canonical = await readFile(
+    fixture("qualified-references", "expected"),
+    "utf8",
+  );
+  const authoredValue = `${"word ".repeat(20)}state of the lane stays one value`;
+  const source = canonical.replace(
+    "the requirements introduce stable local declaration IDs",
+    authoredValue,
+  );
+  const formatted = formatSpec(source);
+  const sourceValue = (value: string) =>
+    buildSpecModel(parseLayout(value)).requirements[0]?.source;
+
+  assert.deepEqual(sourceValue(formatted), [authoredValue]);
+  assert.ok(!formatted.split("\n").some((line) => /^ +state /.test(line)));
+  assert.equal(formatSpec(formatted), formatted);
 });
 
 test("deeper authored content is not folded as separator overflow", async () => {
@@ -393,7 +412,7 @@ test("deeper authored content is not folded as separator overflow", async () => 
   const formatted = formatSpec(source);
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
   assert.equal(formatSpec(formatted), formatted);
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
 });
 
 test("aligned field continuations need no marker and preserve split values", async () => {
@@ -409,7 +428,7 @@ test("aligned field continuations need no marker and preserve split values", asy
   );
   const formatted = formatSpec(longSource);
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.ok(!formatted.split("\n").some((line) => line.endsWith("\\")));
   assert.equal(formatSpec(formatted), formatted);
   assert.deepEqual(
@@ -440,6 +459,35 @@ test("aligned field continuations need no marker and preserve split values", asy
   );
 });
 
+test("a titled heading continuation without a trailing space keeps its words apart", () => {
+  const source = [
+    "spec Demo",
+    "status proposed",
+    "basis contract",
+    "location docs/x.md",
+    "requirements",
+    "    R1  Stable claim identity",
+    "        across restarts",
+    "        source A user.",
+    "        must Every claim keeps its id.",
+    "coverage",
+    "    @R1",
+    "        enforced_by tests",
+    "        proven_by [@T1]",
+    "tests",
+    "    T1  Installs the package",
+    "        in a clean consumer.",
+    "",
+  ].join("\n");
+
+  const formatted = formatSpec(source);
+
+  assert.match(formatted, /R1 {2}Stable claim identity across restarts\n/);
+  assert.match(formatted, /T1 {2}Installs the package in a clean consumer\.\n/);
+  assert.doesNotMatch(formatted, /identityacross|packagein/);
+  assert.equal(formatSpec(formatted), formatted);
+});
+
 test("only an exact-width token split joins an uncued aligned field continuation", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
@@ -454,40 +502,43 @@ test("only an exact-width token split joins an uncued aligned field continuation
   const sourceValue = (source: string) =>
     buildSpecModel(parseLayout(source)).requirements[0]?.source;
 
-  const width99 = "x".repeat(83);
-  const width99Source = sourceFor(width99, valueColumn);
+  const width119 = "x".repeat(103);
+  const width119Source = sourceFor(width119, valueColumn);
   assert.equal(
-    width99Source.split("\n").find((line) => line.includes(width99))?.length,
-    99,
+    width119Source.split("\n").find((line) => line.includes(width119))?.length,
+    119,
   );
-  assert.deepEqual(sourceValue(width99Source), [width99, "hard continuation"]);
-
-  const width100 = "x".repeat(84);
-  const width100HardSource = sourceFor(width100, valueColumn);
-  assert.equal(
-    width100HardSource.split("\n").find((line) => line.includes(width100))
-      ?.length,
-    100,
-  );
-  assert.deepEqual(sourceValue(width100HardSource), [
-    width100,
+  assert.deepEqual(sourceValue(width119Source), [
+    width119,
     "hard continuation",
   ]);
 
-  const width100TokenSplitSource = sourceFor(width100, valueColumn + 1);
-  assert.deepEqual(sourceValue(width100TokenSplitSource), [
-    `${width100}hard continuation`,
+  const width120 = "x".repeat(104);
+  const width120HardSource = sourceFor(width120, valueColumn);
+  assert.equal(
+    width120HardSource.split("\n").find((line) => line.includes(width120))
+      ?.length,
+    120,
+  );
+  assert.deepEqual(sourceValue(width120HardSource), [
+    width120,
+    "hard continuation",
+  ]);
+
+  const width120TokenSplitSource = sourceFor(width120, valueColumn + 1);
+  assert.deepEqual(sourceValue(width120TokenSplitSource), [
+    `${width120}hard continuation`,
   ]);
 
   for (const source of [
-    width99Source,
-    width100HardSource,
-    width100TokenSplitSource,
+    width119Source,
+    width120HardSource,
+    width120TokenSplitSource,
   ]) {
     const formatted = formatSpec(source);
     assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
     assert.equal(formatSpec(formatted), formatted);
-    assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+    assert.ok(formatted.split("\n").every((line) => line.length <= 120));
     assert.ok(!formatted.split("\n").some((line) => line.endsWith("\\")));
   }
 });
@@ -507,13 +558,18 @@ test("hard field values stay separate when canonical alignment reaches the wrap 
   }
 });
 
-test("long invariant titles wrap after whole words even when another separator is at column 100", async () => {
-  const source = await readFile(fixture("context-lineage", "expected"), "utf8");
+test("long invariant titles wrap after whole words even when another separator is at column 120", async () => {
+  const source = (
+    await readFile(fixture("context-lineage", "expected"), "utf8")
+  ).replace(
+    "I4  a debt cut is removed",
+    "I4  a debt cut is surely, and finally removed",
+  );
   const formatted = formatSpec(source);
 
   assert.ok(
     formatted.includes(
-      "I4  a debt cut is removed only when coverage has the same identity and a sufficient \n" +
+      "I4  a debt cut is surely, and finally removed only when coverage has the same identity and a sufficient \n" +
         "            revision [@R3]",
     ),
   );
@@ -526,7 +582,7 @@ test("operation signatures fold exact-width token continuations into their model
     fixture("submission-overlap", "expected"),
     "utf8",
   );
-  const longType = "Outcome" + "x".repeat(120);
+  const longType = "Outcome" + "x".repeat(140);
   const authoredSignature = [
     "observe(transactionId: TransactionId, generation: AttemptGeneration, outcome: ",
     longType,
@@ -535,7 +591,7 @@ test("operation signatures fold exact-width token continuations into their model
   const oldSignature = new RegExp(
     [
       "observe\\(transactionId: TransactionId, generation: AttemptGeneration, ",
-      "outcome: AttemptOutcome\\)\\s*\\n\\s*-> Unit",
+      "outcome: AttemptOutcome\\)\\s*-> Unit",
     ].join(""),
   );
   const source = canonical.replace(oldSignature, authoredSignature);
@@ -549,7 +605,7 @@ test("operation signatures fold exact-width token continuations into their model
   assert.equal(signature(source), authoredSignature);
   assert.equal(signature(formatted), authoredSignature);
   assert.equal(formatSpec(formatted), formatted);
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
 });
 
 test("short aligned title continuations and legacy markers retain separators", async () => {
@@ -610,7 +666,7 @@ test("terminal backslashes remain literal prose without escaping", async () => {
     formattedModel.requirements[0]?.source[0],
     model.requirements[0]?.source[0],
   );
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatSpec(formatted), formatted);
 });
 
@@ -626,7 +682,7 @@ test("oversized reference items keep array structure and semantic identity", asy
   );
   const formatted = formatSpec(source);
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.match(formatted, /^derives_from  \[\n {14}@plan\./m);
   assert.deepEqual(validateSpec(parseLayout(formatted)).diagnostics, []);
   assert.equal(formatSpec(formatted), formatted);
@@ -638,18 +694,18 @@ test("wrapped prose preserves literal backslashes without exceeding the limit", 
     fixture("qualified-references", "expected"),
     "utf8",
   );
-  const longToken = `${"x".repeat(82)}\\${"y".repeat(40)}`;
+  const longToken = `${"x".repeat(102)}\\${"y".repeat(40)}`;
   const source = canonical.replace(
     "the requirements introduce stable local declaration IDs",
     longToken,
   );
   const formatted = formatSpec(source);
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatSpec(formatted), formatted);
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
 
-  const escapedToken = `${"x".repeat(81)}\\🧭${"y".repeat(40)}`;
+  const escapedToken = `${"x".repeat(101)}\\🧭${"y".repeat(40)}`;
   const escapedSource = canonical.replace(
     "the requirements introduce stable local declaration IDs",
     escapedToken,
@@ -659,7 +715,7 @@ test("wrapped prose preserves literal backslashes without exceeding the limit", 
     .split("\n")
     .find((line) => line.includes("x".repeat(40)));
 
-  assert.ok(escapedFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(escapedFormatted.split("\n").every((line) => line.length <= 120));
   assert.ok(escapedChunk?.endsWith("\\🧭"));
   assert.equal(formatSpec(escapedFormatted), escapedFormatted);
   assert.deepEqual(
@@ -683,7 +739,7 @@ test("wrapped prose preserves multiple literal backslashes on its final line", a
     .split("\n")
     .find((line) => line.endsWith("\\".repeat(2)));
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.ok(finalEscapedContinuation?.startsWith(" ".repeat(16)));
   assert.equal(formatSpec(formatted), formatted);
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
@@ -711,7 +767,7 @@ test("wrapped prose preserves a single literal terminal backslash", async () => 
 
   assert.ok(sourceModel.requirements[0]?.source[0]?.endsWith("\\"));
   assert.ok(finalContinuation?.endsWith("\\"));
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatSpec(formatted), formatted);
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
 });
@@ -728,7 +784,7 @@ test("long wrapped tokens reserve space for a literal terminal backslash", async
   );
   const formatted = formatSpec(source);
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatSpec(formatted), formatted);
   assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
 });
@@ -746,7 +802,7 @@ test("long prose wrapping preserves repeated internal whitespace", async () => {
   );
   const formatted = formatSpec(source);
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.ok(formatted.includes("introduce   stable"));
   assert.ok(formatted.includes("preserve  repeated"));
   assert.equal(formatSpec(formatted), formatted);
@@ -773,7 +829,7 @@ test("long stable-ID headings wrap under the complete ID prefix", async () => {
   const overlong = formatted
     .split("\n")
     .map((line, index) => ({ line: index + 1, length: line.length }))
-    .filter(({ length }) => length > 100);
+    .filter(({ length }) => length > 120);
 
   assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
   assert.deepEqual(overlong, []);
@@ -882,7 +938,7 @@ test("switching indentation widths preserves existing title soft wraps", async (
 
     assert.deepEqual(semanticProjection(formatted), semanticProjection(source));
     assert.equal(titledRequirement(formatted), titledRequirement(source));
-    assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+    assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   }
 });
 
@@ -1188,7 +1244,7 @@ test("missing structural blank lines, trailing spaces, CRLF, and final newline n
           const nextIndent = /^ */.exec(next)?.[0].length ?? 0;
           return (
             previousIndent === nextIndent &&
-            (/[	 ]$/.test(previous) || previous.length >= 99)
+            (/[	 ]$/.test(previous) || previous.length >= 119)
           );
         })
         .join("\n");

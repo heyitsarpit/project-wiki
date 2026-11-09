@@ -273,7 +273,7 @@ test("workflow format supports two- and four-space indentation in check and writ
   assert.match(phaseTwo, /^  T1$/m);
   assert.ok(
     [planTwo, specTwo, markdownTwo, phaseTwo].every((source) =>
-      source.split(/\r?\n/).every((line) => line.length <= 100),
+      source.split(/\r?\n/).every((line) => line.length <= 120),
     ),
   );
 

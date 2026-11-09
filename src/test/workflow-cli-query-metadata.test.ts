@@ -68,10 +68,7 @@ test("list and show require their positional values before service execution", a
     },
   };
 
-  for (const args of [
-    ["list"],
-    ["show"],
-  ]) {
+  for (const args of [["list"], ["show"]]) {
     const result = await captureCli(args, applicationService);
     assert.equal(result.status, 2, args.join(" "));
     assert.equal(result.stdout, "", args.join(" "));
@@ -96,20 +93,22 @@ test("query human help documents required values and JSON help stays stable", as
   for (const [args, metavariable] of [
     [["list", "--help"], "<kind>"],
     [["show", "--help"], "<reference>"],
-    [["refs", "--help"], "<reference>"],
+    [["refs", "--help"], "[<reference>]"],
   ] as const) {
     const help = await captureCli(args, applicationService);
     assert.equal(help.status, 0, args.join(" "));
     assert.equal(help.stderr, "", args.join(" "));
     assert.ok(
-      help.stdout.includes(
-        `workflow ${args[0]} [flags] ${metavariable}`,
-      ),
+      help.stdout.includes(`workflow ${args[0]} [flags] ${metavariable}`),
       args.join(" "),
     );
     if (args[0] === "refs") {
-      assert.match(help.stdout, /Whole @spec\.ID reference/);
-      assert.doesNotMatch(help.stdout, /@task|@epic|@phase/);
+      assert.match(
+        help.stdout,
+        /A whole @spec\.ID shows its typed relationships/,
+      );
+      assert.match(help.stdout, /--dangling/);
+      assert.match(help.stdout, /--orphans/);
     }
   }
 
@@ -122,11 +121,12 @@ test("query human help documents required values and JSON help stays stable", as
     {
       verb: "show",
       usage:
-        "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]",
+        "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]",
     },
     {
       verb: "refs",
-      usage: "Usage: workflow refs <@spec.ID>",
+      usage:
+        "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n       workflow refs --dangling | --orphans",
     },
   ] as const;
   for (const { verb, usage } of jsonHelpCases) {

@@ -938,6 +938,7 @@ test("batch readiness returns deterministic 1,024-task results with one index an
       status: "open",
       priority: "high",
       labels: [],
+      comments: [],
       parent: [],
       blockedBy: [],
       derivesFrom: [],

@@ -1725,7 +1725,7 @@ suite("Workflow language support", () => {
     }
   });
 
-  test("uses VS Code's built-in Markdown grammar for inline code in description prose", async () => {
+  test("scopes inline code in description prose like VS Code's Markdown grammar", async () => {
     const workflowExtension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
@@ -1903,12 +1903,8 @@ suite("Workflow language support", () => {
         textMateRules: [
           {
             scope:
-              "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow, markup.bold.markdown",
+              "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow",
             settings: { fontStyle: "bold" },
-          },
-          {
-            scope: "markup.italic.markdown",
-            settings: { fontStyle: "italic" },
           },
           {
             scope: "variable.other.reference.workflow",
@@ -2007,7 +2003,6 @@ suite("Workflow language support", () => {
       assert.deepEqual(Object.fromEntries(scopes), {
         "type.declaration": ["entity.name.identifier.workflow"],
         "workflowReference.readonly": ["variable.other.reference.workflow"],
-        "string.documentation": ["markup.inline.raw.string.markdown"],
       });
     }
     assert.ok(

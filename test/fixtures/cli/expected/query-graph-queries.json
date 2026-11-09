@@ -13,6 +13,7 @@
           "status": "open",
           "priority": "medium",
           "labels": [],
+          "comments": [],
           "parent": ["@task.Demo.T9"],
           "blockedBy": [],
           "derivesFrom": [],
@@ -83,6 +84,7 @@
           "status": "open",
           "priority": "high",
           "labels": [],
+          "comments": [],
           "parent": [],
           "blockedBy": ["@task.Other.T9"],
           "derivesFrom": ["@plan.SourcePlan.O1"],
@@ -102,18 +104,18 @@
       "stderr": ""
     },
     {
-      "status": 0,
-      "stdoutJson": { "task": null },
+      "status": 1,
+      "stdoutContains": ["Epic reference @epic.Nowhere does not resolve."],
       "stderr": ""
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open high] Blocked parent\n@task.Demo.T1 [open medium] Child inherits blocker\n@task.Demo.T2 [open low] Second child\n",
+      "stdout": "@task.Demo.T9 [open high] Blocked parent (P1)\n  Blocked by: @task.Other.T9\n@task.Demo.T1 [open medium] Child inherits blocker (P2)\n  Blocked by: @task.Other.T9\n@task.Demo.T2 [open low] Second child (P2)\n  Blocked by: @task.Other.T9\nTotal: 3 tasks.\n",
       "stderr": ""
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open high] Blocked parent\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
+      "stdout": "@task.Demo.T9 [open high] Blocked parent (P1)\n  File: workflow/tasks/Demo/P1.task\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
       "stderr": ""
     },
     {

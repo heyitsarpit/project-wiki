@@ -25,7 +25,7 @@
 
 | File | Features represented |
 |---|---|
-| workflow/plans/<id>.plan | Plan title and goal; addressable outcomes (O), decisions (D), constraints (C), and questions (Q); no task/spec links. |
+| workflow/plans/<id>.plan | Plan title and goal; addressable outcomes (O), decisions (D), constraints (C), and questions (Q) |
 | workflow/tasks/<epic>/epic.task | Epic identity from epic <id>; title, status, description, plan provenance. Epics cannot nest. |
 | workflow/tasks/<epic>/<phase>.task | Phase ID and title; all tasks in that phase; stable task IDs, separate title fields, status, priority, multiline details, parent, blockers, provenance, and outcome links. |
 | Distributed *.spec | Existing spec sections and local declarations; bare same-file references, qualified cross-file references, and one optional top-level derivation array; preserved multiline algorithm text and surrounding Markdown. |
@@ -37,16 +37,16 @@
 
 - The same generic physical-line grammar parses .plan, .task, and .spec files. The EBNF below describes typed records and validation constraints layered over its line tree; it does not propose a second parser.
 - Candidate .spec discovery scans the repository independently of workflow/spec.index and prunes .git, node_modules, generated output, and test/fixtures. workflow/spec.index is a sorted list of POSIX repository-relative paths; path identity allows same-basename specs.
-- A plan has one title and goal and addressable outcomes, decisions, constraints, and questions. It has no task or spec references.
+- A plan has one title and goal and addressable outcomes, decisions, constraints, and questions. Its prose may link any object.
 - An Epic is top-level. The settled policy is that Epics are closed or archived, not removed while they contain tasks. Recommended schema proposal: active, closed, and archived Epic states, separate from the six settled task statuses; closed or archived Epics have no ready descendants.
 - Each task has exactly one title, status, and priority. Priority values are `low`, `medium`, `high`, and `max`. Optional scalar fields occur at most once. Labels use one array-valued field, `labels [value1, value2]`, and repeated singular label fields are invalid. Dated comments may repeat.
 - Each relationship collection is one array-valued field. Parent accepts zero or one task reference in the same Epic; blocker collections may contain multiple task references; provenance references plans; satisfaction references plan outcomes. Every task in an Epic inherits the Epic's blockers.
 - The relationship vocabulary is finite: parent, blocker, provenance, satisfaction, and spec traceability; no generic relationship-kind registry is part of the schema.
-- Across artifact kinds, plans reference neither tasks nor specs; task `derives_from`/`satisfies` references plans but not specs; a .spec references plans and tasks only through its top-level `derives_from` array. Task `parent`/`blocked_by` fields still reference tasks within the task graph. `workflow/spec.index` remains a sorted, newline-separated list of POSIX repository-relative spec paths.
+- Prose may link any object. Typed fields keep their targets: task `derives_from`/`satisfies` reference plans; a .spec references plans and tasks only through its top-level `derives_from` array. Task `parent`/`blocked_by` fields still reference tasks within the task graph. `workflow/spec.index` remains a sorted, newline-separated list of POSIX repository-relative spec paths.
 - A .spec has at most one optional top-level `derives_from` array, whose entries may mix qualified @plan and @task references.
 - A bare @<logical-id> is always scoped to the current source file and never falls back to repository lookup. Qualified references use existing object notation and usually identify cross-file targets. Qualified references that resolve to the source file are accepted and canonicalized by the formatter to bare @<logical-id>; cross-file references remain qualified. The same-file examples are @T1 for a task, @D2 for a plan object, and @R1 for a spec declaration.
 - Local declaration links use bare @<logical-id> references or arrays of them; `coverage.proven_by` contains local @<test-id> references only. Other .spec field cardinalities remain proposals.
-- Indent only where repeated siblings or section boundaries need disambiguation. Flatten singleton direct metadata fields at the true file root, including plan and spec fields. Titled IDs use exactly two spaces before their title; child content begins in the title-aligned column. Align sibling key/value attributes to one value column, like gofmt. Every field can span multiple lines; canonical output wraps at 100 columns with indentation-aligned continuations and no visible trailing marker. Preserve authored hard line breaks; blank lines preserve paragraph breaks. Formatting defaults to four-space indentation and supports --indent-width 2|4.
+- Indent only where repeated siblings or section boundaries need disambiguation. Flatten singleton direct metadata fields at the true file root, including plan and spec fields. Titled IDs use exactly two spaces before their title; child content begins in the title-aligned column. Align sibling key/value attributes to one value column, like gofmt. Every field can span multiple lines; canonical output wraps at 120 columns (100 before 2026-11-09) with indentation-aligned continuations and no visible trailing marker. Preserve authored hard line breaks; blank lines preserve paragraph breaks. Formatting defaults to four-space indentation and supports --indent-width 2|4.
 
 ## Task file example
 

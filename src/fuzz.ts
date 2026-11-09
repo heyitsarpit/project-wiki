@@ -3463,7 +3463,7 @@ function assertEffectHelpDoc(
   } else {
     assert.match(
       output,
-      /Validate repository artifacts and graph consistency\./,
+      /Validate repository artifacts, graph and links\./,
     );
     assert.match(output, /workflow check \[flags\] \[<path>\]/);
     assert.match(output, /\nARGUMENTS\n/);

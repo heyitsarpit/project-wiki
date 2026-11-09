@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect";
+import { TaskStatusSchema } from "./workflow-schema.js";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type {
@@ -144,6 +145,14 @@ function projectTask(record: TaskRecord, readiness?: ReadinessProjection) {
     ...(record.task.description
       ? { description: record.task.description }
       : {}),
+    ...(record.task.acceptance ? { acceptance: record.task.acceptance } : {}),
+    ...(record.task.deletionReason
+      ? { deletionReason: record.task.deletionReason }
+      : {}),
+    comments: record.task.comments.map(({ timestamp, text }) => ({
+      timestamp,
+      text,
+    })),
     parent: record.task.parent.map(({ value }) => value),
     blockedBy: record.task.blockedBy.map(({ value }) => value),
     derivesFrom: record.task.derivesFrom.map(({ value }) => value),
@@ -161,6 +170,16 @@ function projectEpic(epic: EpicModel) {
     ...(epic.description ? { description: epic.description } : {}),
     blockedBy: epic.blockedBy.map(({ value }) => value),
     derivesFrom: epic.derivesFrom.map(({ value }) => value),
+    ...(epic.skill ? { skill: epic.skill } : {}),
+    ...(epic.run ? { run: epic.run } : {}),
+    ...(epic.instructions ? { instructions: epic.instructions } : {}),
+    ...(epic.cadence ? { cadence: epic.cadence } : {}),
+    ...(epic.stops ? { stops: epic.stops } : {}),
+    ...(epic.notes?.length
+      ? {
+          notes: epic.notes.map(({ timestamp, text }) => ({ timestamp, text })),
+        }
+      : {}),
   };
 }
 
@@ -170,6 +189,15 @@ function projectPhase(phase: PhaseTasksModel) {
     id: phase.id,
     epicId: phase.epicId,
     title: phase.title,
+    ...(phase.description ? { description: phase.description } : {}),
+    ...(phase.comments?.length
+      ? {
+          comments: phase.comments.map(({ timestamp, text }) => ({
+            timestamp,
+            text,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -334,11 +362,22 @@ function listQuery(
     if (input.blocked && !readiness?.blocked) return false;
     return true;
   });
+  const tasks = sortTaskRecords(matchingRecords).map((record) =>
+    projectTask(
+      record,
+      input.blocked
+        ? readinessForTask(checked, record)
+        : readinessByTask?.get(taskIdentity(record.epicId, record.task.id)),
+    ),
+  );
+  if (!input.ready || tasks.length > 0 || !summaries) return { tasks };
   return {
-    tasks: sortTaskRecords(matchingRecords).map((record) =>
-      projectTask(
-        record,
-        readinessByTask?.get(taskIdentity(record.epicId, record.task.id)),
+    tasks,
+    why: noReadyReasons(
+      summaries.filter(
+        (summary) =>
+          (!input.epic || summary.epicId === input.epic) &&
+          (!input.phase || summary.phaseId === input.phase),
       ),
     ),
   };
@@ -346,6 +385,7 @@ function listQuery(
 
 type ShowSelector =
   | { readonly kind: "spec"; readonly id: string }
+  | { readonly kind: "plan"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
   | { readonly kind: "epic"; readonly id: string }
   | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
@@ -354,6 +394,8 @@ function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
   const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
   if (spec) return { kind: "spec", id: spec[1]! };
+  const plan = new RegExp(`^@plan\\.${identifier}$`).exec(value);
+  if (plan) return { kind: "plan", id: plan[1]! };
   const task = new RegExp(
     `^@task\\.${identifier}\\.(T\\d+(?:[A-Za-z]\\d*)*)$`,
   ).exec(value);
@@ -366,6 +408,8 @@ function parseShowSelector(value: string): ShowSelector | undefined {
   if (phase) return { kind: "phase", epicId: phase[1]!, id: phase[2]! };
   return undefined;
 }
+
+const taskStatusValues: readonly string[] = TaskStatusSchema.literals;
 
 /** Reject CLI-incompatible query combinations before dispatching a request. */
 export function validateWorkflowQueryRequest(
@@ -398,6 +442,13 @@ export function validateWorkflowQueryRequest(
     if (input.kind === "epic" && (input.ready || input.blocked)) {
       return "--ready and --blocked require task listing.";
     }
+    if (
+      input.kind === "task" &&
+      input.status !== undefined &&
+      !taskStatusValues.includes(input.status)
+    ) {
+      return `--status must be one of ${taskStatusValues.join(", ")} for tasks.`;
+    }
     if (input.kind === "task" && input.ready && input.blocked) {
       return "--ready and --blocked cannot be combined.";
     }
@@ -422,7 +473,7 @@ export function validateWorkflowQueryRequest(
     if (input.why && selector.kind !== "task") {
       return "--why requires a task reference.";
     }
-    if (input.tree && selector.kind === "spec") {
+    if (input.tree && (selector.kind === "spec" || selector.kind === "plan")) {
       return "--tree requires a task, Epic, or phase reference.";
     }
   }
@@ -449,6 +500,39 @@ function showQuery(
           },
         }
       : { notFound: `Spec reference ${input.reference} does not resolve.` };
+  }
+
+  if (selector.kind === "plan") {
+    const artifact = discovery.plans.find(
+      ({ model }) => model.id === selector.id,
+    );
+    if (!artifact)
+      return {
+        notFound: `Plan reference ${input.reference} does not resolve.`,
+      };
+    const model = artifact.model;
+    const objects = (items: typeof model.outcomes) =>
+      items.map(({ id, title, description }) => ({
+        id,
+        title,
+        ...(description ? { description } : {}),
+      }));
+    return {
+      data: {
+        plan: {
+          id: model.id,
+          filePath: artifact.path,
+          title: model.title,
+          ...(model.status ? { status: model.status } : {}),
+          goal: model.goal,
+          outcomes: objects(model.outcomes),
+          decisions: objects(model.decisions),
+          constraints: objects(model.constraints),
+          questions: objects(model.questions),
+          verification: objects(model.verification),
+        },
+      },
+    };
   }
 
   if (selector.kind === "task") {
@@ -557,15 +641,63 @@ function compareNextRecords(left: TaskRecord, right: TaskRecord): number {
   );
 }
 
+function unknownListScope(
+  discovery: RepositoryDiscovery,
+  input: Extract<WorkflowQueryRequest, { op: "query.list" }>["input"],
+): string | undefined {
+  if (input.kind === "spec") return undefined;
+  const { epic, phase } = input;
+  if (
+    epic !== undefined &&
+    !discovery.epics.some(({ model }) => model.id === epic)
+  )
+    return `Epic reference @epic.${epic} does not resolve.`;
+  if (
+    input.kind === "task" &&
+    phase !== undefined &&
+    !discovery.phases.some(
+      ({ model }) =>
+        model.id === phase && (epic === undefined || model.epicId === epic),
+    )
+  )
+    return epic === undefined
+      ? `No Epic has a phase ${phase}.`
+      : `Phase reference @phase.${epic}.${phase} does not resolve.`;
+  return undefined;
+}
+
+function noReadyReasons(scoped: ReturnType<typeof getTaskReadinessSummaries>) {
+  const byStatus: Record<string, number> = {};
+  for (const summary of scoped)
+    byStatus[summary.task.status] = (byStatus[summary.task.status] ?? 0) + 1;
+  return {
+    tasks: scoped.length,
+    byStatus,
+    blocked: scoped.filter((summary) => summary.blocked).length,
+    inactiveEpics: [
+      ...new Set(
+        scoped
+          .filter((summary) => summary.reasons.includes("epic-not-active"))
+          .map((summary) => summary.epicId),
+      ),
+    ].sort(compareRepositoryText),
+  };
+}
+
 function nextQuery(
   checked: CheckedRepositorySnapshot,
   epicFilter: string | undefined,
 ): unknown {
-  const winner = getTaskReadinessSummaries(checked)
-    .filter(
-      (summary) =>
-        summary.ready && (!epicFilter || summary.epicId === epicFilter),
-    )
+  const scoped = getTaskReadinessSummaries(checked).filter(
+    (summary) => !epicFilter || summary.epicId === epicFilter,
+  );
+  const inProgress = sortTaskRecords(
+    scoped
+      .filter((summary) => summary.task.status === "in_progress")
+      .map(taskRecordFromSummary),
+  ).map((record) => projectTask(record));
+  const winner = scoped
+    .filter((summary) => summary.ready)
     .map(taskRecordFromSummary)
     .reduce<TaskRecord | undefined>(
       (selected, candidate) =>
@@ -574,9 +706,9 @@ function nextQuery(
           : selected,
       undefined,
     );
-  if (!winner) return { task: null };
+  if (!winner) return { task: null, inProgress, why: noReadyReasons(scoped) };
   const readiness: ReadinessProjection = { ready: true, reasons: [] };
-  return { task: projectTask(winner, readiness) };
+  return { task: projectTask(winner, readiness), inProgress };
 }
 
 function errorMessage(error: unknown): string {
@@ -596,6 +728,8 @@ export function executeWorkflowQueryAgainstChecked(
   try {
     let data: unknown;
     if (request.op === "query.list") {
+      const missing = unknownListScope(checked.discovery, request.input);
+      if (missing) return { kind: "not-found", message: missing };
       data = listQuery(checked, checked.discovery, request.input);
     } else if (request.op === "query.show") {
       const result = showQuery(checked, checked.discovery, request.input);
@@ -628,7 +762,16 @@ export function executeWorkflowQueryAgainstChecked(
         ),
       };
     } else {
-      data = nextQuery(checked, request.input.epic);
+      const epicId = request.input.epic;
+      if (
+        epicId !== undefined &&
+        !checked.discovery.epics.some(({ model }) => model.id === epicId)
+      )
+        return {
+          kind: "not-found",
+          message: `Epic reference @epic.${epicId} does not resolve.`,
+        };
+      data = nextQuery(checked, epicId);
     }
     return {
       kind: "success",
@@ -701,7 +844,8 @@ function numberField(value: Schema.JsonObject, key: string): number {
   return typeof field === "number" ? field : 0;
 }
 
-function escapeTerminalControls(value: string): string {
+/** Show control characters as `\uXXXX` so record text cannot drive the terminal. */
+export function escapeTerminalControls(value: string): string {
   return Array.from(value, (character) => {
     const codePoint = character.codePointAt(0)!;
     return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)
@@ -710,8 +854,120 @@ function escapeTerminalControls(value: string): string {
   }).join("");
 }
 
-function humanTaskLine(task: Schema.JsonObject, indent = 0): string {
-  return `${" ".repeat(indent)}@task.${escapeTerminalControls(stringField(task, "epicId"))}.${escapeTerminalControls(stringField(task, "id"))} [${escapeTerminalControls(stringField(task, "status"))} ${escapeTerminalControls(stringField(task, "priority"))}] ${escapeTerminalControls(stringField(task, "title"))}`;
+function humanTaskLine(
+  task: Schema.JsonObject,
+  indent = 0,
+  withPhase = false,
+): string {
+  const phase = withPhase
+    ? ` (${escapeTerminalControls(stringField(task, "phaseId"))})`
+    : "";
+  return `${" ".repeat(indent)}@task.${escapeTerminalControls(stringField(task, "epicId"))}.${escapeTerminalControls(stringField(task, "id"))} [${escapeTerminalControls(stringField(task, "status"))} ${escapeTerminalControls(stringField(task, "priority"))}] ${escapeTerminalControls(stringField(task, "title"))}${phase}`;
+}
+
+function humanBlock(label: string, text: string, indent: number): string[] {
+  const pad = " ".repeat(indent);
+  return [
+    `${pad}${label}:`,
+    ...text
+      .split("\n")
+      .map((line) => (line ? `${pad}  ${escapeTerminalControls(line)}` : "")),
+  ];
+}
+
+function humanEntries(
+  label: string,
+  value: unknown,
+  indent: number,
+  last?: number,
+): string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const entries = last === undefined ? value : value.slice(-last);
+  const pad = " ".repeat(indent);
+  return [
+    `${pad}${label}${last !== undefined && value.length > entries.length ? ` (last ${entries.length} of ${value.length})` : ""}:`,
+    ...entries.flatMap((entry) => {
+      const item = record(entry);
+      if (!item) return [];
+      const [first = "", ...rest] = stringField(item, "text").split("\n");
+      return [
+        `${pad}  ${escapeTerminalControls(stringField(item, "timestamp"))} ${escapeTerminalControls(first)}`,
+        ...rest.map((line) =>
+          line ? `${pad}    ${escapeTerminalControls(line)}` : "",
+        ),
+      ];
+    }),
+  ];
+}
+
+function humanTaskDetail(task: Schema.JsonObject, indent: number): string[] {
+  const pad = " ".repeat(indent);
+  const fields = [
+    ["Assignee", stringField(task, "assignee")],
+    ["Work type", stringField(task, "workType")],
+    ["Defer until", stringField(task, "deferUntil")],
+    ["Labels", stringArray(task, "labels").join(", ")],
+    ["Deletion reason", stringField(task, "deletionReason")],
+  ] as const;
+  return [
+    `${pad}File: ${escapeTerminalControls(stringField(task, "filePath"))}`,
+    ...fields.flatMap(([label, value]) =>
+      value ? [`${pad}${label}: ${escapeTerminalControls(value)}`] : [],
+    ),
+    ...humanReferenceLines(task, indent),
+    ...(stringField(task, "description")
+      ? humanBlock("Description", stringField(task, "description"), indent)
+      : []),
+    ...(stringField(task, "acceptance")
+      ? humanBlock("Acceptance", stringField(task, "acceptance"), indent)
+      : []),
+    ...humanEntries("Comments", task.comments, indent),
+  ];
+}
+
+function humanObjectList(label: string, value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  return [
+    `${label}:`,
+    ...value.flatMap((entry) => {
+      const item = record(entry);
+      if (!item) return [];
+      const description = stringField(item, "description");
+      return [
+        `  ${escapeTerminalControls(stringField(item, "id"))}  ${escapeTerminalControls(stringField(item, "title"))}`,
+        ...(description
+          ? description
+              .split("\n")
+              .map((line) =>
+                line ? `      ${escapeTerminalControls(line)}` : "",
+              )
+          : []),
+      ];
+    }),
+  ];
+}
+
+function humanPlan(plan: Schema.JsonObject): string[] {
+  const status = stringField(plan, "status");
+  return [
+    `@plan.${escapeTerminalControls(stringField(plan, "id"))}${status ? ` [${escapeTerminalControls(status)}]` : ""} ${escapeTerminalControls(stringField(plan, "title"))}`,
+    `  File: ${escapeTerminalControls(stringField(plan, "filePath"))}`,
+    ...humanBlock("Goal", stringField(plan, "goal"), 2),
+    ...(
+      [
+        "outcomes",
+        "decisions",
+        "constraints",
+        "questions",
+        "verification",
+      ] as const
+    ).flatMap((section) =>
+      humanObjectList(
+        `${section[0]!.toUpperCase()}${section.slice(1)}`,
+        plan[section],
+      ).map((line) => `  ${line}`),
+    ),
+  ];
 }
 
 function humanReferenceLines(
@@ -805,6 +1061,30 @@ function renderTaskTree(task: Schema.JsonObject, indent: number): string[] {
 }
 
 /** Render the stable human argv view from the service's typed query data. */
+function noReadyLines(why: Schema.JsonObject | undefined): string[] {
+  const statuses = Object.entries(record(why?.byStatus) ?? {})
+    .sort(([left], [right]) => compareRepositoryText(left, right))
+    .map(
+      ([status, count]) => `${typeof count === "number" ? count : 0} ${status}`,
+    )
+    .join(", ");
+  const inactive = stringArray(why ?? {}, "inactiveEpics");
+  const reasons = why
+    ? [
+        `No ready tasks. ${numberField(why, "tasks")} ${numberField(why, "tasks") === 1 ? "task" : "tasks"}${statuses ? `: ${statuses}` : ""}.`,
+        ...(numberField(why, "blocked")
+          ? [`${numberField(why, "blocked")} blocked by an unresolved blocker.`]
+          : []),
+        ...(inactive.length
+          ? [
+              `Epics not active: ${inactive.map((id) => `@epic.${escapeTerminalControls(id)}`).join(", ")}.`,
+            ]
+          : []),
+      ]
+    : ["No ready tasks."];
+  return reasons;
+}
+
 export function renderWorkflowQueryHuman(
   request: WorkflowQueryRequest,
   value: unknown,
@@ -841,6 +1121,8 @@ export function renderWorkflowQueryHuman(
           : "epics";
     const rows = data[field];
     if (!Array.isArray(rows) || rows.length === 0) {
+      const why = record(data.why);
+      if (why) return `${noReadyLines(why).join("\n")}\n`;
       return request.input.kind === "task"
         ? "No tasks found.\n"
         : request.input.kind === "spec"
@@ -851,17 +1133,43 @@ export function renderWorkflowQueryHuman(
       const value = record(row);
       if (!value) return [];
       return request.input.kind === "task"
-        ? [humanTaskLine(value)]
+        ? [
+            humanTaskLine(value, 0, true),
+            ...(request.input.blocked
+              ? [
+                  `  Blocked by: ${stringArray(
+                    record(value.readiness) ?? {},
+                    "unresolvedBlockers",
+                  )
+                    .map(escapeTerminalControls)
+                    .join(", ")}`,
+                ]
+              : []),
+          ]
         : request.input.kind === "spec"
           ? [humanSpecLine(value)]
           : [humanEpicLine(value)];
     });
-    return `${lines.join("\n")}\n`;
+    const noun =
+      request.input.kind === "task"
+        ? ["task", "tasks"]
+        : request.input.kind === "spec"
+          ? ["Spec", "Specs"]
+          : ["Epic", "Epics"];
+    return `${[...lines, `Total: ${rows.length} ${rows.length === 1 ? noun[0] : noun[1]}.`].join("\n")}\n`;
   }
 
   if (request.op === "query.next") {
     const task = record(data.task);
-    return task ? `${humanTaskLine(task)}\n` : "No ready tasks.\n";
+    const inProgress = (
+      Array.isArray(data.inProgress) ? data.inProgress : []
+    ).flatMap((entry) => {
+      const value = record(entry);
+      return value ? [`In progress: ${humanTaskLine(value, 0, true)}`] : [];
+    });
+    if (task)
+      return `${[...inProgress, humanTaskLine(task, 0, true)].join("\n")}\n`;
+    return `${[...inProgress, ...noReadyLines(record(data.why))].join("\n")}\n`;
   }
 
   const lines: string[] = [];
@@ -870,6 +1178,8 @@ export function renderWorkflowQueryHuman(
   const epic = record(data.epic);
   const phase = record(data.phase);
   const spec = record(data.spec);
+  const plan = record(data.plan);
+  if (plan) return `${humanPlan(plan).join("\n")}\n`;
   if (spec)
     return `${[humanSpecLine(spec), ...humanSpecFields(spec)].join("\n")}\n`;
   const tree = taskTree;
@@ -886,8 +1196,8 @@ export function renderWorkflowQueryHuman(
         lines.push(`  Unresolved blockers: ${blockers.join(", ")}`);
     }
   } else if (task) {
-    lines.push(humanTaskLine(task));
-    lines.push(...humanReferenceLines(task, 2));
+    lines.push(humanTaskLine(task, 0, true));
+    lines.push(...humanTaskDetail(task, 2));
   } else if (tree && request.input.reference.startsWith("@task.")) {
     lines.push(...renderTaskTree(tree, 0));
   } else if (epic || (tree && "phases" in tree)) {
@@ -895,6 +1205,35 @@ export function renderWorkflowQueryHuman(
     if (epicValue) {
       lines.push(humanEpicLine(epicValue));
       lines.push(...humanReferenceLines(epicValue, 2));
+      if (!tree) {
+        const description = stringField(epicValue, "description");
+        if (description)
+          lines.push(...humanBlock("Description", description, 2));
+        for (const [label, key] of [
+          ["Skill", "skill"],
+          ["Run", "run"],
+          ["Instructions", "instructions"],
+          ["Cadence", "cadence"],
+          ["Stops", "stops"],
+        ] as const) {
+          const text = stringField(epicValue, key);
+          if (!text) continue;
+          lines.push(
+            ...(text.includes("\n") || label !== "Skill"
+              ? humanBlock(label, text, 2)
+              : [`  ${label}: ${escapeTerminalControls(text)}`]),
+          );
+        }
+        const notes = request.input.notes ?? 3;
+        lines.push(
+          ...humanEntries(
+            "Notes",
+            epicValue.notes,
+            2,
+            notes === "all" ? undefined : notes,
+          ),
+        );
+      }
     }
     const progress = progressHumanLine(record(data.progress));
     if (progress) lines.push(progress);
@@ -916,7 +1255,12 @@ export function renderWorkflowQueryHuman(
     }
   } else if (phase || (tree && "kind" in tree)) {
     const phaseValue = phase ?? tree;
-    if (phaseValue) lines.push(humanPhaseLine(phaseValue));
+    if (phaseValue) {
+      lines.push(humanPhaseLine(phaseValue));
+      const description = stringField(phaseValue, "description");
+      if (description) lines.push(...humanBlock("Description", description, 2));
+      lines.push(...humanEntries("Comments", phaseValue.comments, 2));
+    }
     const progress = progressHumanLine(record(data.progress));
     if (progress) lines.push(progress);
     if (request.input.tree) {

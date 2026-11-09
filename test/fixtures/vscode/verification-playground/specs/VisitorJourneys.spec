@@ -30,8 +30,7 @@ requirements
         must    An unknown playlist displays exactly Playlist not found. and zero song lists.
 
 invariants
-    I1  A supported public URL retains its intended content or explicit error behavior. [@R1, @R2, 
-        @R5]
+    I1  A supported public URL retains its intended content or explicit error behavior. [@R1, @R2, @R5]
 
 owner ArtworkDialog
     lifetime  One open artwork dialog

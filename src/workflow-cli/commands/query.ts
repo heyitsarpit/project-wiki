@@ -8,7 +8,11 @@ import type {
   WorkflowQueryRequest,
   WorkflowResult,
 } from "../../workflow-application.js";
-import { renderWorkflowQueryHuman } from "../../workflow-query-service.js";
+import {
+  escapeTerminalControls,
+  renderWorkflowQueryHuman,
+} from "../../workflow-query-service.js";
+import type { ReportedLink } from "../../workflow-wiki.js";
 import {
   usageError,
   versionOrHelp,
@@ -21,17 +25,18 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 export const queryUsage =
   "Usage: workflow <list|show|refs|next> ...\n" +
   "List: workflow list <task|epic|spec> [filters]\n" +
-  "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n" +
-  "References: workflow refs <@spec.ID>\n" +
+  "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]\n" +
+  "References: workflow refs <ID|code:PATH|skill:NAME> [--links] | workflow refs --dangling|--orphans\n" +
   "Next: workflow next [--epic <id>]\n";
 
 export const queryListUsage =
   "Usage: workflow list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
 export const queryShowUsage =
-  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n";
+  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]\n";
 export const queryNextUsage = "Usage: workflow next [--epic <id>]\n";
 export const queryReferencesUsage =
-  "Usage: workflow refs <@spec.ID>\n";
+  "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n" +
+  "       workflow refs --dangling | --orphans\n";
 
 const taskPriorityValues = ["low", "medium", "high", "max"] as const;
 
@@ -80,15 +85,6 @@ function queryRoot(
     return undefined;
   }
   return resolve(root ?? process.cwd());
-}
-
-function escapeTerminalControls(value: string): string {
-  return Array.from(value, (character) => {
-    const codePoint = character.codePointAt(0)!;
-    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)
-      ? `\\u${codePoint.toString(16).padStart(4, "0")}`
-      : character;
-  }).join("");
 }
 
 function renderDiagnostics(
@@ -201,6 +197,7 @@ function runQuery(
 
 type ShowSelector =
   | { readonly kind: "spec"; readonly id: string }
+  | { readonly kind: "plan"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
   | { readonly kind: "epic"; readonly id: string }
   | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
@@ -209,6 +206,8 @@ function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
   const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
   if (spec) return { kind: "spec", id: spec[1]! };
+  const plan = new RegExp(`^@plan\\.${identifier}$`).exec(value);
+  if (plan) return { kind: "plan", id: plan[1]! };
   const task = new RegExp(
     `^@task\\.${identifier}\\.(T\\d+(?:[A-Za-z]\\d*)*)$`,
   ).exec(value);
@@ -348,6 +347,7 @@ function showHandler(
     readonly reference: Option.Option<string>;
     readonly tree: boolean;
     readonly why: boolean;
+    readonly notes: Option.Option<string>;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -402,7 +402,7 @@ function showHandler(
       );
     });
   }
-  if (input.tree && selector.kind === "spec") {
+  if (input.tree && (selector.kind === "spec" || selector.kind === "plan")) {
     return Effect.sync(() => {
       state.exitCode = usageError(
         "--tree requires a task, Epic, or phase reference.",
@@ -410,6 +410,20 @@ function showHandler(
       );
     });
   }
+  const notesFlag = Option.getOrUndefined(input.notes);
+  const notes =
+    notesFlag === undefined || notesFlag === "all"
+      ? notesFlag
+      : /^[1-9]\d*$/.test(notesFlag)
+        ? Number(notesFlag)
+        : null;
+  if (notes === null)
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        `--notes takes a positive count or all, not "${notesFlag}".`,
+        queryShowUsage,
+      );
+    });
   const root = queryRoot(options, state);
   if (!root) return Effect.void;
 
@@ -421,6 +435,7 @@ function showHandler(
       reference,
       ...(input.tree ? { tree: true } : {}),
       ...(input.why ? { why: true } : {}),
+      ...(notes === undefined ? {} : { notes }),
     },
   };
   return runQuery(request, "show", options, state, service);
@@ -459,8 +474,115 @@ function nextHandler(
   return runQuery(request, "next", options, state, service);
 }
 
+function linkLine(link: ReportedLink): string {
+  const spelled = link.written === link.target ? "" : ` (as ${link.written})`;
+  return escapeTerminalControls(
+    `${link.filePath}:${link.line} ${link.via} ${link.target}${spelled}`,
+  );
+}
+
+function linkReferences(
+  reference: string | undefined,
+  mode: "links" | "dangling" | "orphans",
+  root: string,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+  service: WorkflowApplicationService,
+): Effect.Effect<void> {
+  return Effect.tryPromise({
+    try: () =>
+      service.execute({
+        version: 1,
+        op: "query.links",
+        root,
+        input: reference === undefined ? { mode } : { mode, target: reference },
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        if (!result.ok) {
+          writeWorkflowResult(
+            { ok: false, command: "refs", root, error: result.error.message },
+            { json: options.json, human: "" },
+          );
+          if (!options.json) process.stderr.write(`${result.error.message}\n`);
+          state.exitCode = 1;
+          return;
+        }
+        const report = result.data;
+        if (!options.json)
+          for (const diagnostic of report.configDiagnostics)
+            process.stderr.write(
+              `${escapeTerminalControls(`${diagnostic.filePath}:${diagnostic.line}: ${diagnostic.code}: ${diagnostic.message}`)}\n`,
+            );
+        if (mode === "orphans") {
+          const orphans = report.orphans ?? [];
+          writeWorkflowResult(
+            {
+              ok: true,
+              command: "refs",
+              root,
+              valid: report.valid,
+              configDiagnostics: report.configDiagnostics,
+              orphans,
+            },
+            {
+              json: options.json,
+              human: orphans.length
+                ? `${orphans.length} ${orphans.length === 1 ? "object" : "objects"} with no links:\n${orphans
+                    .map(({ id, filePath, line }) =>
+                      escapeTerminalControls(`${filePath}:${line} ${id}`),
+                    )
+                    .join("\n")}\n`
+                : "Every object has a link.\n",
+            },
+          );
+          state.exitCode = 0;
+          return;
+        }
+        const links = report.links ?? [];
+        writeWorkflowResult(
+          {
+            ok: mode === "links" || links.length === 0,
+            command: "refs",
+            root,
+            valid: report.valid,
+            configDiagnostics: report.configDiagnostics,
+            ...(reference === undefined ? {} : { reference }),
+            links,
+          },
+          {
+            json: options.json,
+            human:
+              mode === "dangling"
+                ? links.length
+                  ? `${links.length} dangling ${links.length === 1 ? "link" : "links"}:\n${links.map(linkLine).join("\n")}\n`
+                  : "No dangling links.\n"
+                : links.length
+                  ? `${escapeTerminalControls(reference!)} is linked from:\n${links.map(linkLine).join("\n")}\n`
+                  : `Nothing links to ${escapeTerminalControls(reference!)}.\n`,
+          },
+        );
+        state.exitCode = mode === "dangling" && links.length > 0 ? 1 : 0;
+      },
+    }),
+  );
+}
+
 function referencesHandler(
-  input: { readonly reference: Option.Option<string> },
+  input: {
+    readonly reference: Option.Option<string>;
+    readonly links: boolean;
+    readonly dangling: boolean;
+    readonly orphans: boolean;
+  },
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowApplicationService,
@@ -480,16 +602,43 @@ function referencesHandler(
   )
     return Effect.void;
   const reference = Option.getOrUndefined(input.reference);
-  if (!reference || parseShowSelector(reference)?.kind !== "spec") {
+  const reports = [input.dangling, input.orphans, input.links].filter(Boolean);
+  if (
+    (input.dangling || input.orphans) &&
+    (reference !== undefined || reports.length > 1)
+  ) {
     return Effect.sync(() => {
       state.exitCode = usageError(
-        "References require a whole Spec reference such as @spec.ID.",
+        "--dangling and --orphans take no reference and cannot be combined.",
+        queryReferencesUsage,
+      );
+    });
+  }
+  if (!input.dangling && !input.orphans && !reference) {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "References need an id, code:PATH or skill:NAME.",
         queryReferencesUsage,
       );
     });
   }
   const root = queryRoot(options, state);
   if (!root) return Effect.void;
+  if (
+    reference === undefined ||
+    input.dangling ||
+    input.orphans ||
+    input.links ||
+    parseShowSelector(reference)?.kind !== "spec"
+  )
+    return linkReferences(
+      reference,
+      input.dangling ? "dangling" : input.orphans ? "orphans" : "links",
+      root,
+      options,
+      state,
+      service,
+    );
   return runQuery(
     { version: 1, op: "query.references", root, input: { reference } },
     "refs",
@@ -517,7 +666,7 @@ export function makeQueryCommands(
   const showReferenceArgument = Argument.string("reference").pipe(
     Argument.withMetavar("REFERENCE"),
     Argument.withDescription(
-      "Canonical @task, @epic, @phase, or @spec reference to show.",
+      "Canonical @task, @epic, @phase, @plan, or @spec reference to show.",
     ),
   );
   const list = Command.make(
@@ -542,7 +691,15 @@ export function makeQueryCommands(
         yield* listHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription("List workflow artifacts with optional filters."),
+    Command.withShortDescription(
+      "List workflow artifacts with optional filters.",
+    ),
+    Command.withDescription(
+      "List workflow artifacts with optional filters.\n" +
+        "  Each task line is @task.EPIC.T1 [status priority] title (phase);\n" +
+        "  --blocked adds its unresolved blockers. Ends with the total. An unknown\n" +
+        "  --epic or --status value is an error, not an empty list.",
+    ),
     Command.withExamples([
       {
         command: "workflow list task --ready",
@@ -569,6 +726,14 @@ export function makeQueryCommands(
           ),
       tree: switchFlag("tree", "Show the task relationship tree."),
       why: switchFlag("why", "Explain why a task is or is not ready."),
+      notes: Flag.string("notes").pipe(
+        Flag.withMetavar("N|all"),
+        Flag.withDescription(
+          "How many of an Epic's latest notes to print (default 3), or all.",
+        ),
+        Flag.atMost(1),
+        Flag.map((values) => Option.fromNullishOr(values[0])),
+      ),
     },
     (input) =>
       Effect.gen(function* () {
@@ -576,8 +741,15 @@ export function makeQueryCommands(
         yield* showHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription(
+    Command.withShortDescription(
       "Show a workflow artifact or task relationship tree.",
+    ),
+    Command.withDescription(
+      "Show a workflow artifact or task relationship tree.\n" +
+        "  A Task: its line, file, set fields (assignee, labels, ...),\n" +
+        "  description, acceptance and comments. An Epic: description, loop\n" +
+        "  (skill, run, instructions, cadence, stops) and its last notes. A Plan:\n" +
+        "  goal and each section's objects. A phase: card, comments and Tasks.",
     ),
     Command.withExamples([
       {
@@ -605,8 +777,14 @@ export function makeQueryCommands(
         yield* nextHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription(
+    Command.withShortDescription(
       "Show the next ready task by priority and task key.",
+    ),
+    Command.withDescription(
+      "Show the next ready task by priority and task key.\n" +
+        "  An in-progress Task is shown first. With nothing ready it says why:\n" +
+        "  the task count by status, how many are blocked, and Epics not active\n" +
+        "  (a draft Epic's Tasks are never ready). Unknown --epic is an error.",
     ),
     Command.withExamples([
       {
@@ -622,16 +800,23 @@ export function makeQueryCommands(
 
   const referencesReferenceArgument = Argument.string("reference").pipe(
     Argument.withMetavar("REFERENCE"),
-    Argument.withDescription("Whole @spec.ID reference to inspect."),
+    Argument.withDescription(
+      "An id (@plan.ID.O1, @epic.ID, @task.EPIC.T1, @spec.ID.R1), code:PATH[#TEXT] or skill:NAME[#heading]. A whole @spec.ID shows its typed relationships unless --links is given.",
+    ),
   );
   const references = Command.make(
     "refs",
     {
-      reference: jsonHelp
-        ? Argument.optional(referencesReferenceArgument)
-        : referencesReferenceArgument.pipe(
-            Argument.map((reference) => Option.some(reference)),
-          ),
+      reference: Argument.optional(referencesReferenceArgument),
+      links: switchFlag(
+        "links",
+        "List every link to the target, prose included, even for a whole Spec.",
+      ),
+      dangling: switchFlag(
+        "dangling",
+        "List links that resolve to nothing; exit 1 when there are any.",
+      ),
+      orphans: switchFlag("orphans", "List objects that nothing links to."),
     },
     (input) =>
       Effect.gen(function* () {
@@ -639,8 +824,14 @@ export function makeQueryCommands(
         yield* referencesHandler(input, options, state, service);
       }),
   ).pipe(
+    Command.withShortDescription(
+      "Show what links to an object, file or skill; or list dangling links or orphans.",
+    ),
     Command.withDescription(
-      "Show typed incoming and outgoing links for one Spec.",
+      "Show what links to an object, file or skill; or list dangling links or orphans.\n" +
+        "  Each link once, as file:line where it is written (the physical line),\n" +
+        "  sorted by file then line. A phase (@phase.EPIC.P1) or an Epic also\n" +
+        "  collects links to its Tasks.",
     ),
   );
 

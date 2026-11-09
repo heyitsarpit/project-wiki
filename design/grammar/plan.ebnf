@@ -43,7 +43,8 @@ PlanId         = Identifier ;
      prerequisites, expected observations, and links to actual executable checks.
    - Object IDs are unique within their V, O, D, C, or Q namespace in this plan
      and remain stable when text or meaning changes.
-   - Plans contain no references to tasks or specs. Plan status, when present,
+   - Prose may link any object (Plans, Specs, Tasks, Epics); links must resolve.
+     Plan status, when present,
      must be non-empty. Its accepted values are proposals, not an enforced
      enum; no lifecycle transition rules are settled here.
    - A titled ID has exactly two spaces before its title. Its optional child

@@ -20,9 +20,8 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - A task's phase is a single-valued attribute, not a hierarchy level. Parent and child tasks may be in different phases of the same Epic.
 - .spec files record durable technical expectations near code. A spec is derived in service of work, not owned by a task, and can outlive that task.
 - The high-level cross-artifact reference direction is:
-  - PLAN → no task or spec references
-  - TASK → PLAN, not SPEC
-  - SPEC → PLAN and TASK
+  - Prose may link any object; links must resolve.
+  - Typed fields: TASK derives_from/satisfies → PLAN; SPEC derives_from → PLAN and TASK
 
 ### Files and discovery
 
@@ -55,6 +54,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Align key/value attributes within a sibling group in the gofmt-style layout approved in the before/after examples.
 - A task has at most one assignee. Claiming or assigning a task sets that assignee; v1 has no lease or renewal fields.
 - An Epic has exactly one title and status. Its optional description and relationship collections occur at most once each.
+- An Epic may carry its loop (design/to-epic-proposal.md, W2): `skill`, `run`, `instructions`, `cadence`, `stops`, each at most once and in that order after the contract fields, then append-only `note <timestamp>` entries with plain-text bodies.
 - A tombstone retains its task ID and title and has one non-empty deletion reason. Tombstones resolve references, satisfy blockers, and are excluded from active-work progress.
 - Use lowercase snake_case for every serialized syntax keyword and field key, including `derives_from` and `blocked_by`. Grammar sketches and examples must preserve the relationship meanings and cardinalities in this decision record.
 
@@ -91,11 +91,11 @@ The existing generic physical-line parser remains the shared syntax layer for .p
   - links from tasks to plan outcomes they satisfy.
 - The initial relationship kinds are closed: parent, blocker, provenance, satisfaction, and spec traceability. There is no user-extensible edge-kind registry.
 - A task may have at most one parent in the same Epic; parent and child may belong to different phases. Task blockers may target repository tasks. Epic blockers are arrays of task references; every task in that Epic inherits each Epic blocker.
-- Provenance and satisfaction are not blockers. A task's provenance references plans; satisfaction references plan outcomes. A plan cannot reference tasks or specs, and a task cannot reference specs.
+- Provenance and satisfaction are not blockers. A task's provenance references plans; satisfaction references plan outcomes. Prose may link any object.
 - A parent task's status is stored explicitly. Progress counts unfinished leaf tasks once; parent rows are not counted again. Tombstones do not count as active work and satisfy blockers. Progress includes a status breakdown.
 - Sibling tasks are parallel by default. Parent or Epic blockers also make descendants not ready.
 - Ready and blocked are computed from task status, blockers, ancestors, Epic lifecycle, and defer dates; they are not manually set statuses. Parent and blocking cycles are invalid. Human-readable output is the default; read commands also support JSON, with diagnostics on stderr.
-- .spec may reference local declarations, plans, and tasks. .task provenance/satisfaction may reference plans but not specs; parent/blocker fields reference tasks. Plans reference neither tasks nor specs.
+- .spec may reference local declarations, plans, and tasks. .task provenance/satisfaction may reference plans but not specs; parent/blocker fields reference tasks. Prose may link any object.
 
 ### .spec upgrade
 
@@ -139,9 +139,9 @@ The user reviewed and approved before/after examples for .plan, .task, and .spec
 - The task `priority` attribute uses `low`, `medium`, `high`, and `max`, from lowest to highest urgency. In repository-owned fixtures and examples, map old values P0=max, P1=high, P2=medium, and P3/P4=low. This mapping applies only to the attribute; phase IDs such as P1 and P1A keep their spelling and identity.
 - Relationship values are ordered arrays semantically. A shared-prefix brace group is shorthand for the corresponding ordered array; for example, `derives_from @plan.RebuildWorkflow.{D1,C1}` expands to `[@plan.RebuildWorkflow.D1, @plan.RebuildWorkflow.C1]`. It does not change relationship kind, direction, or cardinality.
 - Indent only where sibling fields or section boundaries need disambiguation. Flatten singleton direct fields at the true file root. Preserve authored multiline content and blank lines.
-- Every field in `.plan`, `.task`, and `.spec` can span multiple physical lines. Keep each formatted line at or below 100 columns; wrap values into indentation-aligned continuation lines without a visible trailing marker. Wrap bracket arrays one item per continuation line, and align inline-value continuations under the value.
-- A trailing separator space before a same-indent continuation marks a formatter soft word wrap; preserve that space as parser data. If the separator run extends past a 100-column soft-wrap line, emit its remainder as whitespace-only rows: full rows up to 100 columns and at most one partial row. Each row starts at the continuation value column; resume text at that same column. Fold those rows only after the exact-width trailing-separator cue. Ordinary blank lines remain paragraph breaks.
-- An exactly 100-column line followed by a continuation indented one column deeper marks a hard token split. The one-column-deeper layout is reserved for token splits, so authors should express a hard line break with a same-indent, uncued continuation. Same-indent uncued continuations preserve authored hard line breaks. Trailing spaces are intentional parser data and must survive whitespace cleanup.
+- Every field in `.plan`, `.task`, and `.spec` can span multiple physical lines. Keep each formatted line at or below 120 columns (raised from 100 on 2026-11-09); wrap values into indentation-aligned continuation lines without a visible trailing marker. Wrap bracket arrays one item per continuation line, and align inline-value continuations under the value.
+- A trailing separator space before a same-indent continuation marks a formatter soft word wrap; preserve that space as parser data. If the separator run extends past a 120-column soft-wrap line, emit its remainder as whitespace-only rows: full rows up to 120 columns and at most one partial row. Each row starts at the continuation value column; resume text at that same column. Fold those rows only after the exact-width trailing-separator cue. Ordinary blank lines remain paragraph breaks.
+- An exactly 120-column line followed by a continuation indented one column deeper marks a hard token split. The one-column-deeper layout is reserved for token splits, so authors should express a hard line break with a same-indent, uncued continuation. Same-indent uncued continuations preserve authored hard line breaks. Trailing spaces are intentional parser data and must survive whitespace cleanup.
 - Emit TASK fields in this canonical order, skipping absent fields: `title`, `status`, `priority`, `parent`, `blocked_by`, `derives_from`, `satisfies`, `work_type`, `assignee`, `labels`, `defer_until`, `description`, `acceptance`, `comment`, `deleted_at`, `deletion_reason`, `cleanup_when_unreferenced`. Preserve authored order among repeated dated `comment` entries. This artifact width is separate from the Vite+ source formatter width.
 - Keep epic metadata fields, phase titles, and the `tasks` section at column zero. Within `tasks`, indent task IDs by four spaces, task fields by eight spaces, and multiline field bodies by twelve spaces. In `.spec`, owner service sections may repeat at column zero; owner fields indent four spaces and owner invariants indent eight spaces.
 - Titled ID headings use exactly two spaces between the ID and title. Child content follows the approved alignment, for example:

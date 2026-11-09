@@ -41,8 +41,7 @@ owner CheckedRepositorySnapshot
     invariants
         I1  every checked view is tied to one repository root and one captured source snapshot [@R1]
         I2  invalid views contain complete diagnostics and cannot yield partial query rows [@R2]
-        I3  derived indexes belong to the snapshot that produced them and are reused by consumers 
-            [@R3]
+        I3  derived indexes belong to the snapshot that produced them and are reused by consumers [@R3]
 
 operations
     checkRepositoryWithSourceSnapshot(root, sourceSnapshot) -> CheckedRepositorySnapshot
@@ -111,9 +110,7 @@ attacks
         blocked_by  reusable indexes are retained on the checked view
 
 tests
-    T1  src/test/repository.test.ts checks checked admission, repository discovery, and workflow/spec.index 
-        diagnostics.
-    T2  src/test/workflow-query-protocol.test.ts checks that invalid repositories return 
-        diagnostics without partial query rows.
-    T3  src/test/workflow-query-protocol.test.ts checks list, show, next, readiness, and the 
-        checked query view.
+    T1  src/test/repository.test.ts checks checked admission, repository discovery, and workflow/spec.index diagnostics.
+    T2  src/test/workflow-query-protocol.test.ts checks that invalid repositories return diagnostics without partial 
+        query rows.
+    T3  src/test/workflow-query-protocol.test.ts checks list, show, next, readiness, and the checked query view.

@@ -1,3 +1,4 @@
+import { validateProseReferences } from "./workflow-links.js";
 import { parseReferenceArray } from "./spec-references.js";
 import { readCheckedRepositorySnapshot } from "./checked-repository.js";
 import type { CheckedRepositorySnapshot } from "./checked-repository.js";
@@ -699,7 +700,10 @@ function validateReferences(
 export function validateRepository(
   discovery: RepositoryDiscovery,
 ): RepositoryDiagnostic[] {
-  return validateReferences(discovery);
+  return [
+    ...validateReferences(discovery),
+    ...validateProseReferences(discovery),
+  ].sort(compareDiagnostics);
 }
 
 /** Validate repository-wide identifier uniqueness and phase-to-Epic ownership. */

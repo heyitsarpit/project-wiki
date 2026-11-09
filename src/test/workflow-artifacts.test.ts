@@ -161,7 +161,10 @@ test("Plan verification sections reject duplicate sections, IDs, and wrong prefi
     "goal",
     "    Preserve a clear goal.",
   ];
-  const withoutVerification = parsePlan([...requiredFields, ""].join("\n"), path);
+  const withoutVerification = parsePlan(
+    [...requiredFields, ""].join("\n"),
+    path,
+  );
   assert.deepEqual(withoutVerification.diagnostics, []);
   assert.deepEqual(withoutVerification.model.verification, []);
 
@@ -264,7 +267,7 @@ test("a plan formatter soft-wraps long block lines without changing authored bre
   assert.ok(
     outputLines.slice(2, titleEnd).every((line) => !line.endsWith("\\")),
   );
-  assert.ok(outputLines.every((line) => line.length <= 100));
+  assert.ok(outputLines.every((line) => line.length <= 120));
   assert.equal(formatPlan(formatted, path), formatted);
 });
 
@@ -287,14 +290,14 @@ test("plan block wrapping preserves exact Unicode width boundaries", () => {
       "title   Block width",
       "status  proposed",
       "goal",
-      `    ${"🧪".repeat(Math.min(count, 48))}`,
-      ...(count === 49 ? ["     🧪"] : []),
+      `    ${"🧪".repeat(Math.min(count, 58))}`,
+      ...(count === 59 ? ["     🧪"] : []),
       "outcomes",
       "    O1  Outcome",
       "",
     ].join("\n");
 
-  for (const count of [47, 48, 49]) {
+  for (const count of [57, 58, 59]) {
     const formatted = formatPlan(sourceFor(count), path);
     assert.equal(formatted, expectedFor(count));
     assert.equal(formatPlan(formatted, path), formatted);
@@ -352,7 +355,7 @@ test("plan inline values wrap onto aligned lines without markers", () => {
   assert.equal(after.model.title, before.model.title);
   assert.ok(titleContinuation, "wrapped title has a continuation line");
   assert.equal(titleContinuation!.match(/^ */)?.[0].length, 8);
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.ok(
     formatted.split("\n").every((line) => !line.endsWith("\\")),
     "soft-wrapped values do not use trailing backslash markers",
@@ -469,7 +472,7 @@ test("Epic and task continuations use each field's own value column", () => {
     workflowSemantics(taskAfter.model),
     workflowSemantics(taskBefore.model),
   );
-  assert.ok(formattedTask.split("\n").every((line) => line.length <= 100));
+  assert.ok(formattedTask.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPhaseTasks(formattedTask, taskPath), formattedTask);
 });
 
@@ -533,7 +536,7 @@ test("task inline values and arrays wrap without markers at both indentation wid
       titleContinuation!.match(/^ */)?.[0].length,
       alignedValueColumn,
     );
-    assert.ok(outputLines.every((line) => line.length <= 100));
+    assert.ok(outputLines.every((line) => line.length <= 120));
     assert.ok(
       outputLines.every((line) => !line.endsWith("\\")),
       "soft-wrapped values do not use trailing backslash markers",
@@ -557,7 +560,7 @@ test("task inline values and arrays wrap without markers at both indentation wid
 });
 
 test("ordinary inline wraps preserve a literal backslash before a word boundary", () => {
-  const planTitle = `${"p".repeat(89)}\\ boundary words`;
+  const planTitle = `${"p".repeat(109)}\\ boundary words`;
   const planSource = [
     "plan InlineBackslash",
     `  title ${planTitle}`,
@@ -576,11 +579,11 @@ test("ordinary inline wraps preserve a literal backslash before a word boundary"
   assert.deepEqual(planBefore.diagnostics, []);
   assert.deepEqual(planAfter.diagnostics, []);
   assert.deepEqual(planAfter.model.title, planBefore.model.title);
-  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 120));
   assert.ok(planFormatted.split("\n").some((line) => line.endsWith("\\ ")));
   assert.equal(formatPlan(planFormatted, planPath), planFormatted);
 
-  const taskTitle = `${"t".repeat(81)}\\ boundary words`;
+  const taskTitle = `${"t".repeat(101)}\\ boundary words`;
   const taskSource = [
     "phase P1",
     "    title Inline backslash",
@@ -602,7 +605,7 @@ test("ordinary inline wraps preserve a literal backslash before a word boundary"
     taskAfter.model.tasks[0]?.title,
     taskBefore.model.tasks[0]?.title,
   );
-  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 120));
   assert.ok(taskFormatted.split("\n").some((line) => line.endsWith("\\ ")));
   assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
 });
@@ -627,7 +630,7 @@ test("inline wraps preserve literal backslashes", () => {
   assert.deepEqual(planBefore.diagnostics, []);
   assert.deepEqual(planAfter.diagnostics, []);
   assert.equal(planAfter.model.title, planBefore.model.title);
-  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPlan(planFormatted, planPath), planFormatted);
 
   const taskTitle = `${"t".repeat(30)} ${"u".repeat(51)}\\ tail ${"v".repeat(20)}`;
@@ -652,13 +655,13 @@ test("inline wraps preserve literal backslashes", () => {
     taskAfter.model.tasks[0]?.title,
     taskBefore.model.tasks[0]?.title,
   );
-  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
 });
 
 test("hard-split scalar and object titles keep a literal trailing backslash", () => {
-  const inlineTitle = `${"p".repeat(91)}\\${"q".repeat(30)}`;
-  const objectTitle = `${"o".repeat(91)}\\${"r".repeat(30)}`;
+  const inlineTitle = `${"p".repeat(111)}\\${"q".repeat(30)}`;
+  const objectTitle = `${"o".repeat(111)}\\${"r".repeat(30)}`;
   const planSource = [
     "plan HardSplitBackslash",
     `  title ${inlineTitle}`,
@@ -680,12 +683,12 @@ test("hard-split scalar and object titles keep a literal trailing backslash", ()
   assert.ok(
     planFormatted
       .split("\n")
-      .some((line) => line.length === 100 && line.endsWith("\\")),
+      .some((line) => line.length === 120 && line.endsWith("\\")),
     "a hard split can end with the literal backslash",
   );
   const planLines = planFormatted.split("\n");
   const hardSplitLine = planLines.findIndex(
-    (line) => line.length === 100 && line.endsWith("\\"),
+    (line) => line.length === 120 && line.endsWith("\\"),
   );
   assert.equal(
     planLines[hardSplitLine + 1]?.match(/^ */)?.[0].length,
@@ -702,7 +705,7 @@ test("hard-split scalar and object titles keep a literal trailing backslash", ()
   );
   assert.equal(planBefore.model.title, planAfter.model.title);
 
-  const taskTitle = `${"t".repeat(82)}\\${"u".repeat(30)}`;
+  const taskTitle = `${"t".repeat(102)}\\${"u".repeat(30)}`;
   const taskSource = [
     "phase P1",
     "    title Hard split backslash",
@@ -723,14 +726,14 @@ test("hard-split scalar and object titles keep a literal trailing backslash", ()
   assert.equal(taskBefore.model.tasks[0]?.title, taskTitle);
   const taskLines = taskFormatted.split("\n");
   const taskHardSplitLine = taskLines.findIndex(
-    (line) => line.length === 100 && line.endsWith("\\"),
+    (line) => line.length === 120 && line.endsWith("\\"),
   );
   assert.ok(taskHardSplitLine >= 0);
   assert.equal(taskLines[taskHardSplitLine + 1]?.match(/^ */)?.[0].length, 18);
 });
 
 test("an exact-width O1 title does not absorb its aligned description", () => {
-  const title = "t".repeat(92);
+  const title = "t".repeat(112);
   const description = "The outcome description remains separate.";
   const source = [
     "plan ExactWidthCompleteTitle",
@@ -749,7 +752,7 @@ test("an exact-width O1 title does not absorb its aligned description", () => {
     .split("\n")
     .find((candidate) => candidate.includes("O1  "));
 
-  assert.equal(line?.length, 100);
+  assert.equal(line?.length, 120);
   assert.deepEqual(before.diagnostics, []);
   assert.equal(before.model.outcomes[0]?.title, title);
   assert.equal(before.model.outcomes[0]?.description, description);
@@ -786,9 +789,9 @@ test("implicit O1 title continuations preserve uncued authored hard breaks", () 
 });
 
 test("authored hard breaks after exact-width alphanumeric and slash lines stay hard", () => {
-  const firstLine = `${"A".repeat(92)}word`;
+  const firstLine = `${"A".repeat(112)}word`;
   const secondLine = "Next, this authored hard break remains separate.";
-  const slashLine = `${"A".repeat(95)}\\`;
+  const slashLine = `${"A".repeat(115)}\\`;
   const source = [
     "plan ExactWidthBlockBreak",
     "title Exact width",
@@ -805,8 +808,8 @@ test("authored hard breaks after exact-width alphanumeric and slash lines stay h
   const path = "workflow/plans/ExactWidthBlockBreak.plan";
   const before = parsePlan(source, path);
 
-  assert.equal(source.split("\n")[4]?.length, 100);
-  assert.equal(source.split("\n")[6]?.length, 100);
+  assert.equal(source.split("\n")[4]?.length, 120);
+  assert.equal(source.split("\n")[6]?.length, 120);
   assert.deepEqual(before.diagnostics, []);
   assert.equal(
     before.model.goal,
@@ -852,7 +855,11 @@ test("phase analysis scans legacy wrap markers once per artifact", () => {
     "            work_type feature",
     "",
   ].join("\n");
-  const originalExec = RegExp.prototype.exec;
+  const execDescriptor = Object.getOwnPropertyDescriptor(
+    RegExp.prototype,
+    "exec",
+  )!;
+  const originalExec = execDescriptor.value as RegExp["exec"];
   const markerPattern = "^(.*[\\t ])(\\\\+)$";
   let markerPatternExecutions = 0;
   RegExp.prototype.exec = function (this: RegExp, source: string) {
@@ -869,7 +876,7 @@ test("phase analysis scans legacy wrap markers once per artifact", () => {
       "one whole-artifact scan plus one decode of the legacy marker",
     );
   } finally {
-    RegExp.prototype.exec = originalExec;
+    Object.defineProperty(RegExp.prototype, "exec", execDescriptor);
   }
 });
 
@@ -896,7 +903,7 @@ test("block token wraps use a distinct continuation indentation without markers"
 
   assert.deepEqual(after.diagnostics, []);
   assert.equal(after.model.goal, before.model.goal);
-  assert.equal(firstTokenLine?.length, 100);
+  assert.equal(firstTokenLine?.length, 120);
   assert.equal(hardContinuation?.match(/^ */)?.[0].length, 5);
   assert.ok(lines.every((line) => !line.endsWith("\\")));
 });
@@ -942,7 +949,7 @@ test("implicit outcome wraps use the selected output indentation geometry", () =
 });
 
 test("an exact-width task heading does not absorb a same-indent sibling", () => {
-  const firstId = `T${"1".repeat(95)}`;
+  const firstId = `T${"1".repeat(115)}`;
   const source = [
     "phase P1",
     "title Long task ID boundary",
@@ -960,7 +967,7 @@ test("an exact-width task heading does not absorb a same-indent sibling", () => 
   const path = "workflow/tasks/TaskHeadingBoundary/P1.task";
   const before = parsePhaseTasks(source, path);
 
-  assert.equal(source.split("\n")[3]?.length, 100);
+  assert.equal(source.split("\n")[3]?.length, 120);
   assert.deepEqual(
     before.model.tasks.map(({ id }) => id),
     [firstId, "T2"],
@@ -995,13 +1002,13 @@ test("formatter task-ID splits use a distinct indentation and preserve siblings"
     parsed.model.tasks.map(({ id }) => id),
     [firstId, "T2"],
   );
-  assert.equal(lines[headingIndex]?.length, 100);
+  assert.equal(lines[headingIndex]?.length, 120);
   assert.equal(lines[headingIndex + 1]?.match(/^ */)?.[0].length, 5);
 });
 
 test("long inline wraps preserve repeated whitespace separators", () => {
   const planTitle =
-    `${"p".repeat(89)}  keeps spaces ${"with words ".repeat(12)}`.trimEnd();
+    `${"p".repeat(109)}  keeps spaces ${"with words ".repeat(12)}`.trimEnd();
   const planSource = [
     "plan InlineSpaces",
     `  title ${planTitle}`,
@@ -1020,7 +1027,7 @@ test("long inline wraps preserve repeated whitespace separators", () => {
   assert.deepEqual(planBefore.diagnostics, []);
   assert.deepEqual(planAfter.diagnostics, []);
   assert.equal(planAfter.model.title, planBefore.model.title);
-  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPlan(planFormatted, planPath), planFormatted);
 
   const taskTitle =
@@ -1046,7 +1053,7 @@ test("long inline wraps preserve repeated whitespace separators", () => {
     taskAfter.model.tasks[0]?.title,
     taskBefore.model.tasks[0]?.title,
   );
-  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
 });
 
@@ -1074,7 +1081,7 @@ test("successive markerless inline wraps do not duplicate separators", () => {
     planFormatted.split("\n").filter((line) => line.endsWith(" ")).length > 1,
     "the value spans multiple separator-cued soft wraps",
   );
-  assert.ok(planFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(planFormatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPlan(planFormatted, planPath), planFormatted);
 
   const taskSource = [
@@ -1103,7 +1110,7 @@ test("successive markerless inline wraps do not duplicate separators", () => {
     taskFormatted.split("\n").filter((line) => line.endsWith(" ")).length > 1,
     "the task value spans multiple separator-cued soft wraps",
   );
-  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(taskFormatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPhaseTasks(taskFormatted, taskPath), taskFormatted);
 });
 
@@ -1127,7 +1134,7 @@ test("scalar wrapping splits a long whitespace separator without exceeding 100 c
   assert.deepEqual(before.diagnostics, []);
   assert.deepEqual(after.diagnostics, []);
   assert.equal(after.model.title, title);
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPlan(formatted, path), formatted);
 });
 
@@ -1156,7 +1163,7 @@ test("implicit outcome title wrapping budgets astral characters by print columns
     after.model.outcomes[0]?.description,
     "Description stays separate.",
   );
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPlan(formatted, path), formatted);
 });
 
@@ -1183,7 +1190,7 @@ test("wrapped outcome titles stay distinct from their descriptions at each ID wi
   assert.deepEqual(before.diagnostics, []);
   assert.deepEqual(after.diagnostics, []);
   assert.ok(
-    formattedInput.split("\n").every((line) => line.length <= 100),
+    formattedInput.split("\n").every((line) => line.length <= 120),
     "formatted Plan lines must not exceed 100 columns",
   );
   assert.deepEqual(
@@ -1213,11 +1220,11 @@ test("wrapped outcome titles stay distinct from their descriptions at each ID wi
     ],
   );
   assert.equal(formatPlan(expected, path), expected);
-  assert.ok(expected.split("\n").every((line) => line.length <= 100));
+  assert.ok(expected.split("\n").every((line) => line.length <= 120));
 });
 
 test("hard-split O1 titles use a distinct token cue at both indentation widths", () => {
-  const title = "x".repeat(110);
+  const title = "x".repeat(130);
   const description = "The O1 description remains a separate field.";
   const source = [
     "plan ExactWidthTitle",
@@ -1245,7 +1252,7 @@ test("hard-split O1 titles use a distinct token cue at both indentation widths",
         : indentationWidth + 4;
 
     assert.deepEqual(parsed.diagnostics, []);
-    assert.equal(firstTitleLine?.length, 100);
+    assert.equal(firstTitleLine?.length, 120);
     assert.equal(
       lines[titleLineIndex + 1]?.match(/^ */)?.[0].length,
       titleContinuationColumn + 1,
@@ -1572,7 +1579,7 @@ test("wrapped Epic and task CLI fixtures preserve decoded artifact content", asy
     assert.deepEqual(before.diagnostics, [], fixture.path);
     assert.deepEqual(after.diagnostics, [], fixture.path);
     assert.ok(
-      formattedSource.split("\n").every((line) => line.length <= 100),
+      formattedSource.split("\n").every((line) => line.length <= 120),
       `${fixture.path} formatted lines must not exceed 100 columns`,
     );
     assert.deepEqual(
@@ -1591,7 +1598,7 @@ test("wrapped Epic and task CLI fixtures preserve decoded artifact content", asy
       fixture.path,
     );
     assert.ok(
-      expected.split("\n").every((line) => line.length <= 100),
+      expected.split("\n").every((line) => line.length <= 120),
       fixture.path,
     );
     assert.equal(

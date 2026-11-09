@@ -31,6 +31,8 @@ export interface RepositoryDiagnostic {
 export interface DiscoveredArtifact<T> {
   readonly path: string;
   readonly model: T;
+  /** The file's text, for locating the physical line of each prose link. Absent in hand-built discoveries. */
+  readonly source?: string;
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }
 
@@ -674,6 +676,7 @@ async function discoverRepositoryInternal(
       plans.push({
         path: file.path,
         model: copyCodecModel(parsed.model) as PlanModel,
+        source,
         diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
       });
       continue;
@@ -703,6 +706,7 @@ async function discoverRepositoryInternal(
         epics.push({
           path: file.path,
           model: copyCodecModel(parsed.model) as EpicModel,
+          source,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
       } else {
@@ -724,6 +728,7 @@ async function discoverRepositoryInternal(
         phases.push({
           path: file.path,
           model: copyCodecModel(parsed.model) as PhaseTasksModel,
+          source,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
       }

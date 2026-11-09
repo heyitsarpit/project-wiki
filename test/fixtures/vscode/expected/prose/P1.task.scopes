@@ -1,0 +1,147 @@
+1 | phase P1
+    "phase" keyword.control.declaration.workflow
+    " " 
+    "P1" entity.name.identifier.workflow
+2 | title Core
+    "title" meta.attribute.workflow string.unquoted.attribute.workflow
+    " " meta.attribute.workflow
+    "Core" meta.attribute.workflow entity.name.function.title.workflow
+3 | description
+    "description" meta.multiline.block.workflow string.unquoted.attribute.workflow
+4 |     Class: verifiable. **Gates:** `nub run check`.
+    "    " meta.multiline.block.workflow
+    "Class: verifiable. " meta.multiline.block.workflow
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "Gates:" meta.multiline.block.workflow markup.bold.markdown
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " " meta.multiline.block.workflow
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "nub run check" meta.multiline.block.workflow markup.inline.raw.string.markdown
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "." meta.multiline.block.workflow
+5 |     - Exit criteria: the suite passes, see code:src/a.ts#run
+    "    " meta.multiline.block.workflow
+    "-" meta.multiline.block.workflow markup.list.unnumbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "Exit criteria: the suite passes, see " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "code:" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a.ts" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow string.other.link.path.workflow
+    "#" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow punctuation.definition.anchor.workflow
+    "run" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow entity.name.function.symbol.workflow
+6 |         a prose line indented deeper inside the list item
+    "        " meta.multiline.block.workflow
+    "a prose line indented deeper inside the list item" meta.multiline.block.workflow
+7 | comment 2026-11-09T10:00:00Z
+    "comment" meta.comment.entry.workflow keyword.other.comment.workflow
+    " " meta.comment.entry.workflow
+    "2026-11-09T10:00:00Z" meta.comment.entry.workflow constant.other.timestamp.workflow
+8 |     Phase note with ~~struck~~ text and @T4.
+    "    " meta.comment.entry.workflow
+    "Phase note with " meta.comment.entry.workflow
+    "~~" meta.comment.entry.workflow markup.strikethrough.markdown punctuation.definition.strikethrough.markdown
+    "struck" meta.comment.entry.workflow markup.strikethrough.markdown
+    "~~" meta.comment.entry.workflow markup.strikethrough.markdown punctuation.definition.strikethrough.markdown
+    " text and " meta.comment.entry.workflow
+    "@T4" meta.comment.entry.workflow variable.other.reference.workflow
+    "." meta.comment.entry.workflow
+9 | tasks
+    "tasks" entity.name.section.workflow
+10 |     T4
+    "    " 
+    "T4" entity.name.identifier.workflow
+11 |         title       The **Pay** path
+    "        " meta.attribute.workflow
+    "title" meta.attribute.workflow string.unquoted.attribute.workflow
+    "       " meta.attribute.workflow
+    "The " meta.attribute.workflow entity.name.function.title.workflow
+    "**" meta.attribute.workflow entity.name.function.title.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "Pay" meta.attribute.workflow entity.name.function.title.workflow markup.bold.markdown
+    "**" meta.attribute.workflow entity.name.function.title.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " path" meta.attribute.workflow entity.name.function.title.workflow
+12 |         status      draft
+    "        " meta.attribute.workflow
+    "status" meta.attribute.workflow string.unquoted.attribute.workflow
+    "      " meta.attribute.workflow
+    "draft" meta.attribute.workflow constant.language.status.workflow
+13 |         priority    high
+    "        " meta.attribute.workflow
+    "priority" meta.attribute.workflow string.unquoted.attribute.workflow
+    "    " meta.attribute.workflow
+    "high" meta.attribute.workflow constant.numeric.priority.workflow
+14 |         blocked_by  [@task.Sample.T3]
+    "        " meta.attribute.workflow
+    "blocked_by" meta.attribute.workflow string.unquoted.attribute.workflow
+    "  " meta.attribute.workflow
+    "[" meta.attribute.workflow punctuation.section.brackets.begin.workflow
+    "@task.Sample.T3" meta.attribute.workflow variable.other.reference.workflow
+    "]" meta.attribute.workflow punctuation.section.brackets.end.workflow
+15 |         labels      [verifiable, feature]
+    "        " meta.attribute.workflow
+    "labels" meta.attribute.workflow string.unquoted.attribute.workflow
+    "      " meta.attribute.workflow
+    "[" meta.attribute.workflow punctuation.section.brackets.begin.workflow
+    "verifiable" meta.attribute.workflow
+    "," meta.attribute.workflow punctuation.separator.sequence.workflow
+    " feature" meta.attribute.workflow
+    "]" meta.attribute.workflow punctuation.section.brackets.end.workflow
+16 |         description
+    "        " meta.multiline.block.workflow
+    "description" meta.multiline.block.workflow string.unquoted.attribute.workflow
+17 |             ### Task heading
+    "            " meta.multiline.block.workflow
+    "###" meta.multiline.block.workflow markup.heading.markdown punctuation.definition.heading.markdown
+    " " meta.multiline.block.workflow markup.heading.markdown
+    "Task heading" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown
+18 |             Built from @plan.Sample.O1; may change `src/`.
+    "            " meta.multiline.block.workflow
+    "Built from " meta.multiline.block.workflow
+    "@plan.Sample.O1" meta.multiline.block.workflow variable.other.reference.workflow
+    "; may change " meta.multiline.block.workflow
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "src/" meta.multiline.block.workflow markup.inline.raw.string.markdown
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "." meta.multiline.block.workflow
+19 | 
+    "" meta.multiline.block.workflow
+20 |             ```ts
+    "            " meta.multiline.block.workflow
+    "```" meta.multiline.block.workflow markup.fenced_code.block.markdown punctuation.definition.markdown
+    "ts" meta.multiline.block.workflow markup.fenced_code.block.markdown fenced_code.block.language.markdown
+21 |             const value: string = "@T4 code:src/a.ts";
+    "            " meta.multiline.block.workflow
+    "const value: string = \"@T4 code:src/a.ts\";" meta.multiline.block.workflow markup.fenced_code.block.markdown meta.embedded.block.typescript
+22 |             ```
+    "            " meta.multiline.block.workflow
+    "```" meta.multiline.block.workflow markup.fenced_code.block.markdown punctuation.definition.markdown
+23 |             After the block, *italic* prose.
+    "            " meta.multiline.block.workflow
+    "After the block, " meta.multiline.block.workflow
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "italic" meta.multiline.block.workflow markup.italic.markdown
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    " prose." meta.multiline.block.workflow
+24 |         acceptance
+    "        " meta.multiline.block.workflow
+    "acceptance" meta.multiline.block.workflow string.unquoted.attribute.workflow
+25 |             1. The cases pass.
+    "            " meta.multiline.block.workflow
+    "1." meta.multiline.block.workflow markup.list.numbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.numbered.markdown
+    "The cases pass." meta.multiline.block.workflow markup.list.numbered.markdown
+26 |         comment 2026-11-09T11:00:00Z
+    "        " meta.comment.entry.workflow
+    "comment" meta.comment.entry.workflow keyword.other.comment.workflow
+    " " meta.comment.entry.workflow
+    "2026-11-09T11:00:00Z" meta.comment.entry.workflow constant.other.timestamp.workflow
+27 |             Done with [link](https://example.com).
+    "            " meta.comment.entry.workflow
+    "Done with " meta.comment.entry.workflow
+    "[" meta.comment.entry.workflow meta.link.inline.markdown punctuation.definition.link.title.begin.markdown
+    "link" meta.comment.entry.workflow meta.link.inline.markdown string.other.link.title.markdown
+    "]" meta.comment.entry.workflow meta.link.inline.markdown punctuation.definition.link.title.end.markdown
+    "(" meta.comment.entry.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "https://example.com" meta.comment.entry.workflow meta.link.inline.markdown markup.underline.link.markdown
+    ")" meta.comment.entry.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "." meta.comment.entry.workflow
+28 | 
+    "" meta.comment.entry.workflow

@@ -27,13 +27,14 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { parseSourceFields } from "../field-values.js";
 import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
 } from "../../workflow-application.js";
 import {
   CreateRefusal,
-  writeCreateRefusalToStderr,
+  writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
 const phaseUsage =
@@ -64,11 +65,6 @@ interface CreateOptions {
   readonly file: readonly string[];
 }
 
-interface ParsedFields {
-  readonly values: ReadonlyMap<string, string>;
-  readonly errors: readonly string[];
-}
-
 interface CreateResult {
   readonly id: string;
   readonly path: string;
@@ -80,27 +76,13 @@ interface SpecIndexInspection {
   readonly assertUnchanged: () => Promise<void>;
 }
 
-function parseFieldEntries(
-  values: readonly string[],
-  argument: string,
-): ParsedFields {
-  const entries = new Map<string, string>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) {
-      errors.push(`--${argument} must use field=value.`);
-      continue;
-    }
-    const field = value.slice(0, separator);
-    if (entries.has(field)) {
-      errors.push(`--${argument} ${field} may be provided only once.`);
-      continue;
-    }
-    entries.set(field, value.slice(separator + 1));
-  }
-  return { values: entries, errors };
-}
+const listFields: ReadonlySet<string> = new Set([
+  "labels",
+  "parent",
+  "blocked_by",
+  "derives_from",
+  "satisfies",
+]);
 
 function usage(kind: Kind): string {
   return kind === "phase" ? phaseUsage : taskUsage;
@@ -701,8 +683,8 @@ function handleCreate(
     );
   }
 
-  const setters = parseFieldEntries(input.set, "set");
-  const fileFlags = parseFieldEntries(input.file, "file");
+  const setters = parseSourceFields(input.set, "set", listFields);
+  const fileFlags = parseSourceFields(input.file, "file", listFields);
   const fields = setters.values;
   const files = fileFlags.values;
   if (setters.errors.length || fileFlags.errors.length) {
@@ -825,7 +807,7 @@ function handleCreate(
     Effect.match({
       onFailure: (error) => {
         if (error instanceof CreateRefusal) {
-          writeCreateRefusalToStderr(error);
+          writeCreateRefusal(error, options.json);
           state.exitCode = 1;
           return;
         }
@@ -837,7 +819,7 @@ function handleCreate(
       onSuccess: (result) => {
         if (!result.ok) {
           if (result.error.code === "WRITE_REFUSED") {
-            writeCreateRefusalToStderr(result.error);
+            writeCreateRefusal(result.error, options.json);
           } else {
             process.stderr.write(`${result.error.message}\n`);
           }

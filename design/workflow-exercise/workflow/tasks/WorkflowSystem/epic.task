@@ -11,5 +11,5 @@ derives_from [
              @plan.WorkflowSystem.O7
              ]
 description
-    Imported from the completed task map in task.md. The source listed 34 checked tasks; all are 
-    represented as done in four stage phases.
+    Imported from the completed task map in task.md. The source listed 34 checked tasks; all are represented as done in 
+    four stage phases.

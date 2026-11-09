@@ -2,7 +2,7 @@
   "results": [
     {
       "status": 0,
-      "stdout": "@task.Demo.T1 [open high] Query the workflow\n",
+      "stdout": "@task.Demo.T1 [open high] Query the workflow (P1)\nTotal: 1 task.\n",
       "stderr": ""
     },
     {
@@ -19,6 +19,7 @@
             "priority": "high",
             "assignee": "arpit",
             "labels": ["backend"],
+            "comments": [],
             "parent": [],
             "blockedBy": [],
             "derivesFrom": [],
@@ -34,7 +35,10 @@
     },
     {
       "status": 2,
-      "stderrContains": ["--ready and --blocked cannot be combined.", "Usage: workflow list"]
+      "stdoutContains": [
+        "\"code\":\"USAGE\"",
+        "--ready and --blocked cannot be combined."
+      ]
     }
   ],
   "repositoryState": "unchanged"

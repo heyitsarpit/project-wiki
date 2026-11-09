@@ -1,4 +1,5 @@
 import { isPrunedDirectory } from "./repository-path-policy.js";
+import { TaskStatusSchema } from "./workflow-schema.js";
 import {
   parseLayout,
   type ParsedLayout,
@@ -14,6 +15,7 @@ import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
   EpicModel,
+  EpicNote,
   PhaseTasksModel,
   PlanModel,
   PlanObject,
@@ -28,6 +30,7 @@ import type {
 export {
   decodeWorkflowModelProjection,
   EpicModelSchema,
+  EpicNoteSchema,
   PhaseTasksModelSchema,
   PlanModelSchema,
   PlanObjectSchema,
@@ -39,6 +42,7 @@ export {
 } from "./workflow-schema.js";
 export type {
   EpicModel,
+  EpicNote,
   PhaseTasksModel,
   PlanModel,
   PlanObject,
@@ -280,7 +284,45 @@ interface BlockTextResult {
     readonly lineNumber: number;
     readonly continuationLineNumbers: readonly number[];
     readonly text: string;
+    readonly hangingIndentation: number;
+    readonly verbatim: boolean;
   }[];
+}
+
+const proseListMarker = /^(?:[-*+]|\d{1,9}[.)])( {1,4})(?=\S)/;
+const proseFenceMarker = /^(`{3,}|~{3,})(.*)$/;
+const proseBlockStart =
+  /^(?:(?:[-*+]|\d{1,9}[.)])(?:\s|$)|#{1,6}(?:\s|$)|>|\||`{3,}|~{3,})/;
+
+function proseHangingWidth(text: string): number {
+  return proseListMarker.exec(text)?.[0].length ?? 0;
+}
+
+function isVerbatimProseLine(text: string): boolean {
+  return /^(?:\||#{1,6}(?:\s|$))/.test(text);
+}
+
+function endsWithSpaceHardBreak(text: string): boolean {
+  return / {2,}$/.test(text);
+}
+
+function endsWithHardBreak(text: string): boolean {
+  return endsWithSpaceHardBreak(text) || /(?:^|[^\\])(?:\\\\)*\\$/.test(text);
+}
+
+function advanceProseFence(
+  fence: string | undefined,
+  text: string,
+): { readonly fence: string | undefined; readonly inside: boolean } {
+  const marker = proseFenceMarker.exec(text);
+  if (fence !== undefined) {
+    const closes =
+      marker !== null && marker[1]!.startsWith(fence) && !marker[2]!.trim();
+    return { fence: closes ? undefined : fence, inside: true };
+  }
+  return marker
+    ? { fence: marker[1]!, inside: true }
+    : { fence: undefined, inside: false };
 }
 
 function blockText(
@@ -289,29 +331,54 @@ function blockText(
   minimumIndent: number,
   legacyWrapMode: boolean,
 ): BlockTextResult {
-  const collected: string[] = [];
+  const collected: (
+    | {
+        readonly lineNumber: number;
+        readonly continuationLineNumbers: readonly number[];
+        readonly text: string;
+        readonly indentation: number;
+        readonly hangingColumn: number;
+        readonly verbatim: boolean;
+      }
+    | undefined
+  )[] = [];
   const lineNumbers: number[] = [];
-  const logicalLines: BlockTextResult["logicalLines"][number][] = [];
   let index = start;
   let pendingText: string | undefined;
   let pendingAlignedWrap = false;
   let pendingLineNumber: number | undefined;
   let pendingContinuationLineNumbers: number[] = [];
+  let pendingIndentation = minimumIndent;
+  let pendingHangingColumn = minimumIndent;
+  let pendingVerbatim = false;
+  let fence: string | undefined;
   let tokenContinuationIndentation: number | undefined;
   const flushPending = () => {
-    if (pendingText !== undefined) {
-      collected.push(pendingText);
-      logicalLines.push({
+    if (pendingText !== undefined)
+      collected.push({
         lineNumber: pendingLineNumber!,
         continuationLineNumbers: pendingContinuationLineNumbers,
         text: pendingText,
+        indentation: pendingIndentation,
+        hangingColumn: pendingHangingColumn,
+        verbatim: pendingVerbatim,
       });
-    }
     pendingText = undefined;
     pendingAlignedWrap = false;
     pendingLineNumber = undefined;
     pendingContinuationLineNumbers = [];
+    pendingVerbatim = false;
     tokenContinuationIndentation = undefined;
+  };
+  const startPending = (line: SourceLine, text: string) => {
+    const fenceState = advanceProseFence(fence, text);
+    fence = fenceState.fence;
+    pendingVerbatim = fenceState.inside || isVerbatimProseLine(text);
+    pendingText = text;
+    pendingLineNumber = line.number;
+    pendingIndentation = line.indentation.length;
+    pendingHangingColumn =
+      line.indentation.length + (pendingVerbatim ? 0 : proseHangingWidth(text));
   };
 
   while (index < lines.length) {
@@ -326,7 +393,7 @@ function blockText(
       )
         break;
       flushPending();
-      collected.push("");
+      collected.push(undefined);
       index += 1;
       continue;
     }
@@ -345,29 +412,41 @@ function blockText(
       line.indentation.length === tokenContinuationIndentation &&
       previousLine !== undefined &&
       isAtArtifactPrintWidth(previousLine);
+    let firstPhysicalLine = true;
     if (pendingText === undefined) {
-      pendingText = decodedText;
-      pendingLineNumber = line.number;
+      startPending(line, decodedText);
     } else if (pendingAlignedWrap || continuingToken) {
       pendingText += decodedText;
       pendingContinuationLineNumbers.push(line.number);
+      firstPhysicalLine = false;
     } else {
       flushPending();
-      pendingText = decodedText;
-      pendingLineNumber = line.number;
+      startPending(line, decodedText);
     }
     const nextLine = lines[index + 1];
+    const wrapColumn = firstPhysicalLine
+      ? pendingHangingColumn
+      : line.indentation.length;
     const startsTokenContinuation =
+      !pendingVerbatim &&
       nextLine !== undefined &&
-      isTokenSplitContinuation(line, nextLine, line.indentation.length + 1);
+      isTokenSplitContinuation(line, nextLine, wrapColumn + 1);
     const continuesTokenContinuation =
+      !pendingVerbatim &&
       continuingToken &&
       isAtArtifactPrintWidth(line) &&
       nextLine?.indentation.length === tokenContinuationIndentation;
+    const softWrapsToNext =
+      !pendingVerbatim &&
+      nextLine !== undefined &&
+      trailingSeparator.length > 0 &&
+      !endsWithSpaceHardBreak(decodedText) &&
+      (nextLine.indentation.length === line.indentation.length ||
+        (nextLine.indentation.length === wrapColumn &&
+          !proseBlockStart.test(nextLine.content)));
     pendingAlignedWrap =
       decoded.softWrap ||
-      (trailingSeparator.length > 0 &&
-        nextLine?.indentation.length === line.indentation.length) ||
+      softWrapsToNext ||
       startsTokenContinuation ||
       continuesTokenContinuation;
     tokenContinuationIndentation = startsTokenContinuation
@@ -379,8 +458,27 @@ function blockText(
     index += 1;
   }
   flushPending();
+  const base = Math.min(
+    ...collected.flatMap((entry) => (entry ? [entry.indentation] : [])),
+  );
+  const logicalLines = collected.flatMap((entry) =>
+    entry
+      ? [
+          {
+            lineNumber: entry.lineNumber,
+            continuationLineNumbers: entry.continuationLineNumbers,
+            text: `${" ".repeat(entry.indentation - base)}${entry.text}`,
+            hangingIndentation: entry.hangingColumn - base,
+            verbatim: entry.verbatim,
+          },
+        ]
+      : [],
+  );
+  let logicalIndex = 0;
   return {
-    text: collected.join("\n"),
+    text: collected
+      .map((entry) => (entry ? logicalLines[logicalIndex++]!.text : ""))
+      .join("\n"),
     next: index,
     lineNumbers,
     logicalLines,
@@ -539,6 +637,10 @@ interface FormatRole {
   readonly wrapAsValue?: boolean;
   readonly softWrapInline?: boolean;
   readonly softWrapToken?: boolean;
+  readonly prose?: {
+    readonly verbatim: boolean;
+    readonly hardBreak: boolean;
+  };
 }
 
 interface OrderedFieldRange {
@@ -1088,6 +1190,7 @@ function formatParsedPlan(parsed: InternalPlanResult): string {
     if (isBlank(line)) return "";
     const role = parsed.formatRoles.get(line.number);
     if (!role) return wrapArtifactLine(lineContent(line), true).join("\n");
+    if (role.prose) return formatProseLine(role).join("\n");
     const rendered = `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
     return wrapArtifactLine(
       rendered,
@@ -1170,14 +1273,7 @@ export function formatPlan(
   return analysis.formatted!;
 }
 
-const taskStatuses = new Set([
-  "draft",
-  "open",
-  "in_progress",
-  "review",
-  "done",
-  "tombstone",
-]);
+const taskStatuses = new Set<string>(TaskStatusSchema.literals);
 const priorities = new Set<TaskModel["priority"]>([
   "low",
   "medium",
@@ -1415,18 +1511,42 @@ function markBlockRoles(
   suppressedLines?: Set<number>,
 ): void {
   if (!roles) return;
-  for (const logicalLine of block.logicalLines) {
+  for (const [index, logicalLine] of block.logicalLines.entries()) {
+    const next = block.logicalLines[index + 1];
+    const lastLineNumber =
+      logicalLine.continuationLineNumbers.at(-1) ?? logicalLine.lineNumber;
     roles.set(logicalLine.lineNumber, {
       indentation,
       content: logicalLine.text,
       wrapAsValue: false,
+      continuationIndentation: indentation + logicalLine.hangingIndentation,
+      prose: {
+        verbatim: logicalLine.verbatim,
+        hardBreak:
+          !logicalLine.verbatim &&
+          next !== undefined &&
+          next.lineNumber === lastLineNumber + 1 &&
+          endsWithHardBreak(logicalLine.text),
+      },
     });
     for (const number of logicalLine.continuationLineNumbers)
       suppressedLines?.add(number);
   }
 }
 
-const artifactPrintWidth = 100;
+function formatProseLine(role: FormatRole): string[] {
+  const rendered = `${" ".repeat(role.indentation)}${role.content}`;
+  const trimmed = rendered.trimEnd();
+  if (role.prose?.hardBreak)
+    return [endsWithSpaceHardBreak(rendered) ? `${trimmed}  ` : trimmed];
+  if (role.prose?.verbatim) return [trimmed];
+  return wrapBlockTextLine(
+    trimmed,
+    role.continuationIndentation ?? role.indentation,
+  );
+}
+
+const artifactPrintWidth = 120;
 
 function wrapArtifactLine(
   line: string,
@@ -1705,26 +1825,39 @@ function wrapSoftMarkedTokenLine(line: string): string[] {
   return output;
 }
 
-function wrapBlockTextLine(line: string, indentation: number): string[] {
+function isProseWordCut(characters: readonly string[], cut: number): boolean {
+  return (
+    /\s/u.test(characters[cut - 1]!) &&
+    !/\s/u.test(characters[cut]!) &&
+    (cut < 2 || !/\s/u.test(characters[cut - 2]!)) &&
+    !proseBlockStart.test(characters.slice(cut, cut + 12).join(""))
+  );
+}
+
+function wrapBlockTextLine(line: string, continuation: number): string[] {
   // The formatter measures physical lines by JavaScript string length.
   if (line.length <= artifactPrintWidth) return [line];
 
-  const content = line.slice(indentation);
+  const firstIndentation = /^ */.exec(line)![0].length;
   const output: string[] = [];
-  let remaining = Array.from(content);
-  let lineIndentation = indentation;
+  let remaining = Array.from(line.slice(firstIndentation));
+  let lineIndentation = firstIndentation;
+  let first = true;
 
   while (lineIndentation + remaining.join("").length > artifactPrintWidth) {
     const available = artifactPrintWidth - lineIndentation;
     let bestCut = 0;
     let wordCut = 0;
+    let looseWordCut = 0;
     const maxCut = Math.min(remaining.length - 1, available);
     for (let cut = 1; cut <= maxCut; cut += 1) {
       const chunk = remaining.slice(0, cut).join("");
       if (lineIndentation + chunk.length > artifactPrintWidth) continue;
       bestCut = cut;
-      if (/\s/u.test(remaining[cut - 1]!)) wordCut = cut;
+      if (/\s/u.test(remaining[cut - 1]!)) looseWordCut = cut;
+      if (isProseWordCut(remaining, cut)) wordCut = cut;
     }
+    wordCut ||= looseWordCut;
     const cut = wordCut || bestCut;
     if (cut === 0) {
       // A single Unicode code point can exceed the remaining physical width.
@@ -1734,7 +1867,9 @@ function wrapBlockTextLine(line: string, indentation: number): string[] {
     const chunk = remaining.slice(0, cut).join("");
     output.push(`${" ".repeat(lineIndentation)}${chunk}`);
     remaining = remaining.slice(cut);
-    if (!wordCut) lineIndentation = indentation + 1;
+    if (!wordCut) lineIndentation = continuation + 1;
+    else if (first) lineIndentation = continuation;
+    first = false;
   }
 
   output.push(`${" ".repeat(lineIndentation)}${remaining.join("")}`);
@@ -1748,6 +1883,44 @@ interface InternalArtifactResult<T> {
   readonly sourceFields?: readonly WorkflowArtifactSourceField[];
   readonly suppressedLines?: ReadonlySet<number>;
   readonly orderedFieldGroups?: readonly OrderedFieldGroup[];
+}
+
+const epicContractFields = [
+  "title",
+  "status",
+  "description",
+  "blocked_by",
+  "derives_from",
+] as const;
+
+/** The Epic loop's text sections, in their fixed order after `skill`. */
+export const epicLoopTextFields = [
+  "run",
+  "instructions",
+  "cadence",
+  "stops",
+] as const;
+
+const epicLoopFields = ["skill", ...epicLoopTextFields] as const;
+
+/**
+ * The fixed order of Epic fields: contract fields (rank 0, any order among
+ * themselves), then `skill` and the loop sections, then notes.
+ */
+export const epicFieldRank: ReadonlyMap<string, number> = new Map([
+  ...epicContractFields.map((name) => [name, 0] as const),
+  ...epicLoopFields.map((name, index) => [name, index + 1] as const),
+  ["note", epicLoopFields.length + 1],
+]);
+
+/** An Epic field holding inline or block text. */
+export type EpicTextField = "description" | (typeof epicLoopTextFields)[number];
+
+function isEpicTextField(name: string): name is EpicTextField {
+  return (
+    name === "description" ||
+    (epicLoopTextFields as readonly string[]).includes(name)
+  );
 }
 
 function internalEpicTask(
@@ -1815,12 +1988,18 @@ function internalEpicTask(
 
   let title = "";
   let status = "";
-  let description: string | undefined;
+  let skill: string | undefined;
   let blockedBy: WorkflowTaskReference[] = [];
   let derivesFrom: WorkflowPlanReference[] = [];
+  const texts = new Map<EpicTextField, string>();
+  const notes: EpicNote[] = [];
   const seen = new Set<string>();
   let titleCount = 0;
   let statusCount = 0;
+  let latestField: { readonly name: string; readonly rank: number } = {
+    name: "epic",
+    rank: 0,
+  };
   let index = headerLine ? firstIndex + 1 : 0;
   while (index < lines.length) {
     const line = lines[index]!;
@@ -1840,15 +2019,8 @@ function internalEpicTask(
       index += 1;
       continue;
     }
-    if (
-      !new Set([
-        "title",
-        "status",
-        "description",
-        "blocked_by",
-        "derives_from",
-      ]).has(field.name)
-    ) {
+    const rank = epicFieldRank.get(field.name);
+    if (rank === undefined) {
       diagnostic(
         diagnostics,
         filePath,
@@ -1859,7 +2031,16 @@ function internalEpicTask(
       index += 1;
       continue;
     }
-    const previous = seen.has(field.name);
+    if (rank < latestField.rank)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "EPIC_FIELD_ORDER",
+        line.number,
+        `Epic field ${field.name} must come before ${latestField.name}; the order is the contract fields, then ${epicLoopFields.join(", ")}, then notes.`,
+      );
+    else latestField = { name: field.name, rank };
+    const previous = field.name !== "note" && seen.has(field.name);
     if (previous)
       diagnostic(
         diagnostics,
@@ -1869,6 +2050,70 @@ function internalEpicTask(
         `Epic field ${field.name} appears more than once.`,
       );
     seen.add(field.name);
+    if (field.name === "note") {
+      const block = blockText(
+        lines,
+        index + 1,
+        line.indentation.length + sourceWidth,
+        legacyWrapMode,
+      );
+      if (!timestampIsValid(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_NOTE_TIMESTAMP",
+          line.number,
+          "Note timestamp must be an ISO-8601 date-time with a UTC offset.",
+        );
+      else {
+        const earlier = notes.at(-1);
+        if (
+          earlier &&
+          timestampIsValid(earlier.timestamp) &&
+          Date.parse(field.value) < Date.parse(earlier.timestamp)
+        )
+          diagnostic(
+            diagnostics,
+            filePath,
+            "EPIC_NOTE_ORDER",
+            line.number,
+            `Notes are append-only: ${field.value} is earlier than the note before it (${earlier.timestamp}).`,
+          );
+      }
+      if (!block.text.trim())
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_NOTE_EMPTY",
+          line.number,
+          "A note needs an indented plain-text body.",
+        );
+      notes.push({
+        timestamp: field.value,
+        text: block.text,
+        line: line.number,
+      });
+      const lastBlockLine = block.lineNumbers.at(-1);
+      sourceFields.push({
+        owner: "epic",
+        ownerId: id,
+        name: "note",
+        line: line.number,
+        span: {
+          start: line.span.start,
+          end: lastBlockLine
+            ? lines[lastBlockLine - 1]!.span.end
+            : line.span.end,
+        },
+      });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: `note ${field.value}`,
+      });
+      markBlockRoles(formatRoles, block, indentationWidth, suppressedLines);
+      index = block.next;
+      continue;
+    }
     let fieldValue = field.value;
     let consumedNext = index + 1;
     const arrayField =
@@ -1901,15 +2146,15 @@ function internalEpicTask(
       while (consumedNext < folded.next)
         suppressedLines.add(lines[consumedNext++]!.number);
     }
-    const block =
-      field.name === "description"
-        ? blockText(
-            lines,
-            consumedNext,
-            line.indentation.length + sourceWidth,
-            legacyWrapMode,
-          )
-        : undefined;
+    const textField = isEpicTextField(field.name) ? field.name : undefined;
+    const block = textField
+      ? blockText(
+          lines,
+          consumedNext,
+          line.indentation.length + sourceWidth,
+          legacyWrapMode,
+        )
+      : undefined;
     if (field.name === "title") {
       titleCount += 1;
       title = fieldValue;
@@ -1958,23 +2203,25 @@ function internalEpicTask(
           line.number,
           "Epic status must not be empty.",
         );
-    } else if (field.name === "description") {
+    } else if (textField) {
       if (fieldValue && block!.text.trim()) {
         diagnostic(
           diagnostics,
           filePath,
-          "EPIC_DESCRIPTION_BOTH",
+          textField === "description"
+            ? "EPIC_DESCRIPTION_BOTH"
+            : "EPIC_TEXT_BOTH",
           line.number,
-          "Epic description cannot combine inline and multiline text.",
+          `Epic ${textField} cannot combine inline and multiline text.`,
         );
       }
-      description = fieldValue || block!.text;
+      texts.set(textField, fieldValue || block!.text);
       if (!previous) {
         const lastBlockLine = block!.lineNumbers.at(-1);
         sourceFields.push({
           owner: "epic",
           ownerId: id,
-          name: "description",
+          name: textField,
           line: line.number,
           span: {
             start: line.span.start,
@@ -1987,12 +2234,37 @@ function internalEpicTask(
       formatRoles.set(line.number, {
         indentation: 0,
         content: fieldValue
-          ? alignedWorkflowField("description", fieldValue)
-          : "description",
+          ? alignedWorkflowField(textField, fieldValue)
+          : textField,
       });
       markBlockRoles(formatRoles, block!, indentationWidth, suppressedLines);
       index = block!.next;
       continue;
+    } else if (field.name === "skill") {
+      skill = fieldValue;
+      if (!previous)
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "skill",
+          line: line.number,
+          span: line.span,
+          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
+        });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: alignedWorkflowField("skill", fieldValue),
+      });
+      if (
+        !/^[A-Za-z][A-Za-z0-9_-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/.test(fieldValue)
+      )
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_SKILL",
+          line.number,
+          "Epic skill must look like LIBRARY@REVISION: the folder name of a skills root, then the git revision that wrote the loop, such as workflow@9b1dd09.",
+        );
     } else if (field.name === "blocked_by") {
       if (!previous)
         sourceFields.push({
@@ -2068,9 +2340,18 @@ function internalEpicTask(
     filePath,
     title,
     status,
-    ...(description !== undefined ? { description } : {}),
+    ...(texts.has("description")
+      ? { description: texts.get("description") }
+      : {}),
     blockedBy,
     derivesFrom,
+    ...(skill !== undefined ? { skill } : {}),
+    ...Object.fromEntries(
+      epicLoopTextFields.flatMap((name) =>
+        texts.has(name) ? [[name, texts.get(name)]] : [],
+      ),
+    ),
+    ...(notes.length ? { notes } : {}),
   };
   const admitted = decodeWorkflowModelProjection(
     "epic",
@@ -2109,11 +2390,29 @@ function dateIsValid(value: string): boolean {
   );
 }
 
+/**
+ * Whether a value is a timestamp notes, comments and `deleted_at` accept: an
+ * ISO-8601 date-time with seconds and a UTC offset, on a real date and time.
+ */
+export function isWorkflowTimestamp(value: string): boolean {
+  return timestampIsValid(value);
+}
+
 function timestampIsValid(value: string): boolean {
-  return (
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(
       value,
-    ) && Number.isFinite(Date.parse(value))
+    );
+  if (!match || !dateIsValid(match[1]!)) return false;
+  const [hour, minute, second] = [match[2], match[3], match[4]].map(Number);
+  const offsetHour = match[5] === undefined ? 0 : Number(match[5]);
+  const offsetMinute = match[6] === undefined ? 0 : Number(match[6]);
+  return (
+    hour! < 24 &&
+    minute! < 60 &&
+    second! < 60 &&
+    offsetHour < 24 &&
+    offsetMinute < 60
   );
 }
 
@@ -2343,6 +2642,21 @@ function parseTaskRecord(
             line.number,
             "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
           );
+        else {
+          const earlier = comments.at(-1);
+          if (
+            earlier &&
+            timestampIsValid(earlier.timestamp) &&
+            Date.parse(fieldValue) < Date.parse(earlier.timestamp)
+          )
+            diagnostic(
+              diagnostics,
+              filePath,
+              "TASK_COMMENT_ORDER",
+              line.number,
+              `Task comments are append-only: ${fieldValue} is earlier than the comment before it (${earlier.timestamp}).`,
+            );
+        }
         comments.push({
           timestamp: fieldValue,
           text: block.text,
@@ -2745,12 +3059,20 @@ function internalPhaseTasks(
   }
 
   let title = "";
+  let description: string | undefined;
+  const phaseComments: TaskComment[] = [];
   let titleCount = 0;
   let tasksCount = 0;
   let tasksIndentation = 0;
   let tasksIndex = -1;
+  let latestRank = 0;
   let index = headerLine ? firstIndex + 1 : 0;
-  const rootFields = new Set(["title", "tasks"]);
+  const rootFieldRanks = new Map([
+    ["title", 0],
+    ["description", 1],
+    ["comment", 2],
+    ["tasks", 3],
+  ]);
   while (index < lines.length) {
     const line = lines[index]!;
     if (isBlank(line)) {
@@ -2758,7 +3080,8 @@ function internalPhaseTasks(
       continue;
     }
     const field = scalarField(line);
-    if (!field || !rootFields.has(field.name)) {
+    const rank = field ? rootFieldRanks.get(field.name) : undefined;
+    if (!field || rank === undefined) {
       diagnostic(
         diagnostics,
         filePath,
@@ -2767,6 +3090,103 @@ function internalPhaseTasks(
         `Unrecognized phase field: ${line.content.trim()}.`,
       );
       index += 1;
+      continue;
+    }
+    if (rank < latestRank)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "PHASE_FIELD_ORDER",
+        line.number,
+        `Phase field ${field.name} is out of order; the order is title, description, comments, then tasks.`,
+      );
+    else latestRank = rank;
+    if (field.name === "description" || field.name === "comment") {
+      const block = blockText(
+        lines,
+        index + 1,
+        line.indentation.length + sourceWidth,
+        legacyWrapMode,
+      );
+      const lastBlockLine = block.lineNumbers.at(-1);
+      sourceFields?.push({
+        owner: "phase",
+        ownerId: phaseId,
+        name: field.name,
+        line: line.number,
+        span: {
+          start: line.span.start,
+          end: lastBlockLine
+            ? lines[lastBlockLine - 1]!.span.end
+            : line.span.end,
+        },
+      });
+      if (field.name === "description") {
+        if (description !== undefined)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "DUPLICATE_PHASE_FIELD",
+            line.number,
+            "Phase description appears more than once.",
+          );
+        if (field.value && block.text.trim())
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PHASE_DESCRIPTION_BOTH",
+            line.number,
+            "Phase description cannot combine inline and multiline text.",
+          );
+        description = field.value || block.text;
+        formatRoles?.set(line.number, {
+          indentation: 0,
+          content: field.value ? `description ${field.value}` : "description",
+        });
+      } else {
+        if (!timestampIsValid(field.value))
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PHASE_COMMENT_TIMESTAMP",
+            line.number,
+            "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
+          );
+        else {
+          const earlier = phaseComments.at(-1);
+          if (
+            earlier &&
+            timestampIsValid(earlier.timestamp) &&
+            Date.parse(field.value) < Date.parse(earlier.timestamp)
+          )
+            diagnostic(
+              diagnostics,
+              filePath,
+              "PHASE_COMMENT_ORDER",
+              line.number,
+              `Phase comments are append-only: ${field.value} is earlier than the comment before it (${earlier.timestamp}).`,
+            );
+        }
+        if (!block.text.trim())
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PHASE_COMMENT_EMPTY",
+            line.number,
+            "A phase comment needs an indented plain-text body.",
+          );
+        phaseComments.push({
+          timestamp: field.value,
+          text: block.text,
+          line: line.number,
+        });
+        formatRoles?.set(line.number, {
+          indentation: 0,
+          content: `comment ${field.value}`,
+        });
+      }
+      markBlockRoles(formatRoles, block, indentationWidth, suppressedLines);
+      index = block.next;
       continue;
     }
     if (field.name === "title") {
@@ -2925,6 +3345,8 @@ function internalPhaseTasks(
     line: headerLine?.number ?? 1,
     filePath,
     title,
+    ...(description !== undefined ? { description } : {}),
+    ...(phaseComments.length ? { comments: phaseComments } : {}),
     tasks,
   };
   const admitted = decodeWorkflowModelProjection(
@@ -2982,6 +3404,7 @@ function formatArtifactLine(
   if (isBlank(line)) return [""];
   const role = parsed.formatRoles?.get(line.number);
   if (!role) return wrapArtifactLine(lineContent(line), true);
+  if (role.prose) return formatProseLine(role);
   const rendered = `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
   if (role.softWrapToken) return wrapSoftMarkedTokenLine(rendered);
   return wrapArtifactLine(

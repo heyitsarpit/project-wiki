@@ -38,7 +38,8 @@ const formatExamples = [
     description: "Write formatted artifacts with two-space indentation.",
   },
 ] as const;
-const indexDescription = "Rebuild workflow/spec.index from repository artifacts.";
+const indexDescription =
+  "Rebuild workflow/spec.index from repository artifacts.";
 const indexExamples = [
   {
     command: "workflow index --dry-run --root ./repo",
@@ -593,9 +594,7 @@ export function makeRepairCommands(
       const options = yield* workflow;
       if (versionOrHelp(options, state, () => migrateHelp(options, state)))
         return;
-      state.exitCode = usageError(
-        "Usage: workflow migrate <spec-refs> ...",
-      );
+      state.exitCode = usageError("Usage: workflow migrate <spec-refs> ...");
     }),
   ).pipe(
     Command.withDescription(migrateDescription),

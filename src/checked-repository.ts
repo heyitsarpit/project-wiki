@@ -15,6 +15,13 @@ import {
   type RepositorySourceSnapshot,
 } from "./repository.js";
 import { compareRepositoryText } from "./repository-order.js";
+import {
+  readWorkflowProjectConfig,
+  resolveLinkTargets,
+  validateEpicSkillPins,
+  type LinkTargetResolution,
+} from "./workflow-link-targets.js";
+import { workflowLinks, type WorkflowLink } from "./workflow-links.js";
 
 export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
@@ -38,6 +45,16 @@ interface CheckedRepositorySnapshotData {
   readonly result: RepositoryCheckResult;
   readonly sourceSnapshot: RepositorySourceSnapshot;
   readonly specIndex: CheckedSpecIndexState;
+  readonly links?: CheckedRepositoryLinks;
+}
+
+/** The link index and its filesystem resolution from one full check. */
+export interface CheckedRepositoryLinks {
+  readonly records: readonly WorkflowLink[];
+  readonly targets: LinkTargetResolution;
+  readonly configDiagnostics: readonly RepositoryDiagnostic[];
+  /** Findings that do not fail check, such as an Epic pin to a library outside git. */
+  readonly warnings: readonly RepositoryDiagnostic[];
 }
 
 interface CheckedSpecIndexState {
@@ -361,6 +378,7 @@ function registerCheckedRepositorySnapshot(
   result: RepositoryCheckResult,
   sourceSnapshot: RepositorySourceSnapshot,
   specIndex: CheckedSpecIndexState,
+  links?: CheckedRepositoryLinks,
 ): CheckedRepositorySnapshot {
   const stableDiscovery = freezeCheckedRepositoryValue(discovery);
   const stableResult = freezeCheckedRepositoryValue(result);
@@ -379,9 +397,24 @@ function registerCheckedRepositorySnapshot(
       result: stableResult,
       sourceSnapshot: stableSourceSnapshot,
       specIndex: stableSpecIndex,
+      ...(links === undefined ? {} : { links }),
     }),
   );
   return snapshot;
+}
+
+/**
+ * The links a full check resolved: record links, code and skill link
+ * resolution, and the project config's diagnostics.
+ *
+ * When to use: `workflow refs` and `workflow status`, so the link index is
+ * built once per check. Absent for snapshots from the incremental proposed
+ * check, which does not resolve code and skill links.
+ */
+export function readCheckedRepositoryLinks(
+  checked: CheckedRepositorySnapshot,
+): CheckedRepositoryLinks | undefined {
+  return checkedSnapshots.get(checked)?.links;
 }
 
 /** Check a caller-captured source snapshot and its filesystem-backed workflow/spec.index. */
@@ -428,9 +461,24 @@ async function checkRepositoryWithSourceSnapshotInternal(
     discovery.specs.map(({ path }) => path),
     options.specIndexContents,
   );
-  const repositoryDiagnostics = specIndex.diagnostic
-    ? [specIndex.diagnostic]
-    : [];
+  const projectConfig = await readWorkflowProjectConfig(root);
+  const records = workflowLinks(discovery);
+  const linkTargets = await resolveLinkTargets(
+    root,
+    records,
+    projectConfig.config,
+  );
+  const pins = await validateEpicSkillPins(
+    root,
+    discovery,
+    projectConfig.config,
+  );
+  const repositoryDiagnostics = [
+    ...(specIndex.diagnostic ? [specIndex.diagnostic] : []),
+    ...projectConfig.diagnostics,
+    ...linkTargets.diagnostics,
+    ...pins.diagnostics,
+  ];
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(
         discovery,
@@ -443,6 +491,12 @@ async function checkRepositoryWithSourceSnapshotInternal(
     result,
     sourceSnapshot,
     specIndex.state,
+    {
+      records,
+      targets: linkTargets,
+      configDiagnostics: projectConfig.diagnostics,
+      warnings: pins.warnings,
+    },
   );
 }
 

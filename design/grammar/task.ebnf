@@ -5,18 +5,38 @@
    workflow/tasks/<epic-id>/<phase-id>.task
    The directory supplies the Epic ID to each contained task file. *)
 
-EpicMetadataFile = "epic", Space, EpicId, Newline, { EpicRootField } ;
+EpicMetadataFile = "epic", Space, EpicId, Newline,
+                   { EpicRootField }, EpicLoop, { EpicNote } ;
 EpicRootField    = "title", AlignedSpace, SingleLineText, Newline
                  | "status", AlignedSpace, EpicStatus, Newline
                  | EpicDescription
                  | "blocked_by", AlignedSpace, TaskRefValue, Newline
                  | "derives_from", AlignedSpace, PlanRefValue, Newline ;
-EpicDescription  = "description", [ AlignedSpace, SingleLineText ], Newline
-                 | "description", Newline, TextBlock4 ;
+EpicDescription  = EpicText("description") ;
+
+(* The loop that runs the Epic, written by the to-loop skill. Each part is
+   optional and occurs at most once, in this fixed order, after every
+   EpicRootField. *)
+EpicLoop         = [ "skill", AlignedSpace, SkillRevision, Newline ],
+                   [ EpicText("run") ],
+                   [ EpicText("instructions") ],
+                   [ EpicText("cadence") ],
+                   [ EpicText("stops") ] ;
+EpicText(name)   = name, [ AlignedSpace, SingleLineText ], Newline
+                 | name, Newline, TextBlock4 ;
+(* Notes are append-only: a plain-text body under a timestamp. *)
+EpicNote         = "note", Space, Timestamp, Newline, TextBlock4 ;
+SkillRevision    = Identifier, "@", Revision ;
+Revision         = ( Letter | Digit ), { Letter | Digit | "." | "_" | "-" } ;
 
 PhaseTaskFile    = "phase", Space, PhaseId, Newline,
                    PhaseRootFields, TasksRoot ;
-PhaseRootFields  = "title", AlignedSpace, SingleLineText, Newline ;
+PhaseRootFields  = "title", AlignedSpace, SingleLineText, Newline,
+                   [ PhaseDescription ], { PhaseComment } ;
+(* The phase card: what the phase is for, its class, gates and budget. *)
+PhaseDescription = "description", [ AlignedSpace, SingleLineText ], Newline
+                 | "description", Newline, TextBlock4 ;
+PhaseComment     = "comment", Space, Timestamp, Newline, TextBlock4 ;
 TasksRoot        = "tasks", Newline, { TaskRecord4 } ;
 
 (* Task kind and phase are implied by the containing Epic directory and phase
@@ -57,7 +77,18 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
      lifecycle transition rule here. Epic status remains separate from the
      exact six-value TaskStatus set. An Epic with tasks is not removed.
    - Epic and task descriptions may be inline or indented multiline text, but
-     the same description field cannot combine both forms.
+     the same description field cannot combine both forms. The Epic loop
+     sections run, instructions, cadence and stops follow the same rule.
+   - Epic fields occur in a fixed order: the contract fields (title, status,
+     description, blocked_by, derives_from, in any order among themselves),
+     then skill, run, instructions, cadence, stops, then notes. The formatter
+     keeps authored order; check reports EPIC_FIELD_ORDER.
+   - Note timestamps never decrease (notes are append-only; a correction is a
+     new note linking the old one), and every note has a non-empty body.
+   - Every @plan, @spec, @task or @epic token in prose (descriptions, loop
+     sections, notes, comments, acceptance, titles, Spec text) must resolve,
+     and so must every code:PATH[#TEXT] and skill:NAME[#heading] link
+     (design/wiki-proposal.md, L1-L4).
    - Each task belongs to that Epic and phase, has a unique task ID within
      that Epic, and has exactly one title, status, and priority.
    - Every scalar task field occurs at most once. The optional labels field
@@ -74,7 +105,11 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
      targets plan outcomes only. No task or Epic field targets a spec.
    - Shared-prefix brace groups such as @plan.RebuildWorkflow.{D1,C1} expand
      to the same ordered array as the corresponding explicit array.
-   - Epic fields and phase title/tasks begin at column zero. Task IDs indent
+   - A phase has title, then an optional description (inline or a block,
+     not both), then dated comments, then tasks; check reports
+     PHASE_FIELD_ORDER otherwise. Phase comments behave like Task comments.
+   - Epic fields and phase title/description/comment/tasks begin at column
+     zero; phase text blocks indent four spaces. Task IDs indent
      four spaces under tasks; task fields indent eight spaces; task text blocks
      indent twelve spaces. Epic text blocks indent four spaces.
    - Align sibling key/value values to one column with at least one separator

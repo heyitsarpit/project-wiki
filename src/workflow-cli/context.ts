@@ -33,11 +33,15 @@ export const workflowVersion = workflowVersionFromModuleUrl(import.meta.url);
 export const workflowCommands = [
   "init",
   "check",
+  "lint",
+  "status",
   "format",
   "list",
   "next",
   "show",
   "edit",
+  "read",
+  "open",
   "create",
   "refs",
   "link",
@@ -70,6 +74,11 @@ export { helpText };
 
 export const checkUsage =
   "Usage: workflow check [path] [--json] [--root <dir>]";
+export const statusUsage =
+  "Usage: workflow status [--decisions] [--json] [--root <dir>]";
+
+export const lintUsage =
+  "Usage: workflow lint [path] [--json] [--root <dir>] [--strict]";
 export const formatRepairUsage =
   "Usage: workflow format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]";
 export const indexRepairUsage =
@@ -93,10 +102,49 @@ export function writeWorkflowResult(
   );
 }
 
+let jsonOutput = false;
+
+/** Set once per run from the argv: whether `--json` asked for structured output, usage errors included. */
+export function setJsonOutput(json: boolean): void {
+  jsonOutput = json;
+}
+
+/**
+ * Report a usage error and return exit code 2.
+ *
+ * Details: with `--json`, one `{ ok: false, error: { code: "USAGE" } }`
+ * object goes to stdout; otherwise the message and usage go to stderr.
+ */
 export function usageError(message?: string, usage = helpText): number {
+  if (jsonOutput) {
+    process.stdout.write(
+      `${JSON.stringify({
+        ok: false,
+        command: "usage",
+        error: {
+          code: "USAGE",
+          message: message ?? "Invalid usage.",
+          usage: usage.trimEnd(),
+        },
+      })}\n`,
+    );
+    return 2;
+  }
   if (message) process.stderr.write(`${message}\n`);
   process.stderr.write(usage);
   return 2;
+}
+
+/**
+ * Write a refused or failed command: its JSON result to stdout with
+ * `--json`, else its human text to stderr.
+ */
+export function writeFailure(
+  result: WorkflowCommandResult,
+  options: { readonly json: boolean; readonly human: string },
+): void {
+  if (options.json) process.stdout.write(`${JSON.stringify(result)}\n`);
+  else process.stderr.write(options.human);
 }
 
 export function writeVersion(): void {

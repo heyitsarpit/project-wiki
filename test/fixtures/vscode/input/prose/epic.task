@@ -1,0 +1,30 @@
+epic         Sample
+title        Sample Epic
+status       active
+description
+    ## Scope
+    Built with skill:to-epic at the revision in skill; see @plan.Sample.O1 and @epic.Sample.
+    **see @task.Sample.T4** and *@T4* and _code:a_b.ts_ and *code:a_b.ts* and `code:x.ts` stays code.
+    [the spec](skill:to-spec#rules) and [record](@task.Sample.T4) and [file](code:src/a.ts:3).
+    @task.Sample.T4 at line start is neither a list nor a heading.
+    code:src/a.ts#symbol at line start, skill:to-loop#rules too.
+    Mail me@example.com, https://example.com/code:x and \@T4 are not links; nor is see#heading.
+    ## Heading with code:src/a.ts#run and skill:to-spec#rules
+    - list item @task.Sample.T4
+    > quote with code:src/a.ts:3
+    | Cell | Link |
+    | --- | --- |
+    | one | skill:to-spec#rules |
+derives_from [@plan.Sample.O1]
+skill        workflow@1c49650
+run
+    1. Read this file.
+    2. Pick the next ready Task; run `workflow next`.
+instructions
+    - One builder at a time, cite @task.Sample.T4.
+cadence
+    Review every **60 minutes**.
+stops
+    - A large public API change.
+note 2026-11-09T13:40:00Z
+    Ruled: keep _Markdown_ in notes with @task.Sample.T4.

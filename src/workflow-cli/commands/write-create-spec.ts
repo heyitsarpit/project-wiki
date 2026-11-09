@@ -24,12 +24,13 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { parseSourceFields } from "../field-values.js";
 import type { WorkflowApplicationService } from "../../workflow-application.js";
 import { validRepositorySpecPath } from "../../workflow-create-validation.js";
 import {
   CreateRefusal,
   createIdentityMismatchDiagnostic,
-  writeCreateRefusalToStderr,
+  writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
 const usage =
@@ -47,37 +48,12 @@ type IndexSnapshot =
       readonly bytes: Buffer;
     };
 
-interface ParsedFields {
-  readonly values: ReadonlyMap<string, string>;
-  readonly errors: readonly string[];
-}
-
 interface IndexInspection {
   readonly snapshot: IndexSnapshot;
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }
 
-function parseFields(
-  values: readonly string[],
-  argument: string,
-): ParsedFields {
-  const fields = new Map<string, string>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) {
-      errors.push(`--${argument} must use field=value.`);
-      continue;
-    }
-    const field = value.slice(0, separator);
-    if (fields.has(field)) {
-      errors.push(`--${argument} ${field} may be provided only once.`);
-      continue;
-    }
-    fields.set(field, value.slice(separator + 1));
-  }
-  return { values: fields, errors };
-}
+const listFields: ReadonlySet<string> = new Set(["derives_from"]);
 
 function stringFlag(
   name: string,
@@ -258,7 +234,9 @@ async function assertIndexState(
     actual.mode === expected.mode &&
     actual.bytes.toString("utf8") === updated;
   if (!sameIndexSnapshot(actual, expected) && !isUpdatedIndex) {
-    throw new Error("Repository source changed after preflight: workflow/spec.index");
+    throw new Error(
+      "Repository source changed after preflight: workflow/spec.index",
+    );
   }
 }
 
@@ -427,7 +405,8 @@ export async function createSpec(
           );
           const updatedIndex = transaction.preview.some(
             (change) =>
-              change.path === "workflow/spec.index" && change.action === "update",
+              change.path === "workflow/spec.index" &&
+              change.action === "update",
           );
           if (!createdSpec || !updatedIndex) {
             throw new Error(`Create postcondition failed for ${path}.`);
@@ -486,8 +465,8 @@ export function makeCreateSpecCommand(
           return;
         const id = Option.getOrUndefined(input.id);
         const path = Option.getOrUndefined(input.path);
-        const setters = parseFields(input.set, "set");
-        const files = parseFields(input.file, "file");
+        const setters = parseSourceFields(input.set, "set", listFields);
+        const files = parseSourceFields(input.file, "file", listFields);
         const fields = setters.values;
         if (!id) {
           failUsage(state, "--id is required.");
@@ -573,7 +552,7 @@ export function makeCreateSpecCommand(
           Effect.match({
             onFailure: (error) => {
               if (error instanceof CreateRefusal) {
-                writeCreateRefusalToStderr(error);
+                writeCreateRefusal(error, options.json);
                 state.exitCode = 1;
                 return;
               }
@@ -585,7 +564,7 @@ export function makeCreateSpecCommand(
             onSuccess: (result) => {
               if (!result.ok) {
                 if (result.error.code === "WRITE_REFUSED") {
-                  writeCreateRefusalToStderr(result.error);
+                  writeCreateRefusal(result.error, options.json);
                 } else {
                   process.stderr.write(`${result.error.message}\n`);
                 }

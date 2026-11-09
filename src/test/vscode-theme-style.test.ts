@@ -53,12 +53,8 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
       textMateRules: [
         {
           scope:
-            "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow, markup.bold.markdown",
+            "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow",
           settings: { fontStyle: "bold" },
-        },
-        {
-          scope: "markup.italic.markdown",
-          settings: { fontStyle: "italic" },
         },
         {
           scope: "variable.other.reference.workflow",
@@ -109,7 +105,6 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
     assert.deepEqual(Object.fromEntries(scopes ?? []), {
       "type.declaration": ["entity.name.identifier.workflow"],
       "workflowReference.readonly": ["variable.other.reference.workflow"],
-      "string.documentation": ["markup.inline.raw.string.markdown"],
     });
   }
   assert.equal(
@@ -174,16 +169,22 @@ test("workflow roles keep theme colors while enforcing readable font styles", as
     );
   }
   assert.deepEqual(
-    grammar.repository?.["inline-prose"]?.patterns?.map(
+    grammar.repository?.["prose-inline"]?.patterns?.map(
       ({ include }) => include,
     ),
     [
-      "text.html.markdown#escape",
-      "text.html.markdown#raw",
-      "text.html.markdown#bold",
-      "text.html.markdown#italic",
       "#reference",
+      "#code-link",
+      "#skill-link",
+      "#md-escape",
+      "#md-inline-code",
+      "#md-bold",
+      "#md-italic",
+      "#md-strikethrough",
+      "#md-link",
+      "#md-autolink",
+      "#md-url",
     ],
-    "workflow prose preserves Markdown bold, italic, and code scopes",
+    "workflow prose has one set of Markdown inline rules, after the workflow links",
   );
 });

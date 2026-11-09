@@ -51,6 +51,7 @@ import {
   parsePlan,
   WorkflowArtifactFormatError,
 } from "../workflow-artifacts.js";
+import { formatMarkdownTables } from "../markdown-table-formatter.js";
 import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
 
 export interface WorkflowFormatDiagnostic {
@@ -222,29 +223,33 @@ function formatCandidate(
           throw new SpecValidationError(analysis.diagnostics);
       }
     } else if (extension === ".md") {
-      if (!/^```spec[ \t]*$/m.test(source)) {
+      const fencedSpec = /^```spec[ \t]*$/m.test(source);
+      if (path.startsWith("workflow/") && !fencedSpec) {
+        if (render) formatted = formatMarkdownTables(source);
+      } else if (!fencedSpec) {
         return { path, source, diagnostics: [] };
-      }
-      const sourceObserver = specObserver(path, observer);
-      const document = parseDocument(
-        source,
-        "markdown",
-        observer?.onLayoutParse
-          ? () => observer.onLayoutParse!("spec")
-          : undefined,
-      );
-      if (render) {
-        formatted = formatDocument(document, sourceObserver, {
-          indentationWidth,
-        });
       } else {
-        if (document.documentIssues.length)
-          throw new SpecDocumentError(document.documentIssues);
-        const analysis = validateSpecDocument(document, sourceObserver);
-        if (analysis.layout.syntaxIssues.length)
-          throw new SpecSyntaxError(analysis.layout.syntaxIssues);
-        if (analysis.diagnostics.length)
-          throw new SpecValidationError(analysis.diagnostics);
+        const sourceObserver = specObserver(path, observer);
+        const document = parseDocument(
+          source,
+          "markdown",
+          observer?.onLayoutParse
+            ? () => observer.onLayoutParse!("spec")
+            : undefined,
+        );
+        if (render) {
+          formatted = formatDocument(document, sourceObserver, {
+            indentationWidth,
+          });
+        } else {
+          if (document.documentIssues.length)
+            throw new SpecDocumentError(document.documentIssues);
+          const analysis = validateSpecDocument(document, sourceObserver);
+          if (analysis.layout.syntaxIssues.length)
+            throw new SpecSyntaxError(analysis.layout.syntaxIssues);
+          if (analysis.diagnostics.length)
+            throw new SpecValidationError(analysis.diagnostics);
+        }
       }
     } else if (path.startsWith("workflow/plans/") && extension === ".plan") {
       if (!render) return validateWorkflowCandidate(path, source, observer);

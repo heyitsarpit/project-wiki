@@ -145,6 +145,18 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
   const t3cSource = fixtureSource
     .slice(t3cStart)
     .replace(
+      "blocked_by  [@task.WorkflowSystem.T2B, @task.WorkflowSystem.T2C, @task.WorkflowSystem.T2F, @T3, @T3D]",
+      [
+        "blocked_by  [",
+        "                    @task.WorkflowSystem.T2B,",
+        "                    @task.WorkflowSystem.T2C,",
+        "                    @task.WorkflowSystem.T2F,",
+        "                    @T3,",
+        "                    @T3D",
+        "                    ]",
+      ].join("\n"),
+    )
+    .replace(
       "                    @task.WorkflowSystem.T2B,\n                    @task.WorkflowSystem.T2C,",
       "                    @task.WorkflowSystem.{T2B,\n                    T2C},",
     );

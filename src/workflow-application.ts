@@ -6,6 +6,7 @@ import type { FileTransactionOptions } from "./file-transaction.js";
 import { formatWorkflowRepository } from "./workflow-cli/repair-format.js";
 import { migrateSpecReferences } from "./spec-reference-migration.js";
 import { repairSpecIndex } from "./repository.js";
+import { readCheckedRepositoryLinks } from "./checked-repository.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type { RepositoryArtifactCodecObserver } from "./repository-check.js";
 import { cleanupTombstones } from "./workflow-mutations.js";
@@ -40,6 +41,13 @@ import {
   validRepositorySpecPath,
 } from "./workflow-create-validation.js";
 import { CreateRefusal } from "./workflow-create-errors.js";
+import {
+  executeWorkflowQueryLinks,
+  executeWorkflowQueryStatus,
+  WorkflowQueryLinksRequestSchema,
+  WorkflowQueryStatusRequestSchema,
+  WorkflowQueryWikiResultSchemas,
+} from "./workflow-wiki.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -87,6 +95,12 @@ const WorkflowQueryShowInputSchema = Schema.Struct({
   reference: Schema.NonEmptyString,
   tree: Schema.optionalKey(Schema.Boolean),
   why: Schema.optionalKey(Schema.Boolean),
+  notes: Schema.optionalKey(
+    Schema.Union([
+      Schema.Literal("all"),
+      Schema.Int.check(Schema.isGreaterThan(0)),
+    ]),
+  ),
 });
 
 const WorkflowQueryReferencesInputSchema = Schema.Struct({
@@ -314,6 +328,8 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowQueryShowRequestSchema,
   WorkflowQueryNextRequestSchema,
   WorkflowQueryReferencesRequestSchema,
+  WorkflowQueryLinksRequestSchema,
+  WorkflowQueryStatusRequestSchema,
   WorkflowRepairFormatRequestSchema,
   WorkflowRepairIndexRequestSchema,
   WorkflowRepairCleanupRequestSchema,
@@ -366,6 +382,7 @@ export type WorkflowLinkRequest = Extract<
 
 const CheckDataSchema = Schema.Struct({
   diagnostics: Schema.Array(RepositoryDiagnosticSchema),
+  warnings: Schema.optionalKey(Schema.Array(RepositoryDiagnosticSchema)),
 });
 
 const TaskReadinessSchema = Schema.Struct({
@@ -396,6 +413,11 @@ const WorkflowTaskProjectionFields = {
   labels: Schema.Array(Schema.String),
   deferUntil: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String),
+  acceptance: Schema.optionalKey(Schema.String),
+  deletionReason: Schema.optionalKey(Schema.String),
+  comments: Schema.Array(
+    Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+  ),
   parent: Schema.Array(Schema.String),
   blockedBy: Schema.Array(Schema.String),
   derivesFrom: Schema.Array(Schema.String),
@@ -428,6 +450,16 @@ const WorkflowEpicProjectionSchema = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   blockedBy: Schema.Array(Schema.String),
   derivesFrom: Schema.Array(Schema.String),
+  skill: Schema.optionalKey(Schema.String),
+  run: Schema.optionalKey(Schema.String),
+  instructions: Schema.optionalKey(Schema.String),
+  cadence: Schema.optionalKey(Schema.String),
+  stops: Schema.optionalKey(Schema.String),
+  notes: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+    ),
+  ),
 });
 
 const WorkflowPhaseProjectionSchema = Schema.Struct({
@@ -435,6 +467,12 @@ const WorkflowPhaseProjectionSchema = Schema.Struct({
   id: Schema.String,
   epicId: Schema.String,
   title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  comments: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+    ),
+  ),
 });
 
 const WorkflowProgressSchema = Schema.Struct({
@@ -445,8 +483,16 @@ const WorkflowProgressSchema = Schema.Struct({
   statusCounts: Schema.Record(Schema.String, Schema.Number),
 });
 
+const WorkflowNoReadyReasonsSchema = Schema.Struct({
+  tasks: Schema.Number,
+  byStatus: Schema.Record(Schema.String, Schema.Number),
+  blocked: Schema.Number,
+  inactiveEpics: Schema.Array(Schema.String),
+});
+
 const WorkflowTaskListDataSchema = Schema.Struct({
   tasks: Schema.Array(WorkflowTaskProjectionSchema),
+  why: Schema.optionalKey(WorkflowNoReadyReasonsSchema),
 });
 
 const WorkflowEpicListDataSchema = Schema.Struct({
@@ -482,6 +528,25 @@ const WorkflowPhaseTreeSchema = Schema.Struct({
   tasks: Schema.Array(WorkflowTaskProjectionSchema),
 });
 
+const WorkflowPlanObjectProjectionSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+});
+
+const WorkflowPlanProjectionSchema = Schema.Struct({
+  id: Schema.String,
+  filePath: Schema.String,
+  title: Schema.String,
+  status: Schema.optionalKey(Schema.String),
+  goal: Schema.String,
+  outcomes: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  decisions: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  constraints: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  questions: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  verification: Schema.Array(WorkflowPlanObjectProjectionSchema),
+});
+
 const WorkflowQueryShowDataSchema = Schema.Union([
   Schema.Struct({
     spec: Schema.Struct({
@@ -490,6 +555,7 @@ const WorkflowQueryShowDataSchema = Schema.Union([
     }),
   }),
   Schema.Struct({ task: WorkflowTaskProjectionSchema }),
+  Schema.Struct({ plan: WorkflowPlanProjectionSchema }),
   Schema.Struct({ tree: WorkflowTaskTreeSchema }),
   Schema.Struct({
     epic: WorkflowEpicProjectionSchema,
@@ -512,6 +578,8 @@ const WorkflowQueryShowDataSchema = Schema.Union([
 
 const WorkflowQueryNextDataSchema = Schema.Struct({
   task: Schema.NullOr(WorkflowTaskProjectionSchema),
+  inProgress: Schema.Array(WorkflowTaskProjectionSchema),
+  why: Schema.optionalKey(WorkflowNoReadyReasonsSchema),
 });
 
 const WorkflowRepairFormatDataSchema = Schema.Struct({
@@ -993,6 +1061,7 @@ const WorkflowErrorResponseSchema = Schema.Struct({
 
 /** Result variants are added here as their application routes are integrated. */
 export const WorkflowResultSchema = Schema.Union([
+  ...WorkflowQueryWikiResultSchemas,
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
   WorkflowCheckErrorSchema,
@@ -1459,6 +1528,18 @@ export function createWorkflowApplicationService(
           await executeWorkflowEditRequest(request),
         );
       }
+      if (request.op === "query.links") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryLinks({ ...request, root }),
+        );
+      }
+      if (request.op === "query.status") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryStatus({ ...request, root }),
+        );
+      }
       if (request.op === "write.link") {
         return checkedWorkflowResultFor(
           request,
@@ -1525,7 +1606,11 @@ export function createWorkflowApplicationService(
 
       try {
         const checked = await checkRepositoryWithDiscovery(root);
-        const data = { diagnostics: checked.result.diagnostics };
+        const warnings = readCheckedRepositoryLinks(checked)?.warnings ?? [];
+        const data = {
+          diagnostics: checked.result.diagnostics,
+          ...(warnings.length === 0 ? {} : { warnings }),
+        };
         return checkedWorkflowResultFor(
           request,
           checked.result.ok
@@ -1659,6 +1744,8 @@ export async function runWorkflowJsonProtocol(
     value.op !== "query.show" &&
     value.op !== "query.next" &&
     value.op !== "query.references" &&
+    value.op !== "query.links" &&
+    value.op !== "query.status" &&
     value.op !== "repair.format" &&
     value.op !== "repair.index" &&
     value.op !== "repair.cleanup" &&

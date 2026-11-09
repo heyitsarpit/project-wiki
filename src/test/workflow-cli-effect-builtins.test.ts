@@ -55,7 +55,10 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   );
   assert.match(rootHelp.stdout, /^  --json\s+Emit structured output\.$/m);
   assert.match(rootHelp.stdout, /^  --help, -h\s+Show help\.$/m);
-  assert.match(rootHelp.stdout, /^  --version, -v\s+Show version information\.$/m);
+  assert.match(
+    rootHelp.stdout,
+    /^  --version, -v\s+Show version information\.$/m,
+  );
   assert.ok(rootHelp.stdout.includes("Defaults to the current directory."));
   assert.match(
     rootHelp.stdout,
@@ -80,18 +83,22 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   );
   assert.ok(rootHelp.stdout.includes("Writes to stdout by default."));
   assert.ok(rootHelp.stdout.includes("Input comes from standard input."));
-  assert.match(rootHelp.stdout, /^    --file goal=PATH\|-\s+Required Plan goal text\.$/m);
+  assert.match(
+    rootHelp.stdout,
+    /^    --file goal=PATH\|-\s+Required Plan goal text\.$/m,
+  );
   assert.ok(
     rootHelp.stdout.includes("For --file, PATH|- means a file path or -"),
   );
   assert.ok(rootHelp.stdout.includes("for standard input."));
-  assert.ok(
-    rootHelp.stdout.includes("Relationship types: parent|blocked-by|"),
-  );
+  assert.ok(rootHelp.stdout.includes("Relationship types: parent|blocked-by|"));
   assert.ok(rootHelp.stdout.includes("REF: @task.Epic.T1, @phase.Epic.P1,"));
   assert.ok(rootHelp.stdout.includes("@epic.Epic, or @spec.ID."));
   assert.match(rootHelp.stdout, /workflow export --root \.\/repo/);
-  assert.match(rootHelp.stdout, /cat backup\.json \| workflow import --dry-run/);
+  assert.match(
+    rootHelp.stdout,
+    /cat backup\.json \| workflow import --dry-run/,
+  );
   assert.match(rootHelp.stdout, /^Examples$/m);
   assert.match(rootHelp.stdout, /check/);
 
@@ -114,7 +121,7 @@ test("workflow CLI JSON help preserves the application output contract", () => {
   assert.equal(help.status, 0);
   assert.equal(
     help.stdout,
-    '{"ok":true,"command":"help","commands":["init","check","format","list","next","show","edit","create","refs","link","unlink","index","cleanup","migrate","export","import"]}\n',
+    '{"ok":true,"command":"help","commands":["init","check","lint","status","format","list","next","show","edit","read","open","create","refs","link","unlink","index","cleanup","migrate","export","import"]}\n',
   );
   assert.equal(help.stderr, "");
 });

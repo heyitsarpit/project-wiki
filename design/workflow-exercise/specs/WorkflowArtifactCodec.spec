@@ -97,9 +97,7 @@ attacks
         blocked_by  artifact codecs preserve authored bodies and are checked by round-trip fixtures
 
 tests
-    T1  src/test/workflow-artifacts.test.ts checks shared parsing, source diagnostics, and 
-        canonical formatting across artifact kinds.
-    T2  src/test/workflow-artifacts.test.ts checks schema admission and exact path and line 
-        diagnostics.
-    T3  src/test/workflow-artifacts.test.ts checks format round trips and preservation of authored 
-        multiline text.
+    T1  src/test/workflow-artifacts.test.ts checks shared parsing, source diagnostics, and canonical formatting across 
+        artifact kinds.
+    T2  src/test/workflow-artifacts.test.ts checks schema admission and exact path and line diagnostics.
+    T3  src/test/workflow-artifacts.test.ts checks format round trips and preservation of authored multiline text.

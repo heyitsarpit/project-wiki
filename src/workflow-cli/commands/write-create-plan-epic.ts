@@ -28,6 +28,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { parseSourceFields } from "../field-values.js";
 import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
@@ -35,7 +36,7 @@ import type {
 import {
   CreateRefusal,
   createIdentityMismatchDiagnostic,
-  writeCreateRefusalToStderr,
+  writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
 import { validRepositoryPlanPath } from "../../workflow-create-validation.js";
@@ -55,11 +56,6 @@ interface CreateOptions {
   readonly file: readonly string[];
 }
 
-interface ParsedFields {
-  readonly values: ReadonlyMap<string, string>;
-  readonly errors: readonly string[];
-}
-
 type SpecIndexPathSnapshot =
   | { readonly kind: "missing" }
   | { readonly kind: "other" }
@@ -76,27 +72,7 @@ interface SpecIndexInspection {
   readonly assertUnchanged: () => Promise<void>;
 }
 
-function parseFieldEntries(
-  values: readonly string[],
-  argument: string,
-): ParsedFields {
-  const entries = new Map<string, string>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) {
-      errors.push(`--${argument} must use field=value.`);
-      continue;
-    }
-    const field = value.slice(0, separator);
-    if (entries.has(field)) {
-      errors.push(`--${argument} ${field} may be provided only once.`);
-      continue;
-    }
-    entries.set(field, value.slice(separator + 1));
-  }
-  return { values: entries, errors };
-}
+const listFields: ReadonlySet<string> = new Set(["blocked_by", "derives_from"]);
 
 function stringFlag(
   name: string,
@@ -637,8 +613,8 @@ function handleCreate(
   const id = Option.getOrUndefined(input.id);
   const planPath =
     input.path === undefined ? undefined : Option.getOrUndefined(input.path);
-  const setters = parseFieldEntries(input.set, "set");
-  const files = parseFieldEntries(input.file, "file");
+  const setters = parseSourceFields(input.set, "set", listFields);
+  const files = parseSourceFields(input.file, "file", listFields);
   const fields = setters.values;
   if (id === undefined)
     return Effect.sync(() => failUsage(state, "--id is required.", kind));
@@ -777,7 +753,7 @@ function handleCreate(
     Effect.match({
       onFailure: (error) => {
         if (error instanceof CreateRefusal) {
-          writeCreateRefusalToStderr(error);
+          writeCreateRefusal(error, options.json);
           state.exitCode = 1;
           return;
         }
@@ -789,7 +765,7 @@ function handleCreate(
       onSuccess: (result) => {
         if (!result.ok) {
           if (result.error.code === "WRITE_REFUSED") {
-            writeCreateRefusalToStderr(result.error);
+            writeCreateRefusal(result.error, options.json);
           } else {
             process.stderr.write(`${result.error.message}\n`);
           }

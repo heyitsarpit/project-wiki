@@ -161,7 +161,7 @@ test("code-spec format supports two- and four-space indentation in stdout, check
   assert.equal(defaultFormat.stdout, fourSpaceFormat.stdout);
   assert.match(defaultFormat.stdout, /^    R1  Stable claim identity$/m);
   assert.ok(
-    defaultFormat.stdout.split(/\r?\n/).every((line) => line.length <= 100),
+    defaultFormat.stdout.split(/\r?\n/).every((line) => line.length <= 120),
   );
 
   const twoSpaceFormat = invoke("format", "--indent-width", "2", target);
@@ -173,7 +173,7 @@ test("code-spec format supports two- and four-space indentation in stdout, check
     /^    R1  Stable claim identity$/m,
   );
   assert.ok(
-    twoSpaceFormat.stdout.split(/\r?\n/).every((line) => line.length <= 100),
+    twoSpaceFormat.stdout.split(/\r?\n/).every((line) => line.length <= 120),
   );
 
   const writeTwo = invoke("format", "--write", "--indent-width", "2", target);

@@ -31,8 +31,7 @@ requirements
                 checking to the shared mutation coordinator.
 
 open
-    Q1  The repository has no separate accepted Spec for the checked snapshot or mutation 
-        coordinator.
+    Q1  The repository has no separate accepted Spec for the checked snapshot or mutation coordinator.
         assume  This Spec records only the public boundaries consumed by the application; specify 
                 either internal owner separately only if it becomes an independent semantic slice.
 
@@ -129,10 +128,9 @@ attacks
         blocked_by  state-changing routes delegate to the shared mutation coordinator
 
 tests
-    T1  Application request and result schemas, root metadata, and requestId behavior are checked 
-        in src/test/workflow-application.test.ts and src/test/workflow-write-protocol.test.ts.
-    T2  Query transports share outcomes and invalid repositories return diagnostics without partial 
-        rows in src/test/workflow-query-protocol.test.ts.
-    T3  Application write routes use the shared service and mutation sequencing/rollback are 
-        checked in src/test/workflow-write-protocol.test.ts and 
-        src/test/repository-mutation.test.ts.
+    T1  Application request and result schemas, root metadata, and requestId behavior are checked in 
+        src/test/workflow-application.test.ts and src/test/workflow-write-protocol.test.ts.
+    T2  Query transports share outcomes and invalid repositories return diagnostics without partial rows in 
+        src/test/workflow-query-protocol.test.ts.
+    T3  Application write routes use the shared service and mutation sequencing/rollback are checked in 
+        src/test/workflow-write-protocol.test.ts and src/test/repository-mutation.test.ts.

@@ -1,0 +1,228 @@
+1 | epic         Sample
+    "epic" keyword.control.declaration.workflow
+    "         " 
+    "Sample" entity.name.identifier.workflow
+2 | title        Sample Epic
+    "title" meta.attribute.workflow string.unquoted.attribute.workflow
+    "        " meta.attribute.workflow
+    "Sample Epic" meta.attribute.workflow entity.name.function.title.workflow
+3 | status       active
+    "status" meta.attribute.workflow string.unquoted.attribute.workflow
+    "       " meta.attribute.workflow
+    "active" meta.attribute.workflow constant.language.status.workflow
+4 | description
+    "description" meta.multiline.block.workflow string.unquoted.attribute.workflow
+5 |     ## Scope
+    "    " meta.multiline.block.workflow
+    "##" meta.multiline.block.workflow markup.heading.markdown punctuation.definition.heading.markdown
+    " " meta.multiline.block.workflow markup.heading.markdown
+    "Scope" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown
+6 |     Built with skill:to-epic at the revision in skill; see @plan.Sample.O1 and @epic.Sample.
+    "    " meta.multiline.block.workflow
+    "Built with " meta.multiline.block.workflow
+    "skill:" meta.multiline.block.workflow meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-epic" meta.multiline.block.workflow meta.link.skill.workflow entity.name.type.skill.workflow
+    " at the revision in skill; see " meta.multiline.block.workflow
+    "@plan.Sample.O1" meta.multiline.block.workflow variable.other.reference.workflow
+    " and " meta.multiline.block.workflow
+    "@epic.Sample" meta.multiline.block.workflow variable.other.reference.workflow
+    "." meta.multiline.block.workflow
+7 |     **see @task.Sample.T4** and *@T4* and _code:a_b.ts_ and *code:a_b.ts* and `code:x.ts` stays code.
+    "    " meta.multiline.block.workflow
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "see " meta.multiline.block.workflow markup.bold.markdown
+    "@task.Sample.T4" meta.multiline.block.workflow markup.bold.markdown variable.other.reference.workflow
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " and " meta.multiline.block.workflow
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "@T4" meta.multiline.block.workflow markup.italic.markdown variable.other.reference.workflow
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    " and " meta.multiline.block.workflow
+    "_" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "code:a_b.ts" meta.multiline.block.workflow markup.italic.markdown
+    "_" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    " and " meta.multiline.block.workflow
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "code:" meta.multiline.block.workflow markup.italic.markdown meta.link.code.workflow keyword.other.link.code.workflow
+    "a_b.ts" meta.multiline.block.workflow markup.italic.markdown meta.link.code.workflow string.other.link.path.workflow
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    " and " meta.multiline.block.workflow
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "code:x.ts" meta.multiline.block.workflow markup.inline.raw.string.markdown
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    " stays code." meta.multiline.block.workflow
+8 |     [the spec](skill:to-spec#rules) and [record](@task.Sample.T4) and [file](code:src/a.ts:3).
+    "    " meta.multiline.block.workflow
+    "[" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.begin.markdown
+    "the spec" meta.multiline.block.workflow meta.link.inline.markdown string.other.link.title.markdown
+    "]" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.end.markdown
+    "(" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "skill:" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-spec" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.skill.workflow entity.name.type.skill.workflow
+    "#" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.skill.workflow punctuation.definition.anchor.workflow
+    "rules" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.skill.workflow entity.name.section.heading.workflow
+    ")" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    " and " meta.multiline.block.workflow
+    "[" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.begin.markdown
+    "record" meta.multiline.block.workflow meta.link.inline.markdown string.other.link.title.markdown
+    "]" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.end.markdown
+    "(" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "@task.Sample.T4" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown variable.other.reference.workflow
+    ")" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    " and " meta.multiline.block.workflow
+    "[" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.begin.markdown
+    "file" meta.multiline.block.workflow meta.link.inline.markdown string.other.link.title.markdown
+    "]" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.end.markdown
+    "(" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "code:" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a.ts" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.code.workflow string.other.link.path.workflow
+    ":" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.code.workflow punctuation.separator.line.workflow
+    "3" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown meta.link.code.workflow constant.numeric.line.workflow
+    ")" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "." meta.multiline.block.workflow
+9 |     @task.Sample.T4 at line start is neither a list nor a heading.
+    "    " meta.multiline.block.workflow
+    "@task.Sample.T4" meta.multiline.block.workflow variable.other.reference.workflow
+    " at line start is neither a list nor a heading." meta.multiline.block.workflow
+10 |     code:src/a.ts#symbol at line start, skill:to-loop#rules too.
+    "    " meta.multiline.block.workflow
+    "code:" meta.multiline.block.workflow meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a.ts" meta.multiline.block.workflow meta.link.code.workflow string.other.link.path.workflow
+    "#" meta.multiline.block.workflow meta.link.code.workflow punctuation.definition.anchor.workflow
+    "symbol" meta.multiline.block.workflow meta.link.code.workflow entity.name.function.symbol.workflow
+    " at line start, " meta.multiline.block.workflow
+    "skill:" meta.multiline.block.workflow meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-loop" meta.multiline.block.workflow meta.link.skill.workflow entity.name.type.skill.workflow
+    "#" meta.multiline.block.workflow meta.link.skill.workflow punctuation.definition.anchor.workflow
+    "rules" meta.multiline.block.workflow meta.link.skill.workflow entity.name.section.heading.workflow
+    " too." meta.multiline.block.workflow
+11 |     Mail me@example.com, https://example.com/code:x and \@T4 are not links; nor is see#heading.
+    "    " meta.multiline.block.workflow
+    "Mail me@example.com, " meta.multiline.block.workflow
+    "https://example.com/code:x" meta.multiline.block.workflow markup.underline.link.markdown
+    " and " meta.multiline.block.workflow
+    "\\@" meta.multiline.block.workflow constant.character.escape.markdown
+    "T4 are not links; nor is see#heading." meta.multiline.block.workflow
+12 |     ## Heading with code:src/a.ts#run and skill:to-spec#rules
+    "    " meta.multiline.block.workflow
+    "##" meta.multiline.block.workflow markup.heading.markdown punctuation.definition.heading.markdown
+    " " meta.multiline.block.workflow markup.heading.markdown
+    "Heading with " meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown
+    "code:" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a.ts" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.code.workflow string.other.link.path.workflow
+    "#" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.code.workflow punctuation.definition.anchor.workflow
+    "run" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.code.workflow entity.name.function.symbol.workflow
+    " and " meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown
+    "skill:" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-spec" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.skill.workflow entity.name.type.skill.workflow
+    "#" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.skill.workflow punctuation.definition.anchor.workflow
+    "rules" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown meta.link.skill.workflow entity.name.section.heading.workflow
+13 |     - list item @task.Sample.T4
+    "    " meta.multiline.block.workflow
+    "-" meta.multiline.block.workflow markup.list.unnumbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "list item " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "@task.Sample.T4" meta.multiline.block.workflow markup.list.unnumbered.markdown variable.other.reference.workflow
+14 |     > quote with code:src/a.ts:3
+    "    " meta.multiline.block.workflow
+    ">" meta.multiline.block.workflow markup.quote.markdown punctuation.definition.quote.begin.markdown
+    " " meta.multiline.block.workflow markup.quote.markdown
+    "quote with " meta.multiline.block.workflow markup.quote.markdown
+    "code:" meta.multiline.block.workflow markup.quote.markdown meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a.ts" meta.multiline.block.workflow markup.quote.markdown meta.link.code.workflow string.other.link.path.workflow
+    ":" meta.multiline.block.workflow markup.quote.markdown meta.link.code.workflow punctuation.separator.line.workflow
+    "3" meta.multiline.block.workflow markup.quote.markdown meta.link.code.workflow constant.numeric.line.workflow
+15 |     | Cell | Link |
+    "    " meta.multiline.block.workflow
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " Cell " meta.multiline.block.workflow markup.table.markdown markup.heading.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " Link " meta.multiline.block.workflow markup.table.markdown markup.heading.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+16 |     | --- | --- |
+    "    " meta.multiline.block.workflow
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " --- " meta.multiline.block.workflow markup.table.markdown punctuation.separator.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " --- " meta.multiline.block.workflow markup.table.markdown punctuation.separator.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+17 |     | one | skill:to-spec#rules |
+    "    " meta.multiline.block.workflow
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " one " meta.multiline.block.workflow markup.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " " meta.multiline.block.workflow markup.table.markdown
+    "skill:" meta.multiline.block.workflow markup.table.markdown meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-spec" meta.multiline.block.workflow markup.table.markdown meta.link.skill.workflow entity.name.type.skill.workflow
+    "#" meta.multiline.block.workflow markup.table.markdown meta.link.skill.workflow punctuation.definition.anchor.workflow
+    "rules" meta.multiline.block.workflow markup.table.markdown meta.link.skill.workflow entity.name.section.heading.workflow
+    " " meta.multiline.block.workflow markup.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+18 | derives_from [@plan.Sample.O1]
+    "derives_from" meta.attribute.workflow string.unquoted.attribute.workflow
+    " " meta.attribute.workflow
+    "[" meta.attribute.workflow punctuation.section.brackets.begin.workflow
+    "@plan.Sample.O1" meta.attribute.workflow variable.other.reference.workflow
+    "]" meta.attribute.workflow punctuation.section.brackets.end.workflow
+19 | skill        workflow@1c49650
+    "skill" meta.attribute.workflow string.unquoted.attribute.workflow
+    "        " meta.attribute.workflow
+    "workflow" meta.attribute.workflow entity.name.type.skill.workflow
+    "@" meta.attribute.workflow punctuation.separator.revision.workflow
+    "1c49650" meta.attribute.workflow constant.other.revision.workflow
+20 | run
+    "run" meta.multiline.block.workflow string.unquoted.attribute.workflow
+21 |     1. Read this file.
+    "    " meta.multiline.block.workflow
+    "1." meta.multiline.block.workflow markup.list.numbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.numbered.markdown
+    "Read this file." meta.multiline.block.workflow markup.list.numbered.markdown
+22 |     2. Pick the next ready Task; run `workflow next`.
+    "    " meta.multiline.block.workflow
+    "2." meta.multiline.block.workflow markup.list.numbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.numbered.markdown
+    "Pick the next ready Task; run " meta.multiline.block.workflow markup.list.numbered.markdown
+    "`" meta.multiline.block.workflow markup.list.numbered.markdown markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "workflow next" meta.multiline.block.workflow markup.list.numbered.markdown markup.inline.raw.string.markdown
+    "`" meta.multiline.block.workflow markup.list.numbered.markdown markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "." meta.multiline.block.workflow markup.list.numbered.markdown
+23 | instructions
+    "instructions" meta.multiline.block.workflow string.unquoted.attribute.workflow
+24 |     - One builder at a time, cite @task.Sample.T4.
+    "    " meta.multiline.block.workflow
+    "-" meta.multiline.block.workflow markup.list.unnumbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "One builder at a time, cite " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "@task.Sample.T4" meta.multiline.block.workflow markup.list.unnumbered.markdown variable.other.reference.workflow
+    "." meta.multiline.block.workflow markup.list.unnumbered.markdown
+25 | cadence
+    "cadence" meta.multiline.block.workflow string.unquoted.attribute.workflow
+26 |     Review every **60 minutes**.
+    "    " meta.multiline.block.workflow
+    "Review every " meta.multiline.block.workflow
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "60 minutes" meta.multiline.block.workflow markup.bold.markdown
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "." meta.multiline.block.workflow
+27 | stops
+    "stops" meta.multiline.block.workflow string.unquoted.attribute.workflow
+28 |     - A large public API change.
+    "    " meta.multiline.block.workflow
+    "-" meta.multiline.block.workflow markup.list.unnumbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "A large public API change." meta.multiline.block.workflow markup.list.unnumbered.markdown
+29 | note 2026-11-09T13:40:00Z
+    "note" meta.comment.entry.workflow keyword.other.comment.workflow
+    " " meta.comment.entry.workflow
+    "2026-11-09T13:40:00Z" meta.comment.entry.workflow constant.other.timestamp.workflow
+30 |     Ruled: keep _Markdown_ in notes with @task.Sample.T4.
+    "    " meta.comment.entry.workflow
+    "Ruled: keep " meta.comment.entry.workflow
+    "_" meta.comment.entry.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "Markdown" meta.comment.entry.workflow markup.italic.markdown
+    "_" meta.comment.entry.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    " in notes with " meta.comment.entry.workflow
+    "@task.Sample.T4" meta.comment.entry.workflow variable.other.reference.workflow
+    "." meta.comment.entry.workflow
+31 | 
+    "" meta.comment.entry.workflow

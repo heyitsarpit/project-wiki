@@ -695,7 +695,7 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   );
 });
 
-test("plan object rename previews and rewrites one grouped member while preserving arrays and prose", async (t) => {
+test("plan object rename previews and rewrites one grouped member, arrays and prose links", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "workflow-t1k-plan-object-group-rename-"),
   );
@@ -726,6 +726,7 @@ test("plan object rename previews and rewrites one grouped member while preservi
   });
 
   const expectedPhase = phaseSource
+    .replace("Mentions @plan.Roadmap.D1", "Mentions @plan.Roadmap.D9")
     .replace("@plan.Roadmap.{D1,C1}", "@plan.Roadmap.{D9,C1}")
     .replace(
       "[@plan.Roadmap.D1, @plan.Roadmap.C1]",
@@ -756,11 +757,11 @@ test("plan object rename previews and rewrites one grouped member while preservi
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
     expectedPhase,
   );
-  assert.match(expectedPhase, /title Mentions @plan\.Roadmap\.D1 as prose\./);
+  assert.match(expectedPhase, /title Mentions @plan\.Roadmap\.D9 as prose\./);
   assert.equal((await checkRepository(root)).ok, true);
 });
 
-test("task rename previews and rewrites one grouped blocker while preserving arrays and prose", async (t) => {
+test("task rename previews and rewrites one grouped blocker, arrays and prose links", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t1k-task-group-rename-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
@@ -770,7 +771,7 @@ test("task rename previews and rewrites one grouped blocker while preserving arr
     "epic Demo\n    title Demo\n    status active\n",
   );
   const phaseSource =
-    "phase P1\n    title Build\n    tasks\n        T1\n            title First blocker\n            status open\n            priority high\n        T2\n            title Second blocker\n            status open\n            priority medium\n        T3\n            title Mentions @task.Demo.T1 as prose.\n            status open\n            priority high\n            blocked_by @task.Demo.{T1,T2}\n        T4\n            title Direct array blocker\n            status open\n            priority low\n            blocked_by [@task.Demo.T1, @task.Demo.T2]\n";
+    "phase P1\n    title Build\n    tasks\n        T1\n            title First blocker\n            status open\n            priority high\n        T2\n            title Second blocker\n            status open\n            priority medium\n        T3\n            title Mentions @task.Demo.T1 as prose.\n            status open\n            priority high\n            blocked_by @task.Demo.{T1,T2}\n            description\n                Code keeps `@task.Demo.T1` and `@T1`; prose @T1 moves.\n                ```\n                @task.Demo.T1 in a fence stays.\n                ```\n        T4\n            title Direct array blocker\n            status open\n            priority low\n            blocked_by [@task.Demo.T1, @task.Demo.T2]\n";
   await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
   await writeFixture(root, "workflow/spec.index", "");
   assert.equal((await checkRepository(root)).ok, true);
@@ -784,12 +785,16 @@ test("task rename previews and rewrites one grouped blocker while preserving arr
   });
 
   const expectedPhase = phaseSource
+    .replace("Mentions @task.Demo.T1 ", "Mentions @task.Demo.T10 ")
     .replace("        T1\n", "        T10\n")
     .replace("@task.Demo.{T1,T2}", "@task.Demo.{T10,T2}")
+    .replace("prose @T1 moves", "prose @T10 moves")
     .replace(
       "[@task.Demo.T1, @task.Demo.T2]",
       "[@task.Demo.T10, @task.Demo.T2]",
     );
+  assert.match(expectedPhase, /`@task\.Demo\.T1` and `@T1`/);
+  assert.match(expectedPhase, /\n {16}@task\.Demo\.T1 in a fence stays\./);
   assert.deepEqual(preview.diagnostics, []);
   assert.equal(preview.written, false);
   assert.equal(
@@ -815,7 +820,7 @@ test("task rename previews and rewrites one grouped blocker while preserving arr
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
     expectedPhase,
   );
-  assert.match(expectedPhase, /title Mentions @task\.Demo\.T1 as prose\./);
+  assert.match(expectedPhase, /title Mentions @task\.Demo\.T10 as prose\./);
   assert.equal((await checkRepository(root)).ok, true);
 });
 

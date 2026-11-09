@@ -1,5 +1,28 @@
 import { Result, Schema, SchemaIssue } from "effect";
 
+/**
+ * The statuses a Task can have, in lifecycle order.
+ *
+ * When to use: to decode or list Task statuses; the one source for the set.
+ */
+export const TaskStatusSchema = Schema.Literals([
+  "draft",
+  "open",
+  "in_progress",
+  "review",
+  "done",
+  "tombstone",
+]);
+export type TaskStatus = typeof TaskStatusSchema.Type;
+
+/** Task priorities from lowest to highest. */
+export const TaskPrioritySchema = Schema.Literals([
+  "low",
+  "medium",
+  "high",
+  "max",
+]);
+
 export const WorkflowPlanReferenceSchema = Schema.Struct({
   kind: Schema.Literal("plan"),
   planId: Schema.String,
@@ -48,6 +71,13 @@ export const PlanModelSchema = Schema.Struct({
 });
 export type PlanModel = typeof PlanModelSchema.Type;
 
+export const EpicNoteSchema = Schema.Struct({
+  timestamp: Schema.String,
+  text: Schema.String,
+  line: Schema.Number,
+});
+export type EpicNote = typeof EpicNoteSchema.Type;
+
 export const EpicModelSchema = Schema.Struct({
   kind: Schema.Literal("epic"),
   id: Schema.String,
@@ -58,6 +88,12 @@ export const EpicModelSchema = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
   derivesFrom: Schema.Array(WorkflowPlanReferenceSchema),
+  skill: Schema.optionalKey(Schema.String),
+  run: Schema.optionalKey(Schema.String),
+  instructions: Schema.optionalKey(Schema.String),
+  cadence: Schema.optionalKey(Schema.String),
+  stops: Schema.optionalKey(Schema.String),
+  notes: Schema.optionalKey(Schema.Array(EpicNoteSchema)),
 });
 export type EpicModel = typeof EpicModelSchema.Type;
 
@@ -98,6 +134,8 @@ export const PhaseTasksModelSchema = Schema.Struct({
   line: Schema.Number,
   filePath: Schema.String,
   title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  comments: Schema.optionalKey(Schema.Array(TaskCommentSchema)),
   tasks: Schema.Array(TaskModelSchema),
 });
 export type PhaseTasksModel = typeof PhaseTasksModelSchema.Type;

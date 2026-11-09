@@ -16,6 +16,11 @@ import {
   writeHelpResult,
   writeWorkflowResult,
 } from "../context.js";
+import {
+  diagnosticLines,
+  formatDiagnostic,
+  uniqueDiagnostics,
+} from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 function checkHelp(
@@ -83,14 +88,13 @@ function checkHandler(
           state.exitCode = 1;
           return;
         }
-        const diagnostics = response.data.diagnostics;
+        const diagnostics = uniqueDiagnostics(response.data.diagnostics);
+        const warnings = response.data.warnings ?? [];
+        if (!options.json)
+          for (const warning of warnings)
+            process.stderr.write(`Warning: ${formatDiagnostic(warning)}\n`);
         const human = diagnostics.length
-          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
-              .map(
-                ({ filePath, line, code, message }) =>
-                  `${filePath}:${line}: ${code}: ${message}`,
-              )
-              .join("\n")}\n`
+          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnosticLines(diagnostics)}`
           : "Repository is valid.\n";
         writeWorkflowResult(
           {
@@ -98,6 +102,7 @@ function checkHandler(
             command: "check",
             root: response.root,
             diagnostics,
+            ...(warnings.length === 0 ? {} : { warnings }),
           },
           { json: options.json, human },
         );
@@ -127,8 +132,16 @@ export function makeCheckCommand(
         yield* checkHandler(input, options, state, applicationService);
       }),
   ).pipe(
+    Command.withShortDescription(
+      "Validate repository artifacts, graph and links.",
+    ),
     Command.withDescription(
-      "Validate repository artifacts and graph consistency.",
+      "Validate repository artifacts, graph and links.\n" +
+        "  Resolves @ links in prose, code:PATH[#TEXT] and skill:NAME[#heading]\n" +
+        "  (the skills array in workflow/config.json); fails on dangling links.\n" +
+        "  Also checks Epic loop fields, note order and phase field order, and\n" +
+        "  that an Epic's skill LIBRARY@REVISION names a skills root and one of\n" +
+        "  its commits (a library outside git is a warning on stderr).",
     ),
     Command.withExamples([
       {

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { type TaskStatus } from "./workflow-schema.js";
 
 import {
   analyzeWorkflowDocumentArtifact,
@@ -19,6 +20,8 @@ export interface WorkflowEditDiagnostic {
   readonly message: string;
   readonly start?: number;
   readonly end?: number;
+  /** The edited field the diagnostic is about, when the edit knows it. */
+  readonly field?: string;
 }
 
 export type WorkflowEditProposal =
@@ -45,16 +48,14 @@ export interface TaskEditComment {
 
 export interface TaskEditPatch {
   readonly title?: string;
-  readonly status?:
-    | "draft"
-    | "open"
-    | "in_progress"
-    | "review"
-    | "done"
-    | "tombstone";
+  readonly status?: TaskStatus;
   readonly priority?: TaskModel["priority"];
   readonly assignee?: string | null;
   readonly labels?: readonly string[];
+  readonly parent?: readonly string[];
+  readonly blockedBy?: readonly string[];
+  readonly derivesFrom?: readonly string[];
+  readonly satisfies?: readonly string[];
   readonly deferUntil?: string | null;
   readonly description?: string | null;
   readonly acceptance?: string | null;
@@ -126,6 +127,7 @@ function singleLineFailure(
           filePath: path,
           line,
           message: `Task edit field ${field} must be a single line.`,
+          field: field.replace(/\[\d+\]$| timestamp$/, ""),
         },
       ]);
     }
@@ -133,11 +135,38 @@ function singleLineFailure(
   return undefined;
 }
 
+const relationshipKeys = [
+  ["parent", "parent"],
+  ["blockedBy", "blockedBy"],
+  ["derivesFrom", "derivesFrom"],
+  ["satisfies", "satisfies"],
+] as const;
+
+function relationshipUpdate(
+  name: string,
+  values: readonly string[] | undefined,
+): FieldUpdate | undefined {
+  if (values === undefined) return undefined;
+  return { name, value: values.length ? `[${values.join(", ")}]` : null };
+}
+
 function expectedTaskAfterPatch(
   task: TaskModel,
   patch: TaskEditPatch,
+  edited: TaskModel | undefined,
 ): TaskModel {
   const expected: Record<string, unknown> = { ...task };
+  for (const [patchKey, modelKey] of relationshipKeys) {
+    const written = patch[patchKey];
+    if (written === undefined) continue;
+    const parsed = edited?.[modelKey] ?? [];
+    expected[modelKey] = isDeepStrictEqual(
+      parsed.map(({ value }) => value),
+      [...written],
+    )
+      ? parsed
+      : written;
+  }
   const setOptional = (
     key: string,
     value: unknown,
@@ -435,6 +464,107 @@ export function proposePhaseTitleEdit(
   return candidateProposal(analysis, "phase-title", model, [edit]);
 }
 
+/** Fields a phase edit can change: its title and description, and one appended comment. */
+export interface PhaseEditFields {
+  readonly title?: string;
+  readonly description?: string;
+  readonly comment?: { readonly timestamp: string; readonly text: string };
+}
+
+function indentedBlock(
+  heading: string,
+  text: string,
+  eol: string,
+): readonly string[] {
+  const body = text.replace(/\r\n?/g, "\n").split("\n");
+  while (body.at(-1) === "") body.pop();
+  return [heading, ...body.map((line) => (line ? `    ${line}` : ""))].map(
+    (line, index, all) => (index === all.length - 1 ? line : `${line}${eol}`),
+  );
+}
+
+/**
+ * Propose a phase edit: replace the title or description, or append one comment.
+ *
+ * When to use: `workflow edit @phase.EPIC.Pn` with `title`, `description` or
+ * `comment` fields. Task records are left byte for byte.
+ *
+ * Details: a missing description is inserted after the title and existing
+ * comments come after it; a comment is inserted after the last comment, before
+ * `tasks`. A refusal always contains an empty edit list.
+ */
+export function proposePhaseEdit(
+  analysis: WorkflowArtifactCodecAnalysis,
+  phaseId: string,
+  fields: PhaseEditFields,
+): WorkflowEditProposal {
+  if (
+    fields.title !== undefined &&
+    fields.description === undefined &&
+    fields.comment === undefined
+  )
+    return proposePhaseTitleEdit(analysis, phaseId, fields.title);
+  const admitted = admittedPhase(analysis);
+  if (!admitted.ok) return admitted.proposal;
+  const { model, path } = admitted;
+  const sourceFields = (analysis.sourceFields ?? []).filter(
+    ({ owner, ownerId }) => owner === "phase" && ownerId === phaseId,
+  );
+  const named = (name: string) =>
+    sourceFields.filter((field) => field.name === name);
+  const titleField = named("title")[0];
+  const tasksField = named("tasks")[0];
+  if (model.id !== phaseId || !titleField || !tasksField) {
+    return refusal(path, [
+      {
+        code: "EDIT_SOURCE_SPAN",
+        filePath: path,
+        line: model.line,
+        message: `Cannot locate the root fields of phase ${phaseId}.`,
+      },
+    ]);
+  }
+  const source = analysis.layout.source;
+  const eol = lineEnding(source);
+  const edits: SourceEdit[] = [];
+  if (fields.title !== undefined && titleField.valueSpan)
+    edits.push({
+      start: titleField.valueSpan.start,
+      end: titleField.valueSpan.end,
+      replacement: fields.title,
+    });
+  const inserts = new Map<number, string>();
+  const insertBefore = (field: WorkflowArtifactSourceField, text: string) => {
+    const start = fieldLine(analysis, field)!.span.start;
+    inserts.set(start, `${inserts.get(start) ?? ""}${text}${eol}`);
+  };
+  if (fields.description !== undefined) {
+    const existing = named("description")[0];
+    const block = indentedBlock("description", fields.description, eol).join(
+      "",
+    );
+    if (existing)
+      edits.push({
+        start: existing.span.start,
+        end: existing.span.end,
+        replacement: block,
+      });
+    else insertBefore(named("comment")[0] ?? tasksField, block);
+  }
+  if (fields.comment !== undefined)
+    insertBefore(
+      tasksField,
+      indentedBlock(
+        `comment ${fields.comment.timestamp}`,
+        fields.comment.text,
+        eol,
+      ).join(""),
+    );
+  for (const [start, replacement] of inserts)
+    edits.push({ start, end: start, replacement });
+  return candidateProposal(analysis, "phase-title", model, edits);
+}
+
 /** Propose field-level task source edits; a refusal always contains an empty edit list. */
 export function proposeTaskEdit(
   analysis: WorkflowArtifactCodecAnalysis,
@@ -466,6 +596,10 @@ export function proposeTaskEdit(
     patch.labels === undefined
       ? undefined
       : { name: "labels", value: `[${patch.labels.join(", ")}]` },
+    relationshipUpdate("parent", patch.parent),
+    relationshipUpdate("blocked_by", patch.blockedBy),
+    relationshipUpdate("derives_from", patch.derivesFrom),
+    relationshipUpdate("satisfies", patch.satisfies),
     scalarUpdate("defer_until", patch.deferUntil),
     blockUpdate("description", patch.description),
     blockUpdate("acceptance", patch.acceptance),
@@ -619,7 +753,11 @@ export function proposeTaskEdit(
     ...model,
     tasks: model.tasks.map((candidate) =>
       candidate.id === taskId
-        ? expectedTaskAfterPatch(candidate, patch)
+        ? expectedTaskAfterPatch(
+            candidate,
+            patch,
+            proposal.model.tasks.find(({ id }) => id === taskId),
+          )
         : candidate,
     ),
   };
