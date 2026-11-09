@@ -59,12 +59,19 @@ unless marked as the user's; all are open to reversal.
 - **Skill references** were first a convention, `skill:NAME` (the user, 2026-11-09), then a link
   (wiki L4, the user's decision 6 and 9). New and rewritten skill text uses `skill:NAME`; older
   text keeps backticks. The suite validator checks every `skill:NAME` names a live package.
-- **`metadata.applies` may name `to-loop`** (Q2 A): the validator allows one standard-owning
-  procedure, `to-loop`, besides principles and policies, and rejects self-application.
-- **Entry points are `workflow`, `to-epic`, `to-loop`**, all with implicit invocation, as
-  `roadmap` had. `roadmap` and `policy-delegation` are added to `RETIRED`.
-- **Models:** an explicit request wins, then `setup-workflow`'s recorded preferences, then the
-  harness pair (Opus/Haiku, Sol/Luna).
+- **`metadata.applies` may name `to-loop`** (Q2 A, decided by the user: the to-epic proposal's
+  decided item 9; the runner's call while building, before that): the validator allows one
+  standard-owning procedure, `to-loop`, besides principles and policies, and rejects
+  self-application.
+- **Entry points are `workflow`, `to-epic`, `to-loop`**, all with implicit invocation. `to-epic`
+  keeps the value `roadmap` had (true). `to-loop` is true because the proposal makes it "the
+  flagship entry point" (decided item 1), and the suite gives every entry point implicit
+  invocation; `policy-delegation`'s false went with the deleted package. `roadmap` and
+  `policy-delegation` are added to `RETIRED`.
+- **Models (review fix M1):** the harness pair (Opus/Haiku, Sol/Luna) applies by default. Only
+  the user's explicit choice overrides it: in the request or the Epic's `instructions` first,
+  then a `setup-workflow` Lead or Sidecar row the user set explicitly. The rows default to "the
+  harness pair"; a default value (`the harness pair`, `inherit`) overrides nothing.
 - **Runner rules not among the 33** (never weaken a check, gates that can fail, fix the last
   findings first, audit before done, act within authority, stop conditions) are kept as the
   template's `run` steps, not dropped.
@@ -102,6 +109,51 @@ unless marked as the user's; all are open to reversal.
   dangling links and orphans. Decisions are found by the L2 lead-in in prose; nothing checks them.
 - **Not built:** `workflow search` (named in L2 as the read queue's query; `workflow status` covers
   it), and render (later, per the proposal).
+
+## Review fixes (independent review, 2026-11-09)
+
+- **Renames skip code (M3):** prose links are rewritten only outside fenced code and inline code
+  spans, by the same rules the link index reads them (`replaceInProse`).
+- **Conversion (M4):** every field of the v3 roadmap header has a row: version (latest amendment
+  note), shape confirmed (first note), runner and source of truth by area (`instructions`),
+  records and locations (Epic description), progress (dropped, derived). The loop template's
+  `instructions` gains `Source of truth, by area:`, `Runner:` and `Review count:` items; the
+  Epic template gains `Locations:`.
+- **Template (M5):** the current Task is the Epic's `in_progress` Task, else `workflow next`. The
+  `skill` pin is the suite's source revision: `git rev-parse` in a suite checkout, or the
+  revision `setup-workflow` records in `tools.md` for an installed copy; never the project's.
+  Rule 22's count is a per-Epic `instructions` value, defaulting to `policy-convergence`'s (a part
+  that fails twice, so 2); v3's 3 was the user's. Added: never write a separate handoff or
+  progress file; a final independent review of each round's last commit before the completion
+  audit.
+- **Delegation wording restored:** the coordinator advances on verdicts and may do specialist
+  work no worker holds; check for stray processes before each wait.
+- **Lows:** timestamps reject impossible dates and times (`2026-02-30`, `T24:00:00Z`, offsets
+  over 23:59) for notes, Task and phase comments and `deleted_at`; phase comments are
+  append-only (`PHASE_COMMENT_ORDER`) and need a body (`PHASE_COMMENT_EMPTY`); `metadata.applies`
+  names must be plain skill names, so lookups stay inside the skills roots; `refs` on an
+  undeclared id exits 1 with a message; a config file that cannot be read is `WORKFLOW_CONFIG`,
+  and config diagnostics show in `refs` (stderr, JSON) and `status`.
+- **Code quality:** `refs` (links mode) and `status` run as `query.links` and `query.status` in
+  the application service; one full check builds the link index and keeps it with the checked
+  snapshot; one `escapeTerminalControls` (exported from the query service); one source for the
+  loop-field list and ranks (`workflow-artifacts.ts`); Spec `derives_from` comes from the Spec
+  model's header; relationship values in Epic edits are a `Result`, not a thrown `Error`; dead
+  `linksTo` removed; CLI tests cover `refs` and `status` output and exit codes.
+- **Placement of Specs (wiki decided item 8)** is written into `to-spec`: next to the module or in
+  the spec folder; Spec-wide records in `workflow/specs/`.
+
+## Calls not recorded before
+
+- **Class labels** (`small-ticket`, `performance`, `readily-verifiable`, `not-readily-verifiable`,
+  `judgment`): bare identifiers, as labels must be, spelled from the class names.
+- **TextMate grammar:** `run`, `instructions`, `cadence`, `stops` open text blocks and `note`
+  scopes like `comment`, so the editor colours the loop like the rest of the Epic.
+- **CONTEXT.md additions:** Prose reference, Loop, Note, Link, Code link, Skill link and Decision
+  (prose) entries, and the phase card in the Phase entry, so the glossary names every new term.
+- **`docs/workflow-cli.md` additions:** sections "An Epic's loop and notes", "Phase cards and
+  comments", "Links in prose" (code links, skill links, backlinks, dangling links, orphans) and
+  "Status", plus the new `edit` fields in the command table.
 
 ## Checks
 
