@@ -1,6 +1,7 @@
 # Workflow CLI command inventory
 
-This inventory describes the CLI currently implemented in `src/workflow-cli.ts`.
+This inventory describes the CLI whose entry is `src/workflow-cli.ts`; its commands live in
+`src/workflow-cli/commands/`, with shared help text and helpers in `src/workflow-cli/`.
 The source and application schemas are authoritative if this page drifts.
 
 ## Plan verification and module invariants
