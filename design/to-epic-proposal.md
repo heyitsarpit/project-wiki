@@ -35,6 +35,14 @@ Prior art: the v3 run at `/Users/arpit/Developer/flow-state/workflow/roadmaps/v3
 11. **A new `policy-verification`** describes the procedure for building and maintaining verification targets,
     generic and flexible in what it produces; `principle-design-for-verification` stays as is (the user, 2026-11-09,
     Q1 A); the coverage record lives in the Plan's Verification targets when Workflow records are used (Q2 A).
+13. **The vocabulary and policy review is accepted** (the user, 2026-11-09: "all your skill suite changes are
+    accepted"): the terms in `skills/suites/workflow-terms-review.md` (verification suite vs target, mutant and
+    killed, test oracle, test double, reference model, walking skeleton, revision, exit and acceptance criteria,
+    prototype, failure limit, convergence threshold, usage reserve, survey before adding, false pass); Q1 A unit
+    tests stay policy-testing's call; Q2 A small public API changes are the orchestrator's, public entry-point names
+    and large changes the user's; Q3 A the Epic links `skill:to-loop#rules` at the pinned revision instead of copying
+    the rules (this revises item 2's copy); Q4 A policy-records adopts the `Decision (agent|user, date)` convention
+    and gains the Epic record type; one shared Terms list.
 12. **Three phase classes:** verifiable, not readily verifiable (split: build and prove the target, then the work),
     non-verifiable (judgment); a confirmed one-page summary before anything is written (the user, 2026-11-09).
 
