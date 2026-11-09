@@ -198,3 +198,39 @@ test("dangling and malformed prose references fail in Tasks, comments and Specs"
     ],
   );
 });
+
+test("a Plan's prose may link a Spec and a Task, and dangling ones still fail", async (t) => {
+  const spec = await readFile(
+    new URL(
+      "../../test/fixtures/expected/actor-lifecycle.spec",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const files = {
+    "specs/Actor.spec": spec,
+    "workflow/spec.index": "specs/Actor.spec\n",
+    "workflow/tasks/V3/epic.task": epic("Fine."),
+    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+  };
+  const root = await repository(t, {
+    ...files,
+    "workflow/plans/Road.plan": plan.replace(
+      "Ship the road.",
+      "Ship the road per @spec.ActorLeaseDisposal and @task.V3.T1.",
+    ),
+  });
+  assert.deepEqual((await checkRepository(root)).diagnostics, []);
+
+  const dangling = await repository(t, {
+    ...files,
+    "workflow/plans/Road.plan": plan.replace(
+      "Ship the road.",
+      "See @spec.Nowhere and @task.V3.T9.",
+    ),
+  });
+  assert.deepEqual(
+    (await checkRepository(dangling)).diagnostics.map(({ code }) => code),
+    ["UNRESOLVED_PROSE_REFERENCE", "UNRESOLVED_PROSE_REFERENCE"],
+  );
+});

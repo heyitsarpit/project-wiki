@@ -19,7 +19,7 @@ decisions
     D2  Build core grammar and infrastructure before expanding the CLI.
 
 constraints
-    C1  A plan does not reference tasks or specs.
+    C1  Prose may link any object; links must resolve.
     C2  An Epic is top-level and cannot contain another Epic.
 
 questions

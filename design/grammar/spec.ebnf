@@ -95,10 +95,10 @@ TitledDeclaration = Indent4, StableSpecObjectId, TwoSpaces, SingleLineText, Newl
      covers the existing R, Q, FB, RK, ST, I, A, and T declarations.
      coverage.proven_by contains only local test references. Qualified refs
      to another spec file are not allowed.
-   - Cross-artifact directions are fixed: plans reference neither tasks nor
-     specs; task and Epic derives_from fields reference plans; task satisfies
-     fields reference plan outcomes; task parent/blocked_by and Epic
-     blocked_by fields reference tasks. No task or Epic field references a spec.
+   - Prose may link any object from any artifact; links must resolve. Typed
+     fields keep their own targets: task and Epic derives_from fields reference
+     plans; task satisfies fields reference plan outcomes; task parent/blocked_by
+     and Epic blocked_by fields reference tasks.
      Path-valued metadata such as location and realized_by does not accept
      ObjectRef.
    - Reference arrays are ordered semantically. Shared-prefix groups such as

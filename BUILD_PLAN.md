@@ -20,9 +20,8 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - A task's phase is a single-valued attribute, not a hierarchy level. Parent and child tasks may be in different phases of the same Epic.
 - .spec files record durable technical expectations near code. A spec is derived in service of work, not owned by a task, and can outlive that task.
 - The high-level cross-artifact reference direction is:
-  - PLAN → no task or spec references
-  - TASK → PLAN, not SPEC
-  - SPEC → PLAN and TASK
+  - Prose may link any object; links must resolve.
+  - Typed fields: TASK derives_from/satisfies → PLAN; SPEC derives_from → PLAN and TASK
 
 ### Files and discovery
 
@@ -92,11 +91,11 @@ The existing generic physical-line parser remains the shared syntax layer for .p
   - links from tasks to plan outcomes they satisfy.
 - The initial relationship kinds are closed: parent, blocker, provenance, satisfaction, and spec traceability. There is no user-extensible edge-kind registry.
 - A task may have at most one parent in the same Epic; parent and child may belong to different phases. Task blockers may target repository tasks. Epic blockers are arrays of task references; every task in that Epic inherits each Epic blocker.
-- Provenance and satisfaction are not blockers. A task's provenance references plans; satisfaction references plan outcomes. A plan cannot reference tasks or specs, and a task cannot reference specs.
+- Provenance and satisfaction are not blockers. A task's provenance references plans; satisfaction references plan outcomes. Prose may link any object.
 - A parent task's status is stored explicitly. Progress counts unfinished leaf tasks once; parent rows are not counted again. Tombstones do not count as active work and satisfy blockers. Progress includes a status breakdown.
 - Sibling tasks are parallel by default. Parent or Epic blockers also make descendants not ready.
 - Ready and blocked are computed from task status, blockers, ancestors, Epic lifecycle, and defer dates; they are not manually set statuses. Parent and blocking cycles are invalid. Human-readable output is the default; read commands also support JSON, with diagnostics on stderr.
-- .spec may reference local declarations, plans, and tasks. .task provenance/satisfaction may reference plans but not specs; parent/blocker fields reference tasks. Plans reference neither tasks nor specs.
+- .spec may reference local declarations, plans, and tasks. .task provenance/satisfaction may reference plans but not specs; parent/blocker fields reference tasks. Prose may link any object.
 
 ### .spec upgrade
 

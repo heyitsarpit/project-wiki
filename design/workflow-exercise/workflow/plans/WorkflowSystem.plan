@@ -49,8 +49,7 @@ decisions
     D4  Serialize relationships as ordered arrays and distinguish their meaning.
         Parentage groups children, blocked_by gates readiness, derives_from records context or 
         provenance, satisfies connects tasks to Plan outcomes, and Spec traceability links code 
-        claims. These relationship kinds are closed; Plans never reference tasks or Specs and Tasks 
-        never reference Specs.
+        claims. These relationship kinds are closed; prose may link any object.
     D5  Resolve references by stable identity, not path.
         Local references use bare @ID and resolve only inside the current document. Qualified 
         references use existing @kind.ID.object notation; same-file qualified inputs canonicalize 
@@ -111,9 +110,8 @@ decisions
         is 636 cases; the extended profile is 225,792 cases.
 
 constraints
-    C1  The Plan does not reference task or Spec objects.
-        Outcomes, decisions, constraints, and questions are addressable Plan objects; workflow 
-        links point from tasks and Specs toward those objects.
+    C1  Outcomes, decisions, constraints, and questions are addressable Plan objects; typed 
+        workflow fields point from tasks and Specs toward those objects.
     C2  There is one owner for each technical boundary.
         Do not introduce a competing physical-line parser, public repository-view type, artifact 
         serializer, CLI validation stack, lock path, or transaction implementation.
