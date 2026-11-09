@@ -1,0 +1,5 @@
+epic         Base
+title        Project base: repository, CI and the first green build
+status       active
+description
+    The groundwork the retry queue stands on. Small on purpose: it exists so @epic.KS has something to wait for.

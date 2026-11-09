@@ -1,0 +1,101 @@
+epic         KS
+title        Build the retry queue, from the delay curve to the host adapter
+status       active
+description
+    # Retry queue build
+
+    ## Scope
+
+    Build what @plan.KitchenSink asks for: the **queue**, the *delay curve*, and the ***host adapter***, in
+    `src/`. The design is @spec.KitchenSink; the plan outcomes are @plan.KitchenSink.O1 and @plan.KitchenSink.O2.
+    Work that is ~~out of scope~~ deferred is listed in the notes below.
+
+    ### Where the work happens
+
+    - The queue: code:src/queue.ts#enqueue and code:src/queue.ts#retry
+    - The due pick: *code:src/queue.ts#nextDue*
+    - The line that caps attempts: **code:src/queue.ts:9**
+    - The delay it calls: ***code:src/backoff_policy.ts#nextDelay***
+    - The clock: code:src/clock.ts
+    - The first Task: @T1, then **@T2**, then *@task.KS.T3*
+
+    1. Build the delay (@T1)
+    2. Build the queue (@T2)
+    3. Wire the clock: code:src/clock.ts:5
+    4. Drop out-of-attempt jobs: skill:to-spec#steps
+    5. Adopt the adapter (@task.KS.T4)
+
+    - [x] Plan accepted, see @plan.KitchenSink.D1
+    - [ ] Spec accepted, see @spec.KitchenSink
+    - [ ] Requirements read by the user: @spec.KitchenSink.R1
+
+    #### Reading list
+
+    > Read @spec.KitchenSink.I1 first.
+    >
+    > > Then skill:to-spec#watch-out-for, which explains why the open questions stay open.
+
+    ##### Status table
+
+    | Task        | Link                | State  |
+    | :---------- | :------------------ | -----: |
+    | Delay       | @T1                 |   done |
+    | **Queue**   | **@task.KS.T2**     |  doing |
+    | *Adapter*   | *@T4*               |  later |
+    | Code        | code:src/queue.ts:9 |  fixed |
+
+    ###### Notes on the Markdown
+
+    A line with a hard break\
+    then its continuation. Inline `@T1` code is inert, but HTML text is still prose: <kbd>@T1</kbd> links.
+    Escapes: \@T1 \*literal\* \_literal\_.
+
+    [Reference style][ref], an [inline one](@T1), a [path one](code:src/queue.ts#nextDue), a [skill one](skill:to-epic),
+    and an ![image](https://example.com/ks.svg). Autolink <https://example.com/ks>, bare https://example.com/ks.
+
+    [ref]: https://example.com/ks/reference
+
+    ```ts
+    // Inert: @T1 @plan.KitchenSink.O1 code:src/queue.ts#retry skill:to-spec#steps
+    export const attempts = 5;
+    ```
+
+    ```sh
+    workflow show @epic.KS   # inert: @T1
+    ```
+
+    ---
+blocked_by   [@task.Base.T1]
+derives_from [@plan.KitchenSink.O1, @plan.KitchenSink.O2]
+skill        workflow@60e63c2
+run
+    1. Read this file, then @plan.KitchenSink and @spec.KitchenSink.
+    2. Run `workflow next` and take the ready Task.
+    3. Follow skill:to-spec#steps when a Task changes the Spec, and skill:to-epic#return when you report.
+    4. Run `nub run check` before you finish; see code:src/queue.ts.
+instructions
+    - One builder at a time; cite the Task, for example *@T1*.
+    - Keep time injected: **code:src/clock.ts#systemClock** is the only clock.
+    - A Task that touches the delay reads code:src/backoff_policy.ts#nextDelay first.
+    - Never raise `MAX_DELAY_MS` without a note.
+cadence
+    Review after **every phase**, and again once a *week* while the Epic is active.
+stops
+    - A change to the delay curve that @D1 does not allow.
+    - Two failed attempts on one Task (see the *Failure limit* in the phase card).
+    - Any use of `Date.now()` outside code:src/clock.ts:5.
+note 2026-11-09T09:00:00+00:00
+    Opened the Epic from @plan.KitchenSink. The first phase is P1; its Tasks are @T1 and @T2.
+note 2026-11-09T11:30:00+00:00
+    Decision (agent, 2026-11-09): build the delay before the queue.
+    Why: the queue calls code:src/backoff_policy.ts#nextDelay, so a wrong curve would spread into the queue tests.
+    Reverse: build the queue with a stub delay and swap it in; costs one extra pass through @T2.
+    User's read: pending
+note 2026-11-09T14:15:00+00:00
+    Decision (user, 2026-11-09): keep **one** adapter for every host.
+    Why: a second adapter doubles the clock tests; see @plan.KitchenSink.C1.
+    Reverse: split the adapter per host and re-open @T4.
+    User's read: done
+note 2026-11-09T16:40:00+00:00
+    Deferred: jitter on the delay (see @plan.KitchenSink.Q1). Revisit after @T3, when real retries show whether a
+    herd forms. Correction of the 11:30 note: the stub-delay path was tried and rejected, see @T2.
