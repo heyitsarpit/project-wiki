@@ -83,6 +83,10 @@ Repository scans exclude installed skills under `.agents/skills`, `.claude/skill
 `.cursor/skills`, and `.github/skills`, including nested projects. Bundled examples are
 not project artifacts and are not added to `workflow/spec.index`.
 
+A nested directory that contains its own `workflow/spec.index` is a separate repository: the
+outer repository's scans skip it entirely (artifacts and Specs), while running the CLI inside it
+works as usual.
+
 For most commands, `--json` selects JSON result output. `export` without
 `--output` is an exception: it prints the raw JSON data envelope to stdout even
 without `--json`. A usage error exits 2. Repository validation failures

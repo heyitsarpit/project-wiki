@@ -484,3 +484,22 @@ test("checkRepository reports an unresolved artifact graph reference", async (t)
     ],
   });
 });
+
+test("repository check skips a nested directory that is its own repository", async (t) => {
+  const root = await temporaryRepository(t);
+  await writeRepositoryFile(root, "workflow/spec.index", "");
+  const nested = join(root, "examples", "inner");
+  await writeRepositoryFile(nested, "workflow/spec.index", "");
+  await writeInvalidTaskArtifacts(nested);
+
+  const outer = await checkRepository(root);
+  const inner = await checkRepository(nested);
+
+  assert.deepEqual(outer, { ok: true, diagnostics: [] });
+  assert.equal(inner.ok, false);
+  assert.ok(
+    inner.diagnostics.some(({ filePath }) =>
+      filePath.startsWith("workflow/tasks/Example/"),
+    ),
+  );
+});
