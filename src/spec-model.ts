@@ -127,7 +127,7 @@ const canonicalFieldNames = new Set([
   "hides",
 ]);
 
-const maximumSpecLineLength = 100;
+const maximumSpecLineLength = 120;
 let blankRowsByLine = new Map<number, readonly number[]>();
 
 interface SoftWrapFoldResult {
@@ -188,6 +188,15 @@ function parseField(content: string): ParsedField | undefined {
   const match = /^([A-Za-z][A-Za-z0-9_-]*)(?:\s+(.*))?$/.exec(content);
   if (!match) return undefined;
   return { key: match[1]!, value: match[2] ?? "" };
+}
+
+/**
+ * Whether a continuation line would be read as one of the Spec's own fields,
+ * which ends a soft-wrapped value; the formatter never wraps prose there.
+ */
+export function readsAsCanonicalField(content: string): boolean {
+  const field = parseField(content);
+  return field !== undefined && canonicalFieldNames.has(field.key);
 }
 
 export function fieldValueColumn(parent: SpecLineNode): number {

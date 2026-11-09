@@ -114,7 +114,7 @@ test("the formatter keeps the loop order and is idempotent", () => {
       "note",
     ],
   );
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatEpicTask(formatted, path), formatted);
   assert.equal(
     parseEpicTask(formatted, path).model.stops,

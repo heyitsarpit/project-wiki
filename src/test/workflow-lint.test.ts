@@ -125,11 +125,14 @@ test("lint reports every advisory finding from Plan parsing and Markdown tables"
 });
 
 test("lint allows wide tables of short cells and ignores the delimiter row", () => {
-  const columns = Array.from({ length: 14 }, (_, index) => `Column ${index + 1}`);
+  const columns = Array.from(
+    { length: 14 },
+    (_, index) => `Column ${index + 1}`,
+  );
   const header = `| ${columns.join(" | ")} |`;
   const delimiter = `| ${columns.map(() => "-".repeat(70)).join(" | ")} |`;
   const row = `| ${columns.map(() => "short").join(" | ")} |`;
-  assert.ok(header.length > 100);
+  assert.ok(header.length > 120);
   const findings = lintWorkflowSources([
     {
       path: "workflow/research/wide.md",

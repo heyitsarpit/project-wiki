@@ -64,7 +64,7 @@ test("a phase card formats in place and idempotently", () => {
 
   const formatted = formatPhaseTasks(source, path);
 
-  assert.ok(formatted.split("\n").every((line) => line.length <= 100));
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120));
   assert.equal(formatPhaseTasks(formatted, path), formatted);
   assert.equal(
     parsePhaseTasks(formatted, path).model.description,

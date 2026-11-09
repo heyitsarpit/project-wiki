@@ -200,6 +200,20 @@ Calls made while building the user's chosen list; each open to reversal.
 - **Help:** `check`, `status`, `edit`, `list`, `show`, `next` and `refs` gained a short
   description for the root listing and a longer one for their own `--help`.
 
+## Line width 120 (the user, via the runner, 2026-11-09)
+
+- `artifactPrintWidth` and `maximumSpecLineLength` (formatter and Spec model) are 120. The legacy
+  `\` wrap-marker threshold (90) is unchanged: it reads files written at 100.
+- **Found by the change:** a soft wrap could start a continuation with a Spec field name
+  (`returns`, `state`, `source`, ...), which the parser reads as a new field, so the value was cut
+  (the `submission-overlap` golden at 120). The formatter now moves such a break one word back.
+  It cannot when the only break is before that word (a single over-long token); that case is
+  left as it was.
+- **Migration risk:** a file formatted at 100 whose line is exactly 100 columns and is followed by
+  a continuation one column deeper (a hard token split) reads as a hard break at 120. Such
+  splits need a token longer than the line; reformat and diff before trusting the result.
+- Boundary tests moved their widths by 20; the `wrap100` CLI fixtures are now `wrap120`.
+
 ## Checks
 
 - `nub run test` on the starting commit had 14 failures (the commit `4b64d2b` notes the same on

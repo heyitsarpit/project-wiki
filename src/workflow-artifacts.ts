@@ -1429,7 +1429,7 @@ function markBlockRoles(
   }
 }
 
-const artifactPrintWidth = 100;
+const artifactPrintWidth = 120;
 
 function wrapArtifactLine(
   line: string,

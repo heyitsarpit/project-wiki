@@ -1,6 +1,7 @@
 import { parseLayout, type ParsedLayout } from "./parser.js";
 import {
   foldSoftWrapContinuations,
+  readsAsCanonicalField,
   type SpecLineNode,
   type SpecModel,
 } from "./spec-model.js";
@@ -152,7 +153,7 @@ function canonicalLocalReferences(
   return value;
 }
 
-const maximumSpecLineLength = 100;
+const maximumSpecLineLength = 120;
 
 function wrapReferenceArray(
   line: string,
@@ -177,7 +178,7 @@ function wrapReferenceArray(
     const chunkCapacity = maximumSpecLineLength - valueColumn;
     if (finalCapacity <= 0 || chunkCapacity <= 0)
       throw new Error(
-        "Cannot wrap a Spec array item within the 100-column limit.",
+        "Cannot wrap a Spec array item within the 120-column limit.",
       );
 
     const lines: string[] = [];
@@ -196,6 +197,29 @@ function wrapReferenceArray(
   ];
 }
 
+/**
+ * Move a wrap point back to an earlier word boundary when the continuation
+ * would start with a Spec field name, which would end the value there.
+ */
+function breakBeforeNonField(
+  characters: readonly string[],
+  lastWhitespace: number,
+): number {
+  const isSpace = (index: number) => /\s/u.test(characters[index] ?? "");
+  const startsField = (at: number) => {
+    let start = at + 1;
+    while (start < characters.length && isSpace(start)) start += 1;
+    return readsAsCanonicalField(characters.slice(start).join(""));
+  };
+  if (lastWhitespace < 0 || !startsField(lastWhitespace)) return lastWhitespace;
+  let runStart = lastWhitespace;
+  while (runStart > 0 && isSpace(runStart - 1)) runStart -= 1;
+  for (let index = runStart - 1; index > 0; index -= 1)
+    if (isSpace(index) && !isSpace(index + 1) && !startsField(index))
+      return index;
+  return lastWhitespace;
+}
+
 function wrapWords(
   value: string,
   firstPrefix: string,
@@ -211,7 +235,7 @@ function wrapWords(
   while (prefix.length + length(remaining) > maximumSpecLineLength) {
     const capacity = maximumSpecLineLength - prefix.length;
     if (capacity <= 0)
-      throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+      throw new Error("Cannot wrap a Spec line within the 120-column limit.");
 
     let fittingCharacters = 0;
     let fittingLength = 0;
@@ -221,11 +245,12 @@ function wrapWords(
       fittingLength += character.length;
     }
     if (!fittingCharacters)
-      throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+      throw new Error("Cannot wrap a Spec line within the 120-column limit.");
 
     let lastWhitespace = -1;
     for (let index = 0; index < fittingCharacters; index += 1)
       if (/\s/u.test(remaining[index]!)) lastWhitespace = index;
+    lastWhitespace = breakBeforeNonField(remaining, lastWhitespace);
     let whitespaceRunEnd = lastWhitespace + 1;
     while (
       whitespaceRunEnd < remaining.length &&
@@ -238,7 +263,7 @@ function wrapWords(
       const whitespaceRowCapacity =
         maximumSpecLineLength - continuationPrefix.length;
       if (whitespaceRowCapacity <= 0)
-        throw new Error("Cannot wrap a Spec line within the 100-column limit.");
+        throw new Error("Cannot wrap a Spec line within the 120-column limit.");
       while (overflowSpaces > whitespaceRowCapacity) {
         result.push(
           `${continuationPrefix}${" ".repeat(whitespaceRowCapacity)}`,
