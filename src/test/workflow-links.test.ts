@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { checkRepository } from "../repository-check.js";
+import { createWorkflowApplicationService } from "../workflow-application.js";
 import { writeFile } from "./helpers/index-file.js";
 
 const plan = [
@@ -134,8 +135,8 @@ test("a dangling reference in an Epic loop section or note fails check", async (
   assert.deepEqual(
     result.diagnostics.map(({ line, message }) => `${line} ${message}`),
     [
-      "1 Prose reference @plan.Road.O7 does not resolve.",
-      "9 Prose reference @task.V3.T9 does not resolve.",
+      "8 Prose reference @plan.Road.O7 does not resolve.",
+      "10 Prose reference @task.V3.T9 does not resolve.",
     ],
   );
 });
@@ -154,8 +155,8 @@ test("a dangling reference in a phase card or phase comment fails check", async 
   assert.deepEqual(
     result.diagnostics.map(({ line, message }) => `${line} ${message}`),
     [
-      "1 Prose reference @plan.Road.D4 does not resolve.",
-      "5 Prose reference @T3 does not resolve.",
+      "4 Prose reference @plan.Road.D4 does not resolve.",
+      "6 Prose reference @T3 does not resolve.",
     ],
   );
 });
@@ -232,5 +233,62 @@ test("a Plan's prose may link a Spec and a Task, and dangling ones still fail", 
   assert.deepEqual(
     (await checkRepository(dangling)).diagnostics.map(({ code }) => code),
     ["UNRESOLVED_PROSE_REFERENCE", "UNRESOLVED_PROSE_REFERENCE"],
+  );
+});
+
+async function linkLines(root: string, target: string) {
+  const result = await createWorkflowApplicationService().execute({
+    version: 1,
+    op: "query.links",
+    root,
+    input: { mode: "links", target },
+  });
+  if (!result.ok) throw new Error(result.error.message);
+  return (result.data.links ?? []).map(
+    ({ filePath, line, via }) => `${filePath}:${line} ${via}`,
+  );
+}
+
+test("a link in multi-line prose is reported on the line it is written on, once per line", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": epic(
+      [
+        "Opening line without links.",
+        "First cite @plan.Road.O1 here and again @plan.Road.O1 here.",
+        "Plain line.",
+        "Run `skill:build-a-loop` is code; use skill:build-a-loop.",
+        "```",
+        "@plan.Road.O1",
+        "```",
+        "Third cite @plan.Road.O1 closes.",
+      ].join("\n"),
+    ),
+    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+  });
+
+  assert.deepEqual(await linkLines(root, "@plan.Road.O1"), [
+    "workflow/plans/Road.plan:4 prose",
+    "workflow/tasks/V3/P1.task:9 prose",
+    "workflow/tasks/V3/epic.task:6 prose",
+    "workflow/tasks/V3/epic.task:12 prose",
+  ]);
+  assert.deepEqual(await linkLines(root, "skill:build-a-loop"), [
+    "workflow/tasks/V3/epic.task:8 prose",
+  ]);
+});
+
+test("a dangling prose link is diagnosed at its written line", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": epic(
+      ["One.", "Two.", "Three @plan.Road.O99 here."].join("\n"),
+    ),
+    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+  });
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(
+    result.diagnostics.map(({ filePath, line }) => [filePath, line]),
+    [["workflow/tasks/V3/epic.task", 7]],
   );
 });

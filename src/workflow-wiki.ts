@@ -7,6 +7,7 @@ import {
   readCheckedRepositoryLinks,
   type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
+import { compareRepositoryText } from "./repository-order.js";
 import { getTaskReadinessSummaries } from "./repository-graph.js";
 import {
   danglingRecordLinks,
@@ -190,17 +191,40 @@ function reported(link: WorkflowLink): ReportedLink {
   };
 }
 
+/** One entry per (file, line, how, target), sorted by file then line. */
+export function uniqueSortedLinks(
+  links: readonly ReportedLink[],
+): ReportedLink[] {
+  const seen = new Set<string>();
+  return links
+    .filter((link) => {
+      const key = `${link.filePath}\u0000${link.line}\u0000${link.via}\u0000${link.target}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort(
+      (left, right) =>
+        compareRepositoryText(left.filePath, right.filePath) ||
+        left.line - right.line ||
+        compareRepositoryText(left.via, right.via) ||
+        compareRepositoryText(left.target, right.target),
+    );
+}
+
 function linksToTarget(index: LinkIndex, target: string): ReportedLink[] {
   const prefix = /^(?:code|skill):[^#]+$/.test(target)
     ? `${target}#`
     : undefined;
-  return index.links
-    .filter(
-      (link) =>
-        link.target === target ||
-        (prefix !== undefined && link.target.startsWith(prefix)),
-    )
-    .map(reported);
+  return uniqueSortedLinks(
+    index.links
+      .filter(
+        (link) =>
+          link.target === target ||
+          (prefix !== undefined && link.target.startsWith(prefix)),
+      )
+      .map(reported),
+  );
 }
 
 function failure(
@@ -261,7 +285,10 @@ export async function executeWorkflowQueryLinks(
     if (request.input.mode === "dangling")
       return {
         ...common,
-        data: { ...base, links: index.dangling.map(reported) },
+        data: {
+          ...base,
+          links: uniqueSortedLinks(index.dangling.map(reported)),
+        },
       };
     const target = request.input.target ?? "";
     if (/^@/.test(target) && !index.declared.has(target))

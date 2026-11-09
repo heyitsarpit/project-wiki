@@ -168,7 +168,7 @@ test("refs lists every link to an id, a file and a skill, with file and line", a
     ),
     [
       "workflow/tasks/V3/P1.task:8 satisfies",
-      "workflow/tasks/V3/epic.task:1 prose",
+      "workflow/tasks/V3/epic.task:5 prose",
     ],
   );
   assert.deepEqual(
@@ -262,14 +262,18 @@ test("the first skills root that has a skill wins, and no roots means no skills"
   );
 
   const missing = await repository(t, {
-    "workflow/config.json": '{"skills": ["skills-a", "skills-b", "skills-gone"]}\n',
+    "workflow/config.json":
+      '{"skills": ["skills-a", "skills-b", "skills-gone"]}\n',
   });
   const missingDiagnostics = (await checkRepository(missing)).diagnostics;
   assert.deepEqual(
     missingDiagnostics.map(({ code }) => code),
     ["WORKFLOW_CONFIG"],
   );
-  assert.match(missingDiagnostics[0]!.message, /skills-gone is not a directory/);
+  assert.match(
+    missingDiagnostics[0]!.message,
+    /skills-gone is not a directory/,
+  );
 });
 
 test("status derives loops, pending reads, the ready queue and link health", async (t) => {
@@ -310,7 +314,7 @@ test("workflow refs prints links, exits 1 on dangling links and on an unknown id
   assert.equal(linked.status, 0);
   assert.equal(
     linked.stdout,
-    "@plan.Road.O1 is linked from:\nworkflow/tasks/V3/P1.task:8 satisfies @plan.Road.O1\nworkflow/tasks/V3/epic.task:1 prose @plan.Road.O1\n",
+    "@plan.Road.O1 is linked from:\nworkflow/tasks/V3/P1.task:8 satisfies @plan.Road.O1\nworkflow/tasks/V3/epic.task:5 prose @plan.Road.O1\n",
   );
 
   const unknown = await cli(["refs", "@plan.Road.O9", "--root", clean]);
@@ -327,7 +331,7 @@ test("workflow refs prints links, exits 1 on dangling links and on an unknown id
   assert.equal(dangling.status, 1);
   assert.equal(
     dangling.stdout,
-    "1 dangling link:\nworkflow/tasks/V3/P1.task:4 prose code:src/turn.ts#gone\n",
+    "1 dangling link:\nworkflow/tasks/V3/P1.task:10 prose code:src/turn.ts#gone\n",
   );
 
   const orphans = await cli(["refs", "--orphans", "--json", "--root", clean]);

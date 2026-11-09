@@ -49,6 +49,33 @@ interface ProseText {
   readonly text: string;
   readonly context: ReferenceContext;
   readonly structuralLinesSkipped: boolean;
+  /** The file's physical lines, when known; links are then placed on the line they are written on. */
+  readonly source?: SourceIndex;
+}
+
+/** A file's physical lines with the same fence and code-span masking prose uses. */
+interface SourceIndex {
+  readonly lines: readonly string[];
+  readonly fenced: readonly boolean[];
+  readonly masked: readonly string[];
+}
+
+function sourceIndex(
+  cache: Map<string, SourceIndex>,
+  path: string,
+  source: string | undefined,
+): SourceIndex | undefined {
+  if (source === undefined) return undefined;
+  const cached = cache.get(path);
+  if (cached) return cached;
+  const lines = source.split("\n");
+  const index = {
+    lines,
+    fenced: fencedLines(lines),
+    masked: lines.map(withoutCodeSpans),
+  };
+  cache.set(path, index);
+  return index;
 }
 
 const recordTokenPattern =
@@ -208,6 +235,8 @@ function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
 
 function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
   const texts: ProseText[] = [];
+  const sources = new Map<string, SourceIndex>();
+  let source: SourceIndex | undefined;
   const add = (
     filePath: string,
     line: number,
@@ -221,9 +250,11 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
         text,
         context,
         structuralLinesSkipped: false,
+        ...(source === undefined ? {} : { source }),
       });
   };
-  for (const { path, model } of discovery.plans) {
+  for (const { path, model, source: text } of discovery.plans) {
+    source = sourceIndex(sources, path, text);
     const context = { artifactKind: "plan", artifactId: model.id } as const;
     add(path, model.line, context, model.title);
     add(path, model.line, context, model.goal);
@@ -232,7 +263,8 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
       add(path, object.line, context, object.description);
     }
   }
-  for (const { path, model } of discovery.epics) {
+  for (const { path, model, source: text } of discovery.epics) {
+    source = sourceIndex(sources, path, text);
     const context = { artifactKind: "task", artifactId: model.id } as const;
     add(path, model.line, context, model.title);
     add(path, model.line, context, model.description);
@@ -241,7 +273,8 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
     for (const note of model.notes ?? [])
       add(path, note.line, context, note.text);
   }
-  for (const { path, model } of discovery.phases) {
+  for (const { path, model, source: text } of discovery.phases) {
+    source = sourceIndex(sources, path, text);
     const context = { artifactKind: "task", artifactId: model.epicId } as const;
     add(path, model.line, context, model.title);
     add(path, model.line, context, model.description);
@@ -256,6 +289,7 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
         add(path, comment.line, context, comment.text);
     }
   }
+  source = undefined;
   for (const { path, model } of discovery.specs) {
     const context = { artifactKind: "spec", artifactId: model.name } as const;
     for (const line of model.lines)
@@ -369,10 +403,59 @@ function startsToken(prose: string, index: number, also: RegExp): boolean {
   return !before || !also.test(before);
 }
 
-function recordLinks(text: ProseText, token: string): WorkflowLink[] {
+/**
+ * The physical line of each token of one text, in reading order.
+ *
+ * Details: the text starts at the first line at or after its owner that holds
+ * its first words; each kind of token then advances through the file's
+ * unfenced, code-span-free lines. A token that cannot be found keeps the
+ * line of the previous one.
+ */
+function tokenLocator(text: ProseText) {
+  const source = text.source;
+  const first = text.text
+    .split("\n")
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  let start: number | undefined;
+  if (source && first)
+    for (let index = text.line - 1; index < source.lines.length; index += 1)
+      if (source.lines[index]!.includes(first.slice(0, 40))) {
+        start = index;
+        break;
+      }
+  const cursors = new Map<RegExp, { index: number; used: number }>();
+  let last = start === undefined ? text.line : start + 1;
+  return (pattern: RegExp, also: RegExp, written: string): number => {
+    if (!source || start === undefined) return text.line;
+    const cursor = cursors.get(pattern) ?? { index: start, used: 0 };
+    for (let index = cursor.index; index < source.lines.length; index += 1) {
+      if (source.fenced[index]) continue;
+      const prose = source.masked[index]!;
+      const tokens = [...prose.matchAll(pattern)].filter((match) =>
+        startsToken(prose, match.index, also),
+      );
+      const skip = index === cursor.index ? cursor.used : 0;
+      const found = tokens.findIndex(
+        (match, at) => at >= skip && match[0] === written,
+      );
+      if (found < 0) continue;
+      cursors.set(pattern, { index, used: found + 1 });
+      last = index + 1;
+      return last;
+    }
+    return last;
+  };
+}
+
+function recordLinks(
+  text: ProseText,
+  token: string,
+  line: number,
+): WorkflowLink[] {
   const base = {
     filePath: text.filePath,
-    line: text.line,
+    line,
     written: token,
     via: "prose",
     kind: "record" as const,
@@ -399,15 +482,22 @@ function recordLinks(text: ProseText, token: string): WorkflowLink[] {
 
 function proseLinks(text: ProseText): WorkflowLink[] {
   const links: WorkflowLink[] = [];
+  const locate = tokenLocator(text);
   for (const prose of proseLines(text)) {
     for (const match of prose.matchAll(recordTokenPattern))
       if (startsToken(prose, match.index, /[\w@\\]/))
-        links.push(...recordLinks(text, match[0]));
+        links.push(
+          ...recordLinks(
+            text,
+            match[0],
+            locate(recordTokenPattern, /[\w@\\]/, match[0]),
+          ),
+        );
     for (const match of prose.matchAll(codeTokenPattern))
       if (startsToken(prose, match.index, /[\w/-]/))
         links.push({
           filePath: text.filePath,
-          line: text.line,
+          line: locate(codeTokenPattern, /[\w/-]/, match[0]),
           target: match[0],
           written: match[0],
           via: "prose",
@@ -417,7 +507,7 @@ function proseLinks(text: ProseText): WorkflowLink[] {
       if (startsToken(prose, match.index, /[\w-]/))
         links.push({
           filePath: text.filePath,
-          line: text.line,
+          line: locate(skillTokenPattern, /[\w-]/, match[0]),
           target: match[0],
           written: match[0],
           via: "prose",
@@ -457,8 +547,9 @@ export function workflowLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
  * are checked at the repository edge. Relationship fields keep their own
  * diagnostics.
  *
- * Gotchas: diagnostics point at the line of the record that owns the text
- * (the Task, comment, note or section heading), not the wrapped prose line.
+ * Gotchas: diagnostics point at the physical line the token is written on.
+ * Hand-built discoveries without source text fall back to the owning record's
+ * line.
  */
 export function validateProseReferences(
   discovery: RepositoryDiscovery,
