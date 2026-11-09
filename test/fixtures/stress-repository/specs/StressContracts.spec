@@ -1,8 +1,8 @@
 spec StressContracts
 status       accepted
 basis        derived from the event catalog plan and repository-level task graph
-location     examples/stress-repository/docs/catalog-runtime.md
-realized_by  examples/stress-repository/src/catalog.ts
+location     docs/catalog-runtime.md
+realized_by  src/catalog.ts
 provides     tenant-isolated event acceptance, deterministic replay, and auditable export
 
 requirements

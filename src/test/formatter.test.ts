@@ -868,7 +868,7 @@ test("the stress repository spec uses canonical formatting", async () => {
   const source = await readFile(
     fileURLToPath(
       new URL(
-        "../../examples/stress-repository/specs/StressContracts.spec",
+        "../../test/fixtures/stress-repository/specs/StressContracts.spec",
         import.meta.url,
       ),
     ),
@@ -884,7 +884,7 @@ test("formatting the stress repository spec preserves authored semantics", async
   const source = await readFile(
     fileURLToPath(
       new URL(
-        "../../examples/stress-repository/specs/StressContracts.spec",
+        "../../test/fixtures/stress-repository/specs/StressContracts.spec",
         import.meta.url,
       ),
     ),
@@ -981,7 +981,10 @@ test("paired CLI Spec artifacts are canonical without losing authored content", 
 test("design invariant citations preserve authored prose and typed references", async () => {
   const executionRun = await readFile(
     fileURLToPath(
-      new URL("../../design/examples/ExecutionRun.spec", import.meta.url),
+      new URL(
+        "../../test/fixtures/design-specs/ExecutionRun.spec",
+        import.meta.url,
+      ),
     ),
     "utf8",
   );
@@ -995,7 +998,10 @@ test("design invariant citations preserve authored prose and typed references", 
 
   const taskClaims = await readFile(
     fileURLToPath(
-      new URL("../../design/examples/TaskClaims.spec", import.meta.url),
+      new URL(
+        "../../test/fixtures/design-specs/TaskClaims.spec",
+        import.meta.url,
+      ),
     ),
     "utf8",
   );
