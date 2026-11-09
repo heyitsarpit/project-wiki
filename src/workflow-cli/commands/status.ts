@@ -28,6 +28,8 @@ function statusHuman(status: WorkflowStatus): string {
     lines.push(
       `@epic.${epic.id} [${epic.status}] ${epic.title}${epic.loop ? ` — loop ${epic.loop}` : ""}`,
     );
+    for (const task of epic.inProgress)
+      lines.push(`  in progress: ${task.id} ${task.title}`);
     for (const note of epic.lastNotes)
       lines.push(`  note ${note.timestamp}: ${note.text}`);
   }
@@ -112,10 +114,15 @@ export function makeStatusCommand(
       yield* statusHandler(options, state, service);
     }),
   ).pipe(
+    Command.withShortDescription(
+      "Show Epics, pending reads, ready work, and link health.",
+    ),
     Command.withDescription(
       "Show Epics, pending reads, ready work, and link health.\n" +
-        "  Each Epic shows its loop skill and last three notes; link health\n" +
-        "  counts dangling links and orphans. Derived, never stored.",
+        "  Each Epic shows its in-progress Tasks first, then its loop skill and\n" +
+        "  last three notes. Pending reads are decisions with User's read:\n" +
+        "  pending, at the line of their lead (mark one with workflow read).\n" +
+        "  Link health counts dangling links and orphans. Derived, never stored.",
     ),
     Command.withExamples([
       {

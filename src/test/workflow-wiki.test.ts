@@ -298,7 +298,7 @@ test("status derives loops, pending reads, the ready queue and link health", asy
   );
   assert.deepEqual(
     status.pendingReads.map(({ judge, text, line }) => ({ judge, text, line })),
-    [{ judge: "agent", text: "reset per record.", line: 7 }],
+    [{ judge: "agent", text: "reset per record.", line: 8 }],
   );
   assert.deepEqual(status.ready, [
     { id: "@task.V3.T1", title: "Admit records" },

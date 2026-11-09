@@ -342,3 +342,23 @@ test("open turns a phase's draft Tasks open only when the Epic is active", async
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Phase V3\.P9 does not exist/);
 });
+
+test("status shows each Epic's in-progress Task first", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": epicFile,
+    "workflow/tasks/V3/P1.task": phaseFile.replace(
+      "status       open",
+      "status       in_progress",
+    ),
+  });
+  const result = await cli(["status", "--root", root]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    /@epic\.V3 \[active\] Flow\n {2}in progress: @task\.V3\.T1 First task\n/,
+  );
+  const json = await cli(["status", "--json", "--root", root]);
+  assert.deepEqual(JSON.parse(json.stdout).epics[0].inProgress, [
+    { id: "@task.V3.T1", title: "First task" },
+  ]);
+});

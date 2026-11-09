@@ -100,6 +100,9 @@ const WorkflowStatusDataSchema = Schema.Struct({
       title: Schema.String,
       status: Schema.String,
       loop: Schema.optionalKey(Schema.String),
+      inProgress: Schema.Array(
+        Schema.Struct({ id: Schema.String, title: Schema.String }),
+      ),
       lastNotes: Schema.Array(
         Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
       ),
@@ -226,9 +229,7 @@ function taskGroup(
     const found = discovery.phases.find(
       ({ model }) => model.epicId === phase[1] && model.id === phase[2],
     );
-    return found?.model.tasks.map(
-      (task) => `@task.${phase[1]}.${task.id}`,
-    );
+    return found?.model.tasks.map((task) => `@task.${phase[1]}.${task.id}`);
   }
   const epic = /^@epic\.([A-Za-z][A-Za-z0-9_-]*)$/.exec(target);
   if (!epic || !discovery.epics.some(({ model }) => model.id === epic[1]))
@@ -392,6 +393,14 @@ export async function executeWorkflowQueryStatus(
         title: model.title,
         status: model.status,
         ...(model.skill === undefined ? {} : { loop: model.skill }),
+        inProgress: discovery.phases
+          .filter((phase) => phase.model.epicId === model.id)
+          .flatMap((phase) => phase.model.tasks)
+          .filter((task) => task.status === "in_progress")
+          .map((task) => ({
+            id: `@task.${model.id}.${task.id}`,
+            title: task.title,
+          })),
         lastNotes: (model.notes ?? []).slice(-3).map(({ timestamp, text }) => ({
           timestamp,
           text: text.split("\n")[0] ?? "",
