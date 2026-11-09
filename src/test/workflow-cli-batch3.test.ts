@@ -198,9 +198,9 @@ test("a refused edit names the flag at fault and no line the file lacks", async 
   ]);
   assert.equal(note.status, 1);
   assert.equal(
-    note.stdout,
+    note.stderr,
     "Workflow edit was refused.\n" +
-      "workflow/tasks/V3/epic.task (--text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
+      "workflow/tasks/V3/epic.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
   );
   const relation = await cli([
     "edit",
@@ -214,7 +214,7 @@ test("a refused edit names the flag at fault and no line the file lacks", async 
   ]);
   assert.equal(relation.status, 1);
   assert.match(
-    relation.stdout,
+    relation.stderr,
     /\(--set blocked_by\): EDIT_RELATIONSHIP_VALUE/,
   );
 });
@@ -395,7 +395,189 @@ test("an Epic pin to a library outside git is a warning, not silence", async (t)
     root,
   ]);
   assert.match(
-    malformed.stdout,
+    malformed.stderr,
     /must look like LIBRARY@REVISION: the folder name of a skills root/,
   );
+});
+
+test("a diagnostic the repository already had warns but does not block an edit", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": `${epicFile}description  See @task.V3.T77.\n`,
+    "workflow/tasks/V3/P1.task": phaseFile,
+  });
+  const edit = await cli([
+    "edit",
+    "@task.V3.T1",
+    "--set",
+    "priority=low",
+    "--root",
+    root,
+  ]);
+  assert.equal(edit.status, 0, edit.stderr);
+  assert.match(
+    edit.stderr,
+    /^Warning: the repository already had 1 check diagnostic this edit did not cause:\n {2}workflow\/tasks\/V3\/epic\.task:4: UNRESOLVED_PROSE_REFERENCE: Prose reference @task\.V3\.T77/,
+  );
+  assert.match(await read(root, "workflow/tasks/V3/P1.task"), /priority\s+low/);
+
+  const introduced = await cli([
+    "edit",
+    "@task.V3.T1",
+    "--set",
+    "title=Renamed",
+    "--text",
+    "description=See @task.V3.T88.",
+    "--root",
+    root,
+  ]);
+  assert.equal(introduced.status, 1);
+  assert.equal(
+    introduced.stderr,
+    "Workflow edit was refused.\n" +
+      "workflow/tasks/V3/P1.task (--text description): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T88 does not resolve.\n",
+  );
+  const json = await cli([
+    "edit",
+    "@task.V3.T1",
+    "--text",
+    "description=See @task.V3.T88.",
+    "--json",
+    "--root",
+    root,
+  ]);
+  assert.equal(json.stderr, "");
+  assert.equal(
+    JSON.parse(json.stdout).error.diagnostics[0].field,
+    "--text description",
+  );
+});
+
+test("--now stamps the injected clock's time exactly", async (t) => {
+  const root = await phaseRepository(t);
+  const result = await cli(
+    ["edit", "@epic.V3", "--now", "--text", "note=Stamped.", "--root", root],
+    () => new Date("2020-01-02T03:04:05.678Z"),
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    await read(root, "workflow/tasks/V3/epic.task"),
+    /note 2020-01-02T03:04:05Z\n {4}Stamped\.\n$/,
+  );
+});
+
+test("a note or comment more than 5 minutes ahead is refused", async (t) => {
+  const root = await phaseRepository(t);
+  const result = await cli([
+    "edit",
+    "@epic.V3",
+    "--set",
+    "note=2999-01-01T00:00:00Z",
+    "--text",
+    "note=Later.",
+    "--root",
+    root,
+  ]);
+  assert.equal(result.status, 1);
+  assert.match(
+    result.stderr,
+    /The note time 2999-01-01T00:00:00Z is more than 5 minutes in the future\./,
+  );
+});
+
+test("Task comments are append-only like notes", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": epicFile,
+    "workflow/tasks/V3/P1.task": phaseFile.replace(
+      "        priority     high\n",
+      "        priority     high\n        comment      2026-11-09T05:00:00Z\n            Later.\n        comment      2026-11-09T04:00:00Z\n            Earlier.\n",
+    ),
+  });
+  const check = await cli(["check", "--root", root]);
+  assert.equal(check.status, 1);
+  assert.match(
+    check.stdout,
+    /TASK_COMMENT_ORDER: Task comments are append-only/,
+  );
+});
+
+test("edit sets a Task's blockers with the list syntax and --clear removes them", async (t) => {
+  const root = await phaseRepository(t);
+  const set = await cli([
+    "edit",
+    "@task.V3.T2",
+    "--set",
+    "blocked_by=[@task.V3.T1]",
+    "--root",
+    root,
+  ]);
+  assert.equal(set.status, 0, set.stderr);
+  assert.match(
+    await read(root, "workflow/tasks/V3/P1.task"),
+    /blocked_by\s+\[@task\.V3\.T1\]/,
+  );
+  const cleared = await cli([
+    "edit",
+    "@task.V3.T2",
+    "--clear",
+    "blocked_by",
+    "--root",
+    root,
+  ]);
+  assert.equal(cleared.status, 0, cleared.stderr);
+  assert.doesNotMatch(
+    await read(root, "workflow/tasks/V3/P1.task"),
+    /blocked_by/,
+  );
+});
+
+test("emptying a field needs --clear", async (t) => {
+  const root = await phaseRepository(t);
+  const empty = await cli([
+    "edit",
+    "@task.V3.T1",
+    "--text",
+    "description=",
+    "--root",
+    root,
+  ]);
+  assert.equal(empty.status, 2);
+  assert.match(
+    empty.stderr,
+    /^--text description is empty; use --clear description to remove it\./,
+  );
+  const emptyNote = await cli([
+    "edit",
+    "@epic.V3",
+    "--now",
+    "--text",
+    "note=",
+    "--root",
+    root,
+  ]);
+  assert.match(emptyNote.stderr, /^--text note is empty; a note needs text\./);
+});
+
+test("usage errors honour --json and refusals go to stderr", async (t) => {
+  const root = await phaseRepository(t);
+  const json = await cli([
+    "edit",
+    "@task.V3.T1",
+    "--set",
+    "priority=urgent",
+    "--json",
+    "--root",
+    root,
+  ]);
+  assert.equal(json.status, 2);
+  assert.equal(json.stderr, "");
+  assert.deepEqual(
+    JSON.parse(json.stdout).error.message,
+    "priority must be one of low, medium, high, max.",
+  );
+  const badRef = await cli(["read", "nope", "--json", "--root", root]);
+  assert.equal(badRef.status, 2);
+  assert.equal(JSON.parse(badRef.stdout).error.code, "USAGE");
+  const refused = await cli(["open", "@phase.V3.P9", "--root", root]);
+  assert.equal(refused.stdout, "");
+  assert.match(refused.stderr, /does not exist/);
 });

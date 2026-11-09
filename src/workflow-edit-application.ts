@@ -1,14 +1,13 @@
 import { resolve } from "node:path";
+import { TaskPrioritySchema, TaskStatusSchema } from "./workflow-schema.js";
 
 import { Schema } from "effect";
 
 import type { FileChange, FileTransactionOptions } from "./file-transaction.js";
 import { checkProposedRepositoryWithSourceSnapshot } from "./checked-repository.js";
-import { buildRepositoryCheckResult } from "./repository-check.js";
 import type {
   RepositoryArtifactCodecObserver,
   RepositoryDiagnostic,
-  RepositoryDiscovery,
 } from "./repository.js";
 import {
   executeRepositoryMutation,
@@ -24,13 +23,7 @@ import {
   proposeTaskEdit,
   type TaskEditPatch,
 } from "./workflow-edit-proposals.js";
-import type { SpecModel } from "./spec-model.js";
 import type { SpecMetadataEdit } from "./spec-edit.js";
-import type {
-  EpicModel,
-  PhaseTasksModel,
-  PlanModel,
-} from "./workflow-artifacts.js";
 import { proposeEpicEdit, proposePlanEdit } from "./workflow-plan-epic-edit.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 
@@ -106,21 +99,14 @@ const WorkflowEditTaskRequestSchema = Schema.Struct({
     taskId: Schema.String.check(Schema.isPattern(/^T\d+(?:[A-Za-z]\d*)*$/)),
     fields: Schema.Struct({
       title: Schema.optionalKey(Schema.String),
-      status: Schema.optionalKey(
-        Schema.Literals([
-          "draft",
-          "open",
-          "in_progress",
-          "review",
-          "done",
-          "tombstone",
-        ]),
-      ),
-      priority: Schema.optionalKey(
-        Schema.Literals(["low", "medium", "high", "max"]),
-      ),
+      status: Schema.optionalKey(TaskStatusSchema),
+      priority: Schema.optionalKey(TaskPrioritySchema),
       assignee: Schema.optionalKey(Schema.NullOr(Schema.String)),
       labels: Schema.optionalKey(Schema.Array(Schema.String)),
+      parent: Schema.optionalKey(Schema.Array(Schema.String)),
+      blocked_by: Schema.optionalKey(Schema.Array(Schema.String)),
+      derives_from: Schema.optionalKey(Schema.Array(Schema.String)),
+      satisfies: Schema.optionalKey(Schema.Array(Schema.String)),
       defer_until: Schema.optionalKey(Schema.NullOr(Schema.String)),
       description: Schema.optionalKey(Schema.NullOr(Schema.String)),
       acceptance: Schema.optionalKey(Schema.NullOr(Schema.String)),
@@ -169,12 +155,14 @@ const WorkflowEditDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
   line: Schema.Number,
   message: Schema.String,
+  field: Schema.optionalKey(Schema.String),
 });
 
 const WorkflowEditDataSchema = Schema.Struct({
   path: Schema.String,
   written: Schema.Boolean,
   cleanupWarnings: Schema.Array(Schema.String),
+  warnings: Schema.optionalKey(Schema.Array(WorkflowEditDiagnosticSchema)),
 });
 
 const WorkflowEditPlanSuccessSchema = Schema.Struct({
@@ -311,6 +299,8 @@ export interface WorkflowEditService {
 }
 
 export interface WorkflowEditOptions {
+  /** The clock that bounds note and comment times; defaults to the system clock. */
+  readonly now?: () => Date;
   readonly mutationObserver?: RepositoryMutationObserver;
   readonly artifactObserver?: RepositoryArtifactCodecObserver;
   readonly transactionOptions?: Omit<
@@ -342,6 +332,7 @@ function editResult(
           readonly path: string;
           readonly written: boolean;
           readonly cleanupWarnings: readonly string[];
+          readonly warnings: readonly RepositoryDiagnostic[];
         };
       }
     | {
@@ -373,66 +364,6 @@ function editResult(
   });
 }
 
-function withEditedPlan(
-  discovery: RepositoryDiscovery,
-  path: string,
-  model: PlanModel,
-): RepositoryDiscovery {
-  return {
-    ...discovery,
-    plans: discovery.plans.map((artifact) =>
-      artifact.path === path
-        ? { ...artifact, model, diagnostics: [] }
-        : artifact,
-    ),
-  };
-}
-
-function withEditedEpic(
-  discovery: RepositoryDiscovery,
-  path: string,
-  model: EpicModel,
-): RepositoryDiscovery {
-  return {
-    ...discovery,
-    epics: discovery.epics.map((artifact) =>
-      artifact.path === path
-        ? { ...artifact, model, diagnostics: [] }
-        : artifact,
-    ),
-  };
-}
-
-function withEditedPhase(
-  discovery: RepositoryDiscovery,
-  path: string,
-  model: PhaseTasksModel,
-): RepositoryDiscovery {
-  return {
-    ...discovery,
-    phases: discovery.phases.map((artifact) =>
-      artifact.path === path
-        ? { ...artifact, model, diagnostics: [] }
-        : artifact,
-    ),
-  };
-}
-
-function withEditedSpec(
-  discovery: RepositoryDiscovery,
-  path: string,
-  model: SpecModel,
-): RepositoryDiscovery {
-  return {
-    ...discovery,
-    specs: discovery.specs.map((artifact) =>
-      artifact.path === path
-        ? { ...artifact, model, diagnostics: [] }
-        : artifact,
-    ),
-  };
-}
-
 function taskEditPatch(
   fields: Extract<
     WorkflowEditRequest,
@@ -445,6 +376,10 @@ function taskEditPatch(
     priority: fields.priority,
     assignee: fields.assignee,
     labels: fields.labels,
+    parent: fields.parent,
+    blockedBy: fields.blocked_by,
+    derivesFrom: fields.derives_from,
+    satisfies: fields.satisfies,
     deferUntil: fields.defer_until,
     description: fields.description,
     acceptance: fields.acceptance,
@@ -455,13 +390,77 @@ function taskEditPatch(
   };
 }
 
+function diagnosticKey(diagnostic: RepositoryDiagnostic): string {
+  return `${diagnostic.filePath}\u0000${diagnostic.code}\u0000${diagnostic.message}`;
+}
+
+/** The diagnostics of `after` that `before` does not have, counted per file, code and message. */
+function introducedDiagnostics(
+  before: readonly RepositoryDiagnostic[],
+  after: readonly RepositoryDiagnostic[],
+): RepositoryDiagnostic[] {
+  const remaining = new Map<string, number>();
+  for (const diagnostic of before) {
+    const key = diagnosticKey(diagnostic);
+    remaining.set(key, (remaining.get(key) ?? 0) + 1);
+  }
+  return after.filter((diagnostic) => {
+    const key = diagnosticKey(diagnostic);
+    const count = remaining.get(key) ?? 0;
+    if (count === 0) return true;
+    remaining.set(key, count - 1);
+    return false;
+  });
+}
+
+const fieldHeader = /^\s*([a-z_]+)(?:\s|$)/;
+
 /**
- * Check the proposed files as `workflow check` would, including code and skill
- * link resolution, so an edit cannot leave a repository that fails check.
+ * The edited field whose block holds a diagnostic's line in the proposed
+ * file: the nearest field header at or above the line.
  */
-async function assertProposedChangesCheck(
+function originField(
+  diagnostic: RepositoryDiagnostic,
+  changes: readonly FileChange[],
+  fields: ReadonlySet<string>,
+): string | undefined {
+  const content = changes.find(
+    (change) => change.path === diagnostic.filePath,
+  )?.content;
+  if (content === undefined || content === null) return undefined;
+  const lines = content.split("\n");
+  const indentation = (line: string) => /^\s*/.exec(line)![0].length;
+  let ceiling = Infinity;
+  for (let index = diagnostic.line - 1; index >= 0; index -= 1) {
+    const line = lines[index] ?? "";
+    if (line.trim() === "") continue;
+    const depth = indentation(line);
+    if (depth >= ceiling) continue;
+    ceiling = depth;
+    const header = fieldHeader.exec(line)?.[1];
+    if (header !== undefined && fields.has(header)) return header;
+    if (depth === 0) return undefined;
+  }
+  return undefined;
+}
+
+function editedFieldNames(request: WorkflowEditRequest): ReadonlySet<string> {
+  return new Set(
+    Object.entries(request.input.fields)
+      .filter(([, value]) => value !== undefined)
+      .map(([name]) => name),
+  );
+}
+
+/**
+ * Check the proposed files as `workflow check` would and refuse only the
+ * diagnostics the edit introduces, each attributed to the edited field it
+ * sits in; diagnostics the repository already had do not block.
+ */
+async function assertNoNewDiagnostics(
   context: RepositoryMutationContext,
   changes: readonly FileChange[],
+  fields: ReadonlySet<string>,
   artifactObserver?: RepositoryArtifactCodecObserver,
 ): Promise<void> {
   let proposedSnapshot = context.sourceSnapshot;
@@ -480,9 +479,17 @@ async function assertProposedChangesCheck(
     context.checkedSnapshot,
     artifactObserver,
   );
-  if (!checked.result.ok) {
-    throw new WorkflowEditRefusal(checked.result.diagnostics);
-  }
+  const introduced = introducedDiagnostics(
+    context.checkedSnapshot.result.diagnostics,
+    checked.result.diagnostics,
+  );
+  if (introduced.length > 0)
+    throw new WorkflowEditRefusal(
+      introduced.map((diagnostic) => {
+        const field = originField(diagnostic, changes, fields);
+        return field === undefined ? diagnostic : { ...diagnostic, field };
+      }),
+    );
 }
 
 async function cleanupAwareProposal(
@@ -521,9 +528,11 @@ async function cleanupAwareProposal(
         context.checkedSnapshot,
         artifactObserver,
       );
-      if (!checked.result.ok) {
-        throw new WorkflowEditRefusal(checked.result.diagnostics);
-      }
+      const introduced = introducedDiagnostics(
+        context.checkedSnapshot.result.diagnostics,
+        checked.result.diagnostics,
+      );
+      if (introduced.length > 0) throw new WorkflowEditRefusal(introduced);
     },
   };
 }
@@ -552,14 +561,10 @@ async function editPlan(
     readonly path: string;
     readonly written: boolean;
     readonly cleanupWarnings: readonly string[];
+    readonly warnings: readonly RepositoryDiagnostic[];
   }>(
     request.root,
     async (context) => {
-      if (!context.checkedSnapshot.result.ok) {
-        throw new WorkflowEditRefusal(
-          context.checkedSnapshot.result.diagnostics,
-        );
-      }
       const target = context.checkedSnapshot.discovery.plans.find(
         ({ model }) => model.id === request.input.planId,
       );
@@ -593,20 +598,14 @@ async function editPlan(
       if (!proposal.accepted) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }
-      const candidate = withEditedPlan(
-        context.checkedSnapshot.discovery,
-        target.path,
-        proposal.model,
-      );
       return {
         changes: proposal.changes,
         transactionOptions: options.transactionOptions,
         validate: async (validationContext, changes) => {
-          const checked = buildRepositoryCheckResult(candidate);
-          if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
-          await assertProposedChangesCheck(
+          await assertNoNewDiagnostics(
             validationContext,
             changes,
+            editedFieldNames(request),
             options.artifactObserver,
           );
         },
@@ -614,6 +613,7 @@ async function editPlan(
           path: target.path,
           written: transaction.written,
           cleanupWarnings: transaction.cleanupWarnings,
+          warnings: context.checkedSnapshot.result.diagnostics,
         }),
       };
     },
@@ -637,14 +637,10 @@ async function editEpic(
     readonly path: string;
     readonly written: boolean;
     readonly cleanupWarnings: readonly string[];
+    readonly warnings: readonly RepositoryDiagnostic[];
   }>(
     request.root,
     async (context) => {
-      if (!context.checkedSnapshot.result.ok) {
-        throw new WorkflowEditRefusal(
-          context.checkedSnapshot.result.diagnostics,
-        );
-      }
       const target = context.checkedSnapshot.discovery.epics.find(
         ({ model }) => model.id === request.input.epicId,
       );
@@ -686,11 +682,6 @@ async function editEpic(
       if (!proposal.accepted) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }
-      const candidate = withEditedEpic(
-        context.checkedSnapshot.discovery,
-        target.path,
-        proposal.model,
-      );
       const priorChanges = proposal.changes;
       const cleanup =
         priorChanges.length > 0 &&
@@ -710,11 +701,10 @@ async function editEpic(
             await cleanup.validate();
             return;
           }
-          const checked = buildRepositoryCheckResult(candidate);
-          if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
-          await assertProposedChangesCheck(
+          await assertNoNewDiagnostics(
             validationContext,
             changes,
+            editedFieldNames(request),
             options.artifactObserver,
           );
         },
@@ -722,6 +712,7 @@ async function editEpic(
           path: target.path,
           written: transaction.written,
           cleanupWarnings: transaction.cleanupWarnings,
+          warnings: context.checkedSnapshot.result.diagnostics,
         }),
       };
     },
@@ -745,14 +736,10 @@ async function editPhase(
     readonly path: string;
     readonly written: boolean;
     readonly cleanupWarnings: readonly string[];
+    readonly warnings: readonly RepositoryDiagnostic[];
   }>(
     request.root,
     async (context) => {
-      if (!context.checkedSnapshot.result.ok) {
-        throw new WorkflowEditRefusal(
-          context.checkedSnapshot.result.diagnostics,
-        );
-      }
       const target = context.checkedSnapshot.discovery.phases.find(
         ({ model }) =>
           model.epicId === request.input.epicId &&
@@ -793,11 +780,6 @@ async function editPhase(
       if (!proposal.ok) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }
-      const candidate = withEditedPhase(
-        context.checkedSnapshot.discovery,
-        target.path,
-        proposal.model,
-      );
       return {
         changes:
           proposal.content === proposal.expected
@@ -811,11 +793,10 @@ async function editPhase(
               ],
         transactionOptions: options.transactionOptions,
         validate: async (validationContext, changes) => {
-          const checked = buildRepositoryCheckResult(candidate);
-          if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
-          await assertProposedChangesCheck(
+          await assertNoNewDiagnostics(
             validationContext,
             changes,
+            editedFieldNames(request),
             options.artifactObserver,
           );
         },
@@ -823,6 +804,7 @@ async function editPhase(
           path: target.path,
           written: transaction.written,
           cleanupWarnings: transaction.cleanupWarnings,
+          warnings: context.checkedSnapshot.result.diagnostics,
         }),
       };
     },
@@ -846,14 +828,10 @@ async function editTask(
     readonly path: string;
     readonly written: boolean;
     readonly cleanupWarnings: readonly string[];
+    readonly warnings: readonly RepositoryDiagnostic[];
   }>(
     request.root,
     async (context) => {
-      if (!context.checkedSnapshot.result.ok) {
-        throw new WorkflowEditRefusal(
-          context.checkedSnapshot.result.diagnostics,
-        );
-      }
       const target = context.checkedSnapshot.discovery.phases.find(
         ({ model }) =>
           model.epicId === request.input.epicId &&
@@ -890,11 +868,6 @@ async function editTask(
       if (!proposal.ok) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }
-      const candidate = withEditedPhase(
-        context.checkedSnapshot.discovery,
-        target.path,
-        proposal.model,
-      );
       const priorChanges =
         proposal.content === proposal.expected
           ? []
@@ -933,11 +906,10 @@ async function editTask(
             await cleanup.validate();
             return;
           }
-          const checked = buildRepositoryCheckResult(candidate);
-          if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
-          await assertProposedChangesCheck(
+          await assertNoNewDiagnostics(
             validationContext,
             changes,
+            editedFieldNames(request),
             options.artifactObserver,
           );
         },
@@ -945,6 +917,7 @@ async function editTask(
           path: target.path,
           written: transaction.written,
           cleanupWarnings: transaction.cleanupWarnings,
+          warnings: context.checkedSnapshot.result.diagnostics,
         }),
       };
     },
@@ -968,14 +941,10 @@ async function editSpec(
     readonly path: string;
     readonly written: boolean;
     readonly cleanupWarnings: readonly string[];
+    readonly warnings: readonly RepositoryDiagnostic[];
   }>(
     request.root,
     async (context) => {
-      if (!context.checkedSnapshot.result.ok) {
-        throw new WorkflowEditRefusal(
-          context.checkedSnapshot.result.diagnostics,
-        );
-      }
       const target = context.checkedSnapshot.discovery.specs.find(
         ({ model }) => model.name === request.input.specId,
       );
@@ -1049,11 +1018,6 @@ async function editSpec(
       if (candidateDiagnostics.length) {
         throw new WorkflowEditRefusal(candidateDiagnostics);
       }
-      const candidate = withEditedSpec(
-        context.checkedSnapshot.discovery,
-        target.path,
-        candidateAnalysis.model,
-      );
       const priorChanges =
         proposal.content === source
           ? []
@@ -1081,11 +1045,10 @@ async function editSpec(
             await cleanup.validate();
             return;
           }
-          const checked = buildRepositoryCheckResult(candidate);
-          if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
-          await assertProposedChangesCheck(
+          await assertNoNewDiagnostics(
             validationContext,
             changes,
+            editedFieldNames(request),
             options.artifactObserver,
           );
         },
@@ -1093,6 +1056,7 @@ async function editSpec(
           path: target.path,
           written: transaction.written,
           cleanupWarnings: transaction.cleanupWarnings,
+          warnings: context.checkedSnapshot.result.diagnostics,
         }),
       };
     },
@@ -1108,11 +1072,39 @@ async function editSpec(
   return editResult(request, { ok: true, data: mutation });
 }
 
+const futureToleranceMs = 5 * 60 * 1000;
+
+function appendedEntry(
+  request: WorkflowEditRequest,
+): { readonly name: string; readonly timestamp: string } | undefined {
+  if (request.op === "write.edit.epic" && request.input.fields.note)
+    return { name: "note", timestamp: request.input.fields.note.timestamp };
+  if (
+    (request.op === "write.edit.phase" || request.op === "write.edit.task") &&
+    request.input.fields.comment
+  )
+    return {
+      name: "comment",
+      timestamp: request.input.fields.comment.timestamp,
+    };
+  return undefined;
+}
+
 /** Execute one checked, source-preserving workflow edit. */
 export async function executeWorkflowEditRequest(
   request: WorkflowEditRequest,
   options: WorkflowEditOptions = {},
 ): Promise<WorkflowEditResult> {
+  const entry = appendedEntry(request);
+  const now = (options.now ?? (() => new Date()))().getTime();
+  if (entry && Date.parse(entry.timestamp) > now + futureToleranceMs)
+    return editResult(request, {
+      ok: false,
+      error: {
+        code: "WRITE_REFUSED",
+        message: `The ${entry.name} time ${entry.timestamp} is more than 5 minutes in the future.`,
+      },
+    });
   try {
     if (request.op === "write.edit.plan")
       return await editPlan(request, options);

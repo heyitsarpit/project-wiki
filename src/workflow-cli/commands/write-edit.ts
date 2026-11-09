@@ -2,39 +2,38 @@ import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
-import { Effect, Option, Schema } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/unstable/cli";
 
-import type {
-  WorkflowEditRequest,
-  WorkflowEditResult,
-  WorkflowEditService,
+import {
+  WorkflowEditRequestSchema,
+  type WorkflowEditRequest,
+  type WorkflowEditResult,
+  type WorkflowEditService,
 } from "../../workflow-edit-application.js";
+import { TaskPrioritySchema, TaskStatusSchema } from "../../workflow-schema.js";
 import {
   usageError,
   versionOrHelp,
   workflow,
+  writeFailure,
   writeHelpResult,
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
-import { refusalText, uniqueDiagnostics } from "../diagnostics.js";
+import { formatDiagnostic, refusalText } from "../diagnostics.js";
 import { parseFieldFlags } from "../field-values.js";
 
 export const writeEditUsage =
-  "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--file field=path|-] [--text field=text] [--now]\n";
+  "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]\n";
 
 interface EditArguments {
   readonly target: string;
   readonly set: readonly string[];
   readonly file: readonly string[];
   readonly text: readonly string[];
+  readonly clear: readonly string[];
   readonly now: boolean;
-}
-
-interface ParsedEntries {
-  readonly values: ReadonlyMap<string, readonly string[]>;
-  readonly errors: readonly string[];
 }
 
 type EditTarget =
@@ -48,87 +47,79 @@ type EditTarget =
   | { readonly kind: "task"; readonly epicId: string; readonly taskId: string }
   | { readonly kind: "spec"; readonly id: string };
 
-const taskStatusSchema = Schema.Literals([
-  "draft",
-  "open",
-  "in_progress",
-  "review",
-  "done",
-  "tombstone",
-]);
-const taskPrioritySchema = Schema.Literals(["low", "medium", "high", "max"]);
-const cleanupWhenUnreferencedSchema = Schema.Literals(["", "true", "false"]);
+type Kind = EditTarget["kind"];
+
+/**
+ * How a field is given: `line` one-line text from --set; `text` from --set,
+ * --text or --file; `list` the one list syntax; `entry` an appended note or
+ * comment (time from --set or --now, text from --text or --file); `status`,
+ * `priority` and `boolean` decoded values. `clearable` fields accept --clear.
+ */
+interface FieldSpec {
+  readonly shape:
+    | "line"
+    | "text"
+    | "list"
+    | "entry"
+    | "status"
+    | "priority"
+    | "boolean";
+  readonly clearable?: boolean;
+}
+
+const line: FieldSpec = { shape: "line" };
+const text: FieldSpec = { shape: "text" };
+const list: FieldSpec = { shape: "list", clearable: true };
+const entry: FieldSpec = { shape: "entry" };
+
+const fieldSpecs: Readonly<Record<Kind, Readonly<Record<string, FieldSpec>>>> =
+  {
+    plan: { title: line, status: line, goal: text },
+    epic: {
+      title: line,
+      status: line,
+      description: text,
+      blocked_by: list,
+      derives_from: list,
+      skill: line,
+      run: text,
+      instructions: text,
+      cadence: text,
+      stops: text,
+      note: entry,
+    },
+    phase: { title: line, description: text, comment: entry },
+    task: {
+      title: line,
+      status: { shape: "status" },
+      priority: { shape: "priority" },
+      assignee: { shape: "line", clearable: true },
+      labels: list,
+      parent: list,
+      blocked_by: list,
+      derives_from: list,
+      satisfies: list,
+      defer_until: { shape: "line", clearable: true },
+      description: { shape: "text", clearable: true },
+      acceptance: { shape: "text", clearable: true },
+      comment: entry,
+      deleted_at: { shape: "line", clearable: true },
+      deletion_reason: { shape: "text", clearable: true },
+      cleanup_when_unreferenced: { shape: "boolean", clearable: true },
+    },
+    spec: {
+      status: line,
+      basis: line,
+      location: line,
+      realized_by: line,
+      derives_from: list,
+      provides: line,
+    },
+  };
 
 const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
 const phaseKey = "(P\\d+(?:[A-Za-z]\\d*)*)";
 const taskKey = "(T\\d+(?:[A-Za-z]\\d*)*)";
-
-const arrayFields: Readonly<Record<EditTarget["kind"], ReadonlySet<string>>> = {
-  plan: new Set(),
-  epic: new Set(["blocked_by", "derives_from"]),
-  phase: new Set(),
-  task: new Set(["labels"]),
-  spec: new Set(["derives_from"]),
-};
-
-const allowedSetFields: Readonly<
-  Record<EditTarget["kind"], ReadonlySet<string>>
-> = {
-  plan: new Set(["title", "status", "goal"]),
-  epic: new Set([
-    "title",
-    "status",
-    "description",
-    "blocked_by",
-    "derives_from",
-    "skill",
-    "run",
-    "instructions",
-    "cadence",
-    "stops",
-    "note",
-  ]),
-  phase: new Set(["title", "description", "comment"]),
-  task: new Set([
-    "title",
-    "status",
-    "priority",
-    "assignee",
-    "labels",
-    "defer_until",
-    "description",
-    "acceptance",
-    "comment",
-    "deleted_at",
-    "deletion_reason",
-    "cleanup_when_unreferenced",
-  ]),
-  spec: new Set([
-    "status",
-    "basis",
-    "location",
-    "realized_by",
-    "derives_from",
-    "provides",
-  ]),
-};
-
-const allowedFileFields: Readonly<
-  Record<EditTarget["kind"], ReadonlySet<string>>
-> = {
-  plan: new Set(["goal"]),
-  epic: new Set([
-    "description",
-    "run",
-    "instructions",
-    "cadence",
-    "stops",
-    "note",
-  ]),
-  phase: new Set(["description", "comment"]),
-  task: new Set(["description", "acceptance", "comment", "deletion_reason"]),
-  spec: new Set(),
-};
 
 function parseTarget(value: string): EditTarget | undefined {
   const plan = new RegExp(`^@plan\\.${identifier}$`).exec(value);
@@ -146,85 +137,131 @@ function parseTarget(value: string): EditTarget | undefined {
   return undefined;
 }
 
-const stampedField: Readonly<Record<EditTarget["kind"], string | undefined>> = {
-  plan: undefined,
-  epic: "note",
-  phase: "comment",
-  task: "comment",
-  spec: undefined,
-};
+/** The flags of one edit, grouped by field; file contents are read later. */
+interface EditFlags {
+  readonly set: ReadonlyMap<string, readonly string[]>;
+  readonly file: ReadonlyMap<string, string>;
+  readonly text: ReadonlyMap<string, string>;
+  readonly clear: ReadonlySet<string>;
+  readonly now: boolean;
+}
 
-function validateFields(
-  target: EditTarget,
-  setters: ParsedEntries,
-  files: ParsedEntries,
-  texts: ParsedEntries,
-  now: boolean,
+function single(
+  values: ReadonlyMap<string, readonly string[]>,
+): ReadonlyMap<string, string> {
+  return new Map([...values].map(([field, [value]]) => [field, value ?? ""]));
+}
+
+function parseEditFlags(
+  kind: Kind,
+  input: EditArguments,
+): Result.Result<EditFlags, string> {
+  const specs = fieldSpecs[kind];
+  const lists = new Set(
+    Object.keys(specs).filter((field) => specs[field]!.shape === "list"),
+  );
+  const set = parseFieldFlags(input.set, "set", lists);
+  const file = parseFieldFlags(input.file, "file", new Set());
+  const inline = parseFieldFlags(input.text, "text", new Set());
+  const errors = [...set.errors, ...file.errors, ...inline.errors];
+  if (errors.length) return Result.fail(errors[0]!);
+  return Result.succeed({
+    set: set.values,
+    file: single(file.values),
+    text: single(inline.values),
+    clear: new Set(input.clear),
+    now: input.now,
+  });
+}
+
+function entryProblem(
+  kind: Kind,
+  field: string,
+  flags: EditFlags,
 ): string | undefined {
-  const kind = target.kind;
-  const errors = [...setters.errors, ...files.errors, ...texts.errors];
-  if (errors.length) return errors[0];
-  for (const field of setters.values.keys()) {
-    if (!allowedSetFields[kind].has(field))
-      return `Field ${field} is not supported for ${kind} edits.`;
+  const timed = flags.set.has(field);
+  const written = flags.file.has(field) || flags.text.has(field);
+  if (flags.now && timed)
+    return `--now and --set ${field}=TIMESTAMP both give the ${field}'s time; use one.`;
+  if (flags.now && !written)
+    return `--now needs the ${field}'s text: --text ${field}=TEXT or --file ${field}=PATH.`;
+  if (!flags.now && timed !== written)
+    return `${field} requires a time (--now or --set ${field}=TIMESTAMP) and text (--text ${field}=TEXT or --file ${field}=PATH|-) for a ${kind} edit.`;
+  return undefined;
+}
+
+function flagProblem(kind: Kind, flags: EditFlags): string | undefined {
+  const specs = fieldSpecs[kind];
+  const supported = (field: string) =>
+    specs[field] === undefined
+      ? `Field ${field} is not supported for ${kind} edits.`
+      : undefined;
+  for (const field of flags.set.keys()) {
+    const problem = supported(field);
+    if (problem) return problem;
   }
-  for (const [flag, entries] of [
-    ["file", files],
-    ["text", texts],
-  ] as const) {
-    for (const field of entries.values.keys()) {
-      if (!allowedFileFields[kind].has(field))
-        return `--${flag} ${field} is not supported for ${kind} edits.`;
+  for (const [flag, fields] of [
+    ["--text", flags.text],
+    ["--file", flags.file],
+  ] as const)
+    for (const field of fields.keys()) {
+      const shape = specs[field]?.shape;
+      if (shape !== "text" && shape !== "entry")
+        return `${flag} ${field} is not supported for ${kind} edits; ${flag} gives text fields.`;
+      if (flags.text.has(field) && flags.file.has(field))
+        return `${field} cannot be provided with both --file and --text.`;
+      if (flags.set.has(field) && shape !== "entry")
+        return `${field} cannot be provided with both --set and --file or --text.`;
     }
+  for (const field of flags.clear) {
+    if (!specs[field]?.clearable)
+      return `--clear ${field} is not supported for ${kind} edits.`;
+    if (flags.set.has(field) || flags.text.has(field) || flags.file.has(field))
+      return `${field} cannot be both given a value and cleared.`;
   }
-  const stamped = stampedField[kind];
-  for (const field of [...files.values.keys(), ...texts.values.keys()]) {
-    if (files.values.has(field) && texts.values.has(field))
-      return `${field} cannot be provided with both --file and --text.`;
-    if (setters.values.has(field) && field !== stamped)
-      return `${field} cannot be provided with both --set and --file or --text.`;
-  }
-  if (
-    [...files.values.values()].filter((values) => values[0] === "-").length > 1
-  )
+  for (const [field, values] of flags.set)
+    if (specs[field]?.shape !== "entry" && values.every((value) => !value))
+      return `--set ${field} is empty; use --clear ${field} to remove it.`;
+  for (const [field, value] of flags.text)
+    if (!value.trim())
+      return specs[field]?.shape === "entry"
+        ? `--text ${field} is empty; a ${field} needs text.`
+        : `--text ${field} is empty; use --clear ${field} to remove it.`;
+  if ([...flags.file.values()].filter((path) => path === "-").length > 1)
     return "stdin can be used by only one --file field.";
-  if (stamped === undefined) {
-    if (now) return `--now stamps a note or comment; ${kind} has neither.`;
+  const entryField = Object.keys(specs).find(
+    (field) => specs[field]!.shape === "entry",
+  );
+  if (entryField === undefined) {
+    if (flags.now)
+      return `--now stamps a note or comment; a ${kind} has neither.`;
   } else {
-    const hasTimestamp = setters.values.has(stamped);
-    const hasText = files.values.has(stamped) || texts.values.has(stamped);
-    if (now && hasTimestamp)
-      return `--now and --set ${stamped}=TIMESTAMP both give the ${stamped}'s time; use one.`;
-    if (now && !hasText)
-      return `--now needs the ${stamped}'s text: --text ${stamped}=TEXT or --file ${stamped}=PATH.`;
-    if (hasTimestamp !== hasText && !now)
-      return `${stamped} requires a time (--now or --set ${stamped}=TIMESTAMP) and text (--text ${stamped}=TEXT or --file ${stamped}=PATH|-).`;
+    const problem = entryProblem(kind, entryField, flags);
+    if (problem) return problem;
   }
   if (
-    setters.values.size === 0 &&
-    files.values.size === 0 &&
-    texts.values.size === 0
+    flags.set.size + flags.text.size + flags.file.size + flags.clear.size ===
+    0
   )
     return "Provide at least one field to edit.";
   return undefined;
 }
 
+function decoded<A>(
+  schema: Schema.Codec<A, string>,
+  field: string,
+  value: string,
+  choices: readonly string[],
+): Result.Result<A, string> {
+  const result = Schema.decodeUnknownResult(schema)(value);
+  return Result.isSuccess(result)
+    ? Result.succeed(result.success)
+    : Result.fail(`${field} must be one of ${choices.join(", ")}.`);
+}
+
 /** The current UTC time to the second, as notes and comments write it. */
 export function utcTimestamp(date: Date): string {
   return `${date.toISOString().slice(0, 19)}Z`;
-}
-
-function valuesFor(entries: ParsedEntries, name: string): readonly string[] {
-  return entries.values.get(name) ?? [];
-}
-
-function firstValue(entries: ParsedEntries, name: string): string | undefined {
-  return valuesFor(entries, name)[0];
-}
-
-function clearableValue(value: string | undefined): string | null | undefined {
-  if (value === undefined) return undefined;
-  return value === "" ? null : value;
 }
 
 function readFileValue(path: string): Promise<string> {
@@ -234,238 +271,103 @@ function readFileValue(path: string): Promise<string> {
 }
 
 async function readTexts(
-  files: ParsedEntries,
-  texts: ParsedEntries,
+  flags: EditFlags,
 ): Promise<ReadonlyMap<string, string>> {
-  const values = new Map<string, string>();
-  for (const [field, [path]] of files.values)
-    values.set(field, await readFileValue(path!));
-  for (const [field, [text]] of texts.values) values.set(field, text!);
-  return values;
+  const texts = new Map(flags.text);
+  for (const [field, path] of flags.file)
+    texts.set(field, await readFileValue(path));
+  return texts;
+}
+
+/** One field's request value from its flags; undefined when not edited. */
+function fieldValue(
+  field: string,
+  spec: FieldSpec,
+  flags: EditFlags,
+  texts: ReadonlyMap<string, string>,
+  now: () => Date,
+): Result.Result<unknown, string> {
+  if (flags.clear.has(field))
+    return Result.succeed(spec.shape === "list" ? [] : null);
+  const set = flags.set.get(field);
+  switch (spec.shape) {
+    case "list":
+      return Result.succeed(set);
+    case "entry": {
+      const body = texts.get(field);
+      if (body === undefined) return Result.succeed(undefined);
+      const timestamp = flags.now ? utcTimestamp(now()) : set?.[0];
+      return Result.succeed({ timestamp, text: body });
+    }
+    case "text":
+      return Result.succeed(texts.get(field) ?? set?.[0]);
+    case "line":
+      return Result.succeed(set?.[0]);
+    case "status":
+      return set === undefined
+        ? Result.succeed(undefined)
+        : decoded(TaskStatusSchema, field, set[0]!, TaskStatusSchema.literals);
+    case "priority":
+      return set === undefined
+        ? Result.succeed(undefined)
+        : decoded(
+            TaskPrioritySchema,
+            field,
+            set[0]!,
+            TaskPrioritySchema.literals,
+          );
+    case "boolean":
+      if (set === undefined) return Result.succeed(undefined);
+      return set[0] === "true" || set[0] === "false"
+        ? Result.succeed(set[0] === "true")
+        : Result.fail(`${field} must be true or false.`);
+  }
+}
+
+function requestFields(
+  kind: Kind,
+  flags: EditFlags,
+  texts: ReadonlyMap<string, string>,
+  now: () => Date,
+): Result.Result<Record<string, unknown>, string> {
+  const fields: Record<string, unknown> = {};
+  for (const [field, spec] of Object.entries(fieldSpecs[kind])) {
+    const value = fieldValue(field, spec, flags, texts, now);
+    if (Result.isFailure(value)) return Result.fail(value.failure);
+    if (value.success !== undefined) fields[field] = value.success;
+  }
+  return Result.succeed(fields);
+}
+
+function targetInput(target: EditTarget): Record<string, string> {
+  switch (target.kind) {
+    case "plan":
+      return { planId: target.id };
+    case "epic":
+      return { epicId: target.id };
+    case "phase":
+      return { epicId: target.epicId, phaseId: target.phaseId };
+    case "task":
+      return { epicId: target.epicId, taskId: target.taskId };
+    case "spec":
+      return { specId: target.id };
+  }
 }
 
 function makeRequest(
   target: EditTarget,
-  setters: ParsedEntries,
-  texts: ReadonlyMap<string, string>,
-  timestamp: string | undefined,
+  fields: Record<string, unknown>,
   root: string,
-): WorkflowEditRequest {
-  switch (target.kind) {
-    case "plan": {
-      const goalFile = texts.get("goal");
-      return {
-        version: 1,
-        op: "write.edit.plan",
-        root,
-        input: {
-          planId: target.id,
-          fields: {
-            ...(firstValue(setters, "title") === undefined
-              ? {}
-              : { title: firstValue(setters, "title")! }),
-            ...(firstValue(setters, "status") === undefined
-              ? {}
-              : { status: firstValue(setters, "status")! }),
-            ...(goalFile === undefined
-              ? firstValue(setters, "goal") === undefined
-                ? {}
-                : { goal: firstValue(setters, "goal")! }
-              : { goal: goalFile }),
-          },
-        },
-      };
-    }
-    case "epic": {
-      const descriptionFile = texts.get("description");
-      const blockedBy = valuesFor(setters, "blocked_by");
-      const derivesFrom = valuesFor(setters, "derives_from");
-      const loopTexts: Partial<
-        Record<"run" | "instructions" | "cadence" | "stops", string>
-      > = {};
-      for (const name of ["run", "instructions", "cadence", "stops"] as const) {
-        const value = texts.get(name) ?? firstValue(setters, name);
-        if (value !== undefined) loopTexts[name] = value;
-      }
-      return {
-        version: 1,
-        op: "write.edit.epic",
-        root,
-        input: {
-          epicId: target.id,
-          fields: {
-            ...(firstValue(setters, "title") === undefined
-              ? {}
-              : { title: firstValue(setters, "title")! }),
-            ...(firstValue(setters, "status") === undefined
-              ? {}
-              : { status: firstValue(setters, "status")! }),
-            ...(descriptionFile === undefined
-              ? firstValue(setters, "description") === undefined
-                ? {}
-                : { description: firstValue(setters, "description")! }
-              : { description: descriptionFile }),
-            ...(setters.values.has("blocked_by")
-              ? { blocked_by: blockedBy }
-              : {}),
-            ...(setters.values.has("derives_from")
-              ? { derives_from: derivesFrom }
-              : {}),
-            ...(firstValue(setters, "skill") === undefined
-              ? {}
-              : { skill: firstValue(setters, "skill")! }),
-            ...loopTexts,
-            ...(texts.has("note")
-              ? { note: { timestamp: timestamp!, text: texts.get("note")! } }
-              : {}),
-          },
-        },
-      };
-    }
-    case "phase":
-      return {
-        version: 1,
-        op: "write.edit.phase",
-        root,
-        input: {
-          epicId: target.epicId,
-          phaseId: target.phaseId,
-          fields: {
-            ...(firstValue(setters, "title") === undefined
-              ? {}
-              : { title: firstValue(setters, "title")! }),
-            ...(texts.has("description")
-              ? { description: texts.get("description")! }
-              : firstValue(setters, "description") === undefined
-                ? {}
-                : { description: firstValue(setters, "description")! }),
-            ...(texts.has("comment")
-              ? {
-                  comment: {
-                    timestamp: timestamp!,
-                    text: texts.get("comment")!,
-                  },
-                }
-              : {}),
-          },
-        },
-      };
-    case "task": {
-      const fields: Extract<
-        WorkflowEditRequest,
-        { readonly op: "write.edit.task" }
-      >["input"]["fields"] = {
-        ...(firstValue(setters, "title") === undefined
-          ? {}
-          : { title: firstValue(setters, "title")! }),
-        ...(firstValue(setters, "status") === undefined
-          ? {}
-          : {
-              status: Schema.decodeUnknownSync(taskStatusSchema)(
-                firstValue(setters, "status")!,
-              ),
-            }),
-        ...(firstValue(setters, "priority") === undefined
-          ? {}
-          : {
-              priority: Schema.decodeUnknownSync(taskPrioritySchema)(
-                firstValue(setters, "priority")!,
-              ),
-            }),
-        ...(firstValue(setters, "assignee") === undefined
-          ? {}
-          : { assignee: clearableValue(firstValue(setters, "assignee"))! }),
-        ...(setters.values.has("labels")
-          ? { labels: valuesFor(setters, "labels") }
-          : {}),
-        ...(firstValue(setters, "defer_until") === undefined
-          ? {}
-          : {
-              defer_until: clearableValue(firstValue(setters, "defer_until"))!,
-            }),
-        ...(firstValue(setters, "description") === undefined &&
-        !texts.has("description")
-          ? {}
-          : {
-              description: clearableValue(
-                firstValue(setters, "description") ?? texts.get("description"),
-              )!,
-            }),
-        ...(firstValue(setters, "acceptance") === undefined &&
-        !texts.has("acceptance")
-          ? {}
-          : {
-              acceptance: clearableValue(
-                firstValue(setters, "acceptance") ?? texts.get("acceptance"),
-              )!,
-            }),
-        ...(texts.has("comment")
-          ? { comment: { timestamp: timestamp!, text: texts.get("comment")! } }
-          : {}),
-        ...(firstValue(setters, "deleted_at") === undefined
-          ? {}
-          : { deleted_at: clearableValue(firstValue(setters, "deleted_at"))! }),
-        ...(firstValue(setters, "deletion_reason") === undefined &&
-        !texts.has("deletion_reason")
-          ? {}
-          : {
-              deletion_reason: clearableValue(
-                firstValue(setters, "deletion_reason") ??
-                  texts.get("deletion_reason"),
-              )!,
-            }),
-        ...(firstValue(setters, "cleanup_when_unreferenced") === undefined
-          ? {}
-          : {
-              cleanup_when_unreferenced:
-                firstValue(setters, "cleanup_when_unreferenced") === ""
-                  ? null
-                  : parseBoolean(
-                      firstValue(setters, "cleanup_when_unreferenced")!,
-                    ),
-            }),
-      };
-      return {
-        version: 1,
-        op: "write.edit.task",
-        root,
-        input: { epicId: target.epicId, taskId: target.taskId, fields },
-      };
-    }
-    case "spec":
-      return {
-        version: 1,
-        op: "write.edit.spec",
-        root,
-        input: {
-          specId: target.id,
-          fields: {
-            ...(firstValue(setters, "status") === undefined
-              ? {}
-              : { status: firstValue(setters, "status")! }),
-            ...(firstValue(setters, "basis") === undefined
-              ? {}
-              : { basis: firstValue(setters, "basis")! }),
-            ...(firstValue(setters, "location") === undefined
-              ? {}
-              : { location: firstValue(setters, "location")! }),
-            ...(firstValue(setters, "realized_by") === undefined
-              ? {}
-              : { realized_by: firstValue(setters, "realized_by")! }),
-            ...(setters.values.has("derives_from")
-              ? { derives_from: valuesFor(setters, "derives_from") }
-              : {}),
-            ...(firstValue(setters, "provides") === undefined
-              ? {}
-              : { provides: firstValue(setters, "provides")! }),
-          },
-        },
-      };
-  }
-}
-
-function parseBoolean(value: string): boolean {
-  return value === "true";
+): Result.Result<WorkflowEditRequest, string> {
+  const request = Schema.decodeUnknownResult(WorkflowEditRequestSchema)({
+    version: 1,
+    op: `write.edit.${target.kind}`,
+    root,
+    input: { ...targetInput(target), fields },
+  });
+  return Result.isSuccess(request)
+    ? Result.succeed(request.success)
+    : Result.fail(`The edit values are invalid: ${String(request.failure)}`);
 }
 
 function editHelp(options: WorkflowOptions, state: CliExecutionState): void {
@@ -480,132 +382,59 @@ function editHelp(options: WorkflowOptions, state: CliExecutionState): void {
   );
 }
 
-function validateTaskValues(
-  target: EditTarget,
-  setters: ParsedEntries,
-): string | undefined {
-  if (target.kind !== "task") return undefined;
-  const status = firstValue(setters, "status");
-  if (status !== undefined && !Schema.is(taskStatusSchema)(status)) {
-    return "status must be draft, open, in_progress, review, done, or tombstone.";
-  }
-  const priority = firstValue(setters, "priority");
-  if (priority !== undefined && !Schema.is(taskPrioritySchema)(priority))
-    return "priority must be low, medium, high, or max.";
-  const cleanup = firstValue(setters, "cleanup_when_unreferenced");
-  if (
-    cleanup !== undefined &&
-    !Schema.is(cleanupWhenUnreferencedSchema)(cleanup)
-  )
-    return "cleanup_when_unreferenced must be true or false.";
-  return undefined;
-}
-
 type WorkflowEditError = Extract<
   WorkflowEditResult,
   { readonly ok: false }
 >["error"];
+type EditDiagnostic = NonNullable<WorkflowEditError["diagnostics"]>[number];
 
-interface EditFlag {
-  readonly flag: string;
-  readonly field: string;
-  readonly value: string;
-}
-
-function editFlags(
-  setters: ParsedEntries,
-  files: ParsedEntries,
-  texts: ReadonlyMap<string, string>,
-  inline: ParsedEntries,
-): EditFlag[] {
-  return [
-    ...[...setters.values].map(([field, values]) => ({
-      flag: `--set ${field}`,
-      field,
-      value: values.join(" "),
-    })),
-    ...[...files.values.keys()].map((field) => ({
-      flag: `--file ${field}`,
-      field,
-      value: texts.get(field) ?? "",
-    })),
-    ...[...inline.values.keys()].map((field) => ({
-      flag: `--text ${field}`,
-      field,
-      value: texts.get(field) ?? "",
-    })),
-  ];
-}
-
-function linkTokens(message: string): string[] {
-  return message
-    .split(/\s+/)
-    .map((word) => word.replace(/[.,;:)]+$/, ""))
-    .filter((word) => /^(?:@|code:|skill:)/.test(word));
+/** The flags that supplied each field, as `--set note, --text note`. */
+function flagsByField(flags: EditFlags): ReadonlyMap<string, string> {
+  const names = new Map<string, string[]>();
+  const add = (field: string, flag: string) =>
+    names.set(field, [...(names.get(field) ?? []), flag]);
+  for (const field of flags.set.keys()) add(field, `--set ${field}`);
+  for (const field of flags.text.keys()) add(field, `--text ${field}`);
+  for (const field of flags.file.keys()) add(field, `--file ${field}`);
+  for (const field of flags.clear) add(field, `--clear ${field}`);
+  return new Map([...names].map(([field, list]) => [field, list.join(", ")]));
 }
 
 /**
- * The flag a refusal is about: the one whose value holds a link the message
- * names, else the one whose field the message names, else the only flag.
+ * Name the flags of the field a refusal comes from (the application reports
+ * the field whose block holds it); a diagnostic from no edited field keeps
+ * its file and line.
  */
-function offendingFlag(
-  message: string,
-  flags: readonly EditFlag[],
-): EditFlag | undefined {
-  const tokens = linkTokens(message);
-  const byValue = flags.find(({ value }) =>
-    tokens.some((token) => value.includes(token)),
+function withFlags(
+  diagnostics: readonly EditDiagnostic[],
+  flags: EditFlags,
+): readonly EditDiagnostic[] {
+  const byField = flagsByField(flags);
+  return diagnostics.map((diagnostic) =>
+    diagnostic.field === undefined
+      ? diagnostic
+      : {
+          ...diagnostic,
+          field: byField.get(diagnostic.field) ?? diagnostic.field,
+        },
   );
-  if (byValue) return byValue;
-  const words = new Set(message.split(/[^A-Za-z_]+/));
-  return (
-    flags.find(({ field }) => words.has(field)) ??
-    (flags.length === 1 ? flags[0] : undefined)
+}
+
+function humanRefusal(error: WorkflowEditError, flags: EditFlags): string {
+  const diagnostics = withFlags(error.diagnostics ?? [], flags).map(
+    (diagnostic) => {
+      if (diagnostic.field === undefined) return diagnostic;
+      const { line: _line, ...placed } = diagnostic;
+      return placed;
+    },
   );
+  return refusalText(error.message, diagnostics);
 }
 
-function lineCount(root: string, path: string): number | undefined {
-  try {
-    return readFileSync(resolve(root, path), "utf8").split("\n").length;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Point each refusal at the flag it is about, or at a real line of a file
- * that exists; a line only the proposed text has is dropped.
- */
-interface PlacedEditError {
-  readonly code: WorkflowEditError["code"];
-  readonly message: string;
-  readonly diagnostics?: readonly {
-    readonly code: string;
-    readonly filePath: string;
-    readonly line?: number;
-    readonly message: string;
-    readonly field?: string;
-  }[];
-}
-
-function placeDiagnostics(
-  error: WorkflowEditError,
-  flags: readonly EditFlag[],
-  root: string,
-): PlacedEditError {
-  const diagnostics = (error.diagnostics ?? []).map((diagnostic) => {
-    const flag = offendingFlag(diagnostic.message, flags);
-    const { line, ...rest } = diagnostic;
-    if (flag) return { ...rest, field: flag.flag };
-    const lines = lineCount(root, diagnostic.filePath);
-    return lines !== undefined && line <= lines ? diagnostic : rest;
+function usage(state: CliExecutionState, message: string) {
+  return Effect.sync(() => {
+    state.exitCode = usageError(message, writeEditUsage);
   });
-  return {
-    ...error,
-    ...(diagnostics.length === 0
-      ? {}
-      : { diagnostics: uniqueDiagnostics(diagnostics) }),
-  };
 }
 
 function handleEdit(
@@ -613,51 +442,31 @@ function handleEdit(
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowEditService,
+  now: () => Date,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => editHelp(options, state)))
     return Effect.void;
   const target = parseTarget(input.target);
-  if (!target)
-    return Effect.sync(() => {
-      state.exitCode = usageError(
-        `Invalid edit target "${input.target}".`,
-        writeEditUsage,
-      );
-    });
-  const setters = parseFieldFlags(input.set, "set", arrayFields[target.kind]);
-  const files = parseFieldFlags(input.file, "file", new Set());
-  const texts = parseFieldFlags(input.text, "text", new Set());
-  const fieldError =
-    validateFields(target, setters, files, texts, input.now) ??
-    validateTaskValues(target, setters);
-  if (fieldError)
-    return Effect.sync(() => {
-      state.exitCode = usageError(fieldError, writeEditUsage);
-    });
+  if (!target) return usage(state, `Invalid edit target "${input.target}".`);
+  const parsed = parseEditFlags(target.kind, input);
+  if (Result.isFailure(parsed)) return usage(state, parsed.failure);
+  const flags = parsed.success;
+  const problem = flagProblem(target.kind, flags);
+  if (problem) return usage(state, problem);
   const rootFlag = Option.getOrUndefined(options.root);
-  if (rootFlag === "")
-    return Effect.sync(() => {
-      state.exitCode = usageError(
-        "--root requires a directory path.",
-        writeEditUsage,
-      );
-    });
+  if (rootFlag === "") return usage(state, "--root requires a directory path.");
   const root = resolve(rootFlag ?? process.cwd());
 
   return Effect.tryPromise({
     try: async () => {
-      const stamped = stampedField[target.kind];
-      const timestamp = input.now
-        ? utcTimestamp(new Date())
-        : stamped === undefined
-          ? undefined
-          : firstValue(setters, stamped);
-      const values = await readTexts(files, texts);
-      const request = makeRequest(target, setters, values, timestamp, root);
+      const texts = await readTexts(flags);
+      const fields = requestFields(target.kind, flags, texts, now);
+      if (Result.isFailure(fields)) return { usage: fields.failure };
+      const request = makeRequest(target, fields.success, root);
+      if (Result.isFailure(request)) return { usage: request.failure };
       return {
-        request,
-        result: await service.execute(request),
-        flags: editFlags(setters, files, values, texts),
+        request: request.success,
+        result: await service.execute(request.success),
       };
     },
     catch: (error) => error,
@@ -669,7 +478,12 @@ function handleEdit(
         );
         state.exitCode = 1;
       },
-      onSuccess: ({ request, result, flags }) => {
+      onSuccess: (outcome) => {
+        if ("usage" in outcome) {
+          state.exitCode = usageError(outcome.usage, writeEditUsage);
+          return;
+        }
+        const { request, result } = outcome;
         if (result.op !== request.op) {
           process.stderr.write(
             "Workflow edit service returned a mismatched result.\n",
@@ -678,26 +492,27 @@ function handleEdit(
           return;
         }
         if (!result.ok) {
-          const error = placeDiagnostics(result.error, flags, root);
-          writeWorkflowResult(
+          const error = {
+            ...result.error,
+            ...(result.error.diagnostics
+              ? { diagnostics: withFlags(result.error.diagnostics, flags) }
+              : {}),
+          };
+          writeFailure(
             { ok: false, command: "edit", root, target: input.target, error },
-            {
-              json: options.json,
-              human: refusalText(error.message, error.diagnostics ?? []),
-            },
+            { json: options.json, human: humanRefusal(result.error, flags) },
           );
           state.exitCode = 1;
           return;
         }
-        const warningFields =
-          result.data.cleanupWarnings.length === 0
-            ? {}
-            : options.json
-              ? { warnings: result.data.cleanupWarnings }
-              : {};
+        const preexisting = result.data.warnings ?? [];
         if (!options.json) {
           for (const warning of result.data.cleanupWarnings)
             process.stderr.write(`Warning: ${warning}\n`);
+          if (preexisting.length)
+            process.stderr.write(
+              `Warning: the repository already had ${preexisting.length} check ${preexisting.length === 1 ? "diagnostic" : "diagnostics"} this edit did not cause:\n${preexisting.map((diagnostic) => `  ${formatDiagnostic(diagnostic)}\n`).join("")}`,
+            );
         }
         writeWorkflowResult(
           {
@@ -707,7 +522,12 @@ function handleEdit(
             target: input.target,
             path: result.data.path,
             written: result.data.written,
-            ...warningFields,
+            ...(result.data.cleanupWarnings.length === 0
+              ? {}
+              : { warnings: result.data.cleanupWarnings }),
+            ...(preexisting.length === 0
+              ? {}
+              : { preexistingDiagnostics: preexisting }),
           },
           {
             json: options.json,
@@ -726,34 +546,40 @@ function handleEdit(
 export function makeWriteEditCommand(
   state: CliExecutionState,
   service: WorkflowEditService,
+  now: () => Date = () => new Date(),
 ) {
+  const repeated = (name: string, metavar: string, description: string) =>
+    Flag.atLeast(
+      Flag.string(name).pipe(
+        Flag.withMetavar(metavar),
+        Flag.withDescription(description),
+      ),
+      0,
+    );
   const fields = {
     target: Argument.string("target").pipe(
       Argument.withMetavar("REFERENCE"),
       Argument.withDescription("Address the workflow artifact to edit."),
     ),
-    set: Flag.atLeast(
-      Flag.string("set").pipe(
-        Flag.withMetavar("FIELD=VALUE"),
-        Flag.withDescription("Set a scalar or list field on the artifact."),
-      ),
-      0,
+    set: repeated(
+      "set",
+      "FIELD=VALUE",
+      "Set a scalar or list field on the artifact.",
     ),
-    file: Flag.atLeast(
-      Flag.string("file").pipe(
-        Flag.withMetavar("FIELD=PATH|-"),
-        Flag.withDescription("Read a multiline field from a file or stdin."),
-      ),
-      0,
+    file: repeated(
+      "file",
+      "FIELD=PATH|-",
+      "Read a multiline field from a file or stdin.",
     ),
-    text: Flag.atLeast(
-      Flag.string("text").pipe(
-        Flag.withMetavar("FIELD=TEXT"),
-        Flag.withDescription(
-          "Give a text field inline; accepts the fields --file accepts.",
-        ),
-      ),
-      0,
+    text: repeated(
+      "text",
+      "FIELD=TEXT",
+      "Give a text field inline; accepts the fields --file accepts.",
+    ),
+    clear: repeated(
+      "clear",
+      "FIELD",
+      "Remove an optional field or empty a list.",
     ),
     now: Flag.boolean("now").pipe(
       Flag.withDescription(
@@ -766,20 +592,24 @@ export function makeWriteEditCommand(
   return Command.make("edit", fields, (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* handleEdit(input, options, state, service);
+      yield* handleEdit(input, options, state, service, now);
     }),
   ).pipe(
     Command.withShortDescription("Edit one addressed workflow artifact."),
     Command.withDescription(
       "Edit one addressed workflow artifact.\n" +
         "  Text fields come from --set (one line), --text (inline, any length) or\n" +
-        "  --file (a path or - for stdin). List fields (labels, blocked_by,\n" +
-        "  derives_from) take repeated --set f=a --set f=b, f=[a, b] or f=a,b.\n" +
+        "  --file (a path or - for stdin). List fields (labels, parent,\n" +
+        "  blocked_by, derives_from, satisfies) take repeated --set f=a\n" +
+        "  --set f=b, f=[a, b] or f=a,b. An empty value is refused: --clear f\n" +
+        "  removes an optional field or empties a list.\n" +
         "  Epic loop: skill, run, instructions, cadence, stops. An Epic note or a\n" +
         "  phase or Task comment appends: its time from --now (current UTC) or\n" +
-        "  --set note|comment=TIMESTAMP, its text from --text or --file.\n" +
-        "  A refused edit names the flag at fault (--set FIELD, --text FIELD,\n" +
-        "  --file FIELD) or a real line of a file that exists.",
+        "  --set note|comment=TIMESTAMP (at most 5 minutes ahead), its text\n" +
+        "  from --text or --file.\n" +
+        "  Only check diagnostics the edit introduces refuse it, each named by\n" +
+        "  the flags of the field it comes from; ones the repository already had\n" +
+        "  are warnings.",
     ),
     Command.withExamples([
       {
@@ -797,12 +627,16 @@ export function makeWriteEditCommand(
         description: "Append a note read from stdin, at a given time.",
       },
       {
-        command: "workflow edit @task.V3.T4 --set labels=[ticket, feature]",
-        description: "Replace a task's labels.",
+        command: "workflow edit @task.V3.T4 --set blocked_by=[@T2, @T3]",
+        description: "Replace a task's blockers.",
       },
       {
         command: "workflow edit @spec.Runtime --set location=runtime",
         description: "Update a specification location.",
+      },
+      {
+        command: "workflow edit @task.V3.T4 --clear assignee",
+        description: "Remove a task's assignee.",
       },
     ]),
   );

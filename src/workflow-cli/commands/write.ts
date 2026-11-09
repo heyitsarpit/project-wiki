@@ -13,6 +13,7 @@ export function makeWriteCommands(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
   jsonHelp = false,
+  now?: () => Date,
 ) {
   const create = makeCreatePlanEpicCommand(
     state,
@@ -26,7 +27,7 @@ export function makeWriteCommands(
   );
   return [
     create,
-    makeWriteEditCommand(state, applicationService),
+    makeWriteEditCommand(state, applicationService, now),
     ...makeWriteLinkCommands(state, applicationService, jsonHelp),
   ] as const;
 }

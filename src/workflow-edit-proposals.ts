@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { type TaskStatus } from "./workflow-schema.js";
 
 import {
   analyzeWorkflowDocumentArtifact,
@@ -19,6 +20,8 @@ export interface WorkflowEditDiagnostic {
   readonly message: string;
   readonly start?: number;
   readonly end?: number;
+  /** The edited field the diagnostic is about, when the edit knows it. */
+  readonly field?: string;
 }
 
 export type WorkflowEditProposal =
@@ -45,16 +48,14 @@ export interface TaskEditComment {
 
 export interface TaskEditPatch {
   readonly title?: string;
-  readonly status?:
-    | "draft"
-    | "open"
-    | "in_progress"
-    | "review"
-    | "done"
-    | "tombstone";
+  readonly status?: TaskStatus;
   readonly priority?: TaskModel["priority"];
   readonly assignee?: string | null;
   readonly labels?: readonly string[];
+  readonly parent?: readonly string[];
+  readonly blockedBy?: readonly string[];
+  readonly derivesFrom?: readonly string[];
+  readonly satisfies?: readonly string[];
   readonly deferUntil?: string | null;
   readonly description?: string | null;
   readonly acceptance?: string | null;
@@ -126,6 +127,7 @@ function singleLineFailure(
           filePath: path,
           line,
           message: `Task edit field ${field} must be a single line.`,
+          field: field.replace(/\[\d+\]$| timestamp$/, ""),
         },
       ]);
     }
@@ -133,11 +135,38 @@ function singleLineFailure(
   return undefined;
 }
 
+const relationshipKeys = [
+  ["parent", "parent"],
+  ["blockedBy", "blockedBy"],
+  ["derivesFrom", "derivesFrom"],
+  ["satisfies", "satisfies"],
+] as const;
+
+function relationshipUpdate(
+  name: string,
+  values: readonly string[] | undefined,
+): FieldUpdate | undefined {
+  if (values === undefined) return undefined;
+  return { name, value: values.length ? `[${values.join(", ")}]` : null };
+}
+
 function expectedTaskAfterPatch(
   task: TaskModel,
   patch: TaskEditPatch,
+  edited: TaskModel | undefined,
 ): TaskModel {
   const expected: Record<string, unknown> = { ...task };
+  for (const [patchKey, modelKey] of relationshipKeys) {
+    const written = patch[patchKey];
+    if (written === undefined) continue;
+    const parsed = edited?.[modelKey] ?? [];
+    expected[modelKey] = isDeepStrictEqual(
+      parsed.map(({ value }) => value),
+      [...written],
+    )
+      ? parsed
+      : written;
+  }
   const setOptional = (
     key: string,
     value: unknown,
@@ -567,6 +596,10 @@ export function proposeTaskEdit(
     patch.labels === undefined
       ? undefined
       : { name: "labels", value: `[${patch.labels.join(", ")}]` },
+    relationshipUpdate("parent", patch.parent),
+    relationshipUpdate("blocked_by", patch.blockedBy),
+    relationshipUpdate("derives_from", patch.derivesFrom),
+    relationshipUpdate("satisfies", patch.satisfies),
     scalarUpdate("defer_until", patch.deferUntil),
     blockUpdate("description", patch.description),
     blockUpdate("acceptance", patch.acceptance),
@@ -720,7 +753,11 @@ export function proposeTaskEdit(
     ...model,
     tasks: model.tasks.map((candidate) =>
       candidate.id === taskId
-        ? expectedTaskAfterPatch(candidate, patch)
+        ? expectedTaskAfterPatch(
+            candidate,
+            patch,
+            proposal.model.tasks.find(({ id }) => id === taskId),
+          )
         : candidate,
     ),
   };

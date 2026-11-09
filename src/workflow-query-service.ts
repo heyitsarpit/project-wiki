@@ -1,4 +1,5 @@
 import { Result, Schema } from "effect";
+import { TaskStatusSchema } from "./workflow-schema.js";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type {
@@ -144,9 +145,7 @@ function projectTask(record: TaskRecord, readiness?: ReadinessProjection) {
     ...(record.task.description
       ? { description: record.task.description }
       : {}),
-    ...(record.task.acceptance
-      ? { acceptance: record.task.acceptance }
-      : {}),
+    ...(record.task.acceptance ? { acceptance: record.task.acceptance } : {}),
     ...(record.task.deletionReason
       ? { deletionReason: record.task.deletionReason }
       : {}),
@@ -401,14 +400,7 @@ function parseShowSelector(value: string): ShowSelector | undefined {
   return undefined;
 }
 
-const taskStatusValues: readonly string[] = [
-  "draft",
-  "open",
-  "in_progress",
-  "review",
-  "done",
-  "tombstone",
-];
+const taskStatusValues: readonly string[] = TaskStatusSchema.literals;
 
 /** Reject CLI-incompatible query combinations before dispatching a request. */
 export function validateWorkflowQueryRequest(
@@ -506,7 +498,9 @@ function showQuery(
       ({ model }) => model.id === selector.id,
     );
     if (!artifact)
-      return { notFound: `Plan reference ${input.reference} does not resolve.` };
+      return {
+        notFound: `Plan reference ${input.reference} does not resolve.`,
+      };
     const model = artifact.model;
     const objects = (items: typeof model.outcomes) =>
       items.map(({ id, title, description }) => ({
@@ -910,7 +904,9 @@ function humanObjectList(label: string, value: unknown): string[] {
         ...(description
           ? description
               .split("\n")
-              .map((line) => (line ? `      ${escapeTerminalControls(line)}` : ""))
+              .map((line) =>
+                line ? `      ${escapeTerminalControls(line)}` : "",
+              )
           : []),
       ];
     }),
@@ -923,12 +919,19 @@ function humanPlan(plan: Schema.JsonObject): string[] {
     `@plan.${escapeTerminalControls(stringField(plan, "id"))}${status ? ` [${escapeTerminalControls(status)}]` : ""} ${escapeTerminalControls(stringField(plan, "title"))}`,
     `  File: ${escapeTerminalControls(stringField(plan, "filePath"))}`,
     ...humanBlock("Goal", stringField(plan, "goal"), 2),
-    ...(["outcomes", "decisions", "constraints", "questions", "verification"] as const).flatMap(
-      (section) =>
-        humanObjectList(
-          `${section[0]!.toUpperCase()}${section.slice(1)}`,
-          plan[section],
-        ).map((line) => `  ${line}`),
+    ...(
+      [
+        "outcomes",
+        "decisions",
+        "constraints",
+        "questions",
+        "verification",
+      ] as const
+    ).flatMap((section) =>
+      humanObjectList(
+        `${section[0]!.toUpperCase()}${section.slice(1)}`,
+        plan[section],
+      ).map((line) => `  ${line}`),
     ),
   ];
 }
@@ -1074,7 +1077,12 @@ export function renderWorkflowQueryHuman(
             humanTaskLine(value, 0, true),
             ...(request.input.blocked
               ? [
-                  `  Blocked by: ${stringArray(record(value.readiness) ?? {}, "unresolvedBlockers").map(escapeTerminalControls).join(", ")}`,
+                  `  Blocked by: ${stringArray(
+                    record(value.readiness) ?? {},
+                    "unresolvedBlockers",
+                  )
+                    .map(escapeTerminalControls)
+                    .join(", ")}`,
                 ]
               : []),
           ]
@@ -1099,21 +1107,29 @@ export function renderWorkflowQueryHuman(
       const value = record(entry);
       return value ? [`In progress: ${humanTaskLine(value, 0, true)}`] : [];
     });
-    if (task) return `${[...inProgress, humanTaskLine(task, 0, true)].join("\n")}\n`;
+    if (task)
+      return `${[...inProgress, humanTaskLine(task, 0, true)].join("\n")}\n`;
     const why = record(data.why);
     const statuses = Object.entries(record(why?.byStatus) ?? {})
       .sort(([left], [right]) => compareRepositoryText(left, right))
-      .map(([status, count]) => `${count} ${status}`)
+      .map(
+        ([status, count]) =>
+          `${typeof count === "number" ? count : 0} ${status}`,
+      )
       .join(", ");
     const inactive = stringArray(why ?? {}, "inactiveEpics");
     const reasons = why
       ? [
           `No ready tasks. ${numberField(why, "tasks")} ${numberField(why, "tasks") === 1 ? "task" : "tasks"}${statuses ? `: ${statuses}` : ""}.`,
           ...(numberField(why, "blocked")
-            ? [`${numberField(why, "blocked")} blocked by an unresolved blocker.`]
+            ? [
+                `${numberField(why, "blocked")} blocked by an unresolved blocker.`,
+              ]
             : []),
           ...(inactive.length
-            ? [`Epics not active: ${inactive.map((id) => `@epic.${escapeTerminalControls(id)}`).join(", ")}.`]
+            ? [
+                `Epics not active: ${inactive.map((id) => `@epic.${escapeTerminalControls(id)}`).join(", ")}.`,
+              ]
             : []),
         ]
       : ["No ready tasks."];
@@ -1155,7 +1171,8 @@ export function renderWorkflowQueryHuman(
       lines.push(...humanReferenceLines(epicValue, 2));
       if (!tree) {
         const description = stringField(epicValue, "description");
-        if (description) lines.push(...humanBlock("Description", description, 2));
+        if (description)
+          lines.push(...humanBlock("Description", description, 2));
         for (const [label, key] of [
           ["Skill", "skill"],
           ["Run", "run"],

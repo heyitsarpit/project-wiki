@@ -1,4 +1,5 @@
 import type { ParsedLayout, SourceLine } from "../parser.js";
+import { TaskStatusSchema } from "../workflow-schema.js";
 import type { SpecModel } from "../spec-model.js";
 import {
   expandReferenceArraySyntax,
@@ -296,14 +297,7 @@ function enumValuesFor(artifact: ArtifactCodecResult): DocumentEnumValue[] {
       }
       if (line.indentation.length !== heading.indentation.length + 4) continue;
       if (
-        [
-          "draft",
-          "open",
-          "in_progress",
-          "review",
-          "done",
-          "tombstone",
-        ].includes(task.status)
+        (TaskStatusSchema.literals as readonly string[]).includes(task.status)
       ) {
         const range = enumValueRange(line, "status", task.status);
         if (range)

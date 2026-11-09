@@ -106,9 +106,8 @@ function writeLinkResult(
   result: WorkflowLinkResult,
   options: { readonly json: boolean; readonly human: string },
 ): void {
-  process.stdout.write(
-    options.json ? `${JSON.stringify(result)}\n` : options.human,
-  );
+  if (options.json) process.stdout.write(`${JSON.stringify(result)}\n`);
+  else (result.ok ? process.stdout : process.stderr).write(options.human);
 }
 
 function handleLink(

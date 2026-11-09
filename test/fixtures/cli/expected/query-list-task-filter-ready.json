@@ -18,7 +18,9 @@
             "status": "open",
             "priority": "high",
             "assignee": "arpit",
-            "labels": ["backend"],
+            "labels": [
+              "backend"
+            ],
             "comments": [],
             "parent": [],
             "blockedBy": [],
@@ -35,7 +37,10 @@
     },
     {
       "status": 2,
-      "stderrContains": ["--ready and --blocked cannot be combined.", "Usage: workflow list"]
+      "stdoutContains": [
+        "\"code\":\"USAGE\"",
+        "--ready and --blocked cannot be combined."
+      ]
     }
   ],
   "repositoryState": "unchanged"

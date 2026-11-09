@@ -1,5 +1,28 @@
 import { Result, Schema, SchemaIssue } from "effect";
 
+/**
+ * The statuses a Task can have, in lifecycle order.
+ *
+ * When to use: to decode or list Task statuses; the one source for the set.
+ */
+export const TaskStatusSchema = Schema.Literals([
+  "draft",
+  "open",
+  "in_progress",
+  "review",
+  "done",
+  "tombstone",
+]);
+export type TaskStatus = typeof TaskStatusSchema.Type;
+
+/** Task priorities from lowest to highest. */
+export const TaskPrioritySchema = Schema.Literals([
+  "low",
+  "medium",
+  "high",
+  "max",
+]);
+
 export const WorkflowPlanReferenceSchema = Schema.Struct({
   kind: Schema.Literal("plan"),
   planId: Schema.String,

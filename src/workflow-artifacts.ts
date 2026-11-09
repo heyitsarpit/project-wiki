@@ -1,4 +1,5 @@
 import { isPrunedDirectory } from "./repository-path-policy.js";
+import { TaskStatusSchema } from "./workflow-schema.js";
 import {
   parseLayout,
   type ParsedLayout,
@@ -1173,14 +1174,7 @@ export function formatPlan(
   return analysis.formatted!;
 }
 
-const taskStatuses = new Set([
-  "draft",
-  "open",
-  "in_progress",
-  "review",
-  "done",
-  "tombstone",
-]);
+const taskStatuses = new Set<string>(TaskStatusSchema.literals);
 const priorities = new Set<TaskModel["priority"]>([
   "low",
   "medium",
@@ -2502,6 +2496,21 @@ function parseTaskRecord(
             line.number,
             "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
           );
+        else {
+          const earlier = comments.at(-1);
+          if (
+            earlier &&
+            timestampIsValid(earlier.timestamp) &&
+            Date.parse(fieldValue) < Date.parse(earlier.timestamp)
+          )
+            diagnostic(
+              diagnostics,
+              filePath,
+              "TASK_COMMENT_ORDER",
+              line.number,
+              `Task comments are append-only: ${fieldValue} is earlier than the comment before it (${earlier.timestamp}).`,
+            );
+        }
         comments.push({
           timestamp: fieldValue,
           text: block.text,

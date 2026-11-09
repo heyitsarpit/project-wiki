@@ -63,8 +63,16 @@ function editDiagnostic(
   filePath: string,
   code: string,
   message: string,
-): WorkflowArtifactDiagnostic {
-  return { code, severity: "error", filePath, line: 1, message };
+  field?: string,
+): WorkflowArtifactDiagnostic & { readonly field?: string } {
+  return {
+    code,
+    severity: "error",
+    filePath,
+    line: 1,
+    message,
+    ...(field === undefined ? {} : { field }),
+  };
 }
 
 function refuse<Model>(
@@ -448,7 +456,12 @@ export function proposeEpicEditFromAnalysis(
     const value = relationshipValue(name, values);
     if (Result.isFailure(value))
       return refuse(filePath, initial.model, [
-        editDiagnostic(filePath, "EDIT_RELATIONSHIP_VALUE", value.failure),
+        editDiagnostic(
+          filePath,
+          "EDIT_RELATIONSHIP_VALUE",
+          value.failure,
+          name,
+        ),
       ]);
     const location = sourceField(initial, "epic", initial.model.id, name);
     if (location) {

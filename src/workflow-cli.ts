@@ -35,6 +35,7 @@ import { makeWriteCommands } from "./workflow-cli/commands/write.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
 import {
   helpText,
+  setJsonOutput,
   usageError,
   versionOrHelp,
   workflow,
@@ -79,6 +80,7 @@ function workflowCommand(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
   jsonHelp: boolean,
+  now?: () => Date,
 ) {
   return (jsonHelp ? workflow : workflowHuman).pipe(
     Command.withDescription("Inspect and manage workflow repositories."),
@@ -89,7 +91,7 @@ function workflowCommand(
       makeLintCommand(state),
       makeStatusCommand(state, applicationService),
       ...makeQueryCommands(state, applicationService, jsonHelp),
-      ...makeWriteCommands(state, applicationService, jsonHelp),
+      ...makeWriteCommands(state, applicationService, jsonHelp, now),
       ...makeRunWriteCommands(state),
       ...makeRepairCommands(state, applicationService),
       ...makeDataCommands(state, applicationService),
@@ -254,6 +256,8 @@ export async function runWorkflowCli(
     readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
     readonly applicationService?: WorkflowApplicationService;
     readonly stdinHasData?: boolean;
+    /** The clock `edit --now` reads; the system clock by default. */
+    readonly now?: () => Date;
   } = {},
 ): Promise<number> {
   const baseApplicationService =
@@ -276,6 +280,7 @@ export async function runWorkflowCli(
     ? baseApplicationService
     : createSpecdWorkflowApplicationService(baseApplicationService);
   const normalized = args[0] === "--" ? args.slice(1) : [...args];
+  setJsonOutput(normalized.includes("--json"));
   if (normalized.length === 1 && normalized[0] === "--json") {
     const outcome = await runWorkflowJsonProtocol(
       await readStandardInput(),
@@ -303,7 +308,12 @@ export async function runWorkflowCli(
   const jsonHelp =
     commandArgs.includes("--json") &&
     commandArgs.some((arg) => arg === "--help" || arg === "-h");
-  const command = workflowCommand(state, applicationService, jsonHelp);
+  const command = workflowCommand(
+    state,
+    applicationService,
+    jsonHelp,
+    options.now,
+  );
   let helpDoc: Parameters<CliOutput.Formatter["formatHelpDoc"]>[0] | undefined;
   const formatter = makeWorkflowCliFormatter((doc) => {
     helpDoc = doc;

@@ -30,7 +30,7 @@ import { validRepositorySpecPath } from "../../workflow-create-validation.js";
 import {
   CreateRefusal,
   createIdentityMismatchDiagnostic,
-  writeCreateRefusalToStderr,
+  writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
 const usage =
@@ -572,7 +572,7 @@ export function makeCreateSpecCommand(
           Effect.match({
             onFailure: (error) => {
               if (error instanceof CreateRefusal) {
-                writeCreateRefusalToStderr(error);
+                writeCreateRefusal(error, options.json);
                 state.exitCode = 1;
                 return;
               }
@@ -584,7 +584,7 @@ export function makeCreateSpecCommand(
             onSuccess: (result) => {
               if (!result.ok) {
                 if (result.error.code === "WRITE_REFUSED") {
-                  writeCreateRefusalToStderr(result.error);
+                  writeCreateRefusal(result.error, options.json);
                 } else {
                   process.stderr.write(`${result.error.message}\n`);
                 }

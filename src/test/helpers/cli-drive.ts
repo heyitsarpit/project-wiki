@@ -9,7 +9,7 @@ import { writeFile } from "./index-file.js";
 
 const service = createWorkflowApplicationService();
 
-export async function cli(args: readonly string[]) {
+export async function cli(args: readonly string[], now?: () => Date) {
   let stdout = "";
   let stderr = "";
   const out = process.stdout.write.bind(process.stdout);
@@ -23,7 +23,10 @@ export async function cli(args: readonly string[]) {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const status = await runWorkflowCli(args, { applicationService: service });
+    const status = await runWorkflowCli(args, {
+      applicationService: service,
+      ...(now === undefined ? {} : { now }),
+    });
     return { status, stdout, stderr };
   } finally {
     process.stdout.write = out;

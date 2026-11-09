@@ -34,7 +34,7 @@ import type {
 } from "../../workflow-application.js";
 import {
   CreateRefusal,
-  writeCreateRefusalToStderr,
+  writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
 const phaseUsage =
@@ -827,7 +827,7 @@ function handleCreate(
     Effect.match({
       onFailure: (error) => {
         if (error instanceof CreateRefusal) {
-          writeCreateRefusalToStderr(error);
+          writeCreateRefusal(error, options.json);
           state.exitCode = 1;
           return;
         }
@@ -839,7 +839,7 @@ function handleCreate(
       onSuccess: (result) => {
         if (!result.ok) {
           if (result.error.code === "WRITE_REFUSED") {
-            writeCreateRefusalToStderr(result.error);
+            writeCreateRefusal(result.error, options.json);
           } else {
             process.stderr.write(`${result.error.message}\n`);
           }

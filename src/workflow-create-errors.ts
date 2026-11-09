@@ -41,10 +41,30 @@ export function formatCreateRefusalDiagnostics(
   return `Repository check found ${unique.length} ${noun}:\n${diagnosticLines(unique)}`;
 }
 
-export function writeCreateRefusalToStderr(error: {
-  readonly message: string;
-  readonly diagnostics?: readonly RepositoryDiagnostic[];
-}): void {
+/**
+ * Write a refused create: with `json`, one `{ ok: false }` result on stdout;
+ * otherwise its diagnostics (or message) on stderr.
+ */
+export function writeCreateRefusal(
+  error: {
+    readonly message: string;
+    readonly diagnostics?: readonly RepositoryDiagnostic[];
+  },
+  json: boolean,
+): void {
+  if (json) {
+    process.stdout.write(
+      `${JSON.stringify({
+        ok: false,
+        command: "create",
+        error: {
+          message: error.message,
+          diagnostics: uniqueDiagnostics(error.diagnostics ?? []),
+        },
+      })}\n`,
+    );
+    return;
+  }
   if (error.diagnostics?.length) {
     process.stderr.write(formatCreateRefusalDiagnostics(error.diagnostics));
   } else if (error.message !== CREATE_REFUSAL_MESSAGE) {
