@@ -275,6 +275,7 @@ test("stdin query.list returns tasks from the shared checked view", async (t) =>
           status: "open",
           priority: "high",
           labels: [],
+          comments: [],
           parent: [],
           blockedBy: [],
           derivesFrom: [],

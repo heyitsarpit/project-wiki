@@ -8,6 +8,7 @@ import {
   type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
 import { compareRepositoryText } from "./repository-order.js";
+import type { RepositoryDiscovery } from "./repository-discovery.js";
 import { getTaskReadinessSummaries } from "./repository-graph.js";
 import {
   danglingRecordLinks,
@@ -212,6 +213,36 @@ export function uniqueSortedLinks(
     );
 }
 
+/**
+ * The objects whose incoming links `refs` merges for a phase or an Epic: a
+ * phase is its Tasks, an Epic is itself and every Task of its phases.
+ */
+function taskGroup(
+  discovery: RepositoryDiscovery,
+  target: string,
+): string[] | undefined {
+  const phase = /^@phase\.([A-Za-z][A-Za-z0-9_-]*)\.(P\d+\w*)$/.exec(target);
+  if (phase) {
+    const found = discovery.phases.find(
+      ({ model }) => model.epicId === phase[1] && model.id === phase[2],
+    );
+    return found?.model.tasks.map(
+      (task) => `@task.${phase[1]}.${task.id}`,
+    );
+  }
+  const epic = /^@epic\.([A-Za-z][A-Za-z0-9_-]*)$/.exec(target);
+  if (!epic || !discovery.epics.some(({ model }) => model.id === epic[1]))
+    return undefined;
+  return [
+    target,
+    ...discovery.phases
+      .filter(({ model }) => model.epicId === epic[1])
+      .flatMap(({ model }) =>
+        model.tasks.map((task) => `@task.${epic[1]}.${task.id}`),
+      ),
+  ];
+}
+
 function linksToTarget(index: LinkIndex, target: string): ReportedLink[] {
   const prefix = /^(?:code|skill):[^#]+$/.test(target)
     ? `${target}#`
@@ -263,7 +294,8 @@ export async function executeWorkflowQueryLinks(
 ) {
   const root = resolve(request.root);
   try {
-    const index = linkIndex(await checkRepositoryWithDiscovery(root));
+    const checked = await checkRepositoryWithDiscovery(root);
+    const index = linkIndex(checked);
     const common = {
       version: 1 as const,
       op: "query.links" as const,
@@ -291,6 +323,25 @@ export async function executeWorkflowQueryLinks(
         },
       };
     const target = request.input.target ?? "";
+    const group = taskGroup(checked.discovery, target);
+    if (group)
+      return {
+        ...common,
+        data: {
+          ...base,
+          target,
+          links: uniqueSortedLinks(
+            group.flatMap((member) => linksToTarget(index, member)),
+          ),
+        },
+      };
+    if (/^@phase\./.test(target))
+      return failure(
+        request,
+        root,
+        "QUERY_NOT_FOUND",
+        `No phase ${target} is declared; use a full id such as @phase.EPIC.P1.`,
+      );
     if (/^@/.test(target) && !index.declared.has(target))
       return failure(
         request,

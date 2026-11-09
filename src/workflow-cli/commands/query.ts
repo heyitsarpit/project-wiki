@@ -25,14 +25,14 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 export const queryUsage =
   "Usage: workflow <list|show|refs|next> ...\n" +
   "List: workflow list <task|epic|spec> [filters]\n" +
-  "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n" +
+  "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]\n" +
   "References: workflow refs <ID|code:PATH|skill:NAME> [--links] | workflow refs --dangling|--orphans\n" +
   "Next: workflow next [--epic <id>]\n";
 
 export const queryListUsage =
   "Usage: workflow list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
 export const queryShowUsage =
-  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n";
+  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]\n";
 export const queryNextUsage = "Usage: workflow next [--epic <id>]\n";
 export const queryReferencesUsage =
   "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n" +
@@ -197,6 +197,7 @@ function runQuery(
 
 type ShowSelector =
   | { readonly kind: "spec"; readonly id: string }
+  | { readonly kind: "plan"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
   | { readonly kind: "epic"; readonly id: string }
   | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
@@ -205,6 +206,8 @@ function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
   const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
   if (spec) return { kind: "spec", id: spec[1]! };
+  const plan = new RegExp(`^@plan\\.${identifier}$`).exec(value);
+  if (plan) return { kind: "plan", id: plan[1]! };
   const task = new RegExp(
     `^@task\\.${identifier}\\.(T\\d+(?:[A-Za-z]\\d*)*)$`,
   ).exec(value);
@@ -398,7 +401,7 @@ function showHandler(
       );
     });
   }
-  if (input.tree && selector.kind === "spec") {
+  if (input.tree && (selector.kind === "spec" || selector.kind === "plan")) {
     return Effect.sync(() => {
       state.exitCode = usageError(
         "--tree requires a task, Epic, or phase reference.",
@@ -647,7 +650,7 @@ export function makeQueryCommands(
   const showReferenceArgument = Argument.string("reference").pipe(
     Argument.withMetavar("REFERENCE"),
     Argument.withDescription(
-      "Canonical @task, @epic, @phase, or @spec reference to show.",
+      "Canonical @task, @epic, @phase, @plan, or @spec reference to show.",
     ),
   );
   const list = Command.make(

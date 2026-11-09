@@ -90,7 +90,7 @@ const epic = (extra: readonly string[] = []) =>
     "status       active",
     "description",
     "    Goal: @plan.Road.O1. Method: skill:policy-testing#audit-a-suite.",
-    "skill        to-loop@9b1dd09",
+    "skill        skills-a@9b1dd09",
     "note 2026-11-09T03:15:00Z",
     "    Decision (agent, 2026-11-09): reset per record.",
     "    Why: no data lost.",
@@ -291,7 +291,7 @@ test("status derives loops, pending reads, the ready queue and link health", asy
     [
       {
         id: "V3",
-        loop: "to-loop@9b1dd09",
+        loop: "skills-a@9b1dd09",
         notes: ["2026-11-09T03:15:00Z", "2026-11-09T04:00:00Z"],
       },
     ],
@@ -352,7 +352,7 @@ test("workflow status prints the home view and surfaces config errors", async (t
   assert.match(shown.stdout, /^Repository: valid\n/);
   assert.match(
     shown.stdout,
-    /@epic\.V3 \[active\] Flow — loop to-loop@9b1dd09/,
+    /@epic\.V3 \[active\] Flow — loop skills-a@9b1dd09/,
   );
   assert.match(shown.stdout, /Waiting for the user's read: 1\n/);
   assert.match(shown.stdout, /Ready: 1\n  @task\.V3\.T1 Admit records\n/);

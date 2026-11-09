@@ -405,6 +405,11 @@ const WorkflowTaskProjectionFields = {
   labels: Schema.Array(Schema.String),
   deferUntil: Schema.optionalKey(Schema.String),
   description: Schema.optionalKey(Schema.String),
+  acceptance: Schema.optionalKey(Schema.String),
+  deletionReason: Schema.optionalKey(Schema.String),
+  comments: Schema.Array(
+    Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+  ),
   parent: Schema.Array(Schema.String),
   blockedBy: Schema.Array(Schema.String),
   derivesFrom: Schema.Array(Schema.String),
@@ -507,6 +512,25 @@ const WorkflowPhaseTreeSchema = Schema.Struct({
   tasks: Schema.Array(WorkflowTaskProjectionSchema),
 });
 
+const WorkflowPlanObjectProjectionSchema = Schema.Struct({
+  id: Schema.String,
+  title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+});
+
+const WorkflowPlanProjectionSchema = Schema.Struct({
+  id: Schema.String,
+  filePath: Schema.String,
+  title: Schema.String,
+  status: Schema.optionalKey(Schema.String),
+  goal: Schema.String,
+  outcomes: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  decisions: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  constraints: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  questions: Schema.Array(WorkflowPlanObjectProjectionSchema),
+  verification: Schema.Array(WorkflowPlanObjectProjectionSchema),
+});
+
 const WorkflowQueryShowDataSchema = Schema.Union([
   Schema.Struct({
     spec: Schema.Struct({
@@ -515,6 +539,7 @@ const WorkflowQueryShowDataSchema = Schema.Union([
     }),
   }),
   Schema.Struct({ task: WorkflowTaskProjectionSchema }),
+  Schema.Struct({ plan: WorkflowPlanProjectionSchema }),
   Schema.Struct({ tree: WorkflowTaskTreeSchema }),
   Schema.Struct({
     epic: WorkflowEpicProjectionSchema,
@@ -537,6 +562,15 @@ const WorkflowQueryShowDataSchema = Schema.Union([
 
 const WorkflowQueryNextDataSchema = Schema.Struct({
   task: Schema.NullOr(WorkflowTaskProjectionSchema),
+  inProgress: Schema.Array(WorkflowTaskProjectionSchema),
+  why: Schema.optionalKey(
+    Schema.Struct({
+      tasks: Schema.Number,
+      byStatus: Schema.Record(Schema.String, Schema.Number),
+      blocked: Schema.Number,
+      inactiveEpics: Schema.Array(Schema.String),
+    }),
+  ),
 });
 
 const WorkflowRepairFormatDataSchema = Schema.Struct({

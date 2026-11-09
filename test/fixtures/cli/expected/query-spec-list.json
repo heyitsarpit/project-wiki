@@ -37,7 +37,7 @@
     {
       "status": 0,
       "stderr": "",
-      "stdout": "@spec.Alpha [accepted] specs/z/Shared.spec\n@spec.Zulu [proposed] specs/a/Shared.spec\n"
+      "stdout": "@spec.Alpha [accepted] specs/z/Shared.spec\n@spec.Zulu [proposed] specs/a/Shared.spec\nTotal: 2 Specs.\n"
     }
   ],
   "repositoryState": "unchanged"

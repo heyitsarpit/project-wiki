@@ -131,3 +131,48 @@ test("an Epic skill pin must resolve to a library and one of its commits", async
   assert.match(await codes("suite@abcdef1"), /EPIC_SKILL_PIN_REVISION/);
   assert.match(await codes("ghost@" + revision), /EPIC_SKILL_PIN_UNRESOLVED/);
 });
+
+test("show prints a Task, a Plan and an Epic readably; next and list report unknown or blocked state", async (t) => {
+  const root = await repository(t, {
+    "workflow/plans/Road.plan":
+      "plan Road\ntitle  Road\ngoal\n    Ship the road.\n\noutcomes\n    O1  The road is open.\n",
+    "workflow/tasks/V3/epic.task": epicFile,
+    "workflow/tasks/V3/P1.task": [
+      "phase P1",
+      "title First",
+      "tasks",
+      "    T1",
+      "        title        First task",
+      "        status       open",
+      "        priority     high",
+      "        description",
+      "            Do the thing.",
+      "        acceptance",
+      "            It is done.",
+      "        comment      2026-11-09T03:15:00Z",
+      "            Started.",
+      "",
+    ].join("\n"),
+  });
+
+  const task = await cli(["show", "@task.V3.T1", "--root", root]);
+  assert.match(task.stdout, /Description:\n    Do the thing\./);
+  assert.match(task.stdout, /Acceptance:\n    It is done\./);
+  assert.match(task.stdout, /2026-11-09T03:15:00Z Started\./);
+  const json = await cli(["show", "@task.V3.T1", "--json", "--root", root]);
+  assert.match(json.stdout, /"comments":\[\{"timestamp":"2026-11-09T03:15:00Z"/);
+  const plan = await cli(["show", "@plan.Road", "--root", root]);
+  assert.match(plan.stdout, /Goal:\n    Ship the road\./);
+  assert.match(plan.stdout, /O1 {2}The road is open\./);
+
+  const missing = await cli(["next", "--epic", "Nope", "--root", root]);
+  assert.equal(missing.status, 1);
+  const status = await cli(["list", "task", "--status", "bogus", "--root", root]);
+  assert.equal(status.status, 1);
+  const list = await cli(["list", "task", "--root", root]);
+  assert.match(list.stdout, /\(P1\)\nTotal: 1 task\./);
+  const refs = await cli(["refs", "@phase.V3.P1", "--root", root]);
+  assert.equal(refs.status, 0);
+  const none = await cli(["refs", "@phase.V3.P9", "--root", root]);
+  assert.equal(none.status, 1);
+});

@@ -311,15 +311,23 @@ export async function resolveLinkTargets(
 
 const skillPinPattern = /^([A-Za-z0-9][A-Za-z0-9_.-]*)@([0-9a-f]{7,40})$/;
 
-function gitHasCommit(directory: string, revision: string): Promise<boolean> {
+function git(directory: string, args: readonly string[]): Promise<boolean> {
   return new Promise((done) => {
     execFile(
       "git",
-      ["-C", directory, "cat-file", "-e", `${revision}^{commit}`],
+      ["-C", directory, ...args],
       { timeout: 10_000 },
       (error) => done(error === null),
     );
   });
+}
+
+async function revisionMissing(
+  directory: string,
+  revision: string,
+): Promise<boolean> {
+  if (!(await git(directory, ["rev-parse", "--git-dir"]))) return false;
+  return !(await git(directory, ["cat-file", "-e", `${revision}^{commit}`]));
 }
 
 /**
@@ -327,7 +335,8 @@ function gitHasCommit(directory: string, revision: string): Promise<boolean> {
  *
  * Details: NAME is a configured library (a root of the `skills` array whose
  * directory name is NAME) or a skill installed in one (`<root>/NAME/SKILL.md`);
- * REVISION must be a commit of that library's git repository. A repository
+ * REVISION must be a commit of that library's git repository (a library
+ * outside any git repository has no revisions to check). A repository
  * with no `skills` configured has nothing to resolve against, so its pins are
  * not checked. Diagnostics point at the `skill` line of the Epic file.
  */
@@ -372,7 +381,7 @@ export async function validateEpicSkillPins(
       );
       continue;
     }
-    if (!(await gitHasCommit(library, revision!)))
+    if (await revisionMissing(library, revision!))
       report(
         "EPIC_SKILL_PIN_REVISION",
         `Epic skill ${model.skill}: revision ${revision} is not a commit of the git repository of ${displayPath(root, library)}.`,

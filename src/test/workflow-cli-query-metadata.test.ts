@@ -121,7 +121,7 @@ test("query human help documents required values and JSON help stays stable", as
     {
       verb: "show",
       usage:
-        "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]",
+        "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]",
     },
     {
       verb: "refs",
