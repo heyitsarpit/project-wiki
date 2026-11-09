@@ -19,6 +19,7 @@ import {
   workflow,
   writeHelpResult,
 } from "../context.js";
+import { refusalText } from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const writeLinkUsage =
@@ -98,13 +99,7 @@ function parseEndpoint(value: string): WorkflowLinkEndpoint | undefined {
 function renderFailure(
   result: Extract<WorkflowLinkResult, { readonly ok: false }>,
 ): string {
-  const diagnostics = result.error.diagnostics ?? [];
-  return `${result.error.message}\n${diagnostics
-    .map(
-      ({ filePath, line, code, message }) =>
-        `${filePath ? `${filePath}:` : ""}${line}: ${code}: ${message}`,
-    )
-    .join("\n")}${diagnostics.length ? "\n" : ""}`;
+  return refusalText(result.error.message, result.error.diagnostics ?? []);
 }
 
 function writeLinkResult(

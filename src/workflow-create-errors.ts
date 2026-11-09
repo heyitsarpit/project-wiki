@@ -1,4 +1,8 @@
 import type { RepositoryDiagnostic } from "./repository-discovery.js";
+import {
+  diagnosticLines,
+  uniqueDiagnostics,
+} from "./workflow-cli/diagnostics.js";
 
 export const CREATE_REFUSAL_MESSAGE = "Workflow artifact creation was refused.";
 
@@ -32,13 +36,9 @@ export function createIdentityMismatchDiagnostic(
 export function formatCreateRefusalDiagnostics(
   diagnostics: readonly RepositoryDiagnostic[],
 ): string {
-  const noun = diagnostics.length === 1 ? "diagnostic" : "diagnostics";
-  return `Repository check found ${diagnostics.length} ${noun}:\n${diagnostics
-    .map(
-      ({ filePath, line, code, message }) =>
-        `${filePath}:${line}: ${code}: ${message}`,
-    )
-    .join("\n")}\n`;
+  const unique = uniqueDiagnostics(diagnostics);
+  const noun = unique.length === 1 ? "diagnostic" : "diagnostics";
+  return `Repository check found ${unique.length} ${noun}:\n${diagnosticLines(unique)}`;
 }
 
 export function writeCreateRefusalToStderr(error: {

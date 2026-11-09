@@ -18,6 +18,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { refusalText, uniqueDiagnostics } from "../diagnostics.js";
 import { parseFieldFlags } from "../field-values.js";
 
 export const writeEditUsage =
@@ -505,16 +506,106 @@ type WorkflowEditError = Extract<
   { readonly ok: false }
 >["error"];
 
-function renderFailure(error: WorkflowEditError): string {
-  const diagnostics = error.diagnostics ?? [];
-  return diagnostics.length
-    ? `${error.message}\n${diagnostics
-        .map(
-          ({ filePath, line, code, message }) =>
-            `${filePath}:${line}: ${code}: ${message}`,
-        )
-        .join("\n")}\n`
-    : `${error.message}\n`;
+interface EditFlag {
+  readonly flag: string;
+  readonly field: string;
+  readonly value: string;
+}
+
+function editFlags(
+  setters: ParsedEntries,
+  files: ParsedEntries,
+  texts: ReadonlyMap<string, string>,
+  inline: ParsedEntries,
+): EditFlag[] {
+  return [
+    ...[...setters.values].map(([field, values]) => ({
+      flag: `--set ${field}`,
+      field,
+      value: values.join(" "),
+    })),
+    ...[...files.values.keys()].map((field) => ({
+      flag: `--file ${field}`,
+      field,
+      value: texts.get(field) ?? "",
+    })),
+    ...[...inline.values.keys()].map((field) => ({
+      flag: `--text ${field}`,
+      field,
+      value: texts.get(field) ?? "",
+    })),
+  ];
+}
+
+function linkTokens(message: string): string[] {
+  return message
+    .split(/\s+/)
+    .map((word) => word.replace(/[.,;:)]+$/, ""))
+    .filter((word) => /^(?:@|code:|skill:)/.test(word));
+}
+
+/**
+ * The flag a refusal is about: the one whose value holds a link the message
+ * names, else the one whose field the message names, else the only flag.
+ */
+function offendingFlag(
+  message: string,
+  flags: readonly EditFlag[],
+): EditFlag | undefined {
+  const tokens = linkTokens(message);
+  const byValue = flags.find(({ value }) =>
+    tokens.some((token) => value.includes(token)),
+  );
+  if (byValue) return byValue;
+  const words = new Set(message.split(/[^A-Za-z_]+/));
+  return (
+    flags.find(({ field }) => words.has(field)) ??
+    (flags.length === 1 ? flags[0] : undefined)
+  );
+}
+
+function lineCount(root: string, path: string): number | undefined {
+  try {
+    return readFileSync(resolve(root, path), "utf8").split("\n").length;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Point each refusal at the flag it is about, or at a real line of a file
+ * that exists; a line only the proposed text has is dropped.
+ */
+interface PlacedEditError {
+  readonly code: WorkflowEditError["code"];
+  readonly message: string;
+  readonly diagnostics?: readonly {
+    readonly code: string;
+    readonly filePath: string;
+    readonly line?: number;
+    readonly message: string;
+    readonly field?: string;
+  }[];
+}
+
+function placeDiagnostics(
+  error: WorkflowEditError,
+  flags: readonly EditFlag[],
+  root: string,
+): PlacedEditError {
+  const diagnostics = (error.diagnostics ?? []).map((diagnostic) => {
+    const flag = offendingFlag(diagnostic.message, flags);
+    const { line, ...rest } = diagnostic;
+    if (flag) return { ...rest, field: flag.flag };
+    const lines = lineCount(root, diagnostic.filePath);
+    return lines !== undefined && line <= lines ? diagnostic : rest;
+  });
+  return {
+    ...error,
+    ...(diagnostics.length === 0
+      ? {}
+      : { diagnostics: uniqueDiagnostics(diagnostics) }),
+  };
 }
 
 function handleEdit(
@@ -561,14 +652,13 @@ function handleEdit(
         : stamped === undefined
           ? undefined
           : firstValue(setters, stamped);
-      const request = makeRequest(
-        target,
-        setters,
-        await readTexts(files, texts),
-        timestamp,
-        root,
-      );
-      return { request, result: await service.execute(request) };
+      const values = await readTexts(files, texts);
+      const request = makeRequest(target, setters, values, timestamp, root);
+      return {
+        request,
+        result: await service.execute(request),
+        flags: editFlags(setters, files, values, texts),
+      };
     },
     catch: (error) => error,
   }).pipe(
@@ -579,7 +669,7 @@ function handleEdit(
         );
         state.exitCode = 1;
       },
-      onSuccess: ({ request, result }) => {
+      onSuccess: ({ request, result, flags }) => {
         if (result.op !== request.op) {
           process.stderr.write(
             "Workflow edit service returned a mismatched result.\n",
@@ -588,15 +678,13 @@ function handleEdit(
           return;
         }
         if (!result.ok) {
+          const error = placeDiagnostics(result.error, flags, root);
           writeWorkflowResult(
+            { ok: false, command: "edit", root, target: input.target, error },
             {
-              ok: false,
-              command: "edit",
-              root,
-              target: input.target,
-              error: result.error,
+              json: options.json,
+              human: refusalText(error.message, error.diagnostics ?? []),
             },
-            { json: options.json, human: renderFailure(result.error) },
           );
           state.exitCode = 1;
           return;
@@ -681,6 +769,7 @@ export function makeWriteEditCommand(
       yield* handleEdit(input, options, state, service);
     }),
   ).pipe(
+    Command.withShortDescription("Edit one addressed workflow artifact."),
     Command.withDescription(
       "Edit one addressed workflow artifact.\n" +
         "  Text fields come from --set (one line), --text (inline, any length) or\n" +
@@ -688,7 +777,9 @@ export function makeWriteEditCommand(
         "  derives_from) take repeated --set f=a --set f=b, f=[a, b] or f=a,b.\n" +
         "  Epic loop: skill, run, instructions, cadence, stops. An Epic note or a\n" +
         "  phase or Task comment appends: its time from --now (current UTC) or\n" +
-        "  --set note|comment=TIMESTAMP, its text from --text or --file.",
+        "  --set note|comment=TIMESTAMP, its text from --text or --file.\n" +
+        "  A refused edit names the flag at fault (--set FIELD, --text FIELD,\n" +
+        "  --file FIELD) or a real line of a file that exists.",
     ),
     Command.withExamples([
       {

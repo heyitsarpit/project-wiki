@@ -182,3 +182,55 @@ for (const [args, message] of [
     assert.match(result.stderr, message);
   });
 }
+
+test("a refused edit names the flag at fault and no line the file lacks", async (t) => {
+  const root = await phaseRepository(t);
+  const note = await cli([
+    "edit",
+    "@epic.V3",
+    "--set",
+    "note=2026-11-09T05:00:00Z",
+    "--text",
+    "note=See @task.V3.T99.",
+    "--root",
+    root,
+  ]);
+  assert.equal(note.status, 1);
+  assert.equal(
+    note.stdout,
+    "Workflow edit was refused.\n" +
+      "workflow/tasks/V3/epic.task (--text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
+  );
+  const relation = await cli([
+    "edit",
+    "@epic.V3",
+    "--set",
+    "title=Flow",
+    "--set",
+    "blocked_by=@epic.Nope",
+    "--root",
+    root,
+  ]);
+  assert.equal(relation.status, 1);
+  assert.match(
+    relation.stdout,
+    /\(--set blocked_by\): EDIT_RELATIONSHIP_VALUE/,
+  );
+});
+
+test("a refused link prints its diagnostic once", async (t) => {
+  const root = await phaseRepository(t);
+  const result = await cli([
+    "link",
+    "@task.V3.T1",
+    "@task.V3.T99",
+    "--type",
+    "blocked-by",
+    "--root",
+    root,
+  ]);
+  assert.equal(result.status, 1);
+  const output = result.stdout + result.stderr;
+  assert.equal(output.split("does not resolve").length - 1, 1, output);
+  assert.doesNotMatch(output, /^\d+: /m);
+});

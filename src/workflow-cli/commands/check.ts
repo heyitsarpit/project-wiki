@@ -16,6 +16,7 @@ import {
   writeHelpResult,
   writeWorkflowResult,
 } from "../context.js";
+import { diagnosticLines, uniqueDiagnostics } from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 function checkHelp(
@@ -83,14 +84,9 @@ function checkHandler(
           state.exitCode = 1;
           return;
         }
-        const diagnostics = response.data.diagnostics;
+        const diagnostics = uniqueDiagnostics(response.data.diagnostics);
         const human = diagnostics.length
-          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnostics
-              .map(
-                ({ filePath, line, code, message }) =>
-                  `${filePath}:${line}: ${code}: ${message}`,
-              )
-              .join("\n")}\n`
+          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnosticLines(diagnostics)}`
           : "Repository is valid.\n";
         writeWorkflowResult(
           {
