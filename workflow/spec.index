@@ -1,7 +1,0 @@
-design/workflow-exercise/specs/CheckedRepositorySnapshot.spec
-design/workflow-exercise/specs/RepositoryMutationCoordinator.spec
-design/workflow-exercise/specs/WorkflowApplicationBoundary.spec
-design/workflow-exercise/specs/WorkflowApplicationServiceBoundary.spec
-design/workflow-exercise/specs/WorkflowArtifactCodec.spec
-design/workflow-exercise/specs/WorkflowQueryService.spec
-examples/kitchen-sink/specs/KitchenSink.spec

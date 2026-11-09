@@ -7,6 +7,9 @@ This glossary defines the records and relationships used by the repository's hum
 **Artifact**:
 A project record represented as a plan, task, or specification file.
 
+**Nested repository**:
+A directory inside a repository that has its own `workflow/spec.index`; it is a separate repository and the outer one never reads its records.
+
 **Logical ID**:
 A stable name for a record or addressable object that does not depend on its file path.
 

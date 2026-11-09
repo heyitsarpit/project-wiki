@@ -75,6 +75,17 @@ function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
+/** A nested directory with its own `workflow/spec.index` is a separate repository; the outer one does not read it. */
+async function isNestedRepository(absoluteDirectory: string): Promise<boolean> {
+  try {
+    return (await stat(join(absoluteDirectory, "workflow/spec.index"))).isFile();
+  } catch (error) {
+    if (isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR"))
+      return false;
+    throw error;
+  }
+}
+
 async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
   const files: RepositoryFile[] = [];
 
@@ -102,7 +113,10 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
         continue;
       }
       if (entry.isDirectory()) {
-        if (!isPrunedDirectory(relativePath))
+        if (
+          !isPrunedDirectory(relativePath) &&
+          !(await isNestedRepository(absolutePath))
+        )
           await visit(absolutePath, relativePath);
       } else if (entry.isFile()) {
         files.push({ absolutePath, path: relativePath });
