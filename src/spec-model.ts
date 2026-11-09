@@ -320,13 +320,20 @@ export function foldSoftWrapContinuations(
     const field = parseField(child.content);
     if (!allowFieldContinuations && field && canonicalFieldNames.has(field.key))
       break;
-    const canJoin =
+    const cuedJoin =
       previousLegacy ||
       tokenSplit ||
       separatorOverflow ||
-      (headingPrefix > 0 && previousLine === startLine) ||
       (child.indentation === column && /[\t ]$/.test(previousContent));
-    if (!canJoin) break;
+    const headingJoin =
+      headingPrefix > 0 &&
+      previousLine === startLine &&
+      !/^[A-Za-z][A-Za-z0-9_-]*\s{2,}\S/.test(child.content);
+    if (!cuedJoin && !headingJoin) break;
+    if (!cuedJoin) {
+      folded += " ";
+      previousContent += " ";
+    }
     const next = physical.find(
       (candidate) => candidate.line === child.line + 1,
     );

@@ -440,6 +440,35 @@ test("aligned field continuations need no marker and preserve split values", asy
   );
 });
 
+test("a titled heading continuation without a trailing space keeps its words apart", () => {
+  const source = [
+    "spec Demo",
+    "status proposed",
+    "basis contract",
+    "location docs/x.md",
+    "requirements",
+    "    R1  Stable claim identity",
+    "        across restarts",
+    "        source A user.",
+    "        must Every claim keeps its id.",
+    "coverage",
+    "    @R1",
+    "        enforced_by tests",
+    "        proven_by [@T1]",
+    "tests",
+    "    T1  Installs the package",
+    "        in a clean consumer.",
+    "",
+  ].join("\n");
+
+  const formatted = formatSpec(source);
+
+  assert.match(formatted, /R1 {2}Stable claim identity across restarts\n/);
+  assert.match(formatted, /T1 {2}Installs the package in a clean consumer\.\n/);
+  assert.doesNotMatch(formatted, /identityacross|packagein/);
+  assert.equal(formatSpec(formatted), formatted);
+});
+
 test("only an exact-width token split joins an uncued aligned field continuation", async () => {
   const canonical = await readFile(
     fixture("qualified-references", "expected"),
