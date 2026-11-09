@@ -24,6 +24,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { parseFieldFlags, sourceFieldValues } from "../field-values.js";
 import type { WorkflowApplicationService } from "../../workflow-application.js";
 import { validRepositorySpecPath } from "../../workflow-create-validation.js";
 import {
@@ -57,26 +58,21 @@ interface IndexInspection {
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }
 
+const listFields: ReadonlySet<string> = new Set(["derives_from"]);
+
 function parseFields(
   values: readonly string[],
   argument: string,
 ): ParsedFields {
-  const fields = new Map<string, string>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) {
-      errors.push(`--${argument} must use field=value.`);
-      continue;
-    }
-    const field = value.slice(0, separator);
-    if (fields.has(field)) {
-      errors.push(`--${argument} ${field} may be provided only once.`);
-      continue;
-    }
-    fields.set(field, value.slice(separator + 1));
-  }
-  return { values: fields, errors };
+  const parsed = parseFieldFlags(
+    values,
+    argument,
+    argument === "set" ? listFields : new Set(),
+  );
+  return {
+    values: sourceFieldValues(parsed.values, listFields),
+    errors: parsed.errors,
+  };
 }
 
 function stringFlag(
@@ -258,7 +254,9 @@ async function assertIndexState(
     actual.mode === expected.mode &&
     actual.bytes.toString("utf8") === updated;
   if (!sameIndexSnapshot(actual, expected) && !isUpdatedIndex) {
-    throw new Error("Repository source changed after preflight: workflow/spec.index");
+    throw new Error(
+      "Repository source changed after preflight: workflow/spec.index",
+    );
   }
 }
 
@@ -427,7 +425,8 @@ export async function createSpec(
           );
           const updatedIndex = transaction.preview.some(
             (change) =>
-              change.path === "workflow/spec.index" && change.action === "update",
+              change.path === "workflow/spec.index" &&
+              change.action === "update",
           );
           if (!createdSpec || !updatedIndex) {
             throw new Error(`Create postcondition failed for ${path}.`);

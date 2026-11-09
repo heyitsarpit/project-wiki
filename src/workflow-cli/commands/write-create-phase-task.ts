@@ -27,6 +27,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { parseFieldFlags, sourceFieldValues } from "../field-values.js";
 import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
@@ -80,26 +81,27 @@ interface SpecIndexInspection {
   readonly assertUnchanged: () => Promise<void>;
 }
 
+const listFields: ReadonlySet<string> = new Set([
+  "labels",
+  "parent",
+  "blocked_by",
+  "derives_from",
+  "satisfies",
+]);
+
 function parseFieldEntries(
   values: readonly string[],
   argument: string,
 ): ParsedFields {
-  const entries = new Map<string, string>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) {
-      errors.push(`--${argument} must use field=value.`);
-      continue;
-    }
-    const field = value.slice(0, separator);
-    if (entries.has(field)) {
-      errors.push(`--${argument} ${field} may be provided only once.`);
-      continue;
-    }
-    entries.set(field, value.slice(separator + 1));
-  }
-  return { values: entries, errors };
+  const parsed = parseFieldFlags(
+    values,
+    argument,
+    argument === "set" ? listFields : new Set(),
+  );
+  return {
+    values: sourceFieldValues(parsed.values, listFields),
+    errors: parsed.errors,
+  };
 }
 
 function usage(kind: Kind): string {

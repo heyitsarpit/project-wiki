@@ -18,6 +18,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { parseFieldFlags } from "../field-values.js";
 
 export const writeEditUsage =
   "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--file field=path|-]\n";
@@ -142,23 +143,6 @@ function parseTarget(value: string): EditTarget | undefined {
   return undefined;
 }
 
-function parseEntries(values: readonly string[], flag: string): ParsedEntries {
-  const entries = new Map<string, string[]>();
-  const errors: string[] = [];
-  for (const value of values) {
-    const separator = value.indexOf("=");
-    if (separator <= 0) {
-      errors.push(`--${flag} must use field=value.`);
-      continue;
-    }
-    const field = value.slice(0, separator);
-    const valuesForField = entries.get(field) ?? [];
-    valuesForField.push(value.slice(separator + 1));
-    entries.set(field, valuesForField);
-  }
-  return { values: entries, errors };
-}
-
 function validateFields(
   target: EditTarget,
   setters: ParsedEntries,
@@ -170,17 +154,10 @@ function validateFields(
   for (const field of setters.values.keys()) {
     if (!allowedSetFields[kind].has(field))
       return `Field ${field} is not supported for ${kind} edits.`;
-    if (
-      (setters.values.get(field)?.length ?? 0) > 1 &&
-      !arrayFields[kind].has(field)
-    ) {
-      return `--set ${field} may be provided only once.`;
-    }
   }
-  for (const [field, values] of files.values) {
+  for (const field of files.values.keys()) {
     if (!allowedFileFields[kind].has(field))
       return `File field ${field} is not supported for ${kind} edits.`;
-    if (values.length > 1) return `--file ${field} may be provided only once.`;
     if (
       setters.values.has(field) &&
       !((kind === "task" || kind === "phase") && field === "comment") &&
@@ -537,8 +514,8 @@ function handleEdit(
         writeEditUsage,
       );
     });
-  const setters = parseEntries(input.set, "set");
-  const files = parseEntries(input.file, "file");
+  const setters = parseFieldFlags(input.set, "set", arrayFields[target.kind]);
+  const files = parseFieldFlags(input.file, "file", new Set());
   const fieldError =
     validateFields(target, setters, files) ??
     validateTaskValues(target, setters);
@@ -667,7 +644,8 @@ export function makeWriteEditCommand(
         description: "Raise a task's priority.",
       },
       {
-        command: "workflow edit @epic.V3 --set note=2026-11-09T04:00:00Z --file note=-",
+        command:
+          "workflow edit @epic.V3 --set note=2026-11-09T04:00:00Z --file note=-",
         description: "Append a note to an Epic.",
       },
       {
