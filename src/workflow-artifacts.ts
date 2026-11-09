@@ -2883,12 +2883,20 @@ function internalPhaseTasks(
   }
 
   let title = "";
+  let description: string | undefined;
+  const phaseComments: TaskComment[] = [];
   let titleCount = 0;
   let tasksCount = 0;
   let tasksIndentation = 0;
   let tasksIndex = -1;
+  let latestRank = 0;
   let index = headerLine ? firstIndex + 1 : 0;
-  const rootFields = new Set(["title", "tasks"]);
+  const rootFieldRanks = new Map([
+    ["title", 0],
+    ["description", 1],
+    ["comment", 2],
+    ["tasks", 3],
+  ]);
   while (index < lines.length) {
     const line = lines[index]!;
     if (isBlank(line)) {
@@ -2896,7 +2904,8 @@ function internalPhaseTasks(
       continue;
     }
     const field = scalarField(line);
-    if (!field || !rootFields.has(field.name)) {
+    const rank = field ? rootFieldRanks.get(field.name) : undefined;
+    if (!field || rank === undefined) {
       diagnostic(
         diagnostics,
         filePath,
@@ -2905,6 +2914,80 @@ function internalPhaseTasks(
         `Unrecognized phase field: ${line.content.trim()}.`,
       );
       index += 1;
+      continue;
+    }
+    if (rank < latestRank)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "PHASE_FIELD_ORDER",
+        line.number,
+        `Phase field ${field.name} is out of order; the order is title, description, comments, then tasks.`,
+      );
+    else latestRank = rank;
+    if (field.name === "description" || field.name === "comment") {
+      const block = blockText(
+        lines,
+        index + 1,
+        line.indentation.length + sourceWidth,
+        legacyWrapMode,
+      );
+      const lastBlockLine = block.lineNumbers.at(-1);
+      sourceFields?.push({
+        owner: "phase",
+        ownerId: phaseId,
+        name: field.name,
+        line: line.number,
+        span: {
+          start: line.span.start,
+          end: lastBlockLine
+            ? lines[lastBlockLine - 1]!.span.end
+            : line.span.end,
+        },
+      });
+      if (field.name === "description") {
+        if (description !== undefined)
+          diagnostic(
+            diagnostics,
+            filePath,
+            "DUPLICATE_PHASE_FIELD",
+            line.number,
+            "Phase description appears more than once.",
+          );
+        if (field.value && block.text.trim())
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PHASE_DESCRIPTION_BOTH",
+            line.number,
+            "Phase description cannot combine inline and multiline text.",
+          );
+        description = field.value || block.text;
+        formatRoles?.set(line.number, {
+          indentation: 0,
+          content: field.value ? `description ${field.value}` : "description",
+        });
+      } else {
+        if (!timestampIsValid(field.value))
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PHASE_COMMENT_TIMESTAMP",
+            line.number,
+            "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
+          );
+        phaseComments.push({
+          timestamp: field.value,
+          text: block.text,
+          line: line.number,
+        });
+        formatRoles?.set(line.number, {
+          indentation: 0,
+          content: `comment ${field.value}`,
+        });
+      }
+      markBlockRoles(formatRoles, block, indentationWidth, suppressedLines);
+      index = block.next;
       continue;
     }
     if (field.name === "title") {
@@ -3063,6 +3146,8 @@ function internalPhaseTasks(
     line: headerLine?.number ?? 1,
     filePath,
     title,
+    ...(description !== undefined ? { description } : {}),
+    ...(phaseComments.length ? { comments: phaseComments } : {}),
     tasks,
   };
   const admitted = decodeWorkflowModelProjection(

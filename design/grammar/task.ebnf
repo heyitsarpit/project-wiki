@@ -31,7 +31,12 @@ Revision         = ( Letter | Digit ), { Letter | Digit | "." | "_" | "-" } ;
 
 PhaseTaskFile    = "phase", Space, PhaseId, Newline,
                    PhaseRootFields, TasksRoot ;
-PhaseRootFields  = "title", AlignedSpace, SingleLineText, Newline ;
+PhaseRootFields  = "title", AlignedSpace, SingleLineText, Newline,
+                   [ PhaseDescription ], { PhaseComment } ;
+(* The phase card: what the phase is for, its class, gates and budget. *)
+PhaseDescription = "description", [ AlignedSpace, SingleLineText ], Newline
+                 | "description", Newline, TextBlock4 ;
+PhaseComment     = "comment", Space, Timestamp, Newline, TextBlock4 ;
 TasksRoot        = "tasks", Newline, { TaskRecord4 } ;
 
 (* Task kind and phase are implied by the containing Epic directory and phase
@@ -99,7 +104,11 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
      targets plan outcomes only. No task or Epic field targets a spec.
    - Shared-prefix brace groups such as @plan.RebuildWorkflow.{D1,C1} expand
      to the same ordered array as the corresponding explicit array.
-   - Epic fields and phase title/tasks begin at column zero. Task IDs indent
+   - A phase has title, then an optional description (inline or a block,
+     not both), then dated comments, then tasks; check reports
+     PHASE_FIELD_ORDER otherwise. Phase comments behave like Task comments.
+   - Epic fields and phase title/description/comment/tasks begin at column
+     zero; phase text blocks indent four spaces. Task IDs indent
      four spaces under tasks; task fields indent eight spaces; task text blocks
      indent twelve spaces. Epic text blocks indent four spaces.
    - Align sibling key/value values to one column with at least one separator

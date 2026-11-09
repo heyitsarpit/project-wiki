@@ -445,6 +445,12 @@ const WorkflowPhaseProjectionSchema = Schema.Struct({
   id: Schema.String,
   epicId: Schema.String,
   title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  comments: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+    ),
+  ),
 });
 
 const WorkflowProgressSchema = Schema.Struct({

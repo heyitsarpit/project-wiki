@@ -84,7 +84,7 @@ const allowedSetFields: Readonly<
     "stops",
     "note",
   ]),
-  phase: new Set(["title"]),
+  phase: new Set(["title", "description", "comment"]),
   task: new Set([
     "title",
     "status",
@@ -121,7 +121,7 @@ const allowedFileFields: Readonly<
     "stops",
     "note",
   ]),
-  phase: new Set(),
+  phase: new Set(["description", "comment"]),
   task: new Set(["description", "acceptance", "comment", "deletion_reason"]),
   spec: new Set(),
 };
@@ -183,7 +183,7 @@ function validateFields(
     if (values.length > 1) return `--file ${field} may be provided only once.`;
     if (
       setters.values.has(field) &&
-      !(kind === "task" && field === "comment") &&
+      !((kind === "task" || kind === "phase") && field === "comment") &&
       !(kind === "epic" && field === "note")
     )
       return `${field} cannot be provided with both --set and --file.`;
@@ -192,7 +192,7 @@ function validateFields(
     [...files.values.values()].filter((values) => values[0] === "-").length > 1
   )
     return "stdin can be used by only one --file field.";
-  if (kind === "task") {
+  if (kind === "task" || kind === "phase") {
     const hasCommentTimestamp = setters.values.has("comment");
     const hasCommentText = files.values.has("comment");
     if (hasCommentTimestamp !== hasCommentText)
@@ -326,6 +326,23 @@ async function makeRequest(
             ...(firstValue(setters, "title") === undefined
               ? {}
               : { title: firstValue(setters, "title")! }),
+            ...(firstValue(files, "description") !== undefined
+              ? {
+                  description: await readFileValue(
+                    firstValue(files, "description")!,
+                  ),
+                }
+              : firstValue(setters, "description") === undefined
+                ? {}
+                : { description: firstValue(setters, "description")! }),
+            ...(setters.values.has("comment")
+              ? {
+                  comment: {
+                    timestamp: firstValue(setters, "comment")!,
+                    text: await readFileValue(firstValue(files, "comment")!),
+                  },
+                }
+              : {}),
           },
         },
       };

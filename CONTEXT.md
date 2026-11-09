@@ -32,7 +32,7 @@ The part of an Epic that says how its work is run: `skill` (the to-loop skill an
 An append-only, timestamped plain-text entry at the end of an Epic, recording a ruling, call, stop or event of the run. A correction is a new note linking the old one. Per-task notes stay Task comments.
 
 **Phase**:
-An ordered grouping of tasks within an Epic; it is not a task hierarchy level.
+An ordered grouping of tasks within an Epic; it is not a task hierarchy level. Its optional description is the phase card (purpose, class, gates, budget), and dated comments record what happened to the phase as a whole.
 
 **Task**:
 An addressable work item that belongs to one Epic and one phase.

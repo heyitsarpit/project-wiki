@@ -180,6 +180,15 @@ function projectPhase(phase: PhaseTasksModel) {
     id: phase.id,
     epicId: phase.epicId,
     title: phase.title,
+    ...(phase.description ? { description: phase.description } : {}),
+    ...(phase.comments?.length
+      ? {
+          comments: phase.comments.map(({ timestamp, text }) => ({
+            timestamp,
+            text,
+          })),
+        }
+      : {}),
   };
 }
 

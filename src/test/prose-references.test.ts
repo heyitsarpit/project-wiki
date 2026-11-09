@@ -140,6 +140,26 @@ test("a dangling reference in an Epic loop section or note fails check", async (
   );
 });
 
+test("a dangling reference in a phase card or phase comment fails check", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": epic("Fine."),
+    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1.").replace(
+      "title First\n",
+      "title First\ndescription\n    Gate: @plan.Road.D4.\ncomment 2026-11-09T03:15:00Z\n    After @T3.\n",
+    ),
+  });
+
+  const result = await checkRepository(root);
+
+  assert.deepEqual(
+    result.diagnostics.map(({ line, message }) => `${line} ${message}`),
+    [
+      "1 Prose reference @plan.Road.D4 does not resolve.",
+      "5 Prose reference @T3 does not resolve.",
+    ],
+  );
+});
+
 test("dangling and malformed prose references fail in Tasks, comments and Specs", async (t) => {
   const spec = (
     await readFile(

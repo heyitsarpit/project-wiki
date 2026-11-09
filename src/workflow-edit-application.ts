@@ -19,6 +19,7 @@ import { overlayRepositorySourceSnapshot } from "./repository-discovery.js";
 import { analyzeWorkflowDocumentArtifact } from "./workflow-codec-analysis.js";
 import { proposeSpecMetadataEdit } from "./spec-edit.js";
 import {
+  proposePhaseEdit,
   proposePhaseTitleEdit,
   proposeTaskEdit,
   type TaskEditPatch,
@@ -87,6 +88,10 @@ const WorkflowEditPhaseRequestSchema = Schema.Struct({
     phaseId: Schema.String.check(Schema.isPattern(/^P\d+(?:[A-Za-z]\d*)*$/)),
     fields: Schema.Struct({
       title: Schema.optionalKey(Schema.String),
+      description: Schema.optionalKey(Schema.String),
+      comment: Schema.optionalKey(
+        Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+      ),
     }),
   }),
 });
@@ -736,11 +741,15 @@ async function editPhase(
         ]);
       }
       const analysis = analyzeWorkflowDocumentArtifact(target.path, source);
-      const proposal = proposePhaseTitleEdit(
-        analysis,
-        request.input.phaseId,
-        request.input.fields.title ?? "",
-      );
+      const { title, description, comment } = request.input.fields;
+      const proposal =
+        description === undefined && comment === undefined
+          ? proposePhaseTitleEdit(analysis, request.input.phaseId, title ?? "")
+          : proposePhaseEdit(analysis, request.input.phaseId, {
+              ...(title === undefined ? {} : { title }),
+              description,
+              comment,
+            });
       if (!proposal.ok) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }

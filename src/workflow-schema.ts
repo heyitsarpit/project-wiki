@@ -111,6 +111,8 @@ export const PhaseTasksModelSchema = Schema.Struct({
   line: Schema.Number,
   filePath: Schema.String,
   title: Schema.String,
+  description: Schema.optionalKey(Schema.String),
+  comments: Schema.optionalKey(Schema.Array(TaskCommentSchema)),
   tasks: Schema.Array(TaskModelSchema),
 });
 export type PhaseTasksModel = typeof PhaseTasksModelSchema.Type;
