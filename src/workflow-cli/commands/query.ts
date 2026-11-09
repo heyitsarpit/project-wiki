@@ -10,6 +10,12 @@ import type {
 } from "../../workflow-application.js";
 import { renderWorkflowQueryHuman } from "../../workflow-query-service.js";
 import {
+  linksToTarget,
+  reported,
+  workflowLinkReport,
+  type ReportedLink,
+} from "../../workflow-wiki.js";
+import {
   usageError,
   versionOrHelp,
   workflow,
@@ -22,7 +28,7 @@ export const queryUsage =
   "Usage: workflow <list|show|refs|next> ...\n" +
   "List: workflow list <task|epic|spec> [filters]\n" +
   "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n" +
-  "References: workflow refs <@spec.ID>\n" +
+  "References: workflow refs <ID|code:PATH|skill:NAME> [--links] | workflow refs --dangling|--orphans\n" +
   "Next: workflow next [--epic <id>]\n";
 
 export const queryListUsage =
@@ -31,7 +37,8 @@ export const queryShowUsage =
   "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@spec.ID> [--tree|--why]\n";
 export const queryNextUsage = "Usage: workflow next [--epic <id>]\n";
 export const queryReferencesUsage =
-  "Usage: workflow refs <@spec.ID>\n";
+  "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n" +
+  "       workflow refs --dangling | --orphans\n";
 
 const taskPriorityValues = ["low", "medium", "high", "max"] as const;
 
@@ -459,8 +466,89 @@ function nextHandler(
   return runQuery(request, "next", options, state, service);
 }
 
+function linkLine(link: ReportedLink): string {
+  const via = link.via === "prose" ? "prose" : link.via;
+  const spelled = link.written === link.target ? "" : ` (as ${link.written})`;
+  return escapeTerminalControls(
+    `${link.filePath}:${link.line} ${via} ${link.target}${spelled}`,
+  );
+}
+
+function linkReferences(
+  reference: string | undefined,
+  mode: "links" | "dangling" | "orphans",
+  root: string,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
+  return Effect.tryPromise({
+    try: () => workflowLinkReport(root),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        state.exitCode = 1;
+      },
+      onSuccess: (report) => {
+        if (mode === "orphans") {
+          const orphans = report.orphans;
+          writeWorkflowResult(
+            { ok: true, command: "refs", root, valid: report.valid, orphans },
+            {
+              json: options.json,
+              human: orphans.length
+                ? `${orphans.length} ${orphans.length === 1 ? "object" : "objects"} with no links:\n${orphans
+                    .map(({ id, filePath, line }) =>
+                      escapeTerminalControls(`${filePath}:${line} ${id}`),
+                    )
+                    .join("\n")}\n`
+                : "Every object has a link.\n",
+            },
+          );
+          state.exitCode = 0;
+          return;
+        }
+        const links =
+          mode === "dangling"
+            ? report.dangling.map(reported)
+            : linksToTarget(report, reference!);
+        writeWorkflowResult(
+          {
+            ok: mode === "links" || links.length === 0,
+            command: "refs",
+            root,
+            valid: report.valid,
+            ...(reference === undefined ? {} : { reference }),
+            links,
+          },
+          {
+            json: options.json,
+            human:
+              mode === "dangling"
+                ? links.length
+                  ? `${links.length} dangling ${links.length === 1 ? "link" : "links"}:\n${links.map(linkLine).join("\n")}\n`
+                  : "No dangling links.\n"
+                : links.length
+                  ? `${escapeTerminalControls(reference!)} is linked from:\n${links.map(linkLine).join("\n")}\n`
+                  : `Nothing links to ${escapeTerminalControls(reference!)}.\n`,
+          },
+        );
+        state.exitCode = mode === "dangling" && links.length > 0 ? 1 : 0;
+      },
+    }),
+  );
+}
+
 function referencesHandler(
-  input: { readonly reference: Option.Option<string> },
+  input: {
+    readonly reference: Option.Option<string>;
+    readonly links: boolean;
+    readonly dangling: boolean;
+    readonly orphans: boolean;
+  },
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowApplicationService,
@@ -480,16 +568,42 @@ function referencesHandler(
   )
     return Effect.void;
   const reference = Option.getOrUndefined(input.reference);
-  if (!reference || parseShowSelector(reference)?.kind !== "spec") {
+  const reports = [input.dangling, input.orphans, input.links].filter(Boolean);
+  if (
+    (input.dangling || input.orphans) &&
+    (reference !== undefined || reports.length > 1)
+  ) {
     return Effect.sync(() => {
       state.exitCode = usageError(
-        "References require a whole Spec reference such as @spec.ID.",
+        "--dangling and --orphans take no reference and cannot be combined.",
+        queryReferencesUsage,
+      );
+    });
+  }
+  if (!input.dangling && !input.orphans && !reference) {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "References need an id, code:PATH or skill:NAME.",
         queryReferencesUsage,
       );
     });
   }
   const root = queryRoot(options, state);
   if (!root) return Effect.void;
+  if (
+    reference === undefined ||
+    input.dangling ||
+    input.orphans ||
+    input.links ||
+    parseShowSelector(reference)?.kind !== "spec"
+  )
+    return linkReferences(
+      reference,
+      input.dangling ? "dangling" : input.orphans ? "orphans" : "links",
+      root,
+      options,
+      state,
+    );
   return runQuery(
     { version: 1, op: "query.references", root, input: { reference } },
     "refs",
@@ -622,16 +736,23 @@ export function makeQueryCommands(
 
   const referencesReferenceArgument = Argument.string("reference").pipe(
     Argument.withMetavar("REFERENCE"),
-    Argument.withDescription("Whole @spec.ID reference to inspect."),
+    Argument.withDescription(
+      "An id (@plan.ID.O1, @epic.ID, @task.EPIC.T1, @spec.ID.R1), code:PATH[#TEXT] or skill:NAME[#heading]. A whole @spec.ID shows its typed relationships unless --links is given.",
+    ),
   );
   const references = Command.make(
     "refs",
     {
-      reference: jsonHelp
-        ? Argument.optional(referencesReferenceArgument)
-        : referencesReferenceArgument.pipe(
-            Argument.map((reference) => Option.some(reference)),
-          ),
+      reference: Argument.optional(referencesReferenceArgument),
+      links: switchFlag(
+        "links",
+        "List every link to the target, prose included, even for a whole Spec.",
+      ),
+      dangling: switchFlag(
+        "dangling",
+        "List links that resolve to nothing; exit 1 when there are any.",
+      ),
+      orphans: switchFlag("orphans", "List objects that nothing links to."),
     },
     (input) =>
       Effect.gen(function* () {
@@ -640,7 +761,7 @@ export function makeQueryCommands(
       }),
   ).pipe(
     Command.withDescription(
-      "Show typed incoming and outgoing links for one Spec.",
+      "Show what links to an object, file or skill; or list dangling links or orphans.",
     ),
   );
 

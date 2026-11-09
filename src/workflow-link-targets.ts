@@ -1,0 +1,274 @@
+import { readFile, stat } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import { Result, Schema } from "effect";
+
+import type { RepositoryDiagnostic } from "./repository-discovery.js";
+import type { WorkflowLink } from "./workflow-links.js";
+
+/** The repository-relative path of the workflow project config. */
+export const workflowConfigPath = "workflow/config.json";
+
+/**
+ * The workflow project config, `workflow/config.json`.
+ *
+ * Details: `skills.roots` is the ordered list of folders that hold installed
+ * skills, each relative to the repository root or absolute, such as
+ * `.agents/skills`, `.claude/skills` or a suite checkout. `skill:NAME`
+ * resolves to the first `<root>/NAME/SKILL.md` that exists. The
+ * `setup-workflow` skill writes it.
+ */
+export const WorkflowProjectConfigSchema = Schema.Struct({
+  skills: Schema.optionalKey(
+    Schema.Struct({ roots: Schema.Array(Schema.String) }),
+  ),
+});
+export type WorkflowProjectConfig = typeof WorkflowProjectConfigSchema.Type;
+
+/** One installed skill, found through the configured roots. */
+export interface InstalledSkill {
+  readonly name: string;
+  readonly path: string;
+  readonly headings: ReadonlySet<string>;
+  readonly applies: readonly { readonly name: string; readonly line: number }[];
+}
+
+/** Code and skill links resolved against the filesystem, with their diagnostics. */
+export interface LinkTargetResolution {
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+  readonly skills: ReadonlyMap<string, InstalledSkill>;
+  readonly appliesLinks: readonly WorkflowLink[];
+  readonly dangling: readonly WorkflowLink[];
+}
+
+const decodeConfig = Schema.decodeUnknownResult(WorkflowProjectConfigSchema);
+
+/** Read and decode `workflow/config.json`; a missing file is an empty config. */
+export async function readWorkflowProjectConfig(root: string): Promise<{
+  readonly config: WorkflowProjectConfig;
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+}> {
+  let text: string;
+  try {
+    text = await readFile(join(root, workflowConfigPath), "utf8");
+  } catch {
+    return { config: {}, diagnostics: [] };
+  }
+  const invalid = (message: string) => ({
+    config: {},
+    diagnostics: [
+      {
+        filePath: workflowConfigPath,
+        line: 1,
+        code: "WORKFLOW_CONFIG",
+        message,
+      },
+    ],
+  });
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (error) {
+    return invalid(
+      `workflow/config.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const decoded = decodeConfig(value);
+  return Result.isSuccess(decoded)
+    ? { config: decoded.success, diagnostics: [] }
+    : invalid(
+        'workflow/config.json must look like {"skills": {"roots": ["..."]}}.',
+      );
+}
+
+/** GitHub-style heading slug: lowercase, punctuation dropped, spaces to hyphens. */
+export function headingSlug(heading: string): string {
+  return heading
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .toLowerCase()
+    .replace(/[^\w\- ]/g, "")
+    .replace(/ /g, "-");
+}
+
+function frontmatterApplies(
+  text: string,
+): { readonly name: string; readonly line: number }[] {
+  const lines = text.split("\n");
+  if (lines[0]?.trim() !== "---") return [];
+  const end = lines.findIndex(
+    (line, index) => index > 0 && line.trim() === "---",
+  );
+  const applies: { name: string; line: number }[] = [];
+  for (let index = 1; index < end; index += 1) {
+    const field = /^\s+applies:\s*(.*)$/.exec(lines[index]!);
+    if (!field) continue;
+    const inline = /^\[(.*)\]$/.exec(field[1]!.trim());
+    if (inline) {
+      for (const name of inline[1]!.split(","))
+        if (name.trim()) applies.push({ name: name.trim(), line: index + 1 });
+      continue;
+    }
+    for (let item = index + 1; item < end; item += 1) {
+      const entry = /^\s+-\s+(\S+)\s*$/.exec(lines[item]!);
+      if (!entry) break;
+      applies.push({ name: entry[1]!, line: item + 1 });
+    }
+  }
+  return applies;
+}
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+async function installedSkills(
+  root: string,
+  roots: readonly string[],
+  names: ReadonlySet<string>,
+): Promise<Map<string, InstalledSkill>> {
+  const skills = new Map<string, InstalledSkill>();
+  const pending = [...names];
+  const seen = new Set(pending);
+  while (pending.length) {
+    const name = pending.pop()!;
+    for (const skillsRoot of roots) {
+      const path = join(resolve(root, skillsRoot), name, "SKILL.md");
+      if (!(await isFile(path))) continue;
+      const text = await readFile(path, "utf8");
+      const applies = frontmatterApplies(text);
+      skills.set(name, {
+        name,
+        path,
+        headings: new Set(
+          [...text.matchAll(/^#+\s+(.+)$/gm)].map((match) =>
+            headingSlug(match[1]!.trim()),
+          ),
+        ),
+        applies,
+      });
+      for (const { name: applied } of applies)
+        if (!seen.has(applied)) {
+          seen.add(applied);
+          pending.push(applied);
+        }
+      break;
+    }
+  }
+  return skills;
+}
+
+function displayPath(root: string, path: string): string {
+  const inside = relative(root, path);
+  return inside && !inside.startsWith("..") && !isAbsolute(inside)
+    ? inside.split(sep).join("/")
+    : path;
+}
+
+/**
+ * Resolve `code:` and `skill:` links against the filesystem.
+ *
+ * When to use: at the repository edge of `workflow check`, `workflow refs`
+ * and `workflow status`; record links are resolved purely elsewhere.
+ *
+ * Details: `code:PATH` must name a file inside the repository and
+ * `code:PATH#TEXT` must also contain TEXT. `skill:NAME` resolves through the
+ * config's ordered skills roots, the first root that has `NAME/SKILL.md`
+ * winning, and `skill:NAME#slug` must match a heading slug of that skill. The
+ * `metadata.applies` list of every skill reached is a list of links too
+ * (`via: "metadata.applies"`), so a deleted skill shows up as dangling.
+ */
+export async function resolveLinkTargets(
+  root: string,
+  links: readonly WorkflowLink[],
+  config: WorkflowProjectConfig,
+): Promise<LinkTargetResolution> {
+  const repository = resolve(root);
+  const diagnostics: RepositoryDiagnostic[] = [];
+  const dangling: WorkflowLink[] = [];
+  const fail = (link: WorkflowLink, code: string, message: string) => {
+    dangling.push(link);
+    diagnostics.push({
+      filePath: link.filePath,
+      line: link.line,
+      code,
+      message,
+    });
+  };
+  const fileText = new Map<string, Promise<string | undefined>>();
+  const readCode = (path: string) => {
+    if (!fileText.has(path))
+      fileText.set(
+        path,
+        isFile(path).then((exists) =>
+          exists ? readFile(path, "utf8") : undefined,
+        ),
+      );
+    return fileText.get(path)!;
+  };
+  for (const link of links.filter(({ kind }) => kind === "code")) {
+    const match = /^code:([^#]+)(?:#(.+))?$/.exec(link.target)!;
+    const path = resolve(repository, match[1]!);
+    const inside = relative(repository, path);
+    if (!inside || inside.startsWith("..") || isAbsolute(match[1]!)) {
+      fail(
+        link,
+        "UNRESOLVED_CODE_LINK",
+        `Code link ${link.target} is outside the repository.`,
+      );
+      continue;
+    }
+    const text = await readCode(path);
+    if (text === undefined)
+      fail(
+        link,
+        "UNRESOLVED_CODE_LINK",
+        `Code link ${link.target}: no file ${match[1]}.`,
+      );
+    else if (match[2] !== undefined && !text.includes(match[2]))
+      fail(
+        link,
+        "UNRESOLVED_CODE_LINK",
+        `Code link ${link.target}: ${match[1]} does not contain "${match[2]}".`,
+      );
+  }
+
+  const roots = config.skills?.roots ?? [];
+  const skillLinks = links.filter(({ kind }) => kind === "skill");
+  const names = new Set(
+    skillLinks.map(({ target }) => /^skill:([^#]+)/.exec(target)![1]!),
+  );
+  const skills = await installedSkills(repository, roots, names);
+  const appliesLinks: WorkflowLink[] = [...skills.values()].flatMap((skill) =>
+    skill.applies.map(({ name, line }) => ({
+      filePath: displayPath(repository, skill.path),
+      line,
+      target: `skill:${name}`,
+      written: name,
+      via: "metadata.applies",
+      kind: "skill" as const,
+    })),
+  );
+  for (const link of [...skillLinks, ...appliesLinks]) {
+    const match = /^skill:([^#]+)(?:#(.+))?$/.exec(link.target)!;
+    const skill = skills.get(match[1]!);
+    if (!skill)
+      fail(
+        link,
+        "UNRESOLVED_SKILL_LINK",
+        roots.length
+          ? `Skill link ${link.target}: no skill ${match[1]} under ${roots.join(", ")}.`
+          : `Skill link ${link.target}: no skills roots are configured in ${workflowConfigPath}.`,
+      );
+    else if (match[2] !== undefined && !skill.headings.has(match[2]))
+      fail(
+        link,
+        "UNRESOLVED_SKILL_LINK",
+        `Skill link ${link.target}: ${match[1]} has no heading "${match[2]}".`,
+      );
+  }
+  return { diagnostics, skills, appliesLinks, dangling };
+}

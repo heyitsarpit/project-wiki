@@ -205,11 +205,55 @@ A dangling one is `UNRESOLVED_PROSE_REFERENCE`; one that is not a valid referenc
 when it can bind to the artifact it is written in. Other `@words`, fenced code and inline code
 spans are ignored. Renaming a Plan, Plan object, Epic or Task rewrites its prose links too.
 
-Skills are named in prose as `skill:NAME` (for example `skill:policy-testing`). This is a
-convention only: it is not a reference and `workflow check` does not resolve it.
+### Code links
 
-Editor diagnostics come from the incremental workspace validator and do not yet include prose
-links; editor navigation over prose mentions is unchanged.
+`code:PATH` links to a file in the repository and `code:PATH#TEXT` to text in it, such as a
+function or a named test id: `code:src/core/turn.ts#admit`. `workflow check` fails when the file is
+missing or outside the repository, or does not contain TEXT (`UNRESOLVED_CODE_LINK`).
+
+### Skill links
+
+`skill:NAME` links to an installed skill and `skill:NAME#heading` to a heading in it, written as its
+slug (`skill:policy-testing#audit-a-suite` for "Audit a suite"). Skills are found through the
+ordered roots in `workflow/config.json`; the first root that has `NAME/SKILL.md` wins:
+
+```json
+{ "skills": { "roots": [".agents/skills", ".claude/skills"] } }
+```
+
+Roots are relative to the repository root or absolute. The `metadata.applies` list of every skill
+reached is a list of links too, so a deleted skill shows up as dangling. A missing skill or heading
+is `UNRESOLVED_SKILL_LINK`; with no roots configured, every skill link is. A malformed config is
+`WORKFLOW_CONFIG`.
+
+### Backlinks, dangling links and orphans
+
+Links are stored once, where they are written; backlinks are derived.
+
+- `workflow refs @plan.Road.O1` (any id: `@plan.ID[.O1]`, `@epic.ID`, `@task.EPIC.T1`,
+  `@spec.ID.R1`), `workflow refs code:src/turn.ts[#admit]` or `workflow refs skill:NAME` lists every
+  link to it, relationship fields and prose, with file and line. A whole `@spec.ID` keeps its typed
+  incoming and outgoing relationships; add `--links` for every link to it.
+- `workflow refs --dangling` lists links to nothing and exits 1 when there are any.
+- `workflow refs --orphans` lists objects nothing links to: a report, never a failure.
+
+Both report even when `workflow check` fails. Editor diagnostics come from the incremental
+workspace validator and do not include prose, code or skill links; mutating commands check record
+links but leave code and skill links to `workflow check`.
+
+## Status
+
+`workflow status [--json] [--root DIR]` shows a derived home view, never stored: each Epic with its
+status, its loop (`skill`) and its last three notes; decisions waiting for the user's read; the
+ready queue (when the repository checks clean); and counts of dangling links and orphans. A
+decision is prose written by the convention below; it is found, never checked:
+
+```text
+Decision (agent, 2026-11-09): reset per record, reported per definition.
+Why: resetting records that still decode loses data for no safety gain.
+Reverse: reset every record of the definition; one rule in the boot.
+User's read: pending.
+```
 
 ## Readability lint and Markdown tables
 

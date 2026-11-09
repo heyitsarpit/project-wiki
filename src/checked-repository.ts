@@ -15,6 +15,11 @@ import {
   type RepositorySourceSnapshot,
 } from "./repository.js";
 import { compareRepositoryText } from "./repository-order.js";
+import {
+  readWorkflowProjectConfig,
+  resolveLinkTargets,
+} from "./workflow-link-targets.js";
+import { workflowLinks } from "./workflow-links.js";
 
 export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
@@ -428,9 +433,17 @@ async function checkRepositoryWithSourceSnapshotInternal(
     discovery.specs.map(({ path }) => path),
     options.specIndexContents,
   );
-  const repositoryDiagnostics = specIndex.diagnostic
-    ? [specIndex.diagnostic]
-    : [];
+  const projectConfig = await readWorkflowProjectConfig(root);
+  const linkTargets = await resolveLinkTargets(
+    root,
+    workflowLinks(discovery),
+    projectConfig.config,
+  );
+  const repositoryDiagnostics = [
+    ...(specIndex.diagnostic ? [specIndex.diagnostic] : []),
+    ...projectConfig.diagnostics,
+    ...linkTargets.diagnostics,
+  ];
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(
         discovery,

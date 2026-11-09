@@ -86,8 +86,9 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
    - Note timestamps never decrease (notes are append-only; a correction is a
      new note linking the old one), and every note has a non-empty body.
    - Every @plan, @spec, @task or @epic token in prose (descriptions, loop
-     sections, notes, comments, acceptance, titles, Spec text) must resolve.
-     `skill:NAME` names a skill by convention and is not a reference.
+     sections, notes, comments, acceptance, titles, Spec text) must resolve,
+     and so must every code:PATH[#TEXT] and skill:NAME[#heading] link
+     (design/wiki-proposal.md, L1-L4).
    - Each task belongs to that Epic and phase, has a unique task ID within
      that Epic, and has exactly one title, status, and priority.
    - Every scalar task field occurs at most once. The optional labels field

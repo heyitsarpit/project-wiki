@@ -34,6 +34,7 @@ export const workflowCommands = [
   "init",
   "check",
   "lint",
+  "status",
   "format",
   "list",
   "next",
@@ -71,6 +72,8 @@ export { helpText };
 
 export const checkUsage =
   "Usage: workflow check [path] [--json] [--root <dir>]";
+export const statusUsage = "Usage: workflow status [--json] [--root <dir>]";
+
 export const lintUsage =
   "Usage: workflow lint [path] [--json] [--root <dir>] [--strict]";
 export const formatRepairUsage =

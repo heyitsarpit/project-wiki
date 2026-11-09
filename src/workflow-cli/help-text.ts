@@ -26,6 +26,7 @@ export const helpText = [
   helpRow("lint [PATH]", "Report advisory record findings."),
   helpRow("--strict", "Exit 1 when findings are present.", 4),
   helpNote("Read-only; PATH cannot combine with --root."),
+  helpRow("status", "Epics, pending reads, ready work, link health."),
   "",
   "Find and inspect",
   helpRow("list task", "List tasks."),

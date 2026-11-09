@@ -26,6 +26,7 @@ import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommands } from "./workflow-cli/commands/data.js";
 import { makeInitCommand } from "./workflow-cli/commands/init.js";
 import { makeLintCommand } from "./workflow-cli/commands/lint.js";
+import { makeStatusCommand } from "./workflow-cli/commands/status.js";
 import { makeQueryCommands } from "./workflow-cli/commands/query.js";
 import { makeRepairCommands } from "./workflow-cli/commands/repair.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
@@ -85,6 +86,7 @@ function workflowCommand(
       makeInitCommand(state, applicationService),
       makeCheckCommand(state, applicationService),
       makeLintCommand(state),
+      makeStatusCommand(state),
       ...makeQueryCommands(state, applicationService, jsonHelp),
       ...makeWriteCommands(state, applicationService, jsonHelp),
       ...makeRepairCommands(state, applicationService),

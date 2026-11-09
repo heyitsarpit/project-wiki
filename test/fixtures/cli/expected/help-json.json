@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "{\"ok\":true,\"command\":\"help\",\"commands\":[\"init\",\"check\",\"lint\",\"format\",\"list\",\"next\",\"show\",\"edit\",\"create\",\"refs\",\"link\",\"unlink\",\"index\",\"cleanup\",\"migrate\",\"export\",\"import\"]}\n",
+  "stdout": "{\"ok\":true,\"command\":\"help\",\"commands\":[\"init\",\"check\",\"lint\",\"status\",\"format\",\"list\",\"next\",\"show\",\"edit\",\"create\",\"refs\",\"link\",\"unlink\",\"index\",\"cleanup\",\"migrate\",\"export\",\"import\"]}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

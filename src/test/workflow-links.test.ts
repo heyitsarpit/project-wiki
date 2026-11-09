@@ -68,7 +68,7 @@ test("prose references that resolve, and non-references, pass check", async (t) 
     "workflow/tasks/V3/epic.task": epic(
       [
         "Goal: @plan.Road.O1, @plan.Road, @plan.Road.{O1}.",
-        "Apply skill:policy-testing; mail a@b.com; ping @policy-testing.",
+        "Apply `skill:policy-testing`; mail a@b.com; ping @policy-testing.",
         "Code is ignored: `@plan.Road.O99`.",
         "```",
         "@plan.Missing.O1",

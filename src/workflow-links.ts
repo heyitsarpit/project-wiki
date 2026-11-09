@@ -1,0 +1,564 @@
+import type {
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
+} from "./repository-discovery.js";
+import {
+  expandReferenceArraySyntax,
+  parseQualifiedReference,
+  parseReference,
+  parseReferenceArray,
+  type QualifiedReference,
+  type ReferenceContext,
+} from "./spec-references.js";
+import type {
+  WorkflowPlanReference,
+  WorkflowTaskReference,
+} from "./workflow-schema.js";
+
+/**
+ * One link, stored where it is written: a relationship field or a token in prose.
+ *
+ * Details: `target` is canonical. Record links are fully qualified
+ * (`@plan.Road.O1`, `@spec.Turn.I15`, `@task.V3.T7`, `@epic.V3`, `@spec.Turn`)
+ * whatever the author wrote; `written` keeps the author's spelling. Code links
+ * are `code:PATH` or `code:PATH#TEXT`; skill links are `skill:NAME` or
+ * `skill:NAME#heading-slug`. A record token that does not parse is kept with
+ * `malformed: true` and its written text as the target.
+ */
+export interface WorkflowLink {
+  readonly filePath: string;
+  readonly line: number;
+  readonly target: string;
+  readonly written: string;
+  readonly via: string;
+  readonly kind: "record" | "code" | "skill";
+  readonly malformed?: true;
+}
+
+/** Where an addressable object is declared. */
+export interface DeclaredObject {
+  readonly id: string;
+  readonly filePath: string;
+  readonly line: number;
+}
+
+interface ProseText {
+  readonly filePath: string;
+  readonly line: number;
+  readonly text: string;
+  readonly context: ReferenceContext;
+  readonly structuralLinesSkipped: boolean;
+}
+
+const recordTokenPattern =
+  /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}|@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*/g;
+
+const codeTokenPattern =
+  /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?/g;
+
+const skillTokenPattern =
+  /skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([a-z0-9][a-z0-9-]*[a-z0-9]))?/g;
+
+const qualifiedPrefix = /^@(?:spec|plan|task|epic)\./;
+
+function planObjects(model: RepositoryDiscovery["plans"][number]["model"]) {
+  return [
+    ...model.outcomes,
+    ...model.decisions,
+    ...model.constraints,
+    ...model.questions,
+    ...model.verification,
+  ];
+}
+
+/**
+ * Every addressable object in the repository, by canonical id.
+ *
+ * When to use: to resolve record links, and to find objects nothing links to.
+ *
+ * Details: Plans and their outcomes, decisions, constraints, questions and
+ * Verification targets; Epics; Tasks; Specs and their declared objects.
+ * Phases are files, not link targets.
+ */
+export function declaredObjects(
+  discovery: RepositoryDiscovery,
+): ReadonlyMap<string, DeclaredObject> {
+  const objects = new Map<string, DeclaredObject>();
+  const declare = (id: string, filePath: string, line: number) => {
+    if (!objects.has(id)) objects.set(id, { id, filePath, line });
+  };
+  for (const { path, model } of discovery.plans) {
+    declare(`@plan.${model.id}`, path, model.line);
+    for (const object of planObjects(model))
+      declare(`@plan.${model.id}.${object.id}`, path, object.line);
+  }
+  for (const { path, model } of discovery.epics)
+    declare(`@epic.${model.id}`, path, model.line);
+  for (const { path, model } of discovery.phases)
+    for (const task of model.tasks)
+      declare(`@task.${model.epicId}.${task.id}`, path, task.line);
+  for (const { path, model } of discovery.specs) {
+    if (!model.name) continue;
+    const header = model.roots.find(({ content }) =>
+      /^spec\s+/.test(content.trim()),
+    );
+    declare(`@spec.${model.name}`, path, header?.line ?? 1);
+    for (const declaration of model.declarations)
+      declare(`@spec.${model.name}.${declaration.id}`, path, declaration.line);
+  }
+  return objects;
+}
+
+function canonical(reference: QualifiedReference): string {
+  return `@${reference.artifactKind}.${reference.artifactId}${
+    reference.objectId === undefined ? "" : `.${reference.objectId}`
+  }`;
+}
+
+function planTarget(reference: WorkflowPlanReference): string {
+  return `@plan.${reference.planId}${
+    reference.objectId === undefined ? "" : `.${reference.objectId}`
+  }`;
+}
+
+function taskTarget(reference: WorkflowTaskReference): string {
+  return `@task.${reference.epicId}.${reference.taskId}`;
+}
+
+function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
+  const links: WorkflowLink[] = [];
+  const add = (
+    filePath: string,
+    line: number,
+    via: string,
+    target: string,
+    written: string,
+  ) => links.push({ filePath, line, target, written, via, kind: "record" });
+  for (const { path, model } of discovery.epics) {
+    for (const reference of model.derivesFrom)
+      add(
+        path,
+        reference.line,
+        "derives_from",
+        planTarget(reference),
+        reference.value,
+      );
+    for (const reference of model.blockedBy)
+      add(
+        path,
+        reference.line,
+        "blocked_by",
+        taskTarget(reference),
+        reference.value,
+      );
+  }
+  for (const { path, model } of discovery.phases)
+    for (const task of model.tasks) {
+      for (const [via, references] of [
+        ["parent", task.parent],
+        ["blocked_by", task.blockedBy],
+      ] as const)
+        for (const reference of references)
+          add(
+            path,
+            reference.line,
+            via,
+            taskTarget(reference),
+            reference.value,
+          );
+      for (const [via, references] of [
+        ["derives_from", task.derivesFrom],
+        ["satisfies", task.satisfies],
+      ] as const)
+        for (const reference of references)
+          add(
+            path,
+            reference.line,
+            via,
+            planTarget(reference),
+            reference.value,
+          );
+    }
+  for (const { path, model } of discovery.specs) {
+    if (!model.name) continue;
+    for (const root of model.roots) {
+      const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
+      for (const reference of field
+        ? (parseReferenceArray(field[1]!) ?? [])
+        : [])
+        add(
+          path,
+          root.line,
+          "derives_from",
+          canonical(reference),
+          reference.target,
+        );
+    }
+    for (const reference of model.references) {
+      const qualified = parseQualifiedReference(reference.target);
+      add(
+        path,
+        reference.line,
+        reference.field,
+        qualified
+          ? canonical(qualified)
+          : `@spec.${model.name}.${reference.id}`,
+        reference.target,
+      );
+    }
+  }
+  return links;
+}
+
+function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
+  const texts: ProseText[] = [];
+  const add = (
+    filePath: string,
+    line: number,
+    context: ReferenceContext,
+    text: string | undefined,
+  ) => {
+    if (text)
+      texts.push({
+        filePath,
+        line,
+        text,
+        context,
+        structuralLinesSkipped: false,
+      });
+  };
+  for (const { path, model } of discovery.plans) {
+    const context = { artifactKind: "plan", artifactId: model.id } as const;
+    add(path, model.line, context, model.title);
+    add(path, model.line, context, model.goal);
+    for (const object of planObjects(model)) {
+      add(path, object.line, context, object.title);
+      add(path, object.line, context, object.description);
+    }
+  }
+  for (const { path, model } of discovery.epics) {
+    const context = { artifactKind: "task", artifactId: model.id } as const;
+    add(path, model.line, context, model.title);
+    add(path, model.line, context, model.description);
+    for (const text of [
+      model.run,
+      model.instructions,
+      model.cadence,
+      model.stops,
+    ])
+      add(path, model.line, context, text);
+    for (const note of model.notes ?? [])
+      add(path, note.line, context, note.text);
+  }
+  for (const { path, model } of discovery.phases) {
+    const context = { artifactKind: "task", artifactId: model.epicId } as const;
+    add(path, model.line, context, model.title);
+    add(path, model.line, context, model.description);
+    for (const comment of model.comments ?? [])
+      add(path, comment.line, context, comment.text);
+    for (const task of model.tasks) {
+      add(path, task.line, context, task.title);
+      add(path, task.line, context, task.description);
+      add(path, task.line, context, task.acceptance);
+      add(path, task.line, context, task.deletionReason);
+      for (const comment of task.comments)
+        add(path, comment.line, context, comment.text);
+    }
+  }
+  for (const { path, model } of discovery.specs) {
+    const context = { artifactKind: "spec", artifactId: model.name } as const;
+    for (const line of model.lines)
+      if (/@|code:|skill:/.test(line.content))
+        texts.push({
+          filePath: path,
+          line: line.number,
+          text: line.content,
+          context,
+          structuralLinesSkipped: true,
+        });
+  }
+  return texts;
+}
+
+function isStructuralLine(content: string): boolean {
+  const trimmed = content.trim();
+  const value = /^[A-Za-z][A-Za-z0-9_-]*\s+(.*)$/.exec(trimmed)?.[1] ?? trimmed;
+  return (
+    expandReferenceArraySyntax(value) !== undefined ||
+    parseReference(value) !== undefined
+  );
+}
+
+function withoutCodeSpans(text: string): string {
+  let prose = text;
+  const runs = [...text.matchAll(/`+/g)];
+  for (let index = 0; index < runs.length; index += 1) {
+    const start = runs[index]!;
+    if (text[start.index - 1] === "\\") continue;
+    const endIndex = runs.findIndex(
+      (run, candidate) => candidate > index && run[0] === start[0],
+    );
+    if (endIndex < 0) continue;
+    const end = runs[endIndex]!;
+    const until = end.index + end[0].length;
+    prose =
+      prose.slice(0, start.index) +
+      " ".repeat(until - start.index) +
+      prose.slice(until);
+    index = endIndex;
+  }
+  return prose;
+}
+
+function proseLines(text: ProseText): string[] {
+  const lines: string[] = [];
+  let fence: string | undefined;
+  for (const line of text.text.split("\n")) {
+    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (
+        fenceMatch &&
+        fenceMatch[1]!.startsWith(fence) &&
+        !fenceMatch[2]!.trim()
+      )
+        fence = undefined;
+      continue;
+    }
+    if (fenceMatch) {
+      fence = fenceMatch[1]!;
+      continue;
+    }
+    if (text.structuralLinesSkipped && isStructuralLine(line)) continue;
+    lines.push(withoutCodeSpans(line));
+  }
+  return lines;
+}
+
+function startsToken(prose: string, index: number, also: RegExp): boolean {
+  const before = prose[index - 1];
+  return !before || !also.test(before);
+}
+
+function recordLinks(text: ProseText, token: string): WorkflowLink[] {
+  const base = {
+    filePath: text.filePath,
+    line: text.line,
+    written: token,
+    via: "prose",
+    kind: "record" as const,
+  };
+  if (qualifiedPrefix.test(token)) {
+    if (/^@(?:epic|spec)\.[A-Za-z][A-Za-z0-9_-]*$/.test(token))
+      return [{ ...base, target: token }];
+    const references = token.includes("{")
+      ? parseReferenceArray(token)
+      : [parseQualifiedReference(token)].filter(
+          (reference): reference is QualifiedReference =>
+            reference !== undefined,
+        );
+    if (!references?.length)
+      return [{ ...base, target: token, malformed: true }];
+    return references.map((reference) => ({
+      ...base,
+      target: canonical(reference),
+    }));
+  }
+  const local = parseReference(token, text.context);
+  return local ? [{ ...base, target: canonical(local) }] : [];
+}
+
+function proseLinks(text: ProseText): WorkflowLink[] {
+  const links: WorkflowLink[] = [];
+  for (const prose of proseLines(text)) {
+    for (const match of prose.matchAll(recordTokenPattern))
+      if (startsToken(prose, match.index, /[\w@\\]/))
+        links.push(...recordLinks(text, match[0]));
+    for (const match of prose.matchAll(codeTokenPattern))
+      if (startsToken(prose, match.index, /[\w/-]/))
+        links.push({
+          filePath: text.filePath,
+          line: text.line,
+          target: match[0],
+          written: match[0],
+          via: "prose",
+          kind: "code",
+        });
+    for (const match of prose.matchAll(skillTokenPattern))
+      if (startsToken(prose, match.index, /[\w-]/))
+        links.push({
+          filePath: text.filePath,
+          line: text.line,
+          target: match[0],
+          written: match[0],
+          via: "prose",
+          kind: "skill",
+        });
+  }
+  return links;
+}
+
+/**
+ * Every link in the repository's records: relationship fields and prose.
+ *
+ * When to use: for `workflow check`, `workflow refs`, and `workflow status`.
+ * Links are stored once, where they are written; backlinks are derived from
+ * this list and never stored.
+ *
+ * Details: prose is titles, Plan goals and object text, Epic descriptions,
+ * loop sections and notes, phase descriptions and comments, Task text and
+ * comments, and Spec lines. Fenced code and inline code spans are not prose.
+ * A bare `@word` that is not a reference (`@policy-testing`, an e-mail) is not
+ * a link; a bare local id is a link only when it can bind to the artifact it
+ * is written in.
+ */
+export function workflowLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
+  return [
+    ...structuralLinks(discovery),
+    ...proseTexts(discovery).flatMap(proseLinks),
+  ];
+}
+
+/**
+ * Resolve the record links written in prose, for `workflow check`.
+ *
+ * Details: a token starting with `@plan.`, `@spec.`, `@task.` or `@epic.` must
+ * parse (`MALFORMED_PROSE_REFERENCE`) and resolve (`UNRESOLVED_PROSE_REFERENCE`);
+ * a bound local id must resolve. Code and skill links need the filesystem and
+ * are checked at the repository edge. Relationship fields keep their own
+ * diagnostics.
+ *
+ * Gotchas: diagnostics point at the line of the record that owns the text
+ * (the Task, comment, note or section heading), not the wrapped prose line.
+ */
+export function validateProseReferences(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
+  const declared = declaredObjects(discovery);
+  const diagnostics: RepositoryDiagnostic[] = [];
+  const reported = new Set<string>();
+  for (const link of proseTexts(discovery).flatMap(proseLinks)) {
+    if (link.kind !== "record") continue;
+    if (!link.malformed && declared.has(link.target)) continue;
+    const key = `${link.filePath}\u0000${link.line}\u0000${link.written}`;
+    if (reported.has(key)) continue;
+    reported.add(key);
+    diagnostics.push({
+      filePath: link.filePath,
+      line: link.line,
+      ...(link.malformed
+        ? {
+            code: "MALFORMED_PROSE_REFERENCE",
+            message: `Prose reference ${link.written} is not a valid reference.`,
+          }
+        : {
+            code: "UNRESOLVED_PROSE_REFERENCE",
+            message: `Prose reference ${link.written} does not resolve.`,
+          }),
+    });
+  }
+  return diagnostics;
+}
+
+/** A decision written in prose with the `Decision (judge, date):` lead-in. */
+export interface ProseDecision {
+  readonly filePath: string;
+  readonly line: number;
+  readonly judge: "user" | "agent";
+  readonly date: string;
+  readonly text: string;
+  readonly read: "pending" | "done" | undefined;
+}
+
+/**
+ * Find the decisions written in prose by the writing convention
+ * `Decision (user|agent, date): … Why: … Reverse: … User's read: pending|done`.
+ *
+ * When to use: to derive the user's read queue (`workflow status`); the
+ * convention itself is never checked.
+ */
+export function proseDecisions(
+  discovery: RepositoryDiscovery,
+): ProseDecision[] {
+  const decisions: ProseDecision[] = [];
+  for (const text of proseTexts(discovery)) {
+    if (text.structuralLinesSkipped) continue;
+    const paragraphs = text.text.split(/\n\s*\n/);
+    for (const paragraph of paragraphs) {
+      const lines = paragraph.split("\n").map((line) => line.trim());
+      lines.forEach((line, index) => {
+        const lead = /^Decision \((user|agent),\s*([^)]+)\):\s*(.*)$/.exec(
+          line,
+        );
+        if (!lead) return;
+        const rest = lines.slice(index + 1);
+        const end = rest.findIndex((next) => next.startsWith("Decision ("));
+        const body = end < 0 ? rest : rest.slice(0, end);
+        const read = body
+          .map((next) => /^User's read:\s*(pending|done)\b/.exec(next)?.[1])
+          .find((value) => value !== undefined) as
+          | "pending"
+          | "done"
+          | undefined;
+        decisions.push({
+          filePath: text.filePath,
+          line: text.line,
+          judge: lead[1] as "user" | "agent",
+          date: lead[2]!.trim(),
+          text: lead[3]!,
+          read,
+        });
+      });
+    }
+  }
+  for (const { path, model } of discovery.specs) {
+    model.lines.forEach((line, index) => {
+      const lead = /^\s*Decision \((user|agent),\s*([^)]+)\):\s*(.*)$/.exec(
+        line.content,
+      );
+      if (!lead) return;
+      const following = model.lines.slice(index + 1, index + 6);
+      const read = following
+        .map(
+          (next) => /User's read:\s*(pending|done)\b/.exec(next.content)?.[1],
+        )
+        .find((value) => value !== undefined) as "pending" | "done" | undefined;
+      decisions.push({
+        filePath: path,
+        line: line.number,
+        judge: lead[1] as "user" | "agent",
+        date: lead[2]!.trim(),
+        text: lead[3]!,
+        read,
+      });
+    });
+  }
+  return decisions;
+}
+
+/** The links whose target is `id`, after canonicalizing a local or grouped spelling. */
+export function linksTo(
+  links: readonly WorkflowLink[],
+  id: string,
+): WorkflowLink[] {
+  return links.filter((link) => link.target === id);
+}
+
+/** Record links whose target is not declared, and malformed record tokens. */
+export function danglingRecordLinks(
+  links: readonly WorkflowLink[],
+  declared: ReadonlyMap<string, DeclaredObject>,
+): WorkflowLink[] {
+  return links.filter(
+    (link) =>
+      link.kind === "record" && (link.malformed || !declared.has(link.target)),
+  );
+}
+
+/** Declared objects that no link targets. A report, never a failure. */
+export function orphanObjects(
+  links: readonly WorkflowLink[],
+  declared: ReadonlyMap<string, DeclaredObject>,
+): DeclaredObject[] {
+  const targeted = new Set(links.map(({ target }) => target));
+  return [...declared.values()].filter(({ id }) => !targeted.has(id));
+}

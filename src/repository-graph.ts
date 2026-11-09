@@ -1,4 +1,4 @@
-import { validateProseReferences } from "./prose-references.js";
+import { validateProseReferences } from "./workflow-links.js";
 import { parseReferenceArray } from "./spec-references.js";
 import { readCheckedRepositorySnapshot } from "./checked-repository.js";
 import type { CheckedRepositorySnapshot } from "./checked-repository.js";

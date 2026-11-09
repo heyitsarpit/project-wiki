@@ -19,8 +19,17 @@ A reference to an object in another file, written using its existing qualified o
 **Prose reference**:
 A local or cross-file reference written inside prose (a description, comment, note, loop section or Spec text) rather than in a relationship field. It is checked like any other link but adds no relationship edge.
 
-**Skill name convention**:
-Skills are named in prose as `skill:NAME`, such as `skill:policy-testing`. This is a writing convention, not a reference kind: nothing resolves or checks it.
+**Link**:
+A reference to an object, a file or a skill, stored once where it is written: in a relationship field or in prose. Backlinks are derived, never stored. A link that resolves to nothing is dangling; an object nothing links to is an orphan.
+
+**Code link**:
+`code:PATH` or `code:PATH#TEXT`, a link to a repository file or to text in it.
+
+**Skill link**:
+`skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered skills roots in `workflow/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
+
+**Decision (prose)**:
+A paragraph led by `Decision (user|agent, date):`, followed by `Why:`, `Reverse:` and `User's read: pending|done`. A writing convention, never checked; `workflow status` lists the pending ones.
 
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.
