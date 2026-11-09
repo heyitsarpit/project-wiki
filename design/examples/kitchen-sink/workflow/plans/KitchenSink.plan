@@ -76,12 +76,28 @@ goal
     - A bullet with a code link: code:src/queue.ts#enqueue
     - A bullet with a skill link: skill:to-spec#steps
     - A bullet with a hard break\
-    and a continuation line
+      and a continuation line
     - A bullet with a full id and a line link: @plan.KitchenSink.O2 and ***code:src/queue.ts:11***
+      - A nested bullet citing @O1
+        - A third level citing code:src/queue.ts#retry
+      - A second nested bullet with *skill:to-spec#steps*
     - A bullet with a Markdown link: [delay](code:src/backoff_policy.ts#nextDelay)
+    - A bullet with a fence inside it:
+
+      ```ts
+      export function retry(job: Job, now: number) {
+        // @O1 stays inert inside the fence
+        return job.attempts >= MAX_ATTEMPTS ? undefined : job;
+      }
+      ```
+
+      and a paragraph after the fence, still inside the item.
 
     1. A numbered item citing @D1
+       1. A nested numbered item citing @D2
+       2. A second nested one with code:src/clock.ts#systemClock
     2. A second one with **bold @D2**
+       - A nested bullet under a number, citing @C1
     3. A third with a code link: code:src/clock.ts
     4. A fourth with *skill:to-spec#steps*
 

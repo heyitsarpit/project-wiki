@@ -76,10 +76,18 @@ tasks
             _code:src/backoff_policy.ts_. Skills: **skill:to-spec**, *skill:to-spec#steps*.
 
             - A bullet citing @spec.KitchenSink.R1
-            - a bullet citing code:src/queue.ts#retry
-            - a bullet citing skill:to-spec#watch-out-for
+              - a nested bullet citing code:src/queue.ts#retry
+                - a third level citing skill:to-spec#watch-out-for
+            - a bullet whose text runs on to a continuation line,
+              indented under the item, citing @T3
             1. First step: @T1 is done
+               1. a nested step citing @spec.KitchenSink.I1
             2. Second step: code:src/clock.ts#systemClock
+
+               ```ts
+               const now = systemClock.now();
+                 // indented code keeps its indentation; @T1 is inert
+               ```
             - [ ] a task item for @spec.KitchenSink.I2
             - [x] a done item for `@T1` as code
 

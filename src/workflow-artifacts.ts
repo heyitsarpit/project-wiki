@@ -284,7 +284,45 @@ interface BlockTextResult {
     readonly lineNumber: number;
     readonly continuationLineNumbers: readonly number[];
     readonly text: string;
+    readonly hangingIndentation: number;
+    readonly verbatim: boolean;
   }[];
+}
+
+const proseListMarker = /^(?:[-*+]|\d{1,9}[.)])( {1,4})(?=\S)/;
+const proseFenceMarker = /^(`{3,}|~{3,})(.*)$/;
+const proseBlockStart =
+  /^(?:(?:[-*+]|\d{1,9}[.)])(?:\s|$)|#{1,6}(?:\s|$)|>|\||`{3,}|~{3,})/;
+
+function proseHangingWidth(text: string): number {
+  return proseListMarker.exec(text)?.[0].length ?? 0;
+}
+
+function isVerbatimProseLine(text: string): boolean {
+  return /^(?:\||#{1,6}(?:\s|$))/.test(text);
+}
+
+function endsWithSpaceHardBreak(text: string): boolean {
+  return / {2,}$/.test(text);
+}
+
+function endsWithHardBreak(text: string): boolean {
+  return endsWithSpaceHardBreak(text) || /(?:^|[^\\])(?:\\\\)*\\$/.test(text);
+}
+
+function advanceProseFence(
+  fence: string | undefined,
+  text: string,
+): { readonly fence: string | undefined; readonly inside: boolean } {
+  const marker = proseFenceMarker.exec(text);
+  if (fence !== undefined) {
+    const closes =
+      marker !== null && marker[1]!.startsWith(fence) && !marker[2]!.trim();
+    return { fence: closes ? undefined : fence, inside: true };
+  }
+  return marker
+    ? { fence: marker[1]!, inside: true }
+    : { fence: undefined, inside: false };
 }
 
 function blockText(
@@ -293,29 +331,54 @@ function blockText(
   minimumIndent: number,
   legacyWrapMode: boolean,
 ): BlockTextResult {
-  const collected: string[] = [];
+  const collected: (
+    | {
+        readonly lineNumber: number;
+        readonly continuationLineNumbers: readonly number[];
+        readonly text: string;
+        readonly indentation: number;
+        readonly hangingColumn: number;
+        readonly verbatim: boolean;
+      }
+    | undefined
+  )[] = [];
   const lineNumbers: number[] = [];
-  const logicalLines: BlockTextResult["logicalLines"][number][] = [];
   let index = start;
   let pendingText: string | undefined;
   let pendingAlignedWrap = false;
   let pendingLineNumber: number | undefined;
   let pendingContinuationLineNumbers: number[] = [];
+  let pendingIndentation = minimumIndent;
+  let pendingHangingColumn = minimumIndent;
+  let pendingVerbatim = false;
+  let fence: string | undefined;
   let tokenContinuationIndentation: number | undefined;
   const flushPending = () => {
-    if (pendingText !== undefined) {
-      collected.push(pendingText);
-      logicalLines.push({
+    if (pendingText !== undefined)
+      collected.push({
         lineNumber: pendingLineNumber!,
         continuationLineNumbers: pendingContinuationLineNumbers,
         text: pendingText,
+        indentation: pendingIndentation,
+        hangingColumn: pendingHangingColumn,
+        verbatim: pendingVerbatim,
       });
-    }
     pendingText = undefined;
     pendingAlignedWrap = false;
     pendingLineNumber = undefined;
     pendingContinuationLineNumbers = [];
+    pendingVerbatim = false;
     tokenContinuationIndentation = undefined;
+  };
+  const startPending = (line: SourceLine, text: string) => {
+    const fenceState = advanceProseFence(fence, text);
+    fence = fenceState.fence;
+    pendingVerbatim = fenceState.inside || isVerbatimProseLine(text);
+    pendingText = text;
+    pendingLineNumber = line.number;
+    pendingIndentation = line.indentation.length;
+    pendingHangingColumn =
+      line.indentation.length + (pendingVerbatim ? 0 : proseHangingWidth(text));
   };
 
   while (index < lines.length) {
@@ -330,7 +393,7 @@ function blockText(
       )
         break;
       flushPending();
-      collected.push("");
+      collected.push(undefined);
       index += 1;
       continue;
     }
@@ -349,29 +412,41 @@ function blockText(
       line.indentation.length === tokenContinuationIndentation &&
       previousLine !== undefined &&
       isAtArtifactPrintWidth(previousLine);
+    let firstPhysicalLine = true;
     if (pendingText === undefined) {
-      pendingText = decodedText;
-      pendingLineNumber = line.number;
+      startPending(line, decodedText);
     } else if (pendingAlignedWrap || continuingToken) {
       pendingText += decodedText;
       pendingContinuationLineNumbers.push(line.number);
+      firstPhysicalLine = false;
     } else {
       flushPending();
-      pendingText = decodedText;
-      pendingLineNumber = line.number;
+      startPending(line, decodedText);
     }
     const nextLine = lines[index + 1];
+    const wrapColumn = firstPhysicalLine
+      ? pendingHangingColumn
+      : line.indentation.length;
     const startsTokenContinuation =
+      !pendingVerbatim &&
       nextLine !== undefined &&
-      isTokenSplitContinuation(line, nextLine, line.indentation.length + 1);
+      isTokenSplitContinuation(line, nextLine, wrapColumn + 1);
     const continuesTokenContinuation =
+      !pendingVerbatim &&
       continuingToken &&
       isAtArtifactPrintWidth(line) &&
       nextLine?.indentation.length === tokenContinuationIndentation;
+    const softWrapsToNext =
+      !pendingVerbatim &&
+      nextLine !== undefined &&
+      trailingSeparator.length > 0 &&
+      !endsWithSpaceHardBreak(decodedText) &&
+      (nextLine.indentation.length === line.indentation.length ||
+        (nextLine.indentation.length === wrapColumn &&
+          !proseBlockStart.test(nextLine.content)));
     pendingAlignedWrap =
       decoded.softWrap ||
-      (trailingSeparator.length > 0 &&
-        nextLine?.indentation.length === line.indentation.length) ||
+      softWrapsToNext ||
       startsTokenContinuation ||
       continuesTokenContinuation;
     tokenContinuationIndentation = startsTokenContinuation
@@ -383,8 +458,27 @@ function blockText(
     index += 1;
   }
   flushPending();
+  const base = Math.min(
+    ...collected.flatMap((entry) => (entry ? [entry.indentation] : [])),
+  );
+  const logicalLines = collected.flatMap((entry) =>
+    entry
+      ? [
+          {
+            lineNumber: entry.lineNumber,
+            continuationLineNumbers: entry.continuationLineNumbers,
+            text: `${" ".repeat(entry.indentation - base)}${entry.text}`,
+            hangingIndentation: entry.hangingColumn - base,
+            verbatim: entry.verbatim,
+          },
+        ]
+      : [],
+  );
+  let logicalIndex = 0;
   return {
-    text: collected.join("\n"),
+    text: collected
+      .map((entry) => (entry ? logicalLines[logicalIndex++]!.text : ""))
+      .join("\n"),
     next: index,
     lineNumbers,
     logicalLines,
@@ -543,6 +637,10 @@ interface FormatRole {
   readonly wrapAsValue?: boolean;
   readonly softWrapInline?: boolean;
   readonly softWrapToken?: boolean;
+  readonly prose?: {
+    readonly verbatim: boolean;
+    readonly hardBreak: boolean;
+  };
 }
 
 interface OrderedFieldRange {
@@ -1092,6 +1190,7 @@ function formatParsedPlan(parsed: InternalPlanResult): string {
     if (isBlank(line)) return "";
     const role = parsed.formatRoles.get(line.number);
     if (!role) return wrapArtifactLine(lineContent(line), true).join("\n");
+    if (role.prose) return formatProseLine(role).join("\n");
     const rendered = `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
     return wrapArtifactLine(
       rendered,
@@ -1412,15 +1511,39 @@ function markBlockRoles(
   suppressedLines?: Set<number>,
 ): void {
   if (!roles) return;
-  for (const logicalLine of block.logicalLines) {
+  for (const [index, logicalLine] of block.logicalLines.entries()) {
+    const next = block.logicalLines[index + 1];
+    const lastLineNumber =
+      logicalLine.continuationLineNumbers.at(-1) ?? logicalLine.lineNumber;
     roles.set(logicalLine.lineNumber, {
       indentation,
       content: logicalLine.text,
       wrapAsValue: false,
+      continuationIndentation: indentation + logicalLine.hangingIndentation,
+      prose: {
+        verbatim: logicalLine.verbatim,
+        hardBreak:
+          !logicalLine.verbatim &&
+          next !== undefined &&
+          next.lineNumber === lastLineNumber + 1 &&
+          endsWithHardBreak(logicalLine.text),
+      },
     });
     for (const number of logicalLine.continuationLineNumbers)
       suppressedLines?.add(number);
   }
+}
+
+function formatProseLine(role: FormatRole): string[] {
+  const rendered = `${" ".repeat(role.indentation)}${role.content}`;
+  const trimmed = rendered.trimEnd();
+  if (role.prose?.hardBreak)
+    return [endsWithSpaceHardBreak(rendered) ? `${trimmed}  ` : trimmed];
+  if (role.prose?.verbatim) return [trimmed];
+  return wrapBlockTextLine(
+    trimmed,
+    role.continuationIndentation ?? role.indentation,
+  );
 }
 
 const artifactPrintWidth = 120;
@@ -1702,26 +1825,39 @@ function wrapSoftMarkedTokenLine(line: string): string[] {
   return output;
 }
 
-function wrapBlockTextLine(line: string, indentation: number): string[] {
+function isProseWordCut(characters: readonly string[], cut: number): boolean {
+  return (
+    /\s/u.test(characters[cut - 1]!) &&
+    !/\s/u.test(characters[cut]!) &&
+    (cut < 2 || !/\s/u.test(characters[cut - 2]!)) &&
+    !proseBlockStart.test(characters.slice(cut, cut + 12).join(""))
+  );
+}
+
+function wrapBlockTextLine(line: string, continuation: number): string[] {
   // The formatter measures physical lines by JavaScript string length.
   if (line.length <= artifactPrintWidth) return [line];
 
-  const content = line.slice(indentation);
+  const firstIndentation = /^ */.exec(line)![0].length;
   const output: string[] = [];
-  let remaining = Array.from(content);
-  let lineIndentation = indentation;
+  let remaining = Array.from(line.slice(firstIndentation));
+  let lineIndentation = firstIndentation;
+  let first = true;
 
   while (lineIndentation + remaining.join("").length > artifactPrintWidth) {
     const available = artifactPrintWidth - lineIndentation;
     let bestCut = 0;
     let wordCut = 0;
+    let looseWordCut = 0;
     const maxCut = Math.min(remaining.length - 1, available);
     for (let cut = 1; cut <= maxCut; cut += 1) {
       const chunk = remaining.slice(0, cut).join("");
       if (lineIndentation + chunk.length > artifactPrintWidth) continue;
       bestCut = cut;
-      if (/\s/u.test(remaining[cut - 1]!)) wordCut = cut;
+      if (/\s/u.test(remaining[cut - 1]!)) looseWordCut = cut;
+      if (isProseWordCut(remaining, cut)) wordCut = cut;
     }
+    wordCut ||= looseWordCut;
     const cut = wordCut || bestCut;
     if (cut === 0) {
       // A single Unicode code point can exceed the remaining physical width.
@@ -1731,7 +1867,9 @@ function wrapBlockTextLine(line: string, indentation: number): string[] {
     const chunk = remaining.slice(0, cut).join("");
     output.push(`${" ".repeat(lineIndentation)}${chunk}`);
     remaining = remaining.slice(cut);
-    if (!wordCut) lineIndentation = indentation + 1;
+    if (!wordCut) lineIndentation = continuation + 1;
+    else if (first) lineIndentation = continuation;
+    first = false;
   }
 
   output.push(`${" ".repeat(lineIndentation)}${remaining.join("")}`);
@@ -3266,6 +3404,7 @@ function formatArtifactLine(
   if (isBlank(line)) return [""];
   const role = parsed.formatRoles?.get(line.number);
   if (!role) return wrapArtifactLine(lineContent(line), true);
+  if (role.prose) return formatProseLine(role);
   const rendered = `${" ".repeat(role.indentation)}${role.content}`.trimEnd();
   if (role.softWrapToken) return wrapSoftMarkedTokenLine(rendered);
   return wrapArtifactLine(
