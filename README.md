@@ -1,82 +1,61 @@
-# Workflow CLI
+# spec-lang
 
-`workflow` is one command-line interface for checking, querying, creating, and
-formatting Plan, Task, and Spec artifacts in a repository.
+The `workflow` CLI and VS Code extension for Plan, Task and Spec files: check, query, create and format them in a
+repository.
 
-## Run from this checkout
+`workflow` validates `.plan`, `.task` and `.spec` artifacts, their references and the derived `workflow/spec.index`.
+Mutating commands validate the proposed repository before writing. The [glossary](CONTEXT.md) defines the records.
 
-The CLI package is not published yet. Use Node.js 22.18.0 or newer, install the
-repository dependencies, and build the CLI:
+## Contents
+
+- [Install from this checkout](#install-from-this-checkout)
+- [Choose a repository](#choose-a-repository)
+- [Quick start](#quick-start)
+- [Commands](#commands)
+- [Formatting](#formatting)
+- [Discovery exclusions](#discovery-exclusions)
+- [VS Code extension](#vs-code-extension)
+- [Transaction recovery](#transaction-recovery)
+- [License](#license)
+
+## Install from this checkout
+
+The CLI package is not published yet. Use Node.js 22.18.0 or newer. The `fs-ext` dependency builds a native addon
+during installation, so build tools may be required.
 
 ```sh
 nub install
-nub run build
-node dist/workflow-cli-bootstrap.js --help
-node dist/workflow-cli-bootstrap.js --version
+nub run prepack            # bundles the CLI into dist/workflow-cli/
+node dist/workflow-cli/workflow-cli-bootstrap.mjs --help
+node dist/workflow-cli/workflow-cli-bootstrap.mjs --version
 ```
 
-In the examples below, use `node dist/workflow-cli-bootstrap.js` in place of
-`workflow` when running from this checkout. The `fs-ext` dependency builds a
-native addon during installation; build tools may be required.
+The package's `bin` is `workflow`, pointing at that bootstrap file. Examples below use `workflow`; from a checkout, run
+the bootstrap file with `node` instead, or link it onto your `PATH`.
 
 ## Choose a repository
 
-Repository commands use the current directory by default. Pass `--root DIR` to
-work on another checkout. `workflow check` also accepts the repository path as
-its positional argument.
+Repository commands use the current directory. Pass `--root DIR` to work on another checkout; `workflow check` also
+accepts the path as its positional argument.
 
 ```sh
 cd /path/to/your/repository
-workflow init
-workflow check
+workflow init                                # create the directories, rebuild workflow/spec.index
+workflow check                               # validate; reports problems without changing files
 workflow check --root ../another-repository
 ```
 
-The canonical index is `workflow/spec.index`. Its entries stay relative to the project root,
-for example `specs/Account.spec`, rather than relative to `workflow/`.
-Run `workflow init` or `workflow index` to migrate a legacy root `spec.index`.
-Migration rebuilds the canonical index and removes the legacy file in one transaction.
-It refuses symlink indexes or a symlink `workflow/` directory.
+`workflow init` creates the workflow directories and rebuilds `workflow/spec.index` without creating any Plans, Tasks
+or Specs. The canonical index is `workflow/spec.index`; its entries are relative to the project root, for example
+`specs/Account.spec`. `workflow init` or `workflow index` migrates a legacy root `spec.index` in one transaction, and
+refuses symlink indexes or a symlink `workflow/` directory.
 
-`workflow init` creates the workflow directories and rebuilds `workflow/spec.index`
-without creating any Plans, Tasks, or Specs. The check then validates Plans,
-Tasks, Specs, references, graph rules, formatting, and the derived `workflow/spec.index`;
-it reports problems without changing files.
+`workflow check` validates Plans, Tasks, Specs, references, graph rules, formatting and the index.
 
-## Discovery exclusions
+## Quick start
 
-Discovery skips these exact directory names at any depth. Watcher events, artifact creation,
-and data import use the same policy. Similar names such as `build-tools` remain discoverable.
-
-- Dependencies: `node_modules`, `.pnpm-store`, `bower_components`, `.yarn/cache`, `.yarn/unplugged`.
-- Outputs: `build`, `dist`, `out`, `target`, `coverage`, `.nyc_output`, `.next`, `.nuxt`, `.output`,
-  `.svelte-kit`, `.angular`.
-- Caches: `.cache`, `.turbo`, `.parcel-cache`, `.vite`, `.npm`, `.gradle`, `__pycache__`,
-  `.pytest_cache`, `.mypy_cache`, `.ruff_cache`.
-- Environments: `.venv`, `venv`, `.tox`, `.nox`. Version control: `.git`, `.hg`, `.svn`.
-- Existing exclusions: installed `skills/` under `.agents`, `.claude`, `.cursor`, or `.github`;
-  root `src/language/generated/` and `test/fixtures/`.
-
-Keep authored artifacts outside these directories. Ordinary source folders, including `codebases/`,
-remain discoverable. These are built-in exclusions; `.gitignore` is not used as discovery policy.
-
-## Find Specs and their references
-
-```sh
-workflow list spec
-workflow show @spec.CliGuide
-workflow refs @spec.CliGuide
-```
-
-Add `--root DIR` to any command to select a different repository. Add `--json`
-for structured output. Every query validates the repository before returning
-results.
-
-## Create and edit a Spec
-
-Run this inside the target repository. The create command writes the Spec and
-updates `workflow/spec.index` as one validated mutation. If the repository has not been
-initialized, run `workflow init` first.
+Create a Spec, read it back, edit it and check the repository. The create command writes the Spec and updates
+`workflow/spec.index` as one validated mutation.
 
 ```sh
 workflow init
@@ -106,58 +85,97 @@ workflow edit @spec.CliGuide --set status=accepted
 workflow check
 ```
 
-Plans default to `workflow/plans/ID.plan`. Use `workflow create plan --id ID
---path workflow/plans/project-1/ID.plan --set title=Title --file goal=goal.md`
-to group Plans in nested directories. The filename must match the Plan ID; missing
+Plans default to `workflow/plans/ID.plan`. To nest them, pass a path whose filename matches the Plan ID; missing
 parent directories are created transactionally. Logical references stay `@plan.ID`.
 
-To create or edit Plans, Epics, phases, and Tasks, see the [command
-inventory](docs/workflow-cli.md). Mutating commands validate the proposed
-repository before writing.
-
-## Check and apply formatting
-
-Formatting supports `.plan`, `.task`, `.spec`, Markdown files with one fenced
-`spec` block, and GFM tables in ordinary Markdown files under `workflow/`.
-Check one artifact without changing it, then apply the formatter if needed:
-
 ```sh
-workflow format specs/CliGuide.spec --check
-workflow format specs/CliGuide.spec --write
+workflow create plan --id ID --path workflow/plans/project-1/ID.plan --set title=Title --file goal=goal.md
 ```
 
-Use `workflow format --check` to check all discovered artifacts or
-`workflow format --write` to format them. The formatter preserves Markdown
-outside a fenced Spec block, except for GFM tables in ordinary Markdown under
-`workflow/`. Fenced code blocks stay unchanged. It does not repair semantic
-errors.
+## Commands
+
+Add `--root DIR` to any repository command and `--json` for structured output. Every query validates the repository
+before returning results. Run `workflow COMMAND --help` for options and examples.
+
+| Group | Commands |
+|---|---|
+| Start | `init`, `check [PATH]`, `lint [PATH]` (`--strict` exits 1 on findings), `status` (`--decisions`) |
+| Find and inspect | `list task`, `list epic`, `list spec`, `next`, `show REF` (`--tree`, `--why`, `--notes`), `refs` |
+| Create | `create plan`, `create epic`, `create phase`, `create task`, `create spec` |
+| Change | `edit REF`, `read PATH:LINE\|TIMESTAMP`, `open @phase.EPIC.P1`, `link`, `unlink` |
+| Maintain | `format [PATH]`, `index`, `cleanup`, `migrate spec-refs` |
+| Transfer data | `export`, `import` |
+
+```sh
+workflow list spec
+workflow show @spec.CliGuide
+workflow refs @spec.CliGuide        # every link to the Spec
+workflow refs --dangling            # links to nothing; exits 1 if any
+workflow refs --orphans             # objects nothing links to
+workflow status                     # Epics, pending reads, ready work, dangling links and orphans
+```
+
+`status` summarizes Epics (in-progress Tasks, loop, latest notes), pending decisions awaiting the user's read, ready
+work, dangling links and orphans. `read` marks a decision read; `open` opens every draft Task of a phase.
+
+## Formatting
+
+Formatting supports `.plan`, `.task`, `.spec`, Markdown files with one fenced `spec` block, and GFM tables in ordinary
+Markdown files under `workflow/`.
+
+```sh
+workflow format specs/CliGuide.spec --check    # check one artifact without changing it
+workflow format specs/CliGuide.spec --write    # apply the formatter
+workflow format --check                        # all discovered artifacts
+workflow format --write
+```
+
+The formatter preserves Markdown outside a fenced Spec block, except for GFM tables in ordinary Markdown under
+`workflow/`. Fenced code blocks stay unchanged. It does not repair semantic errors.
+
+## Discovery exclusions
+
+Discovery skips these exact directory names at any depth. Watcher events, artifact creation and data import use the
+same policy. Similar names such as `build-tools` remain discoverable.
+
+- **Dependencies:** `node_modules`, `.pnpm-store`, `bower_components`, `.yarn/cache`, `.yarn/unplugged`.
+- **Outputs:** `build`, `dist`, `out`, `target`, `coverage`, `.nyc_output`, `.next`, `.nuxt`, `.output`,
+  `.svelte-kit`, `.angular`.
+- **Caches:** `.cache`, `.turbo`, `.parcel-cache`, `.vite`, `.npm`, `.gradle`, `__pycache__`, `.pytest_cache`,
+  `.mypy_cache`, `.ruff_cache`.
+- **Environments:** `.venv`, `venv`, `.tox`, `.nox`.
+- **Version control:** `.git`, `.hg`, `.svn`.
+- **Existing:** installed `skills/` under `.agents`, `.claude`, `.cursor` or `.github`; root
+  `src/language/generated/` and `test/fixtures/`.
+
+Keep authored artifacts outside these directories. Ordinary source folders, including `codebases/`, remain
+discoverable. These are built-in exclusions; `.gitignore` is not used as discovery policy.
+
+## VS Code extension
+
+The local extension in [`vscode/`](vscode/README.md) (version 0.2.0) adds syntax scopes, semantic tokens, navigation,
+hovers, formatting and diagnostics for `.spec`, `.plan` and `.task` files. Build it with `nub run vscode:bundle`.
 
 ## More help
 
-- Run `workflow <command> --help` for command-specific options and examples.
-- Read the full [CLI command inventory](docs/workflow-cli.md), including JSON
-  and typed stdin interfaces.
-- Read the [`specd` JSON-RPC guide](docs/specd-rpc.md) for editor and daemon
-  integrations.
-
-## License
-
-The package manifest is marked `UNLICENSED`. No license grant is currently
-provided; choose and add a license before announcing a usable public release.
+- [CLI command inventory](docs/workflow-cli.md): every command, plus the JSON and typed stdin interfaces.
+- [`specd` JSON-RPC guide](docs/specd-rpc.md): editor and daemon integrations.
+- [Glossary](CONTEXT.md): the records and relationships.
 
 ## Transaction recovery
 
-File transactions attempt rollback when a commit failure is caught. They
-recheck target snapshots and do not overwrite external edits. If rollback
-conflicts or cannot finish, the operation reports failure and preserves the
-external content and any needed backup. Transactions have no journal and are
-not crash-atomic across multiple paths, so process termination or power loss
-can leave partial writes and sibling `.codex-<uuid>.tmp` or
-`.codex-<uuid>.bak` files. There is no automatic crash-recovery command.
+File transactions attempt rollback when a commit failure is caught. They recheck target snapshots and do not overwrite
+external edits. If rollback conflicts or cannot finish, the operation reports failure and preserves the external
+content and any needed backup. Transactions have no journal and are not crash-atomic across multiple paths, so process
+termination or power loss can leave partial writes and sibling `.codex-<uuid>.tmp` or `.codex-<uuid>.bak` files. There
+is no automatic crash-recovery command.
 
-After an interrupted transaction, stop repository writes until the affected
-files are coherent. Inspect changed files and recovery siblings against
-version control or a known pre-transaction copy. Preserve unexplained or
-externally changed content; do not delete recovery files as routine cleanup.
-Restore only bytes whose origin and contents you have verified, then validate
-the repository before resuming writes.
+After an interrupted transaction, stop repository writes until the affected files are coherent. Inspect changed files
+and recovery siblings against version control or a known pre-transaction copy. Preserve unexplained or externally
+changed content; do not delete recovery files as routine cleanup. Restore only bytes whose origin and contents you have
+verified, then validate the repository before resuming writes.
+
+## License
+
+The package manifest is marked `UNLICENSED`. No license grant is currently provided; choose and add a license before
+announcing a usable public release.

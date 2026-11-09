@@ -10,7 +10,7 @@ tasks
         blocked_by  [@task.WorkflowSystem.T2, @task.WorkflowSystem.T2A]
         satisfies   [@plan.WorkflowSystem.O5]
         description
-            Imported from task.md. Original source ID: T3. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T3. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Implement `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and 
@@ -47,7 +47,7 @@ tasks
                     ]
         satisfies   [@plan.WorkflowSystem.O5]
         description
-            Imported from task.md. Original source ID: T3D. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T3D. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Target behavior:** Use Effect v4 Schema from the pinned `effect@4.0.0-rc.112` to infer and validate 
@@ -113,7 +113,7 @@ tasks
         blocked_by  [@T3, @task.WorkflowSystem.T2B, @task.WorkflowSystem.T2C, @task.WorkflowSystem.T2F, @T3D]
         satisfies   [@plan.WorkflowSystem.O5]
         description
-            Imported from task.md. Original source ID: T3A. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T3A. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Add `write create <kind>`, `write edit <@id> [fields]`, and `write link add|remove <source> 
@@ -157,7 +157,7 @@ tasks
                     ]
         satisfies   [@plan.WorkflowSystem.O3]
         description
-            Imported from task.md. Original source ID: T3B. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T3B. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Add `query list`, `query show <@id> [--tree|--why]`, and `query next`. List filters cover 
@@ -188,7 +188,7 @@ tasks
         blocked_by  [@task.WorkflowSystem.T2B, @task.WorkflowSystem.T2C, @task.WorkflowSystem.T2F, @T3, @T3D]
         satisfies   [@plan.WorkflowSystem.O4]
         description
-            Imported from task.md. Original source ID: T3C. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T3C. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Add `repair cleanup [--dry-run]`, `repair migrate spec-refs [--dry-run]`, and `data import 
@@ -224,7 +224,7 @@ tasks
         blocked_by  [@T3, @T3A, @T3B, @T3C, @T3D]
         satisfies   [@plan.WorkflowSystem.O5]
         description
-            Imported from task.md. Original source ID: T4. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T4. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Configure Vite+ `pack.entry` for `src/workflow-cli.ts`, which self-runs `runWorkflowCli` and 

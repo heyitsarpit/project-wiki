@@ -1429,7 +1429,7 @@ test("a plan formatter preserves an authored trailing blank line", async () => {
   const sourceWithTrailingBlankLine = `${canonical}\n`;
   const rebuildExample = await readFile(
     new URL(
-      "../../design/examples/workflow/plans/RebuildWorkflow.plan",
+      "../../test/fixtures/rebuild-workflow/workflow/plans/RebuildWorkflow.plan",
       import.meta.url,
     ),
     "utf8",
@@ -1449,19 +1449,19 @@ test("a plan formatter preserves an authored trailing blank line", async () => {
 test("stress repository workflow examples use canonical formatting", async () => {
   const examples = [
     {
-      path: "../../examples/stress-repository/workflow/plans/StressPlan.plan",
+      path: "../../test/fixtures/stress-repository/workflow/plans/StressPlan.plan",
       repositoryPath: "workflow/plans/StressPlan.plan",
       format: formatPlan,
       parse: parsePlan,
     },
     {
-      path: "../../examples/stress-repository/workflow/tasks/StressEpic/epic.task",
+      path: "../../test/fixtures/stress-repository/workflow/tasks/StressEpic/epic.task",
       repositoryPath: "workflow/tasks/StressEpic/epic.task",
       format: formatEpicTask,
       parse: parseEpicTask,
     },
     {
-      path: "../../examples/stress-repository/workflow/tasks/StressEpic/P1.task",
+      path: "../../test/fixtures/stress-repository/workflow/tasks/StressEpic/P1.task",
       repositoryPath: "workflow/tasks/StressEpic/P1.task",
       format: formatPhaseTasks,
       parse: parsePhaseTasks,
@@ -1613,17 +1613,17 @@ test("wrapped Epic and task CLI fixtures preserve decoded artifact content", asy
 test("accepted design workflow examples use canonical formatting", async () => {
   const examples = [
     {
-      path: "../../design/examples/workflow/tasks/RebuildWorkflow/epic.task",
+      path: "../../test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/epic.task",
       repositoryPath: "workflow/tasks/RebuildWorkflow/epic.task",
       format: formatEpicTask,
     },
     {
-      path: "../../design/examples/workflow/tasks/RebuildWorkflow/P1.task",
+      path: "../../test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/P1.task",
       repositoryPath: "workflow/tasks/RebuildWorkflow/P1.task",
       format: formatPhaseTasks,
     },
     {
-      path: "../../design/examples/workflow/tasks/RebuildWorkflow/P2.task",
+      path: "../../test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/P2.task",
       repositoryPath: "workflow/tasks/RebuildWorkflow/P2.task",
       format: formatPhaseTasks,
     },

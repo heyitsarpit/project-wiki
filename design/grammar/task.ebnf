@@ -88,7 +88,7 @@ TaskDescription8  = Indent8, "description", [ AlignedSpace, SingleLineText ], Ne
    - Every @plan, @spec, @task or @epic token in prose (descriptions, loop
      sections, notes, comments, acceptance, titles, Spec text) must resolve,
      and so must every code:PATH[#TEXT] and skill:NAME[#heading] link
-     (design/wiki-proposal.md, L1-L4).
+     (design/wiki-proposal.md, L1-L4; deleted, in git at ee6cb05).
    - Each task belongs to that Epic and phase, has a unique task ID within
      that Epic, and has exactly one title, status, and priority.
    - Every scalar task field occurs at most once. The optional labels field

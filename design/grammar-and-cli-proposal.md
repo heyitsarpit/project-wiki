@@ -50,7 +50,7 @@
 
 ## Task file example
 
-The full examples are in examples/workflow/tasks/RebuildWorkflow/. This excerpt shows root-level phase metadata, the task-ID/title split, and multiline prose:
+The full examples are in test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/. This excerpt shows root-level phase metadata, the task-ID/title split, and multiline prose:
 
 ```workflow
 phase P1
@@ -87,7 +87,7 @@ The task and Epic relationship fields are `parent`, `blocked_by`, `derives_from`
 
 ## .spec syntax and format changes
 
-Keep the current spec Name header, local declaration IDs such as R1, sections such as requirements, model, operations, algorithm, and coverage. Use bare @<logical-id> references for same-file targets and qualified @ notation for cross-file targets. The parser accepts qualified same-file input and the formatter emits the bare form. References to other files remain qualified. Metadata fields at the true file root begin in column zero. Repeatable declaration entries indent under their section; titled IDs use two spaces before the title and child content aligns with the title. Owner sections are repeatable top-level service declarations: each names a service that owns runtime state, with that service's invariants nested under it. `argument` content belongs under its operation. See `design/examples/TaskClaims.spec` for the reference model and `design/examples/ExecutionRun.spec` for multiple service owners.
+Keep the current spec Name header, local declaration IDs such as R1, sections such as requirements, model, operations, algorithm, and coverage. Use bare @<logical-id> references for same-file targets and qualified @ notation for cross-file targets. The parser accepts qualified same-file input and the formatter emits the bare form. References to other files remain qualified. Metadata fields at the true file root begin in column zero. Repeatable declaration entries indent under their section; titled IDs use two spaces before the title and child content aligns with the title. Owner sections are repeatable top-level service declarations: each names a service that owns runtime state, with that service's invariants nested under it. `argument` content belongs under its operation. See `test/fixtures/design-specs/TaskClaims.spec` for the reference model and `test/fixtures/design-specs/ExecutionRun.spec` for multiple service owners.
 
 ```workflow
 owner TaskClaims

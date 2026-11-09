@@ -1,6 +1,7 @@
 # Workflow CLI command inventory
 
-This inventory describes the CLI currently implemented in `src/workflow-cli.ts`.
+This inventory describes the CLI whose entry is `src/workflow-cli.ts`; its commands live in
+`src/workflow-cli/commands/`, with shared help text and helpers in `src/workflow-cli/`.
 The source and application schemas are authoritative if this page drifts.
 
 ## Plan verification and module invariants
@@ -40,15 +41,15 @@ share the local invariant ID namespace and can be cited by coverage `enforced_by
 ## Start here
 
 ```sh
-nub run build
-node dist/workflow-cli-bootstrap.js --help
-node dist/workflow-cli-bootstrap.js --version
+nub run prepack
+node dist/workflow-cli/workflow-cli-bootstrap.mjs --help
+node dist/workflow-cli/workflow-cli-bootstrap.mjs --version
 ```
 
 The CLI package is not published yet. These are pre-release commands, run from
 the repository checkout after building it. Use Node.js 22.18.0 or newer. The
 `fs-ext` dependency builds a native addon during installation. In the examples
-below, use `node dist/workflow-cli-bootstrap.js` in place of `workflow` when
+below, use `node dist/workflow-cli/workflow-cli-bootstrap.mjs` in place of `workflow` when
 running from this checkout.
 
 Commands use the current directory as their repository root unless given

@@ -10,7 +10,7 @@ tasks
         priority    medium
         satisfies   [@plan.WorkflowSystem.O1]
         description
-            Imported from task.md. Original source ID: T0. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T0. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Reconcile the accepted artifact, reference, lifecycle, cardinality, and relationship schema across 
@@ -25,7 +25,7 @@ tasks
         blocked_by  [@T0]
         satisfies   [@plan.WorkflowSystem.O2]
         description
-            Imported from task.md. Original source ID: T1. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Adopt Vite+ for development and checks. Match the local Flow State Vite+ conventions; establish the 
@@ -41,7 +41,7 @@ tasks
         blocked_by  [@T1]
         satisfies   [@plan.WorkflowSystem.O1]
         description
-            Imported from task.md. Original source ID: T1A. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1A. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Define workflow artifact models and validation over the shared generic line parser. Specify and implement 
@@ -57,7 +57,7 @@ tasks
         blocked_by  [@T1A]
         satisfies   [@plan.WorkflowSystem.O2]
         description
-            Imported from task.md. Original source ID: T1B. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1B. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Parse and format workflow artifacts. Support structural indentation, arrays, and multiline content. Add 
@@ -74,7 +74,7 @@ tasks
         blocked_by  [@T1]
         satisfies   [@plan.WorkflowSystem.O2]
         description
-            Imported from task.md. Original source ID: T1C. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1C. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Establish the initial .spec reference parser and formatter. Validate local declaration targets, including 
@@ -94,7 +94,7 @@ tasks
         blocked_by  [@T1A, @T1B, @T1C]
         satisfies   [@plan.WorkflowSystem.O3]
         description
-            Imported from task.md. Original source ID: T2. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Add repository discovery and workflow/spec.index repair. Scan candidate .spec files independently of 
@@ -114,7 +114,7 @@ tasks
         blocked_by  [@T2]
         satisfies   [@plan.WorkflowSystem.O3]
         description
-            Imported from task.md. Original source ID: T2A. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2A. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Implement cross-file reference validation, graph validation, and queries. Resolve .spec `derives_from` 
@@ -130,7 +130,7 @@ tasks
         blocked_by  [@T2A]
         satisfies   [@plan.WorkflowSystem.O4]
         description
-            Imported from task.md. Original source ID: T2B. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2B. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             Add safe graph mutations and migration. Implement atomic reference/ID updates, task tombstones and cleanup 
@@ -144,7 +144,7 @@ tasks
         blocked_by  [@T2B]
         satisfies   [@plan.WorkflowSystem.O7]
         description
-            Imported from task.md. Original source ID: T2C. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2C. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Schema boundary:** Add and exactly pin `effect@4.0.0-rc.112`, matching Flow State's `package.json` and 
@@ -221,7 +221,7 @@ tasks
         blocked_by  [@task.WorkflowSystem.T1J, @task.WorkflowSystem.T1K, @task.WorkflowSystem.T1L, @T2C]
         satisfies   [@plan.WorkflowSystem.O2]
         description
-            Imported from task.md. Original source ID: T2D. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2D. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Refactor `.spec`, `.plan`, and `.task` to share Langium's parsed source layout, Effect 
@@ -247,7 +247,7 @@ tasks
         blocked_by  [@T2A, @T2C, @T2D]
         satisfies   [@plan.WorkflowSystem.O3]
         description
-            Imported from task.md. Original source ID: T2E. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2E. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Extend the existing `CheckedRepositorySnapshot`; do not add a competing public 
@@ -271,7 +271,7 @@ tasks
         blocked_by  [@T2B, @T2C, @T2D, @T2E]
         satisfies   [@plan.WorkflowSystem.O4]
         description
-            Imported from task.md. Original source ID: T2F. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T2F. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Consolidate lock, fresh snapshot, checked admission, proposal, post-state validation, 
