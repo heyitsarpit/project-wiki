@@ -695,7 +695,7 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   );
 });
 
-test("plan object rename previews and rewrites one grouped member while preserving arrays and prose", async (t) => {
+test("plan object rename previews and rewrites one grouped member, arrays and prose links", async (t) => {
   const root = await mkdtemp(
     join(tmpdir(), "workflow-t1k-plan-object-group-rename-"),
   );
@@ -726,6 +726,7 @@ test("plan object rename previews and rewrites one grouped member while preservi
   });
 
   const expectedPhase = phaseSource
+    .replace("Mentions @plan.Roadmap.D1", "Mentions @plan.Roadmap.D9")
     .replace("@plan.Roadmap.{D1,C1}", "@plan.Roadmap.{D9,C1}")
     .replace(
       "[@plan.Roadmap.D1, @plan.Roadmap.C1]",
@@ -756,11 +757,11 @@ test("plan object rename previews and rewrites one grouped member while preservi
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
     expectedPhase,
   );
-  assert.match(expectedPhase, /title Mentions @plan\.Roadmap\.D1 as prose\./);
+  assert.match(expectedPhase, /title Mentions @plan\.Roadmap\.D9 as prose\./);
   assert.equal((await checkRepository(root)).ok, true);
 });
 
-test("task rename previews and rewrites one grouped blocker while preserving arrays and prose", async (t) => {
+test("task rename previews and rewrites one grouped blocker, arrays and prose links", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t1k-task-group-rename-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
 
@@ -784,6 +785,7 @@ test("task rename previews and rewrites one grouped blocker while preserving arr
   });
 
   const expectedPhase = phaseSource
+    .replace("Mentions @task.Demo.T1 ", "Mentions @task.Demo.T10 ")
     .replace("        T1\n", "        T10\n")
     .replace("@task.Demo.{T1,T2}", "@task.Demo.{T10,T2}")
     .replace(
@@ -815,7 +817,7 @@ test("task rename previews and rewrites one grouped blocker while preserving arr
     await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
     expectedPhase,
   );
-  assert.match(expectedPhase, /title Mentions @task\.Demo\.T1 as prose\./);
+  assert.match(expectedPhase, /title Mentions @task\.Demo\.T10 as prose\./);
   assert.equal((await checkRepository(root)).ok, true);
 });
 

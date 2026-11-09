@@ -186,19 +186,25 @@ async function assertCheckedSpecIndex(
     details = await lstat(indexPath);
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      throw new Error("Repository source changed after preflight: workflow/spec.index");
+      throw new Error(
+        "Repository source changed after preflight: workflow/spec.index",
+      );
     }
     throw error;
   }
   if (details.isSymbolicLink() || !details.isFile()) {
-    throw new Error("Repository source changed after preflight: workflow/spec.index");
+    throw new Error(
+      "Repository source changed after preflight: workflow/spec.index",
+    );
   }
   const expectedPaths = context.checkedSnapshot.discovery.specs
     .map(({ path }) => path)
     .sort(compareRepositoryText);
   const expected = expectedPaths.length ? `${expectedPaths.join("\n")}\n` : "";
   if ((await readFile(indexPath, "utf8")) !== expected) {
-    throw new Error("Repository source changed after preflight: workflow/spec.index");
+    throw new Error(
+      "Repository source changed after preflight: workflow/spec.index",
+    );
   }
 }
 
@@ -705,6 +711,59 @@ function addFileChange(
     changes.set(path, { path, expected: before, content: after });
 }
 
+interface ProseMentionRewrite {
+  readonly pattern: RegExp;
+  readonly replacement: string;
+  readonly paths?: (path: string) => boolean;
+}
+
+const proseMentionEnd = {
+  word: "(?![A-Za-z0-9_-])",
+  namespace: "(?=\\.|(?![A-Za-z0-9_-]))",
+  prefix: "",
+} as const;
+
+function proseMention(
+  target: string,
+  end: keyof typeof proseMentionEnd = "word",
+): RegExp {
+  return new RegExp(
+    `(?<![\\w@\\\\])${escapeRegExp(target)}${proseMentionEnd[end]}`,
+    "g",
+  );
+}
+
+function rewriteProseMentions(
+  changes: Map<string, FileChange>,
+  snapshot: RepositorySourceSnapshot,
+  rewrites: readonly ProseMentionRewrite[],
+): void {
+  const paths = new Set([
+    ...snapshot.contents.keys(),
+    ...[...changes.values()]
+      .filter(({ expected }) => expected === null)
+      .map(({ path }) => path),
+  ]);
+  for (const path of paths) {
+    if (!/\.(?:plan|task|spec)$/.test(path)) continue;
+    const change = changes.get(path);
+    if (change && change.content === null) continue;
+    const before = snapshot.contents.get(path);
+    const current = change?.content ?? before;
+    if (current === undefined || current === null) continue;
+    const next = rewrites.reduce(
+      (text, rewrite) =>
+        rewrite.paths && !rewrite.paths(path)
+          ? text
+          : text.replace(rewrite.pattern, rewrite.replacement),
+      current,
+    );
+    if (next === current) continue;
+    if (change) changes.set(path, { ...change, content: next });
+    else addFileChange(changes, path, before!, next);
+  }
+}
+
 function sourceSnapshotContent(
   snapshot: RepositorySourceSnapshot,
   path: string,
@@ -1171,6 +1230,12 @@ async function renamePlanId(
       replaceReferencesOnLines(current, lines, oldReference, newReference),
     );
   }
+  rewriteProseMentions(changes, sourceSnapshot, [
+    {
+      pattern: proseMention(oldReference, "namespace"),
+      replacement: newReference,
+    },
+  ]);
 
   return {
     changes: [...changes.values()],
@@ -1307,6 +1372,14 @@ async function renamePlanObjectId(
       replaceReferencesOnLines(current, lines, oldReference, newReference),
     );
   }
+  rewriteProseMentions(changes, sourceSnapshot, [
+    { pattern: proseMention(oldReference), replacement: newReference },
+    {
+      pattern: proseMention(`@${request.oldId}`),
+      replacement: `@${request.newId}`,
+      paths: (path) => path === planArtifact!.path,
+    },
+  ]);
 
   return {
     changes: [...changes.values()],
@@ -1587,6 +1660,16 @@ async function renameEpicId(
       ),
     );
   }
+  rewriteProseMentions(changes, sourceSnapshot, [
+    {
+      pattern: proseMention(`@task.${request.oldId}.`, "prefix"),
+      replacement: `@task.${request.newId}.`,
+    },
+    {
+      pattern: proseMention(`@epic.${request.oldId}`),
+      replacement: `@epic.${request.newId}`,
+    },
+  ]);
 
   return {
     changes: [...changes.values()],
@@ -1965,6 +2048,14 @@ async function renameLogicalIdUnlocked(
       ),
     );
   }
+  rewriteProseMentions(changes, context.sourceSnapshot, [
+    { pattern: proseMention(oldReference), replacement: newReference },
+    {
+      pattern: proseMention(`@${request.oldId}`),
+      replacement: `@${request.newId}`,
+      paths: (path) => path.startsWith(`workflow/tasks/${request.epicId}/`),
+    },
+  ]);
 
   return {
     changes: [...changes.values()],

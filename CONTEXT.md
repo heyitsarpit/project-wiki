@@ -16,6 +16,12 @@ A reference to an object in the same source file, written as @<logical-id>, such
 **Cross-file reference**:
 A reference to an object in another file, written using its existing qualified object notation, such as @plan.RebuildWorkflow.O1 or @task.RebuildWorkflow.T1A.
 
+**Prose reference**:
+A local or cross-file reference written inside prose (a description, comment, note, loop section or Spec text) rather than in a relationship field. It is checked like any other link but adds no relationship edge.
+
+**Skill name convention**:
+Skills are named in prose as `skill:NAME`, such as `skill:policy-testing`. This is a writing convention, not a reference kind: nothing resolves or checks it.
+
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.
 

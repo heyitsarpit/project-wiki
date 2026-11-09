@@ -136,6 +136,24 @@ source ~/.config/fish/completions/workflow.fish
 Fish auto-loads completion files from this directory; `source` loads it in the
 current session.
 
+## Links in prose
+
+`workflow check` also resolves the `@…` references written in prose: titles, Plan goals and
+object descriptions, Epic descriptions and loop sections, Epic notes, phase descriptions and
+comments, Task descriptions, acceptance, comments and deletion reasons, and Spec text. A token that
+starts with `@plan.`, `@spec.`, `@task.` or `@epic.` must parse and resolve: `@plan.Road`,
+`@plan.Road.O1`, `@plan.Road.{O1,D2}`, `@spec.Turn`, `@spec.Turn.R1`, `@task.V3.T7`, `@epic.V3`.
+A dangling one is `UNRESOLVED_PROSE_REFERENCE`; one that is not a valid reference, such as
+`@task.V3.P1.T7`, is `MALFORMED_PROSE_REFERENCE`. A bare local ID such as `@T7` or `@O2` is checked
+when it can bind to the artifact it is written in. Other `@words`, fenced code and inline code
+spans are ignored. Renaming a Plan, Plan object, Epic or Task rewrites its prose links too.
+
+Skills are named in prose as `skill:NAME` (for example `skill:policy-testing`). This is a
+convention only: it is not a reference and `workflow check` does not resolve it.
+
+Editor diagnostics come from the incremental workspace validator and do not yet include prose
+links; editor navigation over prose mentions is unchanged.
+
 ## Readability lint and Markdown tables
 
 `workflow lint [path] [--json] [--root DIR] [--strict]` reports advisory
