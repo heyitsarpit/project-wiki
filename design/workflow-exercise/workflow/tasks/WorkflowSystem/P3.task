@@ -14,7 +14,7 @@ tasks
                     ]
         satisfies   [@plan.WorkflowSystem.O6]
         description
-            Imported from task.md. Original source ID: T5. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **User goals:** Provide readable semantic styling for .spec and workflow artifacts; Ctrl/Cmd-click or Go 
@@ -23,7 +23,7 @@ tasks
             - **MVP result:** Merged as `a40507b`; full suite 312/312, VS Code bundle passed, Extension Host 2/2, and 
             the VSIX installed and listed successfully in an isolated profile.
             - **T5.1 research:** Completed; preserve the implementation proposal in 
-            `design/vscode-extension-proposal.md`. The MVP uses native TextMate scopes plus LSP semantic tokens for 
+            `design/vscode-extension-proposal.md` (deleted; in git at 140b5b8). The MVP uses native TextMate scopes plus LSP semantic tokens for 
             editor styling; CSS remains an option for a custom webview.
             - **T5.2 extension shell and styling:** Register `.spec`, `.plan`, and `.task` in the VS Code client; 
             launch the Langium server; generate or contribute readable lexical scopes for artifact headers, fields, 
@@ -57,14 +57,14 @@ tasks
         blocked_by  [@task.WorkflowSystem.T1C, @task.WorkflowSystem.T2, @task.WorkflowSystem.T2A]
         satisfies   [@plan.WorkflowSystem.O6]
         description
-            Imported from task.md. Original source ID: T6. Source checkbox was [x]; native status is done. The source 
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T6. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Compare the current Langium grammar/parser/AST pipeline and the hand-written workflow parser, 
             schema, validation, cross-file resolution, formatting, and mutation code with Langium's built-in and 
             generated capabilities. Separate language infrastructure Langium can own from repository-domain rules it 
             cannot replace, such as stable IDs, `workflow/spec.index`, graph invariants, and transactional writes.
-            - **Research deliverable:** Write `design/langium-capabilities-audit.md` with an evidence-backed map of 
+            - **Research deliverable:** Write `design/langium-capabilities-audit.md` (deleted; in git at 140b5b8) with an evidence-backed map of 
             capability → current files/implementation → keep/adopt/extend recommendation → migration risk and 
             verification. Clarify that Langium's MiniLogo “generation” tutorial describes application-specific 
             AST-to-output generation, not a replacement for grammar parsing or repository mutations.

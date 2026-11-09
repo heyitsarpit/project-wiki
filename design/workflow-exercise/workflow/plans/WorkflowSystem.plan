@@ -90,7 +90,7 @@ decisions
         colors; the extension uses fontStyle-only bold for title and reference roles and defines no extension-owned 
         foreground palette. This later update supersedes the earlier no-fontStyle-overrides rule recorded for T5.5.
     D15  Convert the Markdown task map without inventing urgency.
-        All 34 checked source tasks become done. The required priority field uses medium because task.md contains no 
+        All 34 checked source tasks become done. The required priority field uses medium because task.md (deleted; in git at 140b5b8) contains no 
         priority values; this is a neutral format default, not inferred urgency. Dotted source IDs T5.8, T5.4, T5.5, 
         T5.6, and T5.7 map to native IDs T5A through T5E, with original IDs retained in task descriptions. Source 
         dependency prose is preserved and unambiguous top-level edges are carried into blocked_by.
