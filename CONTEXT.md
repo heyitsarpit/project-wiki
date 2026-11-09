@@ -29,22 +29,22 @@ A reference to an object, a file or a skill, stored once where it is written: in
 `skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `workflow/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
 
 **Decision (prose)**:
-A paragraph led by `Decision (user|agent, date):`, followed by `Why:`, `Reverse:` and `User's read: pending|done`. A writing convention, never checked; `workflow status` lists the pending ones.
+A paragraph led by `Decision (user|agent, date):`, followed by `Why:`, `Reverse:` and `User's read: pending|done`. A writing convention, never checked; `workflow status` lists the pending ones at the line of their lead, and `workflow read` marks one `done` in place.
 
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.
 
 **Loop**:
-The part of an Epic that says how its work is run: `skill` (the to-loop skill and revision that wrote it), then the `run`, `instructions`, `cadence` and `stops` sections, in that fixed order after the Epic's contract fields. An orchestrator pointed at the Epic file follows `run`.
+The part of an Epic that says how its work is run: `skill` (its pin, `LIBRARY@REVISION`: the skills library, named by the folder of its root, and the revision that wrote it), then the `run`, `instructions`, `cadence` and `stops` sections, in that fixed order after the Epic's contract fields. An orchestrator pointed at the Epic file follows `run`.
 
 **Note**:
-An append-only, timestamped plain-text entry at the end of an Epic, recording a ruling, call, stop or event of the run. A correction is a new note linking the old one. Per-task notes stay Task comments.
+An append-only, timestamped plain-text entry at the end of an Epic, recording a ruling, call, stop or event of the run. A correction is a new note linking the old one; the one in-place edit is marking a decision in it read (`workflow read`). Per-task notes stay Task comments.
 
 **Phase**:
 An ordered grouping of tasks within an Epic; it is not a task hierarchy level. Its optional description is the phase card (purpose, class, gates, budget), and dated comments record what happened to the phase as a whole.
 
 **Task**:
-An addressable work item that belongs to one Epic and one phase.
+An addressable work item that belongs to one Epic and one phase. It starts `draft`; `workflow open` turns a phase's draft Tasks `open` once the Epic is `active`.
 
 **Priority**:
 Task urgency ordered from lowest to highest: low, medium, high, max.

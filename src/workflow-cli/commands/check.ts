@@ -132,11 +132,16 @@ export function makeCheckCommand(
         yield* checkHandler(input, options, state, applicationService);
       }),
   ).pipe(
+    Command.withShortDescription(
+      "Validate repository artifacts, graph and links.",
+    ),
     Command.withDescription(
       "Validate repository artifacts, graph and links.\n" +
         "  Resolves @ links in prose, code:PATH[#TEXT] and skill:NAME[#heading]\n" +
         "  (the skills array in workflow/config.json); fails on dangling links.\n" +
-        "  Also checks Epic loop fields, note order and phase field order.",
+        "  Also checks Epic loop fields, note order and phase field order, and\n" +
+        "  that an Epic's skill LIBRARY@REVISION names a skills root and one of\n" +
+        "  its commits (a library outside git is a warning on stderr).",
     ),
     Command.withExamples([
       {

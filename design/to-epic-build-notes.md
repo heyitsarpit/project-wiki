@@ -24,8 +24,9 @@ unless marked as the user's; all are open to reversal.
   A bare local id is a link only where it can bind (`@T7` in an Epic's files, `@O2` in its Plan).
 - **Diagnostics point at the owning record's line** (the Task, comment, note, section heading),
   because models keep folded text, not physical lines.
-- **Renames rewrite prose links** (Plan, Plan object, Epic, Task). Why: a rename that leaves
-  dangling links would now be refused by check, and links are links.
+- **Renames rewrite prose links** (Plan, Plan object, Epic, Task) in the library function
+  `renameLogicalId`; the CLI has no rename command. Why: a rename that leaves dangling links
+  would now be refused by check, and links are links.
 - **Full check only.** The editor's incremental validator does not report prose, code or skill
   links; mutating commands check record links but leave code and skill links (filesystem) to
   `workflow check`.
@@ -37,7 +38,7 @@ unless marked as the user's; all are open to reversal.
 - **Order is checked, not rewritten:** `EPIC_FIELD_ORDER` when a field comes before one of a lower
   rank; the formatter keeps authored order, as it already did for Epic fields. Contract fields keep
   any order among themselves.
-- **`skill` must be `NAME@REVISION`** (`EPIC_SKILL`); the Epic's pin is `workflow@<revision>`.
+- **`skill` must be `LIBRARY@REVISION`** (`EPIC_SKILL`); the Epic's pin is `workflow@<revision>`.
 - **Notes:** `note <timestamp>` with a single space (as in the proposal), a non-empty body
   (`EPIC_NOTE_EMPTY`), a valid UTC-offset timestamp, and timestamps that never decrease
   (`EPIC_NOTE_ORDER`), because notes are append-only.
@@ -159,6 +160,45 @@ unless marked as the user's; all are open to reversal.
 - **`docs/workflow-cli.md` additions:** sections "An Epic's loop and notes", "Phase cards and
   comments", "Links in prose" (code links, skill links, backlinks, dangling links, orphans) and
   "Status", plus the new `edit` fields in the command table.
+
+## CLI batch 3 (2026-11-09)
+
+Calls made while building the user's chosen list; each open to reversal.
+
+- **List syntax:** `labels`, `blocked_by`, `derives_from`, `parent` and `satisfies` take repeated
+  `--set f=a --set f=b`, `f=[a, b]` or `f=a,b` in both `create` and `edit` (one parser,
+  `src/workflow-cli/field-values.ts`); forms combine in order; `f=` and `f=[]` are empty. Spec
+  `realized_by` and `provides` stay free text.
+- **`--text FIELD=TEXT`** mirrors `--file` (same fields) rather than overloading `--set`, so a
+  field has one source. **`--now`** is a flag, not a magic `--set note=now` value: it stamps the
+  Epic note or the phase or Task comment of that edit with the UTC time to the second, and is
+  refused with an explicit timestamp, with no text, or on a Plan or Spec. `create` has no
+  `--text` (no comment or note to append there).
+- **Refused edits:** a diagnostic is attributed to the flag whose value holds a link the message
+  names, else whose field the message names, else the only flag; attributed diagnostics drop the
+  line (it exists only in the proposed text). Others keep `file:line` only when that line exists on
+  disk. All diagnostic printing in check, create, edit and link de-duplicates, and a refusal
+  message that repeats its only diagnostic is not printed.
+- **`workflow read PATH:LINE | TIMESTAMP`:** decisions are now reported at the physical line of
+  their `Decision (` lead (status shows the same line), and the read flips only the
+  `User's read: pending` line of that decision (the paragraph up to a blank line or the next
+  decision; Specs: the next five lines). A timestamp names an Epic note; several pending
+  decisions in it must be named by line. It does not require a clean check (it changes one word
+  of prose).
+- **`workflow open @phase.EPIC.Pn`:** refused unless the Epic is `active`, because to-epic's
+  approval is `draft` until the user approves, and opening a draft Epic's Tasks would start work
+  before that. It needs a clean check, writes one file and reports the opened Task ids; a phase
+  with no draft Task is a no-op, not an error.
+- **read and open** are CLI writes over `executeRepositoryMutation`
+  (`src/workflow-run-writes.ts`), like `create`; they are not JSON-protocol operations yet.
+- **`status`:** each Epic block starts with its `in_progress` Tasks (all of them, if several),
+  and lists warnings.
+- **Epic pin (the runner's ruling):** the canonical NAME is the library, the folder name of a
+  `skills` root; a skill name still resolves to its root. A library outside git is
+  `EPIC_SKILL_PIN_UNVERIFIED`, a warning: stderr in `check`, `warnings` in `check --json` and in
+  `status`; it does not fail check. Warnings travel with the checked snapshot's link index.
+- **Help:** `check`, `status`, `edit`, `list`, `show`, `next` and `refs` gained a short
+  description for the root listing and a longer one for their own `--help`.
 
 ## Checks
 

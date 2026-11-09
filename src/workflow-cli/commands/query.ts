@@ -675,7 +675,15 @@ export function makeQueryCommands(
         yield* listHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription("List workflow artifacts with optional filters."),
+    Command.withShortDescription(
+      "List workflow artifacts with optional filters.",
+    ),
+    Command.withDescription(
+      "List workflow artifacts with optional filters.\n" +
+        "  Each task line is @task.EPIC.T1 [status priority] title (phase);\n" +
+        "  --blocked adds its unresolved blockers. Ends with the total. An unknown\n" +
+        "  --epic or --status value is an error, not an empty list.",
+    ),
     Command.withExamples([
       {
         command: "workflow list task --ready",
@@ -709,8 +717,15 @@ export function makeQueryCommands(
         yield* showHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription(
+    Command.withShortDescription(
       "Show a workflow artifact or task relationship tree.",
+    ),
+    Command.withDescription(
+      "Show a workflow artifact or task relationship tree.\n" +
+        "  A Task: its line, file, set fields (assignee, labels, ...),\n" +
+        "  description, acceptance and comments. An Epic: description, loop\n" +
+        "  (skill, run, instructions, cadence, stops) and its last notes. A Plan:\n" +
+        "  goal and each section's objects. A phase: card, comments and Tasks.",
     ),
     Command.withExamples([
       {
@@ -738,8 +753,14 @@ export function makeQueryCommands(
         yield* nextHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription(
+    Command.withShortDescription(
       "Show the next ready task by priority and task key.",
+    ),
+    Command.withDescription(
+      "Show the next ready task by priority and task key.\n" +
+        "  An in-progress Task is shown first. With nothing ready it says why:\n" +
+        "  the task count by status, how many are blocked, and Epics not active\n" +
+        "  (a draft Epic's Tasks are never ready). Unknown --epic is an error.",
     ),
     Command.withExamples([
       {
@@ -779,8 +800,14 @@ export function makeQueryCommands(
         yield* referencesHandler(input, options, state, service);
       }),
   ).pipe(
-    Command.withDescription(
+    Command.withShortDescription(
       "Show what links to an object, file or skill; or list dangling links or orphans.",
+    ),
+    Command.withDescription(
+      "Show what links to an object, file or skill; or list dangling links or orphans.\n" +
+        "  Each link once, as file:line where it is written (the physical line),\n" +
+        "  sorted by file then line. A phase (@phase.EPIC.P1) or an Epic also\n" +
+        "  collects links to its Tasks.",
     ),
   );
 
