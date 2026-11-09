@@ -25,6 +25,8 @@ Prior art: the v3 run at `/Users/arpit/Developer/flow-state/workflow/roadmaps/v3
 8. **`policy-delegation` is deleted; `policy-testing` stays separate.** "Delegation inlined will write the lead +
    sidecar behaviour we want." The models depend on the harness: "for claude it will be opus + haiku, for codex it
    will be sol + luna. The agent will decide based on harness and let the user know."
+9. **Skills that delegate outside a loop apply `to-loop`'s Delegation section directly** (Q2: "Q2 a"), through
+   `metadata.applies`, so there is one source and a loop's Epic gets a copy.
 
 ## Problem
 
@@ -332,12 +334,7 @@ fields (`class`, `budget`); Epic comments as a separate feature; one Task per ca
 - A (recommended): after W1 and W2 ship, between two builder checkpoints, cold-read against the mapping table.
 - B: now, by hand, with W2's syntax checked later.
 
-**Q2. Where do skills that delegate outside a loop get the rules?** The playbooks (for example `playbook-fix`)
-delegate in one session, with no Epic.
-- A (recommended): they apply `to-loop`'s "Delegation" section directly (`metadata.applies` names it), so there is one
-  source and a loop's Epic gets a copy.
-- B: they inline a short version each.
-- C: they stop delegating unless they run inside a loop.
+Q2 is decided (item 9).
 
 ## Risks
 
