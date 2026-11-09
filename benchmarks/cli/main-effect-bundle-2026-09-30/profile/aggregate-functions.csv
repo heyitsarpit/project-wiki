@@ -1,7 +1,0 @@
-file,profileDurationMs,moduleCompileSelfMs,gcSelfMs,discoveryInclusiveMs,externalEffectSelfMs
-candidate-1.cpuprofile,267.583,21.085,16.25,93.666,0.0
-candidate-2.cpuprofile,255.708,22.584,20.126,89.999,0.0
-candidate-3.cpuprofile,257.084,20.957,14.918,90.499,0.0
-parent-1.cpuprofile,398.167,43.374,18.377,96.749,35.001
-parent-2.cpuprofile,345.709,47.707,17.5,104.001,34.541
-parent-3.cpuprofile,350.083,57.664,24.999,95.625,27.001

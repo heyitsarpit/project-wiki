@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -16,11 +16,11 @@ const profileMarker = "CODEX_STARTUP_PROFILE_RESULT=";
 const defaultBeforeRoot = "/Users/arpit/.codex/worktrees/analysis-path/spec";
 const defaultOutputPath = join(
   repositoryRoot,
-  "benchmarks/cli/workflow-cli-fast-path-2026-09-29.json",
+  "benchmarks/cli/raw/workflow-cli-fast-path.json",
 );
 const defaultFindingsPath = join(
   repositoryRoot,
-  "benchmarks/cli/workflow-cli-fast-path-2026-09-29-findings.md",
+  "benchmarks/cli/raw/workflow-cli-fast-path-findings.md",
 );
 const expectedPackedEntries = {
   "28c6ebe": "9f55948e0636faa2d6b42297a52bbaa2fd77de90f05841acd6928b3c7a5bf268",
@@ -719,6 +719,8 @@ async function main() {
   result.finishedAt = new Date().toISOString();
 
   const markdown = findingsMarkdown(result);
+  await mkdir(dirname(options.output), { recursive: true });
+  await mkdir(dirname(options.findings), { recursive: true });
   await writeFile(
     options.output,
     `${JSON.stringify(result, null, 2)}\n`,

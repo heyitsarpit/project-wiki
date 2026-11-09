@@ -1,5 +1,0 @@
-$ nub run generate && tsc -p tsconfig.json
-$ langium generate
-Reading config from /private/tmp/spec-performance-daemon-query-parent/langium-config.json
-Writing generated files to /private/tmp/spec-performance-daemon-query-parent/src/language/generated
-[15:58:07] Langium generator finished successfully in 42ms
