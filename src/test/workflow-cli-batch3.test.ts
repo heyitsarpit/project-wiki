@@ -117,3 +117,68 @@ test("create epic accepts a bracketed blocked_by list", async (t) => {
     /blocked_by\s+\[@task\.V3\.T1, @task\.V3\.T2\]/,
   );
 });
+
+test("edit appends an Epic note from --text stamped with --now", async (t) => {
+  const root = await phaseRepository(t);
+  const before = Date.now();
+  const result = await cli([
+    "edit",
+    "@epic.V3",
+    "--now",
+    "--text",
+    "note=Paused for @task.V3.T1.",
+    "--root",
+    root,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  const source = await read(root, "workflow/tasks/V3/epic.task");
+  const stamp =
+    /note (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\n {4}Paused for @task\.V3\.T1\.\n/.exec(
+      source,
+    );
+  assert.ok(stamp, source);
+  assert.ok(Date.parse(stamp[1]!) >= Math.floor(before / 1000) * 1000);
+});
+
+test("edit appends a Task comment and sets a description from --text", async (t) => {
+  const root = await phaseRepository(t);
+  const result = await cli([
+    "edit",
+    "@task.V3.T1",
+    "--set",
+    "comment=2026-11-09T05:00:00Z",
+    "--text",
+    "comment=Started.",
+    "--text",
+    "description=Line one.\nLine two.",
+    "--root",
+    root,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  const source = await read(root, "workflow/tasks/V3/P1.task");
+  assert.match(source, /description\n {12}Line one\.\n {12}Line two\./);
+  assert.match(source, /comment\s+2026-11-09T05:00:00Z\n {12}Started\./);
+});
+
+for (const [args, message] of [
+  [["--now"], /--now needs the note's text/],
+  [
+    ["--now", "--set", "note=2026-11-09T05:00:00Z", "--text", "note=x"],
+    /--now and --set note=TIMESTAMP both give/,
+  ],
+  [
+    ["--text", "note=x"],
+    /note requires a time \(--now or --set note=TIMESTAMP\)/,
+  ],
+  [
+    ["--text", "description=x", "--set", "description=y"],
+    /description cannot be provided with both --set and --file or --text/,
+  ],
+] as const) {
+  test(`edit refuses ${args.join(" ")}`, async (t) => {
+    const root = await phaseRepository(t);
+    const result = await cli(["edit", "@epic.V3", ...args, "--root", root]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, message);
+  });
+}

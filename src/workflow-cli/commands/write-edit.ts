@@ -21,12 +21,14 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { parseFieldFlags } from "../field-values.js";
 
 export const writeEditUsage =
-  "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--file field=path|-]\n";
+  "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--file field=path|-] [--text field=text] [--now]\n";
 
 interface EditArguments {
   readonly target: string;
   readonly set: readonly string[];
   readonly file: readonly string[];
+  readonly text: readonly string[];
+  readonly now: boolean;
 }
 
 interface ParsedEntries {
@@ -143,47 +145,72 @@ function parseTarget(value: string): EditTarget | undefined {
   return undefined;
 }
 
+const stampedField: Readonly<Record<EditTarget["kind"], string | undefined>> = {
+  plan: undefined,
+  epic: "note",
+  phase: "comment",
+  task: "comment",
+  spec: undefined,
+};
+
 function validateFields(
   target: EditTarget,
   setters: ParsedEntries,
   files: ParsedEntries,
+  texts: ParsedEntries,
+  now: boolean,
 ): string | undefined {
   const kind = target.kind;
-  if (setters.errors.length || files.errors.length)
-    return [...setters.errors, ...files.errors][0];
+  const errors = [...setters.errors, ...files.errors, ...texts.errors];
+  if (errors.length) return errors[0];
   for (const field of setters.values.keys()) {
     if (!allowedSetFields[kind].has(field))
       return `Field ${field} is not supported for ${kind} edits.`;
   }
-  for (const field of files.values.keys()) {
-    if (!allowedFileFields[kind].has(field))
-      return `File field ${field} is not supported for ${kind} edits.`;
-    if (
-      setters.values.has(field) &&
-      !((kind === "task" || kind === "phase") && field === "comment") &&
-      !(kind === "epic" && field === "note")
-    )
-      return `${field} cannot be provided with both --set and --file.`;
+  for (const [flag, entries] of [
+    ["file", files],
+    ["text", texts],
+  ] as const) {
+    for (const field of entries.values.keys()) {
+      if (!allowedFileFields[kind].has(field))
+        return `--${flag} ${field} is not supported for ${kind} edits.`;
+    }
+  }
+  const stamped = stampedField[kind];
+  for (const field of [...files.values.keys(), ...texts.values.keys()]) {
+    if (files.values.has(field) && texts.values.has(field))
+      return `${field} cannot be provided with both --file and --text.`;
+    if (setters.values.has(field) && field !== stamped)
+      return `${field} cannot be provided with both --set and --file or --text.`;
   }
   if (
     [...files.values.values()].filter((values) => values[0] === "-").length > 1
   )
     return "stdin can be used by only one --file field.";
-  if (kind === "task" || kind === "phase") {
-    const hasCommentTimestamp = setters.values.has("comment");
-    const hasCommentText = files.values.has("comment");
-    if (hasCommentTimestamp !== hasCommentText)
-      return "comment requires both --set comment=<timestamp> and --file comment=<path|->.";
+  if (stamped === undefined) {
+    if (now) return `--now stamps a note or comment; ${kind} has neither.`;
+  } else {
+    const hasTimestamp = setters.values.has(stamped);
+    const hasText = files.values.has(stamped) || texts.values.has(stamped);
+    if (now && hasTimestamp)
+      return `--now and --set ${stamped}=TIMESTAMP both give the ${stamped}'s time; use one.`;
+    if (now && !hasText)
+      return `--now needs the ${stamped}'s text: --text ${stamped}=TEXT or --file ${stamped}=PATH.`;
+    if (hasTimestamp !== hasText && !now)
+      return `${stamped} requires a time (--now or --set ${stamped}=TIMESTAMP) and text (--text ${stamped}=TEXT or --file ${stamped}=PATH|-).`;
   }
-  if (kind === "epic") {
-    const hasNoteTimestamp = setters.values.has("note");
-    const hasNoteText = files.values.has("note");
-    if (hasNoteTimestamp !== hasNoteText)
-      return "note requires both --set note=<timestamp> and --file note=<path|->.";
-  }
-  if (setters.values.size === 0 && files.values.size === 0)
+  if (
+    setters.values.size === 0 &&
+    files.values.size === 0 &&
+    texts.values.size === 0
+  )
     return "Provide at least one field to edit.";
   return undefined;
+}
+
+/** The current UTC time to the second, as notes and comments write it. */
+export function utcTimestamp(date: Date): string {
+  return `${date.toISOString().slice(0, 19)}Z`;
 }
 
 function valuesFor(entries: ParsedEntries, name: string): readonly string[] {
@@ -205,15 +232,27 @@ function readFileValue(path: string): Promise<string> {
     : readFile(resolve(path), "utf8");
 }
 
-async function makeRequest(
+async function readTexts(
+  files: ParsedEntries,
+  texts: ParsedEntries,
+): Promise<ReadonlyMap<string, string>> {
+  const values = new Map<string, string>();
+  for (const [field, [path]] of files.values)
+    values.set(field, await readFileValue(path!));
+  for (const [field, [text]] of texts.values) values.set(field, text!);
+  return values;
+}
+
+function makeRequest(
   target: EditTarget,
   setters: ParsedEntries,
-  files: ParsedEntries,
+  texts: ReadonlyMap<string, string>,
+  timestamp: string | undefined,
   root: string,
-): Promise<WorkflowEditRequest> {
+): WorkflowEditRequest {
   switch (target.kind) {
     case "plan": {
-      const goalFile = firstValue(files, "goal");
+      const goalFile = texts.get("goal");
       return {
         version: 1,
         op: "write.edit.plan",
@@ -231,24 +270,20 @@ async function makeRequest(
               ? firstValue(setters, "goal") === undefined
                 ? {}
                 : { goal: firstValue(setters, "goal")! }
-              : { goal: await readFileValue(goalFile) }),
+              : { goal: goalFile }),
           },
         },
       };
     }
     case "epic": {
-      const descriptionFile = firstValue(files, "description");
+      const descriptionFile = texts.get("description");
       const blockedBy = valuesFor(setters, "blocked_by");
       const derivesFrom = valuesFor(setters, "derives_from");
       const loopTexts: Partial<
         Record<"run" | "instructions" | "cadence" | "stops", string>
       > = {};
       for (const name of ["run", "instructions", "cadence", "stops"] as const) {
-        const file = firstValue(files, name);
-        const value =
-          file === undefined
-            ? firstValue(setters, name)
-            : await readFileValue(file);
+        const value = texts.get(name) ?? firstValue(setters, name);
         if (value !== undefined) loopTexts[name] = value;
       }
       return {
@@ -268,7 +303,7 @@ async function makeRequest(
               ? firstValue(setters, "description") === undefined
                 ? {}
                 : { description: firstValue(setters, "description")! }
-              : { description: await readFileValue(descriptionFile) }),
+              : { description: descriptionFile }),
             ...(setters.values.has("blocked_by")
               ? { blocked_by: blockedBy }
               : {}),
@@ -279,13 +314,8 @@ async function makeRequest(
               ? {}
               : { skill: firstValue(setters, "skill")! }),
             ...loopTexts,
-            ...(setters.values.has("note")
-              ? {
-                  note: {
-                    timestamp: firstValue(setters, "note")!,
-                    text: await readFileValue(firstValue(files, "note")!),
-                  },
-                }
+            ...(texts.has("note")
+              ? { note: { timestamp: timestamp!, text: texts.get("note")! } }
               : {}),
           },
         },
@@ -303,20 +333,16 @@ async function makeRequest(
             ...(firstValue(setters, "title") === undefined
               ? {}
               : { title: firstValue(setters, "title")! }),
-            ...(firstValue(files, "description") !== undefined
-              ? {
-                  description: await readFileValue(
-                    firstValue(files, "description")!,
-                  ),
-                }
+            ...(texts.has("description")
+              ? { description: texts.get("description")! }
               : firstValue(setters, "description") === undefined
                 ? {}
                 : { description: firstValue(setters, "description")! }),
-            ...(setters.values.has("comment")
+            ...(texts.has("comment")
               ? {
                   comment: {
-                    timestamp: firstValue(setters, "comment")!,
-                    text: await readFileValue(firstValue(files, "comment")!),
+                    timestamp: timestamp!,
+                    text: texts.get("comment")!,
                   },
                 }
               : {}),
@@ -357,41 +383,34 @@ async function makeRequest(
               defer_until: clearableValue(firstValue(setters, "defer_until"))!,
             }),
         ...(firstValue(setters, "description") === undefined &&
-        !files.values.has("description")
+        !texts.has("description")
           ? {}
           : {
               description: clearableValue(
-                firstValue(setters, "description") ??
-                  (await readFileValue(firstValue(files, "description")!)),
+                firstValue(setters, "description") ?? texts.get("description"),
               )!,
             }),
         ...(firstValue(setters, "acceptance") === undefined &&
-        !files.values.has("acceptance")
+        !texts.has("acceptance")
           ? {}
           : {
               acceptance: clearableValue(
-                firstValue(setters, "acceptance") ??
-                  (await readFileValue(firstValue(files, "acceptance")!)),
+                firstValue(setters, "acceptance") ?? texts.get("acceptance"),
               )!,
             }),
-        ...(setters.values.has("comment")
-          ? {
-              comment: {
-                timestamp: firstValue(setters, "comment")!,
-                text: await readFileValue(firstValue(files, "comment")!),
-              },
-            }
+        ...(texts.has("comment")
+          ? { comment: { timestamp: timestamp!, text: texts.get("comment")! } }
           : {}),
         ...(firstValue(setters, "deleted_at") === undefined
           ? {}
           : { deleted_at: clearableValue(firstValue(setters, "deleted_at"))! }),
         ...(firstValue(setters, "deletion_reason") === undefined &&
-        !files.values.has("deletion_reason")
+        !texts.has("deletion_reason")
           ? {}
           : {
               deletion_reason: clearableValue(
                 firstValue(setters, "deletion_reason") ??
-                  (await readFileValue(firstValue(files, "deletion_reason")!)),
+                  texts.get("deletion_reason"),
               )!,
             }),
         ...(firstValue(setters, "cleanup_when_unreferenced") === undefined
@@ -516,8 +535,9 @@ function handleEdit(
     });
   const setters = parseFieldFlags(input.set, "set", arrayFields[target.kind]);
   const files = parseFieldFlags(input.file, "file", new Set());
+  const texts = parseFieldFlags(input.text, "text", new Set());
   const fieldError =
-    validateFields(target, setters, files) ??
+    validateFields(target, setters, files, texts, input.now) ??
     validateTaskValues(target, setters);
   if (fieldError)
     return Effect.sync(() => {
@@ -535,7 +555,19 @@ function handleEdit(
 
   return Effect.tryPromise({
     try: async () => {
-      const request = await makeRequest(target, setters, files, root);
+      const stamped = stampedField[target.kind];
+      const timestamp = input.now
+        ? utcTimestamp(new Date())
+        : stamped === undefined
+          ? undefined
+          : firstValue(setters, stamped);
+      const request = makeRequest(
+        target,
+        setters,
+        await readTexts(files, texts),
+        timestamp,
+        root,
+      );
       return { request, result: await service.execute(request) };
     },
     catch: (error) => error,
@@ -626,6 +658,22 @@ export function makeWriteEditCommand(
       ),
       0,
     ),
+    text: Flag.atLeast(
+      Flag.string("text").pipe(
+        Flag.withMetavar("FIELD=TEXT"),
+        Flag.withDescription(
+          "Give a text field inline; accepts the fields --file accepts.",
+        ),
+      ),
+      0,
+    ),
+    now: Flag.boolean("now").pipe(
+      Flag.withDescription(
+        "Stamp the note or comment with the current UTC time.",
+      ),
+      Flag.atMost(1),
+      Flag.map((values) => values.length > 0),
+    ),
   };
   return Command.make("edit", fields, (input) =>
     Effect.gen(function* () {
@@ -635,8 +683,12 @@ export function makeWriteEditCommand(
   ).pipe(
     Command.withDescription(
       "Edit one addressed workflow artifact.\n" +
-        "  Epic loop: skill, run, instructions, cadence, stops; note appends\n" +
-        "  (--set note=TIMESTAMP --file note=PATH). Phase: description, comment.",
+        "  Text fields come from --set (one line), --text (inline, any length) or\n" +
+        "  --file (a path or - for stdin). List fields (labels, blocked_by,\n" +
+        "  derives_from) take repeated --set f=a --set f=b, f=[a, b] or f=a,b.\n" +
+        "  Epic loop: skill, run, instructions, cadence, stops. An Epic note or a\n" +
+        "  phase or Task comment appends: its time from --now (current UTC) or\n" +
+        "  --set note|comment=TIMESTAMP, its text from --text or --file.",
     ),
     Command.withExamples([
       {
@@ -645,8 +697,17 @@ export function makeWriteEditCommand(
       },
       {
         command:
+          'workflow edit @epic.V3 --now --text note="Paused for review."',
+        description: "Append a note stamped with the current UTC time.",
+      },
+      {
+        command:
           "workflow edit @epic.V3 --set note=2026-11-09T04:00:00Z --file note=-",
-        description: "Append a note to an Epic.",
+        description: "Append a note read from stdin, at a given time.",
+      },
+      {
+        command: "workflow edit @task.V3.T4 --set labels=[ticket, feature]",
+        description: "Replace a task's labels.",
       },
       {
         command: "workflow edit @spec.Runtime --set location=runtime",
