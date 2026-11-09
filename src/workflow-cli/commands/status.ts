@@ -113,7 +113,9 @@ export function makeStatusCommand(
     }),
   ).pipe(
     Command.withDescription(
-      "Show Epics, pending reads, ready work, and link health.",
+      "Show Epics, pending reads, ready work, and link health.\n" +
+        "  Each Epic shows its loop skill and last three notes; link health\n" +
+        "  counts dangling links and orphans. Derived, never stored.",
     ),
     Command.withExamples([
       {

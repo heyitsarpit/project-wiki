@@ -656,11 +656,19 @@ export function makeWriteEditCommand(
       yield* handleEdit(input, options, state, service);
     }),
   ).pipe(
-    Command.withDescription("Edit one addressed workflow artifact."),
+    Command.withDescription(
+      "Edit one addressed workflow artifact.\n" +
+        "  Epic loop: skill, run, instructions, cadence, stops; note appends\n" +
+        "  (--set note=TIMESTAMP --file note=PATH). Phase: description, comment.",
+    ),
     Command.withExamples([
       {
         command: "workflow edit @task.RebuildWorkflow.T1 --set priority=high",
         description: "Raise a task's priority.",
+      },
+      {
+        command: "workflow edit @epic.V3 --set note=2026-11-09T04:00:00Z --file note=-",
+        description: "Append a note to an Epic.",
       },
       {
         command: "workflow edit @spec.Runtime --set location=runtime",
