@@ -18,6 +18,7 @@ import { compareRepositoryText } from "./repository-order.js";
 import {
   readWorkflowProjectConfig,
   resolveLinkTargets,
+  validateEpicSkillPins,
   type LinkTargetResolution,
 } from "./workflow-link-targets.js";
 import { workflowLinks, type WorkflowLink } from "./workflow-links.js";
@@ -469,6 +470,7 @@ async function checkRepositoryWithSourceSnapshotInternal(
     ...(specIndex.diagnostic ? [specIndex.diagnostic] : []),
     ...projectConfig.diagnostics,
     ...linkTargets.diagnostics,
+    ...(await validateEpicSkillPins(root, discovery, projectConfig.config)),
   ];
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(

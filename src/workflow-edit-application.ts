@@ -455,6 +455,36 @@ function taskEditPatch(
   };
 }
 
+/**
+ * Check the proposed files as `workflow check` would, including code and skill
+ * link resolution, so an edit cannot leave a repository that fails check.
+ */
+async function assertProposedChangesCheck(
+  context: RepositoryMutationContext,
+  changes: readonly FileChange[],
+  artifactObserver?: RepositoryArtifactCodecObserver,
+): Promise<void> {
+  let proposedSnapshot = context.sourceSnapshot;
+  for (const change of changes) {
+    if (change.content === null) continue;
+    proposedSnapshot = await overlayRepositorySourceSnapshot(
+      context.root,
+      proposedSnapshot,
+      change.path,
+      change.content,
+    );
+  }
+  const checked = await checkProposedRepositoryWithSourceSnapshot(
+    context.root,
+    proposedSnapshot,
+    context.checkedSnapshot,
+    artifactObserver,
+  );
+  if (!checked.result.ok) {
+    throw new WorkflowEditRefusal(checked.result.diagnostics);
+  }
+}
+
 async function cleanupAwareProposal(
   context: RepositoryMutationContext,
   priorChanges: readonly FileChange[],
@@ -571,9 +601,14 @@ async function editPlan(
       return {
         changes: proposal.changes,
         transactionOptions: options.transactionOptions,
-        validate: async () => {
+        validate: async (validationContext, changes) => {
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
+          await assertProposedChangesCheck(
+            validationContext,
+            changes,
+            options.artifactObserver,
+          );
         },
         postcondition: async (_mutationContext, transaction) => ({
           path: target.path,
@@ -670,13 +705,18 @@ async function editEpic(
       return {
         changes: cleanup?.changes ?? priorChanges,
         transactionOptions: options.transactionOptions,
-        validate: async () => {
+        validate: async (validationContext, changes) => {
           if (cleanup) {
             await cleanup.validate();
             return;
           }
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
+          await assertProposedChangesCheck(
+            validationContext,
+            changes,
+            options.artifactObserver,
+          );
         },
         postcondition: async (_mutationContext, transaction) => ({
           path: target.path,
@@ -770,9 +810,14 @@ async function editPhase(
                 },
               ],
         transactionOptions: options.transactionOptions,
-        validate: async () => {
+        validate: async (validationContext, changes) => {
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
+          await assertProposedChangesCheck(
+            validationContext,
+            changes,
+            options.artifactObserver,
+          );
         },
         postcondition: async (_mutationContext, transaction) => ({
           path: target.path,
@@ -883,13 +928,18 @@ async function editTask(
       return {
         changes: cleanup?.changes ?? priorChanges,
         transactionOptions: options.transactionOptions,
-        validate: async () => {
+        validate: async (validationContext, changes) => {
           if (cleanup) {
             await cleanup.validate();
             return;
           }
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
+          await assertProposedChangesCheck(
+            validationContext,
+            changes,
+            options.artifactObserver,
+          );
         },
         postcondition: async (_mutationContext, transaction) => ({
           path: target.path,
@@ -1026,13 +1076,18 @@ async function editSpec(
       return {
         changes: cleanup?.changes ?? priorChanges,
         transactionOptions: options.transactionOptions,
-        validate: async () => {
+        validate: async (validationContext, changes) => {
           if (cleanup) {
             await cleanup.validate();
             return;
           }
           const checked = buildRepositoryCheckResult(candidate);
           if (!checked.ok) throw new WorkflowEditRefusal(checked.diagnostics);
+          await assertProposedChangesCheck(
+            validationContext,
+            changes,
+            options.artifactObserver,
+          );
         },
         postcondition: async (_mutationContext, transaction) => ({
           path: target.path,

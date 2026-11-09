@@ -1,9 +1,13 @@
+import { execFile } from "node:child_process";
 import { readFile, stat } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { Result, Schema } from "effect";
 
-import type { RepositoryDiagnostic } from "./repository-discovery.js";
+import type {
+  RepositoryDiagnostic,
+  RepositoryDiscovery,
+} from "./repository-discovery.js";
 import type { WorkflowLink } from "./workflow-links.js";
 
 /** The repository-relative path of the workflow project config. */
@@ -303,4 +307,76 @@ export async function resolveLinkTargets(
       );
   }
   return { diagnostics, skills, appliesLinks, dangling };
+}
+
+const skillPinPattern = /^([A-Za-z0-9][A-Za-z0-9_.-]*)@([0-9a-f]{7,40})$/;
+
+function gitHasCommit(directory: string, revision: string): Promise<boolean> {
+  return new Promise((done) => {
+    execFile(
+      "git",
+      ["-C", directory, "cat-file", "-e", `${revision}^{commit}`],
+      { timeout: 10_000 },
+      (error) => done(error === null),
+    );
+  });
+}
+
+/**
+ * Check each Epic's `skill NAME@REVISION` pin.
+ *
+ * Details: NAME is a configured library (a root of the `skills` array whose
+ * directory name is NAME) or a skill installed in one (`<root>/NAME/SKILL.md`);
+ * REVISION must be a commit of that library's git repository. A repository
+ * with no `skills` configured has nothing to resolve against, so its pins are
+ * not checked. Diagnostics point at the `skill` line of the Epic file.
+ */
+export async function validateEpicSkillPins(
+  root: string,
+  discovery: RepositoryDiscovery,
+  config: WorkflowProjectConfig,
+): Promise<RepositoryDiagnostic[]> {
+  const roots = (config.skills ?? []).map((skillsRoot) =>
+    resolve(root, skillsRoot),
+  );
+  const diagnostics: RepositoryDiagnostic[] = [];
+  if (roots.length === 0) return diagnostics;
+  for (const { path, model, source } of discovery.epics) {
+    if (model.skill === undefined) continue;
+    const lineIndex = (source ?? "")
+      .split("\n")
+      .findIndex((line) => /^skill\s/.test(line));
+    const line = lineIndex < 0 ? model.line : lineIndex + 1;
+    const report = (code: string, message: string) =>
+      diagnostics.push({ filePath: path, line, code, message });
+    const pin = skillPinPattern.exec(model.skill.trim());
+    if (!pin) {
+      report(
+        "EPIC_SKILL_PIN_MALFORMED",
+        `Epic skill ${model.skill} must look like NAME@REVISION (a library or skill name, then a git commit).`,
+      );
+      continue;
+    }
+    const [, name, revision] = pin;
+    let library = roots.find((candidate) => basename(candidate) === name);
+    if (library === undefined)
+      for (const candidate of roots)
+        if (await isFile(join(candidate, name!, "SKILL.md"))) {
+          library = candidate;
+          break;
+        }
+    if (library === undefined) {
+      report(
+        "EPIC_SKILL_PIN_UNRESOLVED",
+        `Epic skill ${model.skill}: no library or skill ${name} under ${(config.skills ?? []).join(", ")}.`,
+      );
+      continue;
+    }
+    if (!(await gitHasCommit(library, revision!)))
+      report(
+        "EPIC_SKILL_PIN_REVISION",
+        `Epic skill ${model.skill}: revision ${revision} is not a commit of the git repository of ${displayPath(root, library)}.`,
+      );
+  }
+  return diagnostics;
 }
