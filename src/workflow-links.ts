@@ -404,6 +404,42 @@ function startsToken(prose: string, index: number, also: RegExp): boolean {
 }
 
 /**
+ * The record, code and skill link tokens written on one line, with their columns.
+ *
+ * When to use: placing an editor diagnostic on the link it is about rather than
+ * on its whole line.
+ *
+ * Details: the same token patterns and boundaries as the link index; inline
+ * code spans hold no links. The caller knows whether the line is fenced.
+ */
+export function proseLinkTokens(line: string): {
+  readonly kind: WorkflowLink["kind"];
+  readonly text: string;
+  readonly start: number;
+  readonly end: number;
+}[] {
+  const prose = withoutCodeSpans(line);
+  return (
+    [
+      ["record", recordTokenPattern, /[\w@\\]/],
+      ["code", codeTokenPattern, /[\w/-]/],
+      ["skill", skillTokenPattern, /[\w-]/],
+    ] as const
+  )
+    .flatMap(([kind, pattern, also]) =>
+      [...prose.matchAll(pattern)]
+        .filter((match) => startsToken(prose, match.index, also))
+        .map((match) => ({
+          kind,
+          text: match[0],
+          start: match.index,
+          end: match.index + match[0].length,
+        })),
+    )
+    .sort((left, right) => left.start - right.start);
+}
+
+/**
  * The physical line of each token of one text, in reading order.
  *
  * Details: the text starts at the first line at or after its owner that holds

@@ -1,0 +1,32 @@
+plan Sample
+title   Prose **highlighting** sample
+status  proposed
+goal
+    # Goal heading with @plan.Sample.O1
+    Plain text with *italic*, _under_, **bold**, __strong__, ~~gone~~ and `inline @O1 code`.
+    A [Markdown link](https://example.com/docs "Title") and <https://example.com/auto>, bare https://example.com/x.
+    - First bullet cites @O1 and code:src/a_b.ts#run
+      a deeper line inside the bullet with skill:to-spec#rules
+    1. Numbered item
+    > A quoted line with **bold** and @D1
+
+    | Field | Meaning |
+    | :--- | ---: |
+    | `run` | cites @V1 |
+
+    ---
+outcomes
+    O1  Outcome with **bold** title
+        Outcome prose cites @D1 and code:src/a.ts:12.
+
+decisions
+    D1  Decision title
+        Decision (user, 2026-11-09): keep **one** grammar.
+        Why: one set of Markdown rules.
+
+verification
+    V1  Run the suite
+        ```sh
+        nub run test @V1 code:src/a.ts
+        ```
+        After the fence, **bold** again.

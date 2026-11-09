@@ -93,16 +93,11 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
     >;
   };
   assert.deepEqual(
-    grammarDefinition.repository?.["inline-prose"]?.patterns?.map(
-      ({ include }) => include,
-    ),
-    [
-      "text.html.markdown#escape",
-      "text.html.markdown#raw",
-      "text.html.markdown#bold",
-      "text.html.markdown#italic",
-      "#reference",
-    ],
+    grammarDefinition.repository?.["prose-inline"]?.patterns
+      ?.map(({ include }) => include)
+      .slice(0, 3),
+    ["#reference", "#code-link", "#skill-link"],
+    "workflow links come before every Markdown inline rule",
   );
   const rawGrammar = parseRawGrammar(grammarText, grammarPath);
   const markdownGrammar = parseRawGrammar(

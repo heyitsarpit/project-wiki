@@ -1,0 +1,27 @@
+phase P1
+title Core
+description
+    Class: verifiable. **Gates:** `nub run check`.
+    - Exit criteria: the suite passes, see code:src/a.ts#run
+        a prose line indented deeper inside the list item
+comment 2026-11-09T10:00:00Z
+    Phase note with ~~struck~~ text and @T4.
+tasks
+    T4
+        title       The **Pay** path
+        status      draft
+        priority    high
+        blocked_by  [@task.Sample.T3]
+        labels      [verifiable, feature]
+        description
+            ### Task heading
+            Built from @plan.Sample.O1; may change `src/`.
+
+            ```ts
+            const value: string = "@T4 code:src/a.ts";
+            ```
+            After the block, *italic* prose.
+        acceptance
+            1. The cases pass.
+        comment 2026-11-09T11:00:00Z
+            Done with [link](https://example.com).

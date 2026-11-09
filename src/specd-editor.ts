@@ -9,8 +9,10 @@ import {
 import { formatSpec } from "./formatter.js";
 import {
   overlayRepositorySourceSnapshot,
+  type RepositoryDiagnostic,
   type RepositorySourceSnapshot,
 } from "./repository-discovery.js";
+import { proseLinkTokens } from "./workflow-links.js";
 import {
   formatEpicTask,
   formatPhaseTasks,
@@ -113,6 +115,41 @@ function diagnosticPosition(
   return { line: sourceLine.number - 1, character };
 }
 
+const linkDiagnosticCodes = new Set([
+  "UNRESOLVED_CODE_LINK",
+  "UNRESOLVED_SKILL_LINK",
+  "UNRESOLVED_PROSE_REFERENCE",
+  "MALFORMED_PROSE_REFERENCE",
+]);
+
+/** The columns of the link a link diagnostic names, on the line it reports. */
+function linkRange(
+  analysis: DocumentAnalysis,
+  diagnostic: RepositoryDiagnostic,
+): DocumentRange | undefined {
+  if (
+    !linkDiagnosticCodes.has(diagnostic.code) ||
+    diagnostic.start !== undefined
+  )
+    return undefined;
+  const sourceLine = analysis.layout.lines[diagnostic.line - 1];
+  if (!sourceLine) return undefined;
+  const text = sourceLine.indentation + sourceLine.content;
+  const token = proseLinkTokens(text)
+    .filter(
+      ({ text: written }) =>
+        diagnostic.message.includes(` ${written}:`) ||
+        diagnostic.message.includes(` ${written} `),
+    )
+    .sort((left, right) => right.text.length - left.text.length)[0];
+  if (!token) return undefined;
+  const line = sourceLine.number - 1;
+  return {
+    start: { line, character: token.start },
+    end: { line, character: token.end },
+  };
+}
+
 interface OverlayDocument {
   readonly version: number;
   readonly text: string;
@@ -210,7 +247,7 @@ export class SpecdEditorSession {
       diagnostics.push({
         ...diagnostic,
         severity: "error",
-        range: {
+        range: linkRange(analysis, diagnostic) ?? {
           start: diagnosticPosition(
             analysis,
             diagnostic.start,

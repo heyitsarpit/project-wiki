@@ -1,0 +1,123 @@
+1 | spec Sample
+    "spec" keyword.control.declaration.workflow
+    " " 
+    "Sample" entity.name.identifier.workflow
+2 | status        proposed
+    "status" meta.attribute.workflow string.unquoted.attribute.workflow
+    "        " meta.attribute.workflow
+    "proposed" meta.attribute.workflow constant.language.status.workflow
+3 | basis         A guide with **bold** prose
+    "basis" meta.attribute.workflow string.unquoted.attribute.workflow
+    "         A guide with " meta.attribute.workflow
+    "**" meta.attribute.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "bold" meta.attribute.workflow markup.bold.markdown
+    "**" meta.attribute.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " prose" meta.attribute.workflow
+4 |               and a continuation citing @plan.Sample.O1.
+    "              " meta.attribute.workflow
+    "and a continuation citing " meta.attribute.workflow
+    "@plan.Sample.O1" meta.attribute.workflow variable.other.reference.workflow
+    "." meta.attribute.workflow
+5 | location      src/sample.ts
+    "location" meta.attribute.workflow string.unquoted.attribute.workflow
+    "      src/sample.ts" meta.attribute.workflow
+6 | derives_from  [@plan.Sample.O1, @task.Sample.T4]
+    "derives_from" meta.attribute.workflow string.unquoted.attribute.workflow
+    "  " meta.attribute.workflow
+    "[" meta.attribute.workflow punctuation.section.brackets.begin.workflow
+    "@plan.Sample.O1" meta.attribute.workflow variable.other.reference.workflow
+    "," meta.attribute.workflow punctuation.separator.sequence.workflow
+    " " meta.attribute.workflow
+    "@task.Sample.T4" meta.attribute.workflow variable.other.reference.workflow
+    "]" meta.attribute.workflow punctuation.section.brackets.end.workflow
+7 | 
+    "" meta.attribute.workflow
+8 | requirements
+    "requirements" entity.name.section.workflow
+9 |     R1  One active leaf
+    "    " 
+    "R1" entity.name.identifier.workflow
+    "  One active leaf" 
+10 |         source  @plan.Sample.O1.
+    "        " meta.attribute.workflow
+    "source" meta.attribute.workflow string.unquoted.attribute.workflow
+    "  " meta.attribute.workflow
+    "@plan.Sample.O1" meta.attribute.workflow variable.other.reference.workflow
+    "." meta.attribute.workflow
+11 |         must    Exactly *one* leaf is active; see code:src/sample.ts:10
+    "        " meta.attribute.workflow
+    "must" meta.attribute.workflow string.unquoted.attribute.workflow
+    "    Exactly " meta.attribute.workflow
+    "*" meta.attribute.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "one" meta.attribute.workflow markup.italic.markdown
+    "*" meta.attribute.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    " leaf is active; see " meta.attribute.workflow
+    "code:" meta.attribute.workflow meta.link.code.workflow keyword.other.link.code.workflow
+    "src/sample.ts" meta.attribute.workflow meta.link.code.workflow string.other.link.path.workflow
+    ":" meta.attribute.workflow meta.link.code.workflow punctuation.separator.line.workflow
+    "10" meta.attribute.workflow meta.link.code.workflow constant.numeric.line.workflow
+12 |                 and skill:to-spec#rules.
+    "                " meta.attribute.workflow
+    "and " meta.attribute.workflow
+    "skill:" meta.attribute.workflow meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-spec" meta.attribute.workflow meta.link.skill.workflow entity.name.type.skill.workflow
+    "#" meta.attribute.workflow meta.link.skill.workflow punctuation.definition.anchor.workflow
+    "rules" meta.attribute.workflow meta.link.skill.workflow entity.name.section.heading.workflow
+    "." meta.attribute.workflow
+13 | 
+    "" meta.attribute.workflow
+14 | invariants
+    "invariants" entity.name.section.workflow
+15 |     I1  At every publication exactly one leaf is active. [@R1]
+    "    " 
+    "I1" entity.name.identifier.workflow
+    "  At every publication exactly one leaf is active. " 
+    "[" punctuation.section.brackets.begin.workflow
+    "@R1" variable.other.reference.workflow
+    "]" punctuation.section.brackets.end.workflow
+16 | 
+    "" 
+17 | model
+    "model" entity.name.section.workflow
+18 |     PreTurn = the snapshot at admission, with `@R1` in code.
+    "    PreTurn = the snapshot at admission" 
+    "," punctuation.separator.sequence.workflow
+    " with " 
+    "`" markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "@R1" markup.inline.raw.string.markdown
+    "`" markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    " in code." 
+19 | 
+    "" 
+20 | composition
+    "composition" entity.name.section.workflow
+21 |     flow
+    "    " 
+    "flow" entity.name.section.workflow
+22 |         Design note with a fence:
+    "        Design note with a fence:" 
+23 |         ```json
+    "        " markup.fenced_code.block.markdown
+    "```" markup.fenced_code.block.markdown punctuation.definition.markdown
+    "json" markup.fenced_code.block.markdown fenced_code.block.language.markdown
+24 |         { "link": "@R1" }
+    "        { \"link\": \"@R1\" }" markup.fenced_code.block.markdown meta.embedded.block.json
+25 |         ```
+    "        " markup.fenced_code.block.markdown
+    "```" markup.fenced_code.block.markdown punctuation.definition.markdown
+26 |         - after the fence, a list with @R1
+    "        " markup.list.unnumbered.markdown
+    "-" markup.list.unnumbered.markdown punctuation.definition.list.begin.markdown
+    " " markup.list.unnumbered.markdown
+    "after the fence, a list with " markup.list.unnumbered.markdown
+    "@R1" markup.list.unnumbered.markdown variable.other.reference.workflow
+27 | 
+    "" 
+28 | tests
+    "tests" entity.name.section.workflow
+29 |     T1  one leaf is active
+    "    " 
+    "T1" entity.name.identifier.workflow
+    "  one leaf is active" 
+30 | 
+    "" 

@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.1.18",
+  "version": "0.2.0",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -121,15 +121,9 @@
       "editor.tokenColorCustomizations": {
         "textMateRules": [
           {
-            "scope": "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow, markup.bold.markdown",
+            "scope": "entity.name.identifier.workflow, entity.name.section.workflow, entity.name.function.title.workflow",
             "settings": {
               "fontStyle": "bold"
-            }
-          },
-          {
-            "scope": "markup.italic.markdown",
-            "settings": {
-              "fontStyle": "italic"
             }
           },
           {
@@ -174,30 +168,6 @@
             "variable.other.reference.workflow"
           ]
         }
-      },
-      {
-        "language": "code-plan",
-        "scopes": {
-          "string.documentation": [
-            "markup.inline.raw.string.markdown"
-          ]
-        }
-      },
-      {
-        "language": "code-task",
-        "scopes": {
-          "string.documentation": [
-            "markup.inline.raw.string.markdown"
-          ]
-        }
-      },
-      {
-        "language": "code-spec",
-        "scopes": {
-          "string.documentation": [
-            "markup.inline.raw.string.markdown"
-          ]
-        }
       }
     ],
     "semanticTokenTypes": [
@@ -222,7 +192,24 @@
           "meta.embedded.block.yaml": "yaml",
           "meta.embedded.block.html": "html",
           "meta.embedded.block.css": "css",
-          "meta.embedded.block.sql": "sql"
+          "meta.embedded.block.scss": "scss",
+          "meta.embedded.block.sql": "sql",
+          "meta.embedded.block.markdown": "markdown",
+          "meta.embedded.block.diff": "diff",
+          "meta.embedded.block.rust": "rust",
+          "meta.embedded.block.go": "go",
+          "meta.embedded.block.java": "java",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.cpp": "cpp",
+          "meta.embedded.block.csharp": "csharp",
+          "meta.embedded.block.ruby": "ruby",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.lua": "lua",
+          "meta.embedded.block.xml": "xml",
+          "meta.embedded.block.ini": "ini",
+          "meta.embedded.block.dockerfile": "dockerfile",
+          "meta.embedded.block.makefile": "makefile",
+          "meta.embedded.block.powershell": "powershell"
         }
       },
       {
@@ -240,7 +227,24 @@
           "meta.embedded.block.yaml": "yaml",
           "meta.embedded.block.html": "html",
           "meta.embedded.block.css": "css",
-          "meta.embedded.block.sql": "sql"
+          "meta.embedded.block.scss": "scss",
+          "meta.embedded.block.sql": "sql",
+          "meta.embedded.block.markdown": "markdown",
+          "meta.embedded.block.diff": "diff",
+          "meta.embedded.block.rust": "rust",
+          "meta.embedded.block.go": "go",
+          "meta.embedded.block.java": "java",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.cpp": "cpp",
+          "meta.embedded.block.csharp": "csharp",
+          "meta.embedded.block.ruby": "ruby",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.lua": "lua",
+          "meta.embedded.block.xml": "xml",
+          "meta.embedded.block.ini": "ini",
+          "meta.embedded.block.dockerfile": "dockerfile",
+          "meta.embedded.block.makefile": "makefile",
+          "meta.embedded.block.powershell": "powershell"
         }
       },
       {
@@ -258,7 +262,24 @@
           "meta.embedded.block.yaml": "yaml",
           "meta.embedded.block.html": "html",
           "meta.embedded.block.css": "css",
-          "meta.embedded.block.sql": "sql"
+          "meta.embedded.block.scss": "scss",
+          "meta.embedded.block.sql": "sql",
+          "meta.embedded.block.markdown": "markdown",
+          "meta.embedded.block.diff": "diff",
+          "meta.embedded.block.rust": "rust",
+          "meta.embedded.block.go": "go",
+          "meta.embedded.block.java": "java",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.cpp": "cpp",
+          "meta.embedded.block.csharp": "csharp",
+          "meta.embedded.block.ruby": "ruby",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.lua": "lua",
+          "meta.embedded.block.xml": "xml",
+          "meta.embedded.block.ini": "ini",
+          "meta.embedded.block.dockerfile": "dockerfile",
+          "meta.embedded.block.makefile": "makefile",
+          "meta.embedded.block.powershell": "powershell"
         }
       }
     ]

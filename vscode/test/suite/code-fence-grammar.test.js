@@ -20,22 +20,25 @@ const embeddedLanguages = {
   "meta.embedded.block.yaml": "yaml",
   "meta.embedded.block.html": "html",
   "meta.embedded.block.css": "css",
+  "meta.embedded.block.scss": "scss",
   "meta.embedded.block.sql": "sql",
+  "meta.embedded.block.markdown": "markdown",
+  "meta.embedded.block.diff": "diff",
+  "meta.embedded.block.rust": "rust",
+  "meta.embedded.block.go": "go",
+  "meta.embedded.block.java": "java",
+  "meta.embedded.block.c": "c",
+  "meta.embedded.block.cpp": "cpp",
+  "meta.embedded.block.csharp": "csharp",
+  "meta.embedded.block.ruby": "ruby",
+  "meta.embedded.block.swift": "swift",
+  "meta.embedded.block.lua": "lua",
+  "meta.embedded.block.xml": "xml",
+  "meta.embedded.block.ini": "ini",
+  "meta.embedded.block.dockerfile": "dockerfile",
+  "meta.embedded.block.makefile": "makefile",
+  "meta.embedded.block.powershell": "powershell",
 };
-
-const markdownFenceRules = [
-  ["fenced-code-javascript", "fenced_code_block_js"],
-  ["fenced-code-typescript", "fenced_code_block_ts"],
-  ["fenced-code-typescriptreact", "fenced_code_block_tsx"],
-  ["fenced-code-python", "fenced_code_block_python"],
-  ["fenced-code-shell", "fenced_code_block_shell"],
-  ["fenced-code-json", "fenced_code_block_json"],
-  ["fenced-code-jsonc", "fenced_code_block_jsonc"],
-  ["fenced-code-yaml", "fenced_code_block_yaml"],
-  ["fenced-code-html", "fenced_code_block_basic"],
-  ["fenced-code-css", "fenced_code_block_css"],
-  ["fenced-code-sql", "fenced_code_block_sql"],
-];
 
 function contributedGrammarPaths() {
   const result = new Map();
@@ -106,11 +109,12 @@ suite("Workflow fenced code grammar integration", () => {
       ]);
     }
 
-    const rawScopeMapping = manifest.contributes.semanticTokenScopes.find(
-      ({ language, scopes }) =>
-        language === "code-spec" && scopes["string.documentation"],
-    )?.scopes["string.documentation"];
-    assert.deepEqual(rawScopeMapping, ["markup.inline.raw.string.markdown"]);
+    assert.ok(
+      manifest.contributes.semanticTokenScopes.every(
+        ({ scopes }) => !scopes["string.documentation"],
+      ),
+      "inline code is scoped once, by the grammar's Markdown rule",
+    );
   });
 
   test("uses bundled fences and scopes markerless field continuations", async () => {
@@ -146,21 +150,20 @@ suite("Workflow fenced code grammar integration", () => {
         "utf8",
       ),
     ]);
-    const markdownGrammar = JSON.parse(markdownText);
+    assert.ok(JSON.parse(markdownText).repository.raw);
     const workflowGrammar = JSON.parse(workflowText);
-    assert.deepEqual(
-      workflowGrammar.repository.escape,
-      markdownGrammar.repository.escape,
+    assert.ok(
+      !workflowText.includes("text.html.markdown#"),
+      "prose Markdown has its own single rule set",
     );
-    assert.deepEqual(
-      workflowGrammar.repository["inline-code"],
-      markdownGrammar.repository.raw,
-    );
-    for (const [workflowName, markdownName] of markdownFenceRules) {
-      assert.deepEqual(
-        workflowGrammar.repository[workflowName],
-        markdownGrammar.repository[markdownName],
-        `${workflowName} follows the installed Markdown ${markdownName} rule`,
+    for (const [embedded, language] of Object.entries(embeddedLanguages)) {
+      const rule = workflowGrammar.repository[`fenced-code-${language}`];
+      assert.ok(rule, `${language} has a fence rule`);
+      const inner = rule.patterns[0];
+      assert.equal(inner.contentName, embedded);
+      assert.ok(
+        paths.has(inner.patterns[0].include),
+        `${language} fences embed a grammar VS Code ships (${inner.patterns[0].include})`,
       );
     }
 

@@ -1,0 +1,204 @@
+1 | plan Sample
+    "plan" keyword.control.declaration.workflow
+    " " 
+    "Sample" entity.name.identifier.workflow
+2 | title   Prose **highlighting** sample
+    "title" meta.attribute.workflow string.unquoted.attribute.workflow
+    "   " meta.attribute.workflow
+    "Prose " meta.attribute.workflow entity.name.function.title.workflow
+    "**" meta.attribute.workflow entity.name.function.title.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "highlighting" meta.attribute.workflow entity.name.function.title.workflow markup.bold.markdown
+    "**" meta.attribute.workflow entity.name.function.title.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " sample" meta.attribute.workflow entity.name.function.title.workflow
+3 | status  proposed
+    "status" meta.attribute.workflow string.unquoted.attribute.workflow
+    "  " meta.attribute.workflow
+    "proposed" meta.attribute.workflow constant.language.status.workflow
+4 | goal
+    "goal" meta.multiline.block.workflow string.unquoted.attribute.workflow
+5 |     # Goal heading with @plan.Sample.O1
+    "    " meta.multiline.block.workflow
+    "#" meta.multiline.block.workflow markup.heading.markdown punctuation.definition.heading.markdown
+    " " meta.multiline.block.workflow markup.heading.markdown
+    "Goal heading with " meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown
+    "@plan.Sample.O1" meta.multiline.block.workflow markup.heading.markdown entity.name.section.markdown variable.other.reference.workflow
+6 |     Plain text with *italic*, _under_, **bold**, __strong__, ~~gone~~ and `inline @O1 code`.
+    "    " meta.multiline.block.workflow
+    "Plain text with " meta.multiline.block.workflow
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "italic" meta.multiline.block.workflow markup.italic.markdown
+    "*" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    ", " meta.multiline.block.workflow
+    "_" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    "under" meta.multiline.block.workflow markup.italic.markdown
+    "_" meta.multiline.block.workflow markup.italic.markdown punctuation.definition.italic.markdown
+    ", " meta.multiline.block.workflow
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "bold" meta.multiline.block.workflow markup.bold.markdown
+    "**" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    ", " meta.multiline.block.workflow
+    "__" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "strong" meta.multiline.block.workflow markup.bold.markdown
+    "__" meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    ", " meta.multiline.block.workflow
+    "~~" meta.multiline.block.workflow markup.strikethrough.markdown punctuation.definition.strikethrough.markdown
+    "gone" meta.multiline.block.workflow markup.strikethrough.markdown
+    "~~" meta.multiline.block.workflow markup.strikethrough.markdown punctuation.definition.strikethrough.markdown
+    " and " meta.multiline.block.workflow
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "inline @O1 code" meta.multiline.block.workflow markup.inline.raw.string.markdown
+    "`" meta.multiline.block.workflow markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "." meta.multiline.block.workflow
+7 |     A [Markdown link](https://example.com/docs "Title") and <https://example.com/auto>, bare https://example.com/x.
+    "    " meta.multiline.block.workflow
+    "A " meta.multiline.block.workflow
+    "[" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.begin.markdown
+    "Markdown link" meta.multiline.block.workflow meta.link.inline.markdown string.other.link.title.markdown
+    "]" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.link.title.end.markdown
+    "(" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    "https://example.com/docs" meta.multiline.block.workflow meta.link.inline.markdown markup.underline.link.markdown
+    " " meta.multiline.block.workflow meta.link.inline.markdown
+    "\"Title\"" meta.multiline.block.workflow meta.link.inline.markdown string.other.link.description.title.markdown
+    ")" meta.multiline.block.workflow meta.link.inline.markdown punctuation.definition.metadata.markdown
+    " and " meta.multiline.block.workflow
+    "<" meta.multiline.block.workflow meta.link.inet.markdown punctuation.definition.link.markdown
+    "https://example.com/auto" meta.multiline.block.workflow meta.link.inet.markdown markup.underline.link.markdown
+    ">" meta.multiline.block.workflow meta.link.inet.markdown punctuation.definition.link.markdown
+    ", bare " meta.multiline.block.workflow
+    "https://example.com/x" meta.multiline.block.workflow markup.underline.link.markdown
+    "." meta.multiline.block.workflow
+8 |     - First bullet cites @O1 and code:src/a_b.ts#run
+    "    " meta.multiline.block.workflow
+    "-" meta.multiline.block.workflow markup.list.unnumbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "First bullet cites " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "@O1" meta.multiline.block.workflow markup.list.unnumbered.markdown variable.other.reference.workflow
+    " and " meta.multiline.block.workflow markup.list.unnumbered.markdown
+    "code:" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a_b.ts" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow string.other.link.path.workflow
+    "#" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow punctuation.definition.anchor.workflow
+    "run" meta.multiline.block.workflow markup.list.unnumbered.markdown meta.link.code.workflow entity.name.function.symbol.workflow
+9 |       a deeper line inside the bullet with skill:to-spec#rules
+    "      " meta.multiline.block.workflow
+    "a deeper line inside the bullet with " meta.multiline.block.workflow
+    "skill:" meta.multiline.block.workflow meta.link.skill.workflow keyword.other.link.skill.workflow
+    "to-spec" meta.multiline.block.workflow meta.link.skill.workflow entity.name.type.skill.workflow
+    "#" meta.multiline.block.workflow meta.link.skill.workflow punctuation.definition.anchor.workflow
+    "rules" meta.multiline.block.workflow meta.link.skill.workflow entity.name.section.heading.workflow
+10 |     1. Numbered item
+    "    " meta.multiline.block.workflow
+    "1." meta.multiline.block.workflow markup.list.numbered.markdown punctuation.definition.list.begin.markdown
+    " " meta.multiline.block.workflow markup.list.numbered.markdown
+    "Numbered item" meta.multiline.block.workflow markup.list.numbered.markdown
+11 |     > A quoted line with **bold** and @D1
+    "    " meta.multiline.block.workflow
+    ">" meta.multiline.block.workflow markup.quote.markdown punctuation.definition.quote.begin.markdown
+    " " meta.multiline.block.workflow markup.quote.markdown
+    "A quoted line with " meta.multiline.block.workflow markup.quote.markdown
+    "**" meta.multiline.block.workflow markup.quote.markdown markup.bold.markdown punctuation.definition.bold.markdown
+    "bold" meta.multiline.block.workflow markup.quote.markdown markup.bold.markdown
+    "**" meta.multiline.block.workflow markup.quote.markdown markup.bold.markdown punctuation.definition.bold.markdown
+    " and " meta.multiline.block.workflow markup.quote.markdown
+    "@D1" meta.multiline.block.workflow markup.quote.markdown variable.other.reference.workflow
+12 | 
+    "" meta.multiline.block.workflow
+13 |     | Field | Meaning |
+    "    " meta.multiline.block.workflow
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " Field " meta.multiline.block.workflow markup.table.markdown markup.heading.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " Meaning " meta.multiline.block.workflow markup.table.markdown markup.heading.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+14 |     | :--- | ---: |
+    "    " meta.multiline.block.workflow
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " :--- " meta.multiline.block.workflow markup.table.markdown punctuation.separator.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " ---: " meta.multiline.block.workflow markup.table.markdown punctuation.separator.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+15 |     | `run` | cites @V1 |
+    "    " meta.multiline.block.workflow
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " " meta.multiline.block.workflow markup.table.markdown
+    "`" meta.multiline.block.workflow markup.table.markdown markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    "run" meta.multiline.block.workflow markup.table.markdown markup.inline.raw.string.markdown
+    "`" meta.multiline.block.workflow markup.table.markdown markup.inline.raw.string.markdown punctuation.definition.raw.markdown
+    " " meta.multiline.block.workflow markup.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+    " cites " meta.multiline.block.workflow markup.table.markdown
+    "@V1" meta.multiline.block.workflow markup.table.markdown variable.other.reference.workflow
+    " " meta.multiline.block.workflow markup.table.markdown
+    "|" meta.multiline.block.workflow markup.table.markdown punctuation.definition.table.markdown
+16 | 
+    "" meta.multiline.block.workflow
+17 |     ---
+    "    " meta.multiline.block.workflow
+    "---" meta.multiline.block.workflow meta.separator.markdown
+18 | outcomes
+    "outcomes" meta.section.plan-object.workflow entity.name.section.workflow
+19 |     O1  Outcome with **bold** title
+    "    " meta.section.plan-object.workflow meta.plan-object.workflow
+    "O1" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.identifier.workflow
+    "  " meta.section.plan-object.workflow meta.plan-object.workflow
+    "Outcome with " meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow
+    "**" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "bold" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow markup.bold.markdown
+    "**" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " title" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow
+20 |         Outcome prose cites @D1 and code:src/a.ts:12.
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "Outcome prose cites " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "@D1" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow variable.other.reference.workflow
+    " and " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "code:" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow meta.link.code.workflow keyword.other.link.code.workflow
+    "src/a.ts" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow meta.link.code.workflow string.other.link.path.workflow
+    ":" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow meta.link.code.workflow punctuation.separator.line.workflow
+    "12" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow meta.link.code.workflow constant.numeric.line.workflow
+    "." meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+21 | 
+    "" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+22 | decisions
+    "decisions" meta.section.plan-object.workflow entity.name.section.workflow
+23 |     D1  Decision title
+    "    " meta.section.plan-object.workflow meta.plan-object.workflow
+    "D1" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.identifier.workflow
+    "  " meta.section.plan-object.workflow meta.plan-object.workflow
+    "Decision title" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow
+24 |         Decision (user, 2026-11-09): keep **one** grammar.
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "Decision (user, 2026-11-09): keep " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "**" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "one" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.bold.markdown
+    "**" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " grammar." meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+25 |         Why: one set of Markdown rules.
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "Why: one set of Markdown rules." meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+26 | 
+    "" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+27 | verification
+    "verification" meta.section.plan-object.workflow entity.name.section.workflow
+28 |     V1  Run the suite
+    "    " meta.section.plan-object.workflow meta.plan-object.workflow
+    "V1" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.identifier.workflow
+    "  " meta.section.plan-object.workflow meta.plan-object.workflow
+    "Run the suite" meta.section.plan-object.workflow meta.plan-object.workflow entity.name.function.title.workflow
+29 |         ```sh
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "```" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.fenced_code.block.markdown punctuation.definition.markdown
+    "sh" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.fenced_code.block.markdown fenced_code.block.language.markdown
+30 |         nub run test @V1 code:src/a.ts
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "nub run test @V1 code:src/a.ts" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.fenced_code.block.markdown meta.embedded.block.shellscript
+31 |         ```
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "```" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.fenced_code.block.markdown punctuation.definition.markdown
+32 |         After the fence, **bold** again.
+    "        " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "After the fence, " meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+    "**" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    "bold" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.bold.markdown
+    "**" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow markup.bold.markdown punctuation.definition.bold.markdown
+    " again." meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
+33 | 
+    "" meta.section.plan-object.workflow meta.plan-object.workflow meta.multiline.block.workflow
