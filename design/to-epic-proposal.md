@@ -27,6 +27,16 @@ Prior art: the v3 run at `/Users/arpit/Developer/flow-state/workflow/roadmaps/v3
    will be sol + luna. The agent will decide based on harness and let the user know."
 9. **Skills that delegate outside a loop apply `to-loop`'s Delegation section directly** (Q2: "Q2 a"), through
    `metadata.applies`, so there is one source and a loop's Epic gets a copy.
+10. **`policy-delegation` comes back, slim** (the user, 2026-11-09, "accepted"; amends items 8 and 9). It holds the
+    lead and sidecar behaviour, split into coding and reviews, as "just a couple of tables, not much prose": models by
+    harness, a Coding table (lead, coder, runner, reviewer), a Reviews table (angles, two sidecars on code quality, the
+    rubber-stamp check), and a few lines on briefs, write scopes and routing failures. `to-loop` keeps only the
+    loop-specific rules and points to it; skills that delegate apply `policy-delegation`, not `to-loop`.
+11. **A new `policy-verification`** describes the procedure for building and maintaining verification targets,
+    generic and flexible in what it produces; `principle-design-for-verification` stays as is (the user, 2026-11-09,
+    Q1 A); the coverage record lives in the Plan's Verification targets when Workflow records are used (Q2 A).
+12. **Three phase classes:** verifiable, not readily verifiable (split: build and prove the target, then the work),
+    non-verifiable (judgment); a confirmed one-page summary before anything is written (the user, 2026-11-09).
 
 ## Problem
 
