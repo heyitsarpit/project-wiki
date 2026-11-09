@@ -3,7 +3,9 @@ import { resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Command } from "effect/unstable/cli";
 
-import { workflowStatus, type WorkflowStatus } from "../../workflow-wiki.js";
+import type { WorkflowApplicationService } from "../../workflow-application.js";
+import { escapeTerminalControls } from "../../workflow-query-service.js";
+import type { WorkflowStatus } from "../../workflow-wiki.js";
 import {
   statusUsage,
   usageError,
@@ -17,6 +19,10 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 function statusHuman(status: WorkflowStatus): string {
   const lines = [
     `Repository: ${status.valid ? "valid" : `${status.diagnostics} check diagnostics (run workflow check)`}`,
+    ...status.configDiagnostics.map(
+      ({ filePath, line, code, message }) =>
+        `${filePath}:${line}: ${code}: ${message}`,
+    ),
   ];
   for (const epic of status.epics) {
     lines.push(
@@ -35,26 +41,22 @@ function statusHuman(status: WorkflowStatus): string {
   lines.push(
     `Dangling links: ${status.dangling}. Objects with no links: ${status.orphans}.`,
   );
-  return `${lines
-    .map((line) =>
-      Array.from(line, (character) => {
-        const code = character.codePointAt(0)!;
-        return code <= 0x1f || (code >= 0x7f && code <= 0x9f)
-          ? `\\u${code.toString(16).padStart(4, "0")}`
-          : character;
-      }).join(""),
-    )
-    .join("\n")}\n`;
+  return `${lines.map(escapeTerminalControls).join("\n")}\n`;
 }
 
 function statusHandler(
   options: WorkflowOptions,
   state: CliExecutionState,
+  service: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (
     versionOrHelp(options, state, () => {
       state.exitCode = writeHelpResult(
-        { ok: true, command: "status help", usage: statusUsage.slice(7) },
+        {
+          ok: true,
+          command: "status help",
+          usage: statusUsage.slice("Usage: ".length),
+        },
         options,
         `${statusUsage}\n`,
       );
@@ -68,7 +70,8 @@ function statusHandler(
     });
   const root = resolve(rootFlag ?? process.cwd());
   return Effect.tryPromise({
-    try: () => workflowStatus(root),
+    try: () =>
+      service.execute({ version: 1, op: "query.status", root, input: {} }),
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -78,10 +81,19 @@ function statusHandler(
         );
         state.exitCode = 1;
       },
-      onSuccess: (status) => {
+      onSuccess: (result) => {
+        if (!result.ok) {
+          writeWorkflowResult(
+            { ok: false, command: "status", root, error: result.error.message },
+            { json: options.json, human: "" },
+          );
+          if (!options.json) process.stderr.write(`${result.error.message}\n`);
+          state.exitCode = 1;
+          return;
+        }
         writeWorkflowResult(
-          { ok: true, command: "status", ...status },
-          { json: options.json, human: statusHuman(status) },
+          { ok: true, command: "status", root, ...result.data },
+          { json: options.json, human: statusHuman(result.data) },
         );
         state.exitCode = 0;
       },
@@ -90,11 +102,14 @@ function statusHandler(
 }
 
 /** `workflow status`: the derived home view; nothing it shows is stored. */
-export function makeStatusCommand(state: CliExecutionState) {
+export function makeStatusCommand(
+  state: CliExecutionState,
+  service: WorkflowApplicationService,
+) {
   return Command.make("status", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* statusHandler(options, state);
+      yield* statusHandler(options, state, service);
     }),
   ).pipe(
     Command.withDescription(

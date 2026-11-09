@@ -40,6 +40,13 @@ import {
   validRepositorySpecPath,
 } from "./workflow-create-validation.js";
 import { CreateRefusal } from "./workflow-create-errors.js";
+import {
+  executeWorkflowQueryLinks,
+  executeWorkflowQueryStatus,
+  WorkflowQueryLinksRequestSchema,
+  WorkflowQueryStatusRequestSchema,
+  WorkflowQueryWikiResultSchemas,
+} from "./workflow-wiki.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -314,6 +321,8 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowQueryShowRequestSchema,
   WorkflowQueryNextRequestSchema,
   WorkflowQueryReferencesRequestSchema,
+  WorkflowQueryLinksRequestSchema,
+  WorkflowQueryStatusRequestSchema,
   WorkflowRepairFormatRequestSchema,
   WorkflowRepairIndexRequestSchema,
   WorkflowRepairCleanupRequestSchema,
@@ -1009,6 +1018,7 @@ const WorkflowErrorResponseSchema = Schema.Struct({
 
 /** Result variants are added here as their application routes are integrated. */
 export const WorkflowResultSchema = Schema.Union([
+  ...WorkflowQueryWikiResultSchemas,
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
   WorkflowCheckErrorSchema,
@@ -1475,6 +1485,18 @@ export function createWorkflowApplicationService(
           await executeWorkflowEditRequest(request),
         );
       }
+      if (request.op === "query.links") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryLinks({ ...request, root }),
+        );
+      }
+      if (request.op === "query.status") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryStatus({ ...request, root }),
+        );
+      }
       if (request.op === "write.link") {
         return checkedWorkflowResultFor(
           request,
@@ -1675,6 +1697,8 @@ export async function runWorkflowJsonProtocol(
     value.op !== "query.show" &&
     value.op !== "query.next" &&
     value.op !== "query.references" &&
+    value.op !== "query.links" &&
+    value.op !== "query.status" &&
     value.op !== "repair.format" &&
     value.op !== "repair.index" &&
     value.op !== "repair.cleanup" &&

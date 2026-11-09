@@ -43,6 +43,8 @@ export interface LinkTargetResolution {
 
 const decodeConfig = Schema.decodeUnknownResult(WorkflowProjectConfigSchema);
 
+const skillNamePattern = /^[a-z0-9][a-z0-9-]*$/;
+
 /** Read and decode `workflow/config.json`; a missing file is an empty config. */
 export async function readWorkflowProjectConfig(root: string): Promise<{
   readonly config: WorkflowProjectConfig;
@@ -51,10 +53,21 @@ export async function readWorkflowProjectConfig(root: string): Promise<{
   let text: string;
   try {
     text = await readFile(join(root, workflowConfigPath), "utf8");
-  } catch {
-    return { config: {}, diagnostics: [] };
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT")
+      return { config: {}, diagnostics: [] };
+    return invalid(
+      `workflow/config.json cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-  const invalid = (message: string) => ({
+  return parseWorkflowProjectConfig(text);
+}
+
+function invalid(message: string): {
+  readonly config: WorkflowProjectConfig;
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+} {
+  return {
     config: {},
     diagnostics: [
       {
@@ -64,7 +77,13 @@ export async function readWorkflowProjectConfig(root: string): Promise<{
         message,
       },
     ],
-  });
+  };
+}
+
+function parseWorkflowProjectConfig(text: string): {
+  readonly config: WorkflowProjectConfig;
+  readonly diagnostics: readonly RepositoryDiagnostic[];
+} {
   let value: unknown;
   try {
     value = JSON.parse(text);
@@ -151,7 +170,7 @@ async function installedSkills(
         applies,
       });
       for (const { name: applied } of applies)
-        if (!seen.has(applied)) {
+        if (skillNamePattern.test(applied) && !seen.has(applied)) {
           seen.add(applied);
           pending.push(applied);
         }

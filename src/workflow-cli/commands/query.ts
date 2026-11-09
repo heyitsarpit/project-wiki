@@ -8,13 +8,11 @@ import type {
   WorkflowQueryRequest,
   WorkflowResult,
 } from "../../workflow-application.js";
-import { renderWorkflowQueryHuman } from "../../workflow-query-service.js";
 import {
-  linksToTarget,
-  reported,
-  workflowLinkReport,
-  type ReportedLink,
-} from "../../workflow-wiki.js";
+  escapeTerminalControls,
+  renderWorkflowQueryHuman,
+} from "../../workflow-query-service.js";
+import type { ReportedLink } from "../../workflow-wiki.js";
 import {
   usageError,
   versionOrHelp,
@@ -87,15 +85,6 @@ function queryRoot(
     return undefined;
   }
   return resolve(root ?? process.cwd());
-}
-
-function escapeTerminalControls(value: string): string {
-  return Array.from(value, (character) => {
-    const codePoint = character.codePointAt(0)!;
-    return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)
-      ? `\\u${codePoint.toString(16).padStart(4, "0")}`
-      : character;
-  }).join("");
 }
 
 function renderDiagnostics(
@@ -467,10 +456,9 @@ function nextHandler(
 }
 
 function linkLine(link: ReportedLink): string {
-  const via = link.via === "prose" ? "prose" : link.via;
   const spelled = link.written === link.target ? "" : ` (as ${link.written})`;
   return escapeTerminalControls(
-    `${link.filePath}:${link.line} ${via} ${link.target}${spelled}`,
+    `${link.filePath}:${link.line} ${link.via} ${link.target}${spelled}`,
   );
 }
 
@@ -480,9 +468,16 @@ function linkReferences(
   root: string,
   options: WorkflowOptions,
   state: CliExecutionState,
+  service: WorkflowApplicationService,
 ): Effect.Effect<void> {
   return Effect.tryPromise({
-    try: () => workflowLinkReport(root),
+    try: () =>
+      service.execute({
+        version: 1,
+        op: "query.links",
+        root,
+        input: reference === undefined ? { mode } : { mode, target: reference },
+      }),
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -492,11 +487,33 @@ function linkReferences(
         );
         state.exitCode = 1;
       },
-      onSuccess: (report) => {
-        if (mode === "orphans") {
-          const orphans = report.orphans;
+      onSuccess: (result) => {
+        if (!result.ok) {
           writeWorkflowResult(
-            { ok: true, command: "refs", root, valid: report.valid, orphans },
+            { ok: false, command: "refs", root, error: result.error.message },
+            { json: options.json, human: "" },
+          );
+          if (!options.json) process.stderr.write(`${result.error.message}\n`);
+          state.exitCode = 1;
+          return;
+        }
+        const report = result.data;
+        if (!options.json)
+          for (const diagnostic of report.configDiagnostics)
+            process.stderr.write(
+              `${escapeTerminalControls(`${diagnostic.filePath}:${diagnostic.line}: ${diagnostic.code}: ${diagnostic.message}`)}\n`,
+            );
+        if (mode === "orphans") {
+          const orphans = report.orphans ?? [];
+          writeWorkflowResult(
+            {
+              ok: true,
+              command: "refs",
+              root,
+              valid: report.valid,
+              configDiagnostics: report.configDiagnostics,
+              orphans,
+            },
             {
               json: options.json,
               human: orphans.length
@@ -511,16 +528,14 @@ function linkReferences(
           state.exitCode = 0;
           return;
         }
-        const links =
-          mode === "dangling"
-            ? report.dangling.map(reported)
-            : linksToTarget(report, reference!);
+        const links = report.links ?? [];
         writeWorkflowResult(
           {
             ok: mode === "links" || links.length === 0,
             command: "refs",
             root,
             valid: report.valid,
+            configDiagnostics: report.configDiagnostics,
             ...(reference === undefined ? {} : { reference }),
             links,
           },
@@ -603,6 +618,7 @@ function referencesHandler(
       root,
       options,
       state,
+      service,
     );
   return runQuery(
     { version: 1, op: "query.references", root, input: { reference } },

@@ -86,7 +86,7 @@ function workflowCommand(
       makeInitCommand(state, applicationService),
       makeCheckCommand(state, applicationService),
       makeLintCommand(state),
-      makeStatusCommand(state),
+      makeStatusCommand(state, applicationService),
       ...makeQueryCommands(state, applicationService, jsonHelp),
       ...makeWriteCommands(state, applicationService, jsonHelp),
       ...makeRepairCommands(state, applicationService),

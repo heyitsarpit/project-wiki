@@ -18,8 +18,9 @@ import { compareRepositoryText } from "./repository-order.js";
 import {
   readWorkflowProjectConfig,
   resolveLinkTargets,
+  type LinkTargetResolution,
 } from "./workflow-link-targets.js";
-import { workflowLinks } from "./workflow-links.js";
+import { workflowLinks, type WorkflowLink } from "./workflow-links.js";
 
 export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
@@ -43,6 +44,14 @@ interface CheckedRepositorySnapshotData {
   readonly result: RepositoryCheckResult;
   readonly sourceSnapshot: RepositorySourceSnapshot;
   readonly specIndex: CheckedSpecIndexState;
+  readonly links?: CheckedRepositoryLinks;
+}
+
+/** The link index and its filesystem resolution from one full check. */
+export interface CheckedRepositoryLinks {
+  readonly records: readonly WorkflowLink[];
+  readonly targets: LinkTargetResolution;
+  readonly configDiagnostics: readonly RepositoryDiagnostic[];
 }
 
 interface CheckedSpecIndexState {
@@ -366,6 +375,7 @@ function registerCheckedRepositorySnapshot(
   result: RepositoryCheckResult,
   sourceSnapshot: RepositorySourceSnapshot,
   specIndex: CheckedSpecIndexState,
+  links?: CheckedRepositoryLinks,
 ): CheckedRepositorySnapshot {
   const stableDiscovery = freezeCheckedRepositoryValue(discovery);
   const stableResult = freezeCheckedRepositoryValue(result);
@@ -384,9 +394,24 @@ function registerCheckedRepositorySnapshot(
       result: stableResult,
       sourceSnapshot: stableSourceSnapshot,
       specIndex: stableSpecIndex,
+      ...(links === undefined ? {} : { links }),
     }),
   );
   return snapshot;
+}
+
+/**
+ * The links a full check resolved: record links, code and skill link
+ * resolution, and the project config's diagnostics.
+ *
+ * When to use: `workflow refs` and `workflow status`, so the link index is
+ * built once per check. Absent for snapshots from the incremental proposed
+ * check, which does not resolve code and skill links.
+ */
+export function readCheckedRepositoryLinks(
+  checked: CheckedRepositorySnapshot,
+): CheckedRepositoryLinks | undefined {
+  return checkedSnapshots.get(checked)?.links;
 }
 
 /** Check a caller-captured source snapshot and its filesystem-backed workflow/spec.index. */
@@ -434,9 +459,10 @@ async function checkRepositoryWithSourceSnapshotInternal(
     options.specIndexContents,
   );
   const projectConfig = await readWorkflowProjectConfig(root);
+  const records = workflowLinks(discovery);
   const linkTargets = await resolveLinkTargets(
     root,
-    workflowLinks(discovery),
+    records,
     projectConfig.config,
   );
   const repositoryDiagnostics = [
@@ -456,6 +482,11 @@ async function checkRepositoryWithSourceSnapshotInternal(
     result,
     sourceSnapshot,
     specIndex.state,
+    {
+      records,
+      targets: linkTargets,
+      configDiagnostics: projectConfig.diagnostics,
+    },
   );
 }
 

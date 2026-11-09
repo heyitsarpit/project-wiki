@@ -99,6 +99,27 @@ test("check rejects phase fields out of order and bad comment timestamps", () =>
   );
 });
 
+test("phase comments are append-only, need a body, and need a real timestamp", () => {
+  assert.deepEqual(
+    codes(
+      phase.replace(
+        "comment 2026-11-09T04:00:00Z",
+        "comment 2026-11-08T04:00:00Z",
+      ),
+    ),
+    ["PHASE_COMMENT_ORDER"],
+  );
+  assert.deepEqual(codes(phase.replace("    Second comment.\n", "")), [
+    "PHASE_COMMENT_EMPTY",
+  ]);
+  for (const impossible of ["2026-02-30T00:00:00Z", "2026-11-09T24:00:00Z"])
+    assert.deepEqual(
+      codes(phase.replace("2026-11-09T04:00:00Z", impossible)),
+      ["PHASE_COMMENT_TIMESTAMP"],
+      impossible,
+    );
+});
+
 test("a phase edit adds a card after the title and appends a comment before tasks", () => {
   const source =
     "phase P1\ntitle Core\ntasks\n    T1\n        title    A\n        status   open\n        priority high\n";

@@ -720,7 +720,8 @@ function numberField(value: Schema.JsonObject, key: string): number {
   return typeof field === "number" ? field : 0;
 }
 
-function escapeTerminalControls(value: string): string {
+/** Show control characters as `\uXXXX` so record text cannot drive the terminal. */
+export function escapeTerminalControls(value: string): string {
   return Array.from(value, (character) => {
     const codePoint = character.codePointAt(0)!;
     return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)

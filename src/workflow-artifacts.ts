@@ -1761,17 +1761,28 @@ const epicContractFields = [
   "derives_from",
 ] as const;
 
-const epicLoopTextFields = ["run", "instructions", "cadence", "stops"] as const;
+/** The Epic loop's text sections, in their fixed order after `skill`. */
+export const epicLoopTextFields = [
+  "run",
+  "instructions",
+  "cadence",
+  "stops",
+] as const;
 
 const epicLoopFields = ["skill", ...epicLoopTextFields] as const;
 
-const epicFieldRank: ReadonlyMap<string, number> = new Map([
+/**
+ * The fixed order of Epic fields: contract fields (rank 0, any order among
+ * themselves), then `skill` and the loop sections, then notes.
+ */
+export const epicFieldRank: ReadonlyMap<string, number> = new Map([
   ...epicContractFields.map((name) => [name, 0] as const),
   ...epicLoopFields.map((name, index) => [name, index + 1] as const),
   ["note", epicLoopFields.length + 1],
 ]);
 
-type EpicTextField = "description" | (typeof epicLoopTextFields)[number];
+/** An Epic field holding inline or block text. */
+export type EpicTextField = "description" | (typeof epicLoopTextFields)[number];
 
 function isEpicTextField(name: string): name is EpicTextField {
   return (
@@ -2248,10 +2259,20 @@ function dateIsValid(value: string): boolean {
 }
 
 function timestampIsValid(value: string): boolean {
-  return (
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(
+  const match =
+    /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-](\d{2}):(\d{2}))$/.exec(
       value,
-    ) && Number.isFinite(Date.parse(value))
+    );
+  if (!match || !dateIsValid(match[1]!)) return false;
+  const [hour, minute, second] = [match[2], match[3], match[4]].map(Number);
+  const offsetHour = match[5] === undefined ? 0 : Number(match[5]);
+  const offsetMinute = match[6] === undefined ? 0 : Number(match[6]);
+  return (
+    hour! < 24 &&
+    minute! < 60 &&
+    second! < 60 &&
+    offsetHour < 24 &&
+    offsetMinute < 60
   );
 }
 
@@ -2975,6 +2996,29 @@ function internalPhaseTasks(
             "PHASE_COMMENT_TIMESTAMP",
             line.number,
             "Comment timestamp must be an ISO-8601 date-time with a UTC offset.",
+          );
+        else {
+          const earlier = phaseComments.at(-1);
+          if (
+            earlier &&
+            timestampIsValid(earlier.timestamp) &&
+            Date.parse(field.value) < Date.parse(earlier.timestamp)
+          )
+            diagnostic(
+              diagnostics,
+              filePath,
+              "PHASE_COMMENT_ORDER",
+              line.number,
+              `Phase comments are append-only: ${field.value} is earlier than the comment before it (${earlier.timestamp}).`,
+            );
+        }
+        if (!block.text.trim())
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PHASE_COMMENT_EMPTY",
+            line.number,
+            "A phase comment needs an indented plain-text body.",
           );
         phaseComments.push({
           timestamp: field.value,

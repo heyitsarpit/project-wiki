@@ -10,6 +10,7 @@ import {
   type QualifiedReference,
   type ReferenceContext,
 } from "./spec-references.js";
+import { epicLoopTextFields } from "./workflow-artifacts.js";
 import type {
   WorkflowPlanReference,
   WorkflowTaskReference,
@@ -181,18 +182,13 @@ function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
     }
   for (const { path, model } of discovery.specs) {
     if (!model.name) continue;
-    for (const root of model.roots) {
-      const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
-      for (const reference of field
-        ? (parseReferenceArray(field[1]!) ?? [])
-        : [])
-        add(
-          path,
-          root.line,
-          "derives_from",
-          canonical(reference),
-          reference.target,
-        );
+    const derivesLine =
+      model.roots.find(({ content }) => /^derives_from\b/.test(content.trim()))
+        ?.line ?? 1;
+    for (const value of model.header.derivesFrom) {
+      const reference = parseQualifiedReference(value);
+      if (reference)
+        add(path, derivesLine, "derives_from", canonical(reference), value);
     }
     for (const reference of model.references) {
       const qualified = parseQualifiedReference(reference.target);
@@ -240,13 +236,8 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
     const context = { artifactKind: "task", artifactId: model.id } as const;
     add(path, model.line, context, model.title);
     add(path, model.line, context, model.description);
-    for (const text of [
-      model.run,
-      model.instructions,
-      model.cadence,
-      model.stops,
-    ])
-      add(path, model.line, context, text);
+    for (const name of epicLoopTextFields)
+      add(path, model.line, context, model[name]);
     for (const note of model.notes ?? [])
       add(path, note.line, context, note.text);
   }
@@ -289,8 +280,8 @@ function isStructuralLine(content: string): boolean {
   );
 }
 
-function withoutCodeSpans(text: string): string {
-  let prose = text;
+function codeSpanRanges(text: string): [number, number][] {
+  const ranges: [number, number][] = [];
   const runs = [...text.matchAll(/`+/g)];
   for (let index = 0; index < runs.length; index += 1) {
     const start = runs[index]!;
@@ -300,20 +291,22 @@ function withoutCodeSpans(text: string): string {
     );
     if (endIndex < 0) continue;
     const end = runs[endIndex]!;
-    const until = end.index + end[0].length;
-    prose =
-      prose.slice(0, start.index) +
-      " ".repeat(until - start.index) +
-      prose.slice(until);
+    ranges.push([start.index, end.index + end[0].length]);
     index = endIndex;
   }
+  return ranges;
+}
+
+function withoutCodeSpans(text: string): string {
+  let prose = text;
+  for (const [start, end] of codeSpanRanges(text))
+    prose = prose.slice(0, start) + " ".repeat(end - start) + prose.slice(end);
   return prose;
 }
 
-function proseLines(text: ProseText): string[] {
-  const lines: string[] = [];
+function fencedLines(lines: readonly string[]): boolean[] {
   let fence: string | undefined;
-  for (const line of text.text.split("\n")) {
+  return lines.map((line) => {
     const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
       if (
@@ -322,16 +315,53 @@ function proseLines(text: ProseText): string[] {
         !fenceMatch[2]!.trim()
       )
         fence = undefined;
-      continue;
+      return true;
     }
     if (fenceMatch) {
       fence = fenceMatch[1]!;
-      continue;
+      return true;
     }
-    if (text.structuralLinesSkipped && isStructuralLine(line)) continue;
-    lines.push(withoutCodeSpans(line));
-  }
-  return lines;
+    return false;
+  });
+}
+
+function proseLines(text: ProseText): string[] {
+  const lines = text.text.split("\n");
+  const fenced = fencedLines(lines);
+  return lines.flatMap((line, index) =>
+    fenced[index] || (text.structuralLinesSkipped && isStructuralLine(line))
+      ? []
+      : [withoutCodeSpans(line)],
+  );
+}
+
+/**
+ * Replace `pattern` only where links are read: outside fenced code and inline
+ * code spans, by the same rules as the link index.
+ *
+ * When to use: rewriting prose links after a rename, so code that merely
+ * mentions an id is left byte for byte.
+ */
+export function replaceInProse(
+  source: string,
+  pattern: RegExp,
+  replacement: string,
+): string {
+  const lines = source.split("\n");
+  const fenced = fencedLines(lines);
+  return lines
+    .map((line, index) => {
+      if (fenced[index]) return line;
+      let output = "";
+      let from = 0;
+      for (const [start, end] of codeSpanRanges(line)) {
+        output += line.slice(from, start).replace(pattern, replacement);
+        output += line.slice(start, end);
+        from = end;
+      }
+      return output + line.slice(from).replace(pattern, replacement);
+    })
+    .join("\n");
 }
 
 function startsToken(prose: string, index: number, also: RegExp): boolean {
@@ -533,14 +563,6 @@ export function proseDecisions(
     });
   }
   return decisions;
-}
-
-/** The links whose target is `id`, after canonicalizing a local or grouped spelling. */
-export function linksTo(
-  links: readonly WorkflowLink[],
-  id: string,
-): WorkflowLink[] {
-  return links.filter((link) => link.target === id);
 }
 
 /** Record links whose target is not declared, and malformed record tokens. */

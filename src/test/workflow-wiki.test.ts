@@ -5,12 +5,71 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { checkRepository } from "../repository-check.js";
-import {
-  linksToTarget,
-  workflowLinkReport,
-  workflowStatus,
-} from "../workflow-wiki.js";
+import { createWorkflowApplicationService } from "../workflow-application.js";
+import { runWorkflowCli } from "../workflow-cli.js";
 import { writeFile } from "./helpers/index-file.js";
+
+const service = createWorkflowApplicationService();
+
+async function queryLinks(
+  root: string,
+  mode: "links" | "dangling" | "orphans",
+  target?: string,
+) {
+  const result = await service.execute({
+    version: 1,
+    op: "query.links",
+    root,
+    input: target === undefined ? { mode } : { mode, target },
+  });
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data;
+}
+
+async function workflowLinkReport(root: string) {
+  return {
+    root,
+    dangling: (await queryLinks(root, "dangling")).links ?? [],
+    orphans: (await queryLinks(root, "orphans")).orphans ?? [],
+  };
+}
+
+async function linksTo(root: string, target: string) {
+  return (await queryLinks(root, "links", target)).links ?? [];
+}
+
+async function workflowStatus(root: string) {
+  const result = await service.execute({
+    version: 1,
+    op: "query.status",
+    root,
+    input: {},
+  });
+  if (!result.ok) throw new Error(result.error.message);
+  return result.data;
+}
+
+async function cli(args: readonly string[]) {
+  let stdout = "";
+  let stderr = "";
+  const out = process.stdout.write.bind(process.stdout);
+  const err = process.stderr.write.bind(process.stderr);
+  process.stdout.write = ((chunk: string | Uint8Array) => {
+    stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString();
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array) => {
+    stderr += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString();
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const status = await runWorkflowCli(args, { applicationService: service });
+    return { status, stdout, stderr };
+  } finally {
+    process.stdout.write = out;
+    process.stderr.write = err;
+  }
+}
 
 const plan = [
   "plan Road",
@@ -104,7 +163,7 @@ test("refs lists every link to an id, a file and a skill, with file and line", a
   const report = await workflowLinkReport(root);
 
   assert.deepEqual(
-    linksToTarget(report, "@plan.Road.O1").map(
+    (await linksTo(root, "@plan.Road.O1")).map(
       ({ filePath, line, via }) => `${filePath}:${line} ${via}`,
     ),
     [
@@ -113,15 +172,15 @@ test("refs lists every link to an id, a file and a skill, with file and line", a
     ],
   );
   assert.deepEqual(
-    linksToTarget(report, "@task.V3.T1").map(({ written }) => written),
+    (await linksTo(root, "@task.V3.T1")).map(({ written }) => written),
     ["@T1"],
   );
   assert.deepEqual(
-    linksToTarget(report, "code:src/turn.ts").map(({ target }) => target),
+    (await linksTo(root, "code:src/turn.ts")).map(({ target }) => target),
     ["code:src/turn.ts#admit"],
   );
   assert.deepEqual(
-    linksToTarget(report, "skill:policy-records").map(
+    (await linksTo(root, "skill:policy-records")).map(
       ({ filePath, via }) => `${filePath} ${via}`,
     ),
     ["skills-a/policy-testing/SKILL.md metadata.applies"],
@@ -223,4 +282,65 @@ test("status derives loops, pending reads, the ready queue and link health", asy
   ]);
   assert.equal(status.dangling, 0);
   assert.equal(status.orphans, 2);
+});
+
+test("workflow refs prints links, exits 1 on dangling links and on an unknown id", async (t) => {
+  const clean = await repository(t, {});
+
+  const linked = await cli(["refs", "@plan.Road.O1", "--root", clean]);
+  assert.equal(linked.status, 0);
+  assert.equal(
+    linked.stdout,
+    "@plan.Road.O1 is linked from:\nworkflow/tasks/V3/P1.task:8 satisfies @plan.Road.O1\nworkflow/tasks/V3/epic.task:1 prose @plan.Road.O1\n",
+  );
+
+  const unknown = await cli(["refs", "@plan.Road.O9", "--root", clean]);
+  assert.equal(unknown.status, 1);
+  assert.match(unknown.stderr, /No object @plan\.Road\.O9 is declared/);
+
+  const none = await cli(["refs", "--dangling", "--root", clean]);
+  assert.deepEqual([none.status, none.stdout], [0, "No dangling links.\n"]);
+
+  const broken = await repository(t, {
+    "workflow/tasks/V3/P1.task": phase.replace("#admit", "#gone"),
+  });
+  const dangling = await cli(["refs", "--dangling", "--root", broken]);
+  assert.equal(dangling.status, 1);
+  assert.equal(
+    dangling.stdout,
+    "1 dangling link:\nworkflow/tasks/V3/P1.task:4 prose code:src/turn.ts#gone\n",
+  );
+
+  const orphans = await cli(["refs", "--orphans", "--json", "--root", clean]);
+  assert.equal(orphans.status, 0);
+  assert.deepEqual(
+    JSON.parse(orphans.stdout).orphans.map(({ id }: { id: string }) => id),
+    ["@plan.Road", "@plan.Road.O2"],
+  );
+
+  const usage = await cli(["refs", "--dangling", "--orphans", "--root", clean]);
+  assert.equal(usage.status, 2);
+});
+
+test("workflow status prints the home view and surfaces config errors", async (t) => {
+  const root = await repository(t, {});
+  const shown = await cli(["status", "--root", root]);
+  assert.equal(shown.status, 0);
+  assert.match(shown.stdout, /^Repository: valid\n/);
+  assert.match(
+    shown.stdout,
+    /@epic\.V3 \[active\] Flow — loop to-loop@9b1dd09/,
+  );
+  assert.match(shown.stdout, /Waiting for the user's read: 1\n/);
+  assert.match(shown.stdout, /Ready: 1\n  @task\.V3\.T1 Admit records\n/);
+
+  const broken = await repository(t, { "workflow/config.json": "{not json\n" });
+  const status = await cli(["status", "--root", broken]);
+  assert.equal(status.status, 0);
+  assert.match(
+    status.stdout,
+    /WORKFLOW_CONFIG: workflow\/config\.json is not valid JSON/,
+  );
+  const refs = await cli(["refs", "--dangling", "--root", broken]);
+  assert.match(refs.stderr, /WORKFLOW_CONFIG/);
 });

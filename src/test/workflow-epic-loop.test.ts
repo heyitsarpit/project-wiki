@@ -167,6 +167,20 @@ test("check rejects bad note timestamps, out-of-order notes and empty notes", ()
   ]);
 });
 
+test("check rejects impossible note timestamps", () => {
+  for (const impossible of [
+    "2026-02-30T00:00:00Z",
+    "2026-11-09T24:00:00Z",
+    "2026-11-09T04:60:00Z",
+    "2026-11-09T04:02:00+25:00",
+  ])
+    assert.deepEqual(
+      codes(loopEpic.replace("2026-11-09T04:02:00Z", impossible)),
+      ["EPIC_NOTE_TIMESTAMP"],
+      impossible,
+    );
+});
+
 test("check rejects a duplicate loop section and a malformed skill", () => {
   assert.deepEqual(
     codes(loopEpic.replace("cadence\n", "cadence\n    One.\ncadence\n")),

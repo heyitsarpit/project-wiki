@@ -29,6 +29,7 @@ import {
 import { compareRepositoryText } from "./repository-order.js";
 import { parseReferenceArray } from "./spec-references.js";
 import type { SpecModel } from "./spec-model.js";
+import { replaceInProse } from "./workflow-links.js";
 import {
   analyzeEpicArtifact,
   analyzePhaseTasksArtifact,
@@ -755,7 +756,7 @@ function rewriteProseMentions(
       (text, rewrite) =>
         rewrite.paths && !rewrite.paths(path)
           ? text
-          : text.replace(rewrite.pattern, rewrite.replacement),
+          : replaceInProse(text, rewrite.pattern, rewrite.replacement),
       current,
     );
     if (next === current) continue;

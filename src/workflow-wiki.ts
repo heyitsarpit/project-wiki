@@ -1,117 +1,186 @@
 import { resolve } from "node:path";
 
-import { checkRepositoryWithDiscovery } from "./checked-repository.js";
-import { getTaskReadinessSummaries } from "./repository-graph.js";
+import { Schema } from "effect";
+
 import {
-  readWorkflowProjectConfig,
-  resolveLinkTargets,
-} from "./workflow-link-targets.js";
+  checkRepositoryWithDiscovery,
+  readCheckedRepositoryLinks,
+  type CheckedRepositorySnapshot,
+} from "./checked-repository.js";
+import { getTaskReadinessSummaries } from "./repository-graph.js";
 import {
   danglingRecordLinks,
   declaredObjects,
   orphanObjects,
   proseDecisions,
-  workflowLinks,
-  type DeclaredObject,
-  type ProseDecision,
   type WorkflowLink,
 } from "./workflow-links.js";
 
-/** Every link in a repository, with what does not resolve and what nothing links to. */
-export interface WorkflowLinkReport {
-  readonly root: string;
+const RepositoryDiagnosticSchema = Schema.Struct({
+  filePath: Schema.String,
+  line: Schema.Number,
+  code: Schema.String,
+  message: Schema.String,
+});
+
+const ReportedLinkSchema = Schema.Struct({
+  filePath: Schema.String,
+  line: Schema.Number,
+  via: Schema.String,
+  target: Schema.String,
+  written: Schema.String,
+});
+/** One link as reported: where it is written, how, and what it targets. */
+export type ReportedLink = typeof ReportedLinkSchema.Type;
+
+const DeclaredObjectSchema = Schema.Struct({
+  id: Schema.String,
+  filePath: Schema.String,
+  line: Schema.Number,
+});
+
+const WikiErrorSchema = Schema.Struct({
+  code: Schema.Literals(["QUERY_NOT_FOUND", "QUERY_FAILED"]),
+  message: Schema.String,
+});
+
+/** `query.links`: links to a target, dangling links, or orphans. */
+export const WorkflowQueryLinksRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.links"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    mode: Schema.Literals(["links", "dangling", "orphans"]),
+    target: Schema.optionalKey(Schema.String),
+  }),
+});
+export type WorkflowQueryLinksRequest =
+  typeof WorkflowQueryLinksRequestSchema.Type;
+
+/** `query.status`: the derived home view. */
+export const WorkflowQueryStatusRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("query.status"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({}),
+});
+export type WorkflowQueryStatusRequest =
+  typeof WorkflowQueryStatusRequestSchema.Type;
+
+const WikiCommon = {
+  version: Schema.Literal(1),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+};
+
+const WorkflowQueryLinksSuccessSchema = Schema.Struct({
+  ...WikiCommon,
+  op: Schema.Literal("query.links"),
+  ok: Schema.Literal(true),
+  data: Schema.Struct({
+    valid: Schema.Boolean,
+    configDiagnostics: Schema.Array(RepositoryDiagnosticSchema),
+    target: Schema.optionalKey(Schema.String),
+    links: Schema.optionalKey(Schema.Array(ReportedLinkSchema)),
+    orphans: Schema.optionalKey(Schema.Array(DeclaredObjectSchema)),
+  }),
+});
+
+const WorkflowStatusDataSchema = Schema.Struct({
+  valid: Schema.Boolean,
+  diagnostics: Schema.Number,
+  configDiagnostics: Schema.Array(RepositoryDiagnosticSchema),
+  epics: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      status: Schema.String,
+      loop: Schema.optionalKey(Schema.String),
+      lastNotes: Schema.Array(
+        Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+      ),
+    }),
+  ),
+  pendingReads: Schema.Array(
+    Schema.Struct({
+      filePath: Schema.String,
+      line: Schema.Number,
+      judge: Schema.Literals(["user", "agent"]),
+      date: Schema.String,
+      text: Schema.String,
+    }),
+  ),
+  ready: Schema.Array(
+    Schema.Struct({ id: Schema.String, title: Schema.String }),
+  ),
+  dangling: Schema.Number,
+  orphans: Schema.Number,
+});
+/** The derived home view of `workflow status`. */
+export type WorkflowStatus = typeof WorkflowStatusDataSchema.Type;
+
+const WorkflowQueryStatusSuccessSchema = Schema.Struct({
+  ...WikiCommon,
+  op: Schema.Literal("query.status"),
+  ok: Schema.Literal(true),
+  data: WorkflowStatusDataSchema,
+});
+
+const WorkflowQueryLinksErrorSchema = Schema.Struct({
+  ...WikiCommon,
+  op: Schema.Literal("query.links"),
+  ok: Schema.Literal(false),
+  error: WikiErrorSchema,
+});
+
+const WorkflowQueryStatusErrorSchema = Schema.Struct({
+  ...WikiCommon,
+  op: Schema.Literal("query.status"),
+  ok: Schema.Literal(false),
+  error: WikiErrorSchema,
+});
+
+/** Results of `query.links` and `query.status`. */
+export const WorkflowQueryWikiResultSchemas = [
+  WorkflowQueryLinksSuccessSchema,
+  WorkflowQueryLinksErrorSchema,
+  WorkflowQueryStatusSuccessSchema,
+  WorkflowQueryStatusErrorSchema,
+] as const;
+
+interface LinkIndex {
   readonly valid: boolean;
   readonly links: readonly WorkflowLink[];
   readonly dangling: readonly WorkflowLink[];
-  readonly orphans: readonly DeclaredObject[];
-}
-
-/** One link as reported: where it is written, and how. */
-export interface ReportedLink {
-  readonly filePath: string;
-  readonly line: number;
-  readonly via: string;
-  readonly target: string;
-  readonly written: string;
-}
-
-/** The derived home view of `workflow status`. */
-export interface WorkflowStatus {
-  readonly root: string;
-  readonly valid: boolean;
-  readonly diagnostics: number;
-  readonly epics: readonly {
-    readonly id: string;
-    readonly title: string;
-    readonly status: string;
-    readonly loop: string | undefined;
-    readonly lastNotes: readonly {
-      readonly timestamp: string;
-      readonly text: string;
-    }[];
+  readonly declared: ReturnType<typeof declaredObjects>;
+  readonly configDiagnostics: readonly {
+    readonly filePath: string;
+    readonly line: number;
+    readonly code: string;
+    readonly message: string;
   }[];
-  readonly pendingReads: readonly ProseDecision[];
-  readonly ready: readonly { readonly id: string; readonly title: string }[];
-  readonly dangling: number;
-  readonly orphans: number;
 }
 
-async function linkReportWithSnapshot(rootDirectory: string) {
-  const root = resolve(rootDirectory);
-  const checked = await checkRepositoryWithDiscovery(root);
-  const { discovery } = checked;
-  const recordLinks = workflowLinks(discovery);
-  const config = await readWorkflowProjectConfig(root);
-  const targets = await resolveLinkTargets(root, recordLinks, config.config);
-  const links = [...recordLinks, ...targets.appliesLinks];
-  const declared = declaredObjects(discovery);
-  const report: WorkflowLinkReport = {
-    root,
+function linkIndex(checked: CheckedRepositorySnapshot): LinkIndex {
+  const resolved = readCheckedRepositoryLinks(checked);
+  if (!resolved) throw new Error("A full check did not record its link index.");
+  const links = [...resolved.records, ...resolved.targets.appliesLinks];
+  const declared = declaredObjects(checked.discovery);
+  return {
     valid: checked.result.ok,
     links,
-    dangling: [...danglingRecordLinks(links, declared), ...targets.dangling],
-    orphans: orphanObjects(links, declared),
+    dangling: [
+      ...danglingRecordLinks(links, declared),
+      ...resolved.targets.dangling,
+    ],
+    declared,
+    configDiagnostics: resolved.configDiagnostics,
   };
-  return { report, checked };
 }
 
-/**
- * Build the repository's link report for `workflow refs`.
- *
- * Details: it reports even when `workflow check` fails, because listing
- * what is broken is its purpose; `valid` says whether the check passed.
- */
-export async function workflowLinkReport(
-  rootDirectory: string,
-): Promise<WorkflowLinkReport> {
-  return (await linkReportWithSnapshot(rootDirectory)).report;
-}
-
-/**
- * The links that point at `target`: a record id, `code:PATH[#TEXT]` or
- * `skill:NAME[#slug]`.
- *
- * Details: record ids match exactly after canonicalization. A code or skill
- * target without `#` also matches every link into that file or skill.
- */
-export function linksToTarget(
-  report: WorkflowLinkReport,
-  target: string,
-): ReportedLink[] {
-  const prefix = /^(?:code|skill):[^#]+$/.test(target)
-    ? `${target}#`
-    : undefined;
-  return report.links
-    .filter(
-      (link) =>
-        link.target === target ||
-        (prefix !== undefined && link.target.startsWith(prefix)),
-    )
-    .map(reported);
-}
-
-/** Strip a link to its reported fields. */
-export function reported(link: WorkflowLink): ReportedLink {
+function reported(link: WorkflowLink): ReportedLink {
   return {
     filePath: link.filePath,
     line: link.line,
@@ -121,45 +190,171 @@ export function reported(link: WorkflowLink): ReportedLink {
   };
 }
 
-/**
- * Derive `workflow status`: each Epic with its loop and last notes, decisions
- * waiting for the user's read, the ready queue, and counts of dangling links
- * and orphans. Nothing here is stored.
- */
-export async function workflowStatus(
-  rootDirectory: string,
-  noteCount = 3,
-): Promise<WorkflowStatus> {
-  const { report, checked } = await linkReportWithSnapshot(rootDirectory);
-  const { discovery } = checked;
+function linksToTarget(index: LinkIndex, target: string): ReportedLink[] {
+  const prefix = /^(?:code|skill):[^#]+$/.test(target)
+    ? `${target}#`
+    : undefined;
+  return index.links
+    .filter(
+      (link) =>
+        link.target === target ||
+        (prefix !== undefined && link.target.startsWith(prefix)),
+    )
+    .map(reported);
+}
+
+function failure(
+  request: {
+    readonly op: "query.links" | "query.status";
+    readonly requestId?: string;
+  },
+  root: string,
+  code: "QUERY_NOT_FOUND" | "QUERY_FAILED",
+  message: string,
+) {
   return {
-    root: report.root,
-    valid: report.valid,
-    diagnostics: checked.result.diagnostics.length,
-    epics: discovery.epics.map(({ model }) => ({
-      id: model.id,
-      title: model.title,
-      status: model.status,
-      loop: model.skill,
-      lastNotes: (model.notes ?? [])
-        .slice(-noteCount)
-        .map(({ timestamp, text }) => ({
+    version: 1 as const,
+    op: request.op,
+    root,
+    ...(request.requestId === undefined
+      ? {}
+      : { requestId: request.requestId }),
+    ok: false as const,
+    error: { code, message },
+  };
+}
+
+/**
+ * Run `query.links`: what links to a target, the dangling links, or the
+ * objects nothing links to.
+ *
+ * Details: one full check builds the link index; the report runs even when
+ * the check fails, because listing what is broken is its purpose (`valid`
+ * says whether it passed). A record id that names no object is
+ * `QUERY_NOT_FOUND`. A code or skill target without `#` also matches links
+ * into that file or skill.
+ */
+export async function executeWorkflowQueryLinks(
+  request: WorkflowQueryLinksRequest,
+) {
+  const root = resolve(request.root);
+  try {
+    const index = linkIndex(await checkRepositoryWithDiscovery(root));
+    const common = {
+      version: 1 as const,
+      op: "query.links" as const,
+      root,
+      ...(request.requestId === undefined
+        ? {}
+        : { requestId: request.requestId }),
+      ok: true as const,
+    };
+    const base = {
+      valid: index.valid,
+      configDiagnostics: index.configDiagnostics,
+    };
+    if (request.input.mode === "orphans")
+      return {
+        ...common,
+        data: { ...base, orphans: orphanObjects(index.links, index.declared) },
+      };
+    if (request.input.mode === "dangling")
+      return {
+        ...common,
+        data: { ...base, links: index.dangling.map(reported) },
+      };
+    const target = request.input.target ?? "";
+    if (/^@/.test(target) && !index.declared.has(target))
+      return failure(
+        request,
+        root,
+        "QUERY_NOT_FOUND",
+        `No object ${target} is declared; use a full id such as @plan.ID.O1, @task.EPIC.T1 or @spec.ID.R1.`,
+      );
+    if (!/^(?:@|code:|skill:)/.test(target))
+      return failure(
+        request,
+        root,
+        "QUERY_NOT_FOUND",
+        `${target} is not an id, code:PATH or skill:NAME.`,
+      );
+    return {
+      ...common,
+      data: { ...base, target, links: linksToTarget(index, target) },
+    };
+  } catch (error) {
+    return failure(
+      request,
+      root,
+      "QUERY_FAILED",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+/**
+ * Run `query.status`: each Epic with its loop and last three notes, the
+ * decisions waiting for the user's read, the ready queue (when the repository
+ * checks clean), and counts of dangling links and orphans. Nothing is stored.
+ */
+export async function executeWorkflowQueryStatus(
+  request: WorkflowQueryStatusRequest,
+) {
+  const root = resolve(request.root);
+  try {
+    const checked = await checkRepositoryWithDiscovery(root);
+    const index = linkIndex(checked);
+    const { discovery } = checked;
+    const data: WorkflowStatus = {
+      valid: index.valid,
+      diagnostics: checked.result.diagnostics.length,
+      configDiagnostics: index.configDiagnostics,
+      epics: discovery.epics.map(({ model }) => ({
+        id: model.id,
+        title: model.title,
+        status: model.status,
+        ...(model.skill === undefined ? {} : { loop: model.skill }),
+        lastNotes: (model.notes ?? []).slice(-3).map(({ timestamp, text }) => ({
           timestamp,
           text: text.split("\n")[0] ?? "",
         })),
-    })),
-    pendingReads: proseDecisions(discovery).filter(
-      ({ read }) => read === "pending",
-    ),
-    ready: checked.result.ok
-      ? getTaskReadinessSummaries(checked)
-          .filter(({ ready }) => ready)
-          .map(({ epicId, task }) => ({
-            id: `@task.${epicId}.${task.id}`,
-            title: task.title,
-          }))
-      : [],
-    dangling: report.dangling.length,
-    orphans: report.orphans.length,
-  };
+      })),
+      pendingReads: proseDecisions(discovery)
+        .filter(({ read }) => read === "pending")
+        .map(({ filePath, line, judge, date, text }) => ({
+          filePath,
+          line,
+          judge,
+          date,
+          text,
+        })),
+      ready: checked.result.ok
+        ? getTaskReadinessSummaries(checked)
+            .filter(({ ready }) => ready)
+            .map(({ epicId, task }) => ({
+              id: `@task.${epicId}.${task.id}`,
+              title: task.title,
+            }))
+        : [],
+      dangling: index.dangling.length,
+      orphans: orphanObjects(index.links, index.declared).length,
+    };
+    return {
+      version: 1 as const,
+      op: "query.status" as const,
+      root,
+      ...(request.requestId === undefined
+        ? {}
+        : { requestId: request.requestId }),
+      ok: true as const,
+      data,
+    };
+  } catch (error) {
+    return failure(
+      request,
+      root,
+      "QUERY_FAILED",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
 }

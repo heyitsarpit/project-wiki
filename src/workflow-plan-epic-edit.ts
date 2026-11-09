@@ -1,3 +1,5 @@
+import { Result } from "effect";
+
 import type { SourceEdit } from "./source-edits.js";
 import { applySourceEdits } from "./source-edits.js";
 import type { SourceLine } from "./parser.js";
@@ -6,7 +8,10 @@ import { parseReferenceArray } from "./spec-references.js";
 import {
   analyzeEpicArtifact,
   analyzePlanArtifact,
+  epicFieldRank,
+  epicLoopTextFields,
   type EpicModel,
+  type EpicTextField,
   type PlanModel,
   type WorkflowArtifactAnalysis,
   type WorkflowArtifactDiagnostic,
@@ -182,26 +187,7 @@ function multilineEdit(
   };
 }
 
-type EpicTextField =
-  | "description"
-  | "run"
-  | "instructions"
-  | "cadence"
-  | "stops";
-
-const epicFieldRanks: ReadonlyMap<string, number> = new Map([
-  ["title", 0],
-  ["status", 0],
-  ["description", 0],
-  ["blocked_by", 0],
-  ["derives_from", 0],
-  ["skill", 1],
-  ["run", 2],
-  ["instructions", 3],
-  ["cadence", 4],
-  ["stops", 5],
-  ["note", 6],
-]);
+const epicFieldRanks = epicFieldRank;
 
 function multilineLines(name: string, value: string): readonly string[] {
   const bodyLines = value.replace(/\r\n?/g, "\n").split("\n");
@@ -275,17 +261,17 @@ function appendAtEnd(
 function relationshipValue(
   fieldName: "blocked_by" | "derives_from",
   values: readonly string[],
-): string {
+): Result.Result<string, string> {
   if (values.some((value) => /[\r\n]/.test(value)))
-    throw new Error(`${fieldName} entries must each be one reference.`);
+    return Result.fail(`${fieldName} entries must each be one reference.`);
   for (const value of values) {
     const parsed = parseReferenceArray(`[${value}]`);
     if (!parsed || parsed.length !== 1)
-      throw new Error(
+      return Result.fail(
         `${fieldName} entries must each be one qualified reference.`,
       );
   }
-  return values.length === 0 ? "[]" : `[${values.join(", ")}]`;
+  return Result.succeed(values.length === 0 ? "[]" : `[${values.join(", ")}]`);
 }
 
 /** Build a codec-validated, pure FileChange proposal for one Plan source. */
@@ -434,12 +420,9 @@ export function proposeEpicEditFromAnalysis(
       inserts.push({ rank: 1, lines: [`skill ${fields.skill}`] });
   }
   for (const [name, value] of [
-    ["description", fields.description],
-    ["run", fields.run],
-    ["instructions", fields.instructions],
-    ["cadence", fields.cadence],
-    ["stops", fields.stops],
-  ] as const) {
+    ["description", fields.description] as const,
+    ...epicLoopTextFields.map((name) => [name, fields[name]] as const),
+  ]) {
     if (value === undefined) continue;
     const location = sourceField(initial, "epic", initial.model.id, name);
     if (location) {
@@ -457,41 +440,21 @@ export function proposeEpicEditFromAnalysis(
       rank: epicFieldRanks.get("note")!,
       lines: multilineLines(`note ${fields.note.timestamp}`, fields.note.text),
     });
-  try {
-    if (fields.blockedBy !== undefined) {
-      const value = relationshipValue("blocked_by", fields.blockedBy);
-      const location = sourceField(
-        initial,
-        "epic",
-        initial.model.id,
-        "blocked_by",
-      );
-      if (location) {
-        const edit = scalarValueEdit(location, value);
-        if (edit) edits.push(edit);
-      } else appendedFields.push(`blocked_by ${value}`);
-    }
-    if (fields.derivesFrom !== undefined) {
-      const value = relationshipValue("derives_from", fields.derivesFrom);
-      const location = sourceField(
-        initial,
-        "epic",
-        initial.model.id,
-        "derives_from",
-      );
-      if (location) {
-        const edit = scalarValueEdit(location, value);
-        if (edit) edits.push(edit);
-      } else appendedFields.push(`derives_from ${value}`);
-    }
-  } catch (error) {
-    return refuse(filePath, initial.model, [
-      editDiagnostic(
-        filePath,
-        "EDIT_RELATIONSHIP_VALUE",
-        error instanceof Error ? error.message : "Invalid relationship value.",
-      ),
-    ]);
+  for (const [name, values] of [
+    ["blocked_by", fields.blockedBy],
+    ["derives_from", fields.derivesFrom],
+  ] as const) {
+    if (values === undefined) continue;
+    const value = relationshipValue(name, values);
+    if (Result.isFailure(value))
+      return refuse(filePath, initial.model, [
+        editDiagnostic(filePath, "EDIT_RELATIONSHIP_VALUE", value.failure),
+      ]);
+    const location = sourceField(initial, "epic", initial.model.id, name);
+    if (location) {
+      const edit = scalarValueEdit(location, value.success);
+      if (edit) edits.push(edit);
+    } else appendedFields.push(`${name} ${value.success}`);
   }
 
   if (appendedFields.length) inserts.push({ rank: 0, lines: appendedFields });
