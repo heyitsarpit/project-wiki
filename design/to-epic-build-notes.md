@@ -103,8 +103,8 @@ unless marked as the user's; all are open to reversal.
 - **Code links** are `code:PATH[#TEXT]`, PATH relative to the repository root and refused outside
   it; TEXT is a plain substring of the file. Paths use `[A-Za-z0-9_./-]`; no spaces.
 - **Project config** is `workflow/config.json`, decoded with Effect Schema:
-  `{"skills": {"roots": [...]}}`, roots relative or absolute, first match wins. A malformed file is
-  `WORKFLOW_CONFIG`. With no roots, every skill link is dangling. `setup-workflow` writes it.
+  `{"skills": ["<library root>", ...]}`, roots relative or absolute, first match wins. A malformed file, or a root that is not a directory, is
+  `WORKFLOW_CONFIG`. With no roots, every skill link is dangling. Written by hand (the user decides; no setup skill).
 - **Skill headings** are linked by GitHub-style slug (`#audit-a-suite`).
 - **`metadata.applies`** of every skill reached from a link (transitively) are links, reported at
   the skill file's path; a dangling one fails check.

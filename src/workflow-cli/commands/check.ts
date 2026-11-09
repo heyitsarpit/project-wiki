@@ -130,7 +130,7 @@ export function makeCheckCommand(
     Command.withDescription(
       "Validate repository artifacts, graph and links.\n" +
         "  Resolves @ links in prose, code:PATH[#TEXT] and skill:NAME[#heading]\n" +
-        "  (skills roots in workflow/config.json); fails on dangling links.\n" +
+        "  (the skills array in workflow/config.json); fails on dangling links.\n" +
         "  Also checks Epic loop fields, note order and phase field order.",
     ),
     Command.withExamples([

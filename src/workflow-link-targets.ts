@@ -12,16 +12,13 @@ export const workflowConfigPath = "workflow/config.json";
 /**
  * The workflow project config, `workflow/config.json`.
  *
- * Details: `skills.roots` is the ordered list of folders that hold installed
- * skills, each relative to the repository root or absolute, such as
- * `.agents/skills`, `.claude/skills` or a suite checkout. `skill:NAME`
- * resolves to the first `<root>/NAME/SKILL.md` that exists. The
- * `setup-workflow` skill writes it.
+ * Details: `skills` is the ordered array of skill-library roots, each relative
+ * to the repository root or absolute, such as `.agents/skills` or a suite
+ * checkout. `skill:NAME` resolves to the first `<root>/NAME/SKILL.md` that
+ * exists. A root that is not a directory is a `WORKFLOW_CONFIG` diagnostic.
  */
 export const WorkflowProjectConfigSchema = Schema.Struct({
-  skills: Schema.optionalKey(
-    Schema.Struct({ roots: Schema.Array(Schema.String) }),
-  ),
+  skills: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type WorkflowProjectConfig = typeof WorkflowProjectConfigSchema.Type;
 
@@ -96,7 +93,7 @@ function parseWorkflowProjectConfig(text: string): {
   return Result.isSuccess(decoded)
     ? { config: decoded.success, diagnostics: [] }
     : invalid(
-        'workflow/config.json must look like {"skills": {"roots": ["..."]}}.',
+        'workflow/config.json must look like {"skills": ["<skill library root>"]}.',
       );
 }
 
@@ -134,6 +131,14 @@ function frontmatterApplies(
     }
   }
   return applies;
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await stat(path)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 async function isFile(path: string): Promise<boolean> {
@@ -195,7 +200,7 @@ function displayPath(root: string, path: string): string {
  *
  * Details: `code:PATH` must name a file inside the repository and
  * `code:PATH#TEXT` must also contain TEXT. `skill:NAME` resolves through the
- * config's ordered skills roots, the first root that has `NAME/SKILL.md`
+ * config's ordered `skills` array, the first root that has `NAME/SKILL.md`
  * winning, and `skill:NAME#slug` must match a heading slug of that skill. The
  * `metadata.applies` list of every skill reached is a list of links too
  * (`via: "metadata.applies"`), so a deleted skill shows up as dangling.
@@ -255,7 +260,15 @@ export async function resolveLinkTargets(
       );
   }
 
-  const roots = config.skills?.roots ?? [];
+  const roots = config.skills ?? [];
+  for (const skillsRoot of roots)
+    if (!(await isDirectory(resolve(repository, skillsRoot))))
+      diagnostics.push({
+        filePath: workflowConfigPath,
+        line: 1,
+        code: "WORKFLOW_CONFIG",
+        message: `Skills root ${skillsRoot} is not a directory.`,
+      });
   const skillLinks = links.filter(({ kind }) => kind === "skill");
   const names = new Set(
     skillLinks.map(({ target }) => /^skill:([^#]+)/.exec(target)![1]!),
@@ -280,7 +293,7 @@ export async function resolveLinkTargets(
         "UNRESOLVED_SKILL_LINK",
         roots.length
           ? `Skill link ${link.target}: no skill ${match[1]} under ${roots.join(", ")}.`
-          : `Skill link ${link.target}: no skills roots are configured in ${workflowConfigPath}.`,
+          : `Skill link ${link.target}: no skills are configured in ${workflowConfigPath}.`,
       );
     else if (match[2] !== undefined && !skill.headings.has(match[2]))
       fail(

@@ -215,16 +215,17 @@ missing or outside the repository, or does not contain TEXT (`UNRESOLVED_CODE_LI
 
 `skill:NAME` links to an installed skill and `skill:NAME#heading` to a heading in it, written as its
 slug (`skill:policy-testing#audit-a-suite` for "Audit a suite"). Skills are found through the
-ordered roots in `workflow/config.json`; the first root that has `NAME/SKILL.md` wins:
+ordered `skills` array in `workflow/config.json`, a list of skill-library roots; the first root that has
+`NAME/SKILL.md` wins:
 
 ```json
-{ "skills": { "roots": [".agents/skills", ".claude/skills"] } }
+{ "skills": [".agents/skills", "/path/to/another/skill-library"] }
 ```
 
 Roots are relative to the repository root or absolute. The `metadata.applies` list of every skill
 reached is a list of links too, so a deleted skill shows up as dangling. A missing skill or heading
-is `UNRESOLVED_SKILL_LINK`; with no roots configured, every skill link is. A malformed config is
-`WORKFLOW_CONFIG`.
+is `UNRESOLVED_SKILL_LINK`; with no roots configured, every skill link is. A malformed config, or a
+root that is not a directory, is `WORKFLOW_CONFIG`.
 
 ### Backlinks, dangling links and orphans
 

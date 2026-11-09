@@ -129,7 +129,7 @@ async function repository(
   t.after(async () => rm(root, { recursive: true, force: true }));
   for (const [path, contents] of Object.entries({
     "workflow/spec.index": "",
-    "workflow/config.json": '{"skills": {"roots": ["skills-a", "skills-b"]}}\n',
+    "workflow/config.json": '{"skills": ["skills-a", "skills-b"]}\n',
     "workflow/plans/Road.plan": plan,
     "workflow/tasks/V3/epic.task": epic(),
     "workflow/tasks/V3/P1.task": phase,
@@ -244,13 +244,32 @@ test("the first skills root that has a skill wins, and no roots means no skills"
   );
 
   const invalid = await repository(t, {
-    "workflow/config.json": '{"skills": {"roots": "skills-a"}}\n',
+    "workflow/config.json": '{"skills": "skills-a"}\n',
   });
   assert.ok(
     (await checkRepository(invalid)).diagnostics.some(
       ({ code }) => code === "WORKFLOW_CONFIG",
     ),
   );
+
+  const old = await repository(t, {
+    "workflow/config.json": '{"skills": {"roots": ["skills-a"]}}\n',
+  });
+  assert.ok(
+    (await checkRepository(old)).diagnostics.some(
+      ({ code }) => code === "WORKFLOW_CONFIG",
+    ),
+  );
+
+  const missing = await repository(t, {
+    "workflow/config.json": '{"skills": ["skills-a", "skills-b", "skills-gone"]}\n',
+  });
+  const missingDiagnostics = (await checkRepository(missing)).diagnostics;
+  assert.deepEqual(
+    missingDiagnostics.map(({ code }) => code),
+    ["WORKFLOW_CONFIG"],
+  );
+  assert.match(missingDiagnostics[0]!.message, /skills-gone is not a directory/);
 });
 
 test("status derives loops, pending reads, the ready queue and link health", async (t) => {
