@@ -37,7 +37,7 @@ unless marked as the user's; all are open to reversal.
 - **Order is checked, not rewritten:** `EPIC_FIELD_ORDER` when a field comes before one of a lower
   rank; the formatter keeps authored order, as it already did for Epic fields. Contract fields keep
   any order among themselves.
-- **`skill` must be `NAME@REVISION`** (`EPIC_SKILL`).
+- **`skill` must be `NAME@REVISION`** (`EPIC_SKILL`); the Epic's pin is `workflow@<revision>`.
 - **Notes:** `note <timestamp>` with a single space (as in the proposal), a non-empty body
   (`EPIC_NOTE_EMPTY`), a valid UTC-offset timestamp, and timestamps that never decrease
   (`EPIC_NOTE_ORDER`), because notes are append-only.
@@ -59,15 +59,18 @@ unless marked as the user's; all are open to reversal.
 - **Skill references** were first a convention, `skill:NAME` (the user, 2026-11-09), then a link
   (wiki L4, the user's decision 6 and 9). New and rewritten skill text uses `skill:NAME`; older
   text keeps backticks. The suite validator checks every `skill:NAME` names a live package.
-- **`metadata.applies` may name `to-loop`** (Q2 A, decided by the user: the to-epic proposal's
-  decided item 9; the runner's call while building, before that): the validator allows one
-  standard-owning procedure, `to-loop`, besides principles and policies, and rejects
-  self-application.
+- **`metadata.applies` names only principles and policies, and never the skill itself** (the
+  validator's `applies` rule). `metadata.uses` names procedures and only playbooks declare it.
+  Skills that delegate apply `policy-delegation`, not `to-loop` (decided items 10 and 15). The
+  earlier rule that let `applies` name `to-loop` (Q2 A, item 9) is superseded.
 - **Entry points are `workflow`, `to-epic`, `to-loop`**, all with implicit invocation. `to-epic`
   keeps the value `roadmap` had (true). `to-loop` is true because the proposal makes it "the
   flagship entry point" (decided item 1), and the suite gives every entry point implicit
-  invocation; `policy-delegation`'s false went with the deleted package. `roadmap` and
-  `policy-delegation` are added to `RETIRED`.
+  invocation. `policy-delegation` was deleted, then returned slim (decided items 10 and 15); it is
+  a policy, so its implicit invocation is false. `RETIRED` holds `roadmap` but not
+  `policy-delegation`; its other names are `arena`, `attack-the-premise`, `automate-me`,
+  `derive-guidance`, `design-for-performance`, `implement-task`, `issue-intake`, `orchestrate`,
+  `restate-goals`, `teach`, `work-reduction` and `workflow-configuration`.
 - **Models (review fix M1):** the harness pair (Opus/Haiku, Sol/Luna) applies by default. Only
   the user's explicit choice overrides it: in the request or the Epic's `instructions` first,
   then a `setup-workflow` Lead or Sidecar row the user set explicitly. The rows default to "the
@@ -77,8 +80,9 @@ unless marked as the user's; all are open to reversal.
   template's `run` steps, not dropped.
 - **Template text lines sit at one indentation:** the formatter flattens hanging indents inside
   text blocks, so the template is written in canonical form.
-- **Class labels:** `small-ticket`, `performance`, `readily-verifiable`, `not-readily-verifiable`,
-  `judgment`.
+- **Class labels:** `verifiable`, `not-readily-verifiable`, `non-verifiable`, plus a kind label
+  from `ticket`, `feature`, `performance`, `verification-suite` (a `non-verifiable` Task has no
+  kind label).
 - **Approval** is `status draft` until the user approves, then `active` with the user's words in
   a note.
 - **Calls for the user's read** use the L2 decision convention, so `workflow status` finds them.
@@ -120,7 +124,7 @@ unless marked as the user's; all are open to reversal.
   `instructions` gains `Source of truth, by area:`, `Runner:` and `Review count:` items; the
   Epic template gains `Locations:`.
 - **Template (M5):** the current Task is the Epic's `in_progress` Task, else `workflow next`. The
-  `skill` pin is the suite's source revision: `git rev-parse` in a suite checkout, or the
+  `skill` pin, `workflow@<revision>`, is the suite's source revision: `git rev-parse` in a suite checkout, or the
   revision `setup-workflow` records in `tools.md` for an installed copy; never the project's.
   Rule 22's count is a per-Epic `instructions` value, defaulting to `policy-convergence`'s (a part
   that fails twice, so 2); v3's 3 was the user's. Added: never write a separate handoff or
@@ -145,8 +149,9 @@ unless marked as the user's; all are open to reversal.
 
 ## Calls not recorded before
 
-- **Class labels** (`small-ticket`, `performance`, `readily-verifiable`, `not-readily-verifiable`,
-  `judgment`): bare identifiers, as labels must be, spelled from the class names.
+- **Class and kind labels** (`verifiable`, `not-readily-verifiable`, `non-verifiable`; `ticket`,
+  `feature`, `performance`, `verification-suite`): bare identifiers, as labels must be, spelled
+  from the class and kind names.
 - **TextMate grammar:** `run`, `instructions`, `cadence`, `stops` open text blocks and `note`
   scopes like `comment`, so the editor colours the loop like the rest of the Epic.
 - **CONTEXT.md additions:** Prose reference, Loop, Note, Link, Code link, Skill link and Decision
