@@ -85,7 +85,7 @@ const codeTokenPattern =
   /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?/g;
 
 const skillTokenPattern =
-  /skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([a-z0-9][a-z0-9-]*[a-z0-9]))?/g;
+  /skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?))?/g;
 
 const qualifiedPrefix = /^@(?:spec|plan|task|epic)\./;
 

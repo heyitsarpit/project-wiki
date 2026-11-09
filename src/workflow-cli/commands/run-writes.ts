@@ -9,6 +9,7 @@ import {
   type DecisionTarget,
   type RunWriteRefusal,
 } from "../../workflow-run-writes.js";
+import { isWorkflowTimestamp } from "../../workflow-artifacts.js";
 import { escapeTerminalControls } from "../../workflow-query-service.js";
 import {
   usageError,
@@ -26,11 +27,11 @@ export const openUsage =
   "Usage: workflow open <@phase.EPIC.P1> [--json] [--root <dir>]\n";
 
 function parseDecisionTarget(value: string): DecisionTarget | undefined {
+  if (isWorkflowTimestamp(value)) return { kind: "note", timestamp: value };
   const line = /^(.+):(\d+)$/.exec(value);
-  if (line) return { kind: "line", filePath: line[1]!, line: Number(line[2]) };
-  if (/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?(?:Z|[+-]\d\d:\d\d)$/.test(value))
-    return { kind: "note", timestamp: value };
-  return undefined;
+  return line
+    ? { kind: "line", filePath: line[1]!, line: Number(line[2]) }
+    : undefined;
 }
 
 function rootOf(

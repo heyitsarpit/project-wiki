@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import type { FileChange } from "./file-transaction.js";
 import { checkProposedRepositoryWithSourceSnapshot } from "./checked-repository.js";
 import type { RepositoryDiagnostic } from "./repository-discovery.js";
@@ -42,10 +44,10 @@ async function refusing<T>(
   }
 }
 
-async function assertChecks(
+async function checkProposed(
   context: RepositoryMutationContext,
   changes: readonly FileChange[],
-): Promise<void> {
+) {
   let proposed = context.sourceSnapshot;
   for (const change of changes)
     if (change.content !== null)
@@ -55,13 +57,47 @@ async function assertChecks(
         change.path,
         change.content,
       );
-  const checked = await checkProposedRepositoryWithSourceSnapshot(
+  return checkProposedRepositoryWithSourceSnapshot(
     context.root,
     proposed,
     context.checkedSnapshot,
   );
+}
+
+async function assertChecks(
+  context: RepositoryMutationContext,
+  changes: readonly FileChange[],
+): Promise<void> {
+  const checked = await checkProposed(context, changes);
   if (!checked.result.ok)
     throw new Refusal("The write was refused.", checked.result.diagnostics);
+}
+
+function decisionKey(decision: ProseDecision): string {
+  return `${decision.filePath}:${decision.line}:${decision.judge}:${decision.date}:${decision.text}`;
+}
+
+/**
+ * Re-read the decisions of the proposed files: the target must now read
+ * `done` and every other decision must be unchanged.
+ */
+async function assertOnlyMarkedRead(
+  context: RepositoryMutationContext,
+  changes: readonly FileChange[],
+  target: ProseDecision,
+): Promise<void> {
+  const checked = await checkProposed(context, changes);
+  const expected = proseDecisions(context.checkedSnapshot.discovery).map(
+    (decision) =>
+      decisionKey(decision) === decisionKey(target)
+        ? { ...decision, read: "done" as const }
+        : decision,
+  );
+  const actual = proseDecisions(checked.discovery);
+  if (!isDeepStrictEqual(actual, expected))
+    throw new Refusal(
+      `Marking the decision at ${placed(target)} read would change more than its User's read line.`,
+    );
 }
 
 /** Which decision `workflow read` marks: the line its lead is on, or the Epic note that holds it. */
@@ -105,7 +141,7 @@ function findDecision(
   const holders = discovery.epics.flatMap(({ path, model }) => {
     const notes = model.notes ?? [];
     return notes.flatMap((note, index) =>
-      note.timestamp === target.timestamp
+      Date.parse(note.timestamp) === Date.parse(target.timestamp)
         ? [{ path, from: note.line, to: notes[index + 1]?.line ?? Infinity }]
         : [],
     );
@@ -177,7 +213,8 @@ export function markDecisionRead(
       ];
       return {
         changes,
-        validate: async () => undefined,
+        validate: (validation, proposed) =>
+          assertOnlyMarkedRead(validation, proposed, decision),
         postcondition: async () => ({
           ok: true as const,
           filePath: decision.filePath,

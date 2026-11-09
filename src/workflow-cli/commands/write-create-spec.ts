@@ -24,7 +24,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
-import { parseFieldFlags, sourceFieldValues } from "../field-values.js";
+import { parseSourceFields } from "../field-values.js";
 import type { WorkflowApplicationService } from "../../workflow-application.js";
 import { validRepositorySpecPath } from "../../workflow-create-validation.js";
 import {
@@ -48,32 +48,12 @@ type IndexSnapshot =
       readonly bytes: Buffer;
     };
 
-interface ParsedFields {
-  readonly values: ReadonlyMap<string, string>;
-  readonly errors: readonly string[];
-}
-
 interface IndexInspection {
   readonly snapshot: IndexSnapshot;
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }
 
 const listFields: ReadonlySet<string> = new Set(["derives_from"]);
-
-function parseFields(
-  values: readonly string[],
-  argument: string,
-): ParsedFields {
-  const parsed = parseFieldFlags(
-    values,
-    argument,
-    argument === "set" ? listFields : new Set(),
-  );
-  return {
-    values: sourceFieldValues(parsed.values, listFields),
-    errors: parsed.errors,
-  };
-}
 
 function stringFlag(
   name: string,
@@ -485,8 +465,8 @@ export function makeCreateSpecCommand(
           return;
         const id = Option.getOrUndefined(input.id);
         const path = Option.getOrUndefined(input.path);
-        const setters = parseFields(input.set, "set");
-        const files = parseFields(input.file, "file");
+        const setters = parseSourceFields(input.set, "set", listFields);
+        const files = parseSourceFields(input.file, "file", listFields);
         const fields = setters.values;
         if (!id) {
           failUsage(state, "--id is required.");

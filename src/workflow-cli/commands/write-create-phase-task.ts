@@ -27,7 +27,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
-import { parseFieldFlags, sourceFieldValues } from "../field-values.js";
+import { parseSourceFields } from "../field-values.js";
 import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
@@ -65,11 +65,6 @@ interface CreateOptions {
   readonly file: readonly string[];
 }
 
-interface ParsedFields {
-  readonly values: ReadonlyMap<string, string>;
-  readonly errors: readonly string[];
-}
-
 interface CreateResult {
   readonly id: string;
   readonly path: string;
@@ -88,21 +83,6 @@ const listFields: ReadonlySet<string> = new Set([
   "derives_from",
   "satisfies",
 ]);
-
-function parseFieldEntries(
-  values: readonly string[],
-  argument: string,
-): ParsedFields {
-  const parsed = parseFieldFlags(
-    values,
-    argument,
-    argument === "set" ? listFields : new Set(),
-  );
-  return {
-    values: sourceFieldValues(parsed.values, listFields),
-    errors: parsed.errors,
-  };
-}
 
 function usage(kind: Kind): string {
   return kind === "phase" ? phaseUsage : taskUsage;
@@ -703,8 +683,8 @@ function handleCreate(
     );
   }
 
-  const setters = parseFieldEntries(input.set, "set");
-  const fileFlags = parseFieldEntries(input.file, "file");
+  const setters = parseSourceFields(input.set, "set", listFields);
+  const fileFlags = parseSourceFields(input.file, "file", listFields);
   const fields = setters.values;
   const files = fileFlags.values;
   if (setters.errors.length || fileFlags.errors.length) {

@@ -28,7 +28,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
-import { parseFieldFlags, sourceFieldValues } from "../field-values.js";
+import { parseSourceFields } from "../field-values.js";
 import type {
   WorkflowApplicationService,
   WorkflowCreateRequest,
@@ -56,11 +56,6 @@ interface CreateOptions {
   readonly file: readonly string[];
 }
 
-interface ParsedFields {
-  readonly values: ReadonlyMap<string, string>;
-  readonly errors: readonly string[];
-}
-
 type SpecIndexPathSnapshot =
   | { readonly kind: "missing" }
   | { readonly kind: "other" }
@@ -78,21 +73,6 @@ interface SpecIndexInspection {
 }
 
 const listFields: ReadonlySet<string> = new Set(["blocked_by", "derives_from"]);
-
-function parseFieldEntries(
-  values: readonly string[],
-  argument: string,
-): ParsedFields {
-  const parsed = parseFieldFlags(
-    values,
-    argument,
-    argument === "set" ? listFields : new Set(),
-  );
-  return {
-    values: sourceFieldValues(parsed.values, listFields),
-    errors: parsed.errors,
-  };
-}
 
 function stringFlag(
   name: string,
@@ -633,8 +613,8 @@ function handleCreate(
   const id = Option.getOrUndefined(input.id);
   const planPath =
     input.path === undefined ? undefined : Option.getOrUndefined(input.path);
-  const setters = parseFieldEntries(input.set, "set");
-  const files = parseFieldEntries(input.file, "file");
+  const setters = parseSourceFields(input.set, "set", listFields);
+  const files = parseSourceFields(input.file, "file", listFields);
   const fields = setters.values;
   if (id === undefined)
     return Effect.sync(() => failUsage(state, "--id is required.", kind));

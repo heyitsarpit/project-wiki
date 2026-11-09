@@ -581,3 +581,80 @@ test("usage errors honour --json and refusals go to stderr", async (t) => {
   assert.equal(refused.stdout, "");
   assert.match(refused.stderr, /does not exist/);
 });
+
+test("read accepts any codec-valid note timestamp, offsets included", async (t) => {
+  const root = await phaseRepository(t, decisionEpic);
+  const result = await cli([
+    "read",
+    "2026-11-09T01:00:00+00:00",
+    "--root",
+    root,
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(
+    result.stdout,
+    /^Read: workflow\/tasks\/V3\/epic\.task:5 keep the lane/,
+  );
+  const offset = await cli([
+    "read",
+    "2026-11-09T03:00:00+01:00",
+    "--root",
+    root,
+  ]);
+  assert.match(offset.stderr, /holds 2 pending decisions/);
+});
+
+test("every skill heading anchor is checked, in check and in edit", async (t) => {
+  const library = await mkdtemp(join(tmpdir(), "workflow-anchor-lib-"));
+  t.after(async () => rm(library, { recursive: true, force: true }));
+  await mkdir(join(library, "foo"), { recursive: true });
+  const { writeFile } = await import("./helpers/index-file.js");
+  await writeFile(
+    join(library, "foo", "SKILL.md"),
+    "---\nname: foo\n---\n# Foo\n## Real heading\n",
+    "utf8",
+  );
+  const root = await repository(t, {
+    "workflow/config.json": JSON.stringify({ skills: [library] }),
+    "workflow/tasks/V3/epic.task": `${epicFile}description  See skill:foo#real-heading, skill:foo#Real and skill:foo#x.\n`,
+  });
+  const check = await cli(["check", "--root", root]);
+  assert.equal(check.status, 1);
+  assert.match(check.stdout, /skill:foo#Real: foo has no heading "Real"/);
+  assert.match(check.stdout, /skill:foo#x: foo has no heading "x"/);
+  assert.doesNotMatch(check.stdout, /real-heading/);
+  const edit = await cli([
+    "edit",
+    "@epic.V3",
+    "--text",
+    "description=See skill:foo#Nope_1.",
+    "--root",
+    root,
+  ]);
+  assert.match(
+    edit.stderr,
+    /\(--text description\): UNRESOLVED_SKILL_LINK: Skill link skill:foo#Nope_1/,
+  );
+});
+
+test("a pin check git cannot run is a git failure, not a missing commit", async (t) => {
+  const library = await mkdtemp(join(tmpdir(), "workflow-pin-git-"));
+  t.after(async () => rm(library, { recursive: true, force: true }));
+  await mkdir(join(library, "suite"), { recursive: true });
+  const root = await repository(t, {
+    "workflow/config.json": JSON.stringify({
+      skills: [join(library, "suite")],
+    }),
+    "workflow/tasks/V3/epic.task": `${epicFile}skill        suite@abcdef1\n`,
+  });
+  const path = process.env.PATH;
+  process.env.PATH = join(library, "no-git-here");
+  try {
+    const check = await cli(["check", "--json", "--root", root]);
+    const result = JSON.parse(check.stdout);
+    assert.equal(result.ok, true);
+    assert.equal(result.warnings[0].code, "EPIC_SKILL_PIN_GIT_FAILED");
+  } finally {
+    process.env.PATH = path;
+  }
+});

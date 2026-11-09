@@ -86,3 +86,23 @@ export function sourceFieldValues(
   }
   return fields;
 }
+
+/**
+ * Parse `create` flags into one source text per field: list fields join their
+ * items as `[a, b]`; `--file` flags take no lists.
+ */
+export function parseSourceFields(
+  values: readonly string[],
+  flag: string,
+  listFields: ReadonlySet<string>,
+): {
+  readonly values: ReadonlyMap<string, string>;
+  readonly errors: readonly string[];
+} {
+  const lists = flag === "set" ? listFields : new Set<string>();
+  const parsed = parseFieldFlags(values, flag, lists);
+  return {
+    values: sourceFieldValues(parsed.values, lists),
+    errors: parsed.errors,
+  };
+}

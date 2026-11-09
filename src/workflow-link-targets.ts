@@ -311,10 +311,28 @@ export async function resolveLinkTargets(
 
 const skillPinPattern = /^([A-Za-z0-9][A-Za-z0-9_.-]*)@([0-9a-f]{7,40})$/;
 
-function git(directory: string, args: readonly string[]): Promise<boolean> {
+/** A git query's outcome: it answered yes or no, or git itself could not run. */
+type GitAnswer =
+  | { readonly kind: "yes" }
+  | { readonly kind: "no" }
+  | { readonly kind: "failed"; readonly reason: string };
+
+function git(directory: string, args: readonly string[]): Promise<GitAnswer> {
   return new Promise((done) => {
-    execFile("git", ["-C", directory, ...args], { timeout: 10_000 }, (error) =>
-      done(error === null),
+    execFile(
+      "git",
+      ["-C", directory, ...args],
+      { timeout: 10_000 },
+      (error) => {
+        if (error === null) done({ kind: "yes" });
+        else if (typeof error.code === "number" && !error.killed)
+          done({ kind: "no" });
+        else
+          done({
+            kind: "failed",
+            reason: error.killed ? "timed out" : error.message,
+          });
+      },
     );
   });
 }
@@ -383,15 +401,24 @@ export async function validateEpicSkillPins(
       );
       continue;
     }
-    if (!(await git(library, ["rev-parse", "--git-dir"]))) {
+    const repository = await git(library, ["rev-parse", "--git-dir"]);
+    const commit =
+      repository.kind === "yes"
+        ? await git(library, ["cat-file", "-e", `${revision}^{commit}`])
+        : repository;
+    if (repository.kind === "no")
       report(
         "EPIC_SKILL_PIN_UNVERIFIED",
         `Epic skill ${model.skill}: ${displayPath(root, library)} is not in a git repository, so revision ${revision} cannot be checked.`,
         true,
       );
-      continue;
-    }
-    if (!(await git(library, ["cat-file", "-e", `${revision}^{commit}`])))
+    else if (commit.kind === "failed")
+      report(
+        "EPIC_SKILL_PIN_GIT_FAILED",
+        `Epic skill ${model.skill}: git could not check revision ${revision} in ${displayPath(root, library)} (${commit.reason}).`,
+        true,
+      );
+    else if (commit.kind === "no")
       report(
         "EPIC_SKILL_PIN_REVISION",
         `Epic skill ${model.skill}: revision ${revision} is not a commit of the git repository of ${displayPath(root, library)}.`,
