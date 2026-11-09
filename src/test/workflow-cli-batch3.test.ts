@@ -234,3 +234,111 @@ test("a refused link prints its diagnostic once", async (t) => {
   assert.equal(output.split("does not resolve").length - 1, 1, output);
   assert.doesNotMatch(output, /^\d+: /m);
 });
+
+const decisionEpic = [
+  "epic         V3",
+  "title        Flow",
+  "status       active",
+  "note 2026-11-09T01:00:00Z",
+  "    Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
+  "    Reverse: split it.",
+  "    User's read: pending.",
+  "note 2026-11-09T02:00:00Z",
+  "    Decision (agent, 2026-11-09): one queue. Why: order.",
+  "    User's read: pending.",
+  "",
+  "    Decision (user, 2026-11-09): two lanes. Why: speed.",
+  "    User's read: pending.",
+  "",
+].join("\n");
+
+test("read marks a decision read by line or by its note, and status stops listing it", async (t) => {
+  const root = await phaseRepository(t, decisionEpic);
+  const before = await cli(["status", "--root", root]);
+  assert.match(
+    before.stdout,
+    /Waiting for the user's read: 3\n {2}workflow\/tasks\/V3\/epic\.task:5 /,
+  );
+
+  const byLine = await cli([
+    "read",
+    "workflow/tasks/V3/epic.task:5",
+    "--root",
+    root,
+  ]);
+  assert.equal(byLine.status, 0, byLine.stderr);
+  assert.equal(
+    byLine.stdout,
+    "Read: workflow/tasks/V3/epic.task:5 keep the lane. Why: it is simpler.\n",
+  );
+  const source = await read(root, "workflow/tasks/V3/epic.task");
+  assert.equal(
+    source,
+    decisionEpic.replace(
+      "Reverse: split it.\n    User's read: pending.",
+      "Reverse: split it.\n    User's read: done.",
+    ),
+  );
+  const after = await cli(["status", "--root", root]);
+  assert.match(after.stdout, /Waiting for the user's read: 2\n/);
+  assert.doesNotMatch(after.stdout, /epic\.task:5 /);
+
+  const again = await cli([
+    "read",
+    "workflow/tasks/V3/epic.task:5",
+    "--root",
+    root,
+  ]);
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /already read/);
+
+  const notDecision = await cli([
+    "read",
+    "workflow/tasks/V3/epic.task:6",
+    "--root",
+    root,
+  ]);
+  assert.equal(notDecision.status, 1);
+  assert.match(
+    notDecision.stderr,
+    /No decision starts at workflow\/tasks\/V3\/epic\.task:6/,
+  );
+
+  const ambiguous = await cli(["read", "2026-11-09T02:00:00Z", "--root", root]);
+  assert.equal(ambiguous.status, 1);
+  assert.match(
+    ambiguous.stderr,
+    /holds 2 pending decisions; name one by its line: workflow\/tasks\/V3\/epic\.task:9, workflow\/tasks\/V3\/epic\.task:12/,
+  );
+
+  const byNote = await cli(["read", "2026-11-09T01:00:00Z", "--root", root]);
+  assert.equal(byNote.status, 1);
+  assert.match(byNote.stderr, /holds no decision pending/);
+
+  const bad = await cli(["read", "nonsense", "--root", root]);
+  assert.equal(bad.status, 2);
+});
+
+test("open turns a phase's draft Tasks open only when the Epic is active", async (t) => {
+  const draft = await phaseRepository(t, epicFile.replace("active", "draft"));
+  const refused = await cli(["open", "@phase.V3.P1", "--root", draft]);
+  assert.equal(refused.status, 1);
+  assert.match(
+    refused.stderr,
+    /Epic V3 is draft; its Tasks open once it is active/,
+  );
+
+  const root = await phaseRepository(t);
+  const opened = await cli(["open", "@phase.V3.P1", "--root", root]);
+  assert.equal(opened.status, 0, opened.stderr);
+  assert.equal(opened.stdout, "Opened 1 draft Task in @phase.V3.P1: T2.\n");
+  assert.equal(
+    await read(root, "workflow/tasks/V3/P1.task"),
+    phaseFile.replace("status       draft", "status       open"),
+  );
+  const none = await cli(["open", "@phase.V3.P1", "--root", root]);
+  assert.equal(none.stdout, "No draft Tasks in @phase.V3.P1.\n");
+  const missing = await cli(["open", "@phase.V3.P9", "--root", root]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /Phase V3\.P9 does not exist/);
+});

@@ -40,6 +40,8 @@ export const workflowCommands = [
   "next",
   "show",
   "edit",
+  "read",
+  "open",
   "create",
   "refs",
   "link",

@@ -588,6 +588,34 @@ export interface ProseDecision {
   readonly date: string;
   readonly text: string;
   readonly read: "pending" | "done" | undefined;
+  /** The physical line of its `User's read:` line, when the file's text is known. */
+  readonly readLine?: number;
+}
+
+const readPattern = /User's read:\s*(pending|done)\b/;
+
+/**
+ * The physical lines of a decision lead and of its `User's read:` line,
+ * searching from `from` (0-based); the read line ends at a blank line or the
+ * next decision.
+ */
+function decisionLines(
+  lines: readonly string[],
+  lead: string,
+  from: number,
+): { readonly lead: number; readonly read?: number } | undefined {
+  const key = lead.slice(0, 40);
+  for (let index = Math.max(0, from); index < lines.length; index += 1) {
+    if (!lines[index]!.includes(key)) continue;
+    for (let next = index; next < lines.length; next += 1) {
+      const content = lines[next]!.trim();
+      if (next > index && (content === "" || content.startsWith("Decision (")))
+        break;
+      if (readPattern.test(content)) return { lead: index, read: next };
+    }
+    return { lead: index };
+  }
+  return undefined;
 }
 
 /**
@@ -603,6 +631,7 @@ export function proseDecisions(
   const decisions: ProseDecision[] = [];
   for (const text of proseTexts(discovery)) {
     if (text.structuralLinesSkipped) continue;
+    let cursor = text.line - 1;
     const paragraphs = text.text.split(/\n\s*\n/);
     for (const paragraph of paragraphs) {
       const lines = paragraph.split("\n").map((line) => line.trim());
@@ -620,13 +649,20 @@ export function proseDecisions(
           | "pending"
           | "done"
           | undefined;
+        const physical = text.source
+          ? decisionLines(text.source.lines, line, cursor)
+          : undefined;
+        if (physical) cursor = physical.lead + 1;
         decisions.push({
           filePath: text.filePath,
-          line: text.line,
+          line: physical ? physical.lead + 1 : text.line,
           judge: lead[1] as "user" | "agent",
           date: lead[2]!.trim(),
           text: lead[3]!,
           read,
+          ...(physical?.read === undefined
+            ? {}
+            : { readLine: physical.read + 1 }),
         });
       });
     }
@@ -637,12 +673,12 @@ export function proseDecisions(
         line.content,
       );
       if (!lead) return;
-      const following = model.lines.slice(index + 1, index + 6);
-      const read = following
-        .map(
-          (next) => /User's read:\s*(pending|done)\b/.exec(next.content)?.[1],
-        )
-        .find((value) => value !== undefined) as "pending" | "done" | undefined;
+      const readEntry = model.lines
+        .slice(index + 1, index + 6)
+        .find((next) => readPattern.test(next.content));
+      const read = readEntry
+        ? (readPattern.exec(readEntry.content)![1] as "pending" | "done")
+        : undefined;
       decisions.push({
         filePath: path,
         line: line.number,
@@ -650,6 +686,7 @@ export function proseDecisions(
         date: lead[2]!.trim(),
         text: lead[3]!,
         read,
+        ...(readEntry ? { readLine: readEntry.number } : {}),
       });
     });
   }

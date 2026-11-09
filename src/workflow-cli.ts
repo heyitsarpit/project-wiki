@@ -29,6 +29,7 @@ import { makeLintCommand } from "./workflow-cli/commands/lint.js";
 import { makeStatusCommand } from "./workflow-cli/commands/status.js";
 import { makeQueryCommands } from "./workflow-cli/commands/query.js";
 import { makeRepairCommands } from "./workflow-cli/commands/repair.js";
+import { makeRunWriteCommands } from "./workflow-cli/commands/run-writes.js";
 import type { RepairCommandServices } from "./workflow-cli/commands/repair.js";
 import { makeWriteCommands } from "./workflow-cli/commands/write.js";
 import type { WorkflowArtifactCodecObserver } from "./workflow-artifacts.js";
@@ -89,6 +90,7 @@ function workflowCommand(
       makeStatusCommand(state, applicationService),
       ...makeQueryCommands(state, applicationService, jsonHelp),
       ...makeWriteCommands(state, applicationService, jsonHelp),
+      ...makeRunWriteCommands(state),
       ...makeRepairCommands(state, applicationService),
       ...makeDataCommands(state, applicationService),
     ]),
