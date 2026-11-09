@@ -43,6 +43,9 @@ Prior art: the v3 run at `/Users/arpit/Developer/flow-state/workflow/roadmaps/v3
     and large changes the user's; Q3 A the Epic links `skill:to-loop#rules` at the pinned revision instead of copying
     the rules (this revises item 2's copy); Q4 A policy-records adopts the `Decision (agent|user, date)` convention
     and gains the Epic record type; one shared Terms list.
+14. **No link limits; coverage records are prose** (the user, 2026-11-09): any object may link any object (the rules
+    that a Plan may not link a Spec or a Task are removed); the coverage record is a prose convention in the Plan's
+    verification entries, not typed fields; the typed-fields proposal was rejected and deleted.
 12. **Three phase classes:** verifiable, not readily verifiable (split: build and prove the target, then the work),
     non-verifiable (judgment); a confirmed one-page summary before anything is written (the user, 2026-11-09).
 
