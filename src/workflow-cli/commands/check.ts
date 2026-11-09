@@ -16,7 +16,11 @@ import {
   writeHelpResult,
   writeWorkflowResult,
 } from "../context.js";
-import { diagnosticLines, uniqueDiagnostics } from "../diagnostics.js";
+import {
+  diagnosticLines,
+  formatDiagnostic,
+  uniqueDiagnostics,
+} from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 function checkHelp(
@@ -85,6 +89,10 @@ function checkHandler(
           return;
         }
         const diagnostics = uniqueDiagnostics(response.data.diagnostics);
+        const warnings = response.data.warnings ?? [];
+        if (!options.json)
+          for (const warning of warnings)
+            process.stderr.write(`Warning: ${formatDiagnostic(warning)}\n`);
         const human = diagnostics.length
           ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnosticLines(diagnostics)}`
           : "Repository is valid.\n";
@@ -94,6 +102,7 @@ function checkHandler(
             command: "check",
             root: response.root,
             diagnostics,
+            ...(warnings.length === 0 ? {} : { warnings }),
           },
           { json: options.json, human },
         );

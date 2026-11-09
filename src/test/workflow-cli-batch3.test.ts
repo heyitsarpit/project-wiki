@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
@@ -361,4 +362,40 @@ test("status shows each Epic's in-progress Task first", async (t) => {
   assert.deepEqual(JSON.parse(json.stdout).epics[0].inProgress, [
     { id: "@task.V3.T1", title: "First task" },
   ]);
+});
+
+test("an Epic pin to a library outside git is a warning, not silence", async (t) => {
+  const library = await mkdtemp(join(tmpdir(), "workflow-pin-lib-"));
+  t.after(async () => rm(library, { recursive: true, force: true }));
+  const suite = join(library, "suite");
+  await mkdir(suite, { recursive: true });
+  const root = await repository(t, {
+    "workflow/config.json": JSON.stringify({ skills: [suite] }),
+    "workflow/tasks/V3/epic.task": `${epicFile}skill        suite@abcdef1\n`,
+  });
+  const human = await cli(["check", "--root", root]);
+  assert.equal(human.status, 0);
+  assert.equal(human.stdout, "Repository is valid.\n");
+  assert.match(
+    human.stderr,
+    /^Warning: workflow\/tasks\/V3\/epic\.task:4: EPIC_SKILL_PIN_UNVERIFIED: Epic skill suite@abcdef1: .* is not in a git repository/,
+  );
+  const json = JSON.parse(
+    (await cli(["check", "--json", "--root", root])).stdout,
+  );
+  assert.equal(json.warnings[0].code, "EPIC_SKILL_PIN_UNVERIFIED");
+  const status = await cli(["status", "--root", root]);
+  assert.match(status.stdout, /Warning: .*EPIC_SKILL_PIN_UNVERIFIED/);
+  const malformed = await cli([
+    "edit",
+    "@epic.V3",
+    "--set",
+    "skill=suite",
+    "--root",
+    root,
+  ]);
+  assert.match(
+    malformed.stdout,
+    /must look like LIBRARY@REVISION: the folder name of a skills root/,
+  );
 });

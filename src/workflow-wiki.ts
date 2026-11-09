@@ -94,6 +94,7 @@ const WorkflowStatusDataSchema = Schema.Struct({
   valid: Schema.Boolean,
   diagnostics: Schema.Number,
   configDiagnostics: Schema.Array(RepositoryDiagnosticSchema),
+  warnings: Schema.Array(RepositoryDiagnosticSchema),
   epics: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -388,6 +389,7 @@ export async function executeWorkflowQueryStatus(
       valid: index.valid,
       diagnostics: checked.result.diagnostics.length,
       configDiagnostics: index.configDiagnostics,
+      warnings: readCheckedRepositoryLinks(checked)?.warnings ?? [],
       epics: discovery.epics.map(({ model }) => ({
         id: model.id,
         title: model.title,

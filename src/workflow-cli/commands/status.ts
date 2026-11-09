@@ -15,13 +15,14 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { formatDiagnostic } from "../diagnostics.js";
 
 function statusHuman(status: WorkflowStatus): string {
   const lines = [
     `Repository: ${status.valid ? "valid" : `${status.diagnostics} check diagnostics (run workflow check)`}`,
-    ...status.configDiagnostics.map(
-      ({ filePath, line, code, message }) =>
-        `${filePath}:${line}: ${code}: ${message}`,
+    ...status.configDiagnostics.map(formatDiagnostic),
+    ...status.warnings.map(
+      (warning) => `Warning: ${formatDiagnostic(warning)}`,
     ),
   ];
   for (const epic of status.epics) {

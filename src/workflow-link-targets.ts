@@ -313,56 +313,58 @@ const skillPinPattern = /^([A-Za-z0-9][A-Za-z0-9_.-]*)@([0-9a-f]{7,40})$/;
 
 function git(directory: string, args: readonly string[]): Promise<boolean> {
   return new Promise((done) => {
-    execFile(
-      "git",
-      ["-C", directory, ...args],
-      { timeout: 10_000 },
-      (error) => done(error === null),
+    execFile("git", ["-C", directory, ...args], { timeout: 10_000 }, (error) =>
+      done(error === null),
     );
   });
 }
 
-async function revisionMissing(
-  directory: string,
-  revision: string,
-): Promise<boolean> {
-  if (!(await git(directory, ["rev-parse", "--git-dir"]))) return false;
-  return !(await git(directory, ["cat-file", "-e", `${revision}^{commit}`]));
+/** Epic skill pin findings: errors fail check, warnings are reported only. */
+export interface EpicSkillPinFindings {
+  readonly diagnostics: RepositoryDiagnostic[];
+  readonly warnings: RepositoryDiagnostic[];
 }
 
 /**
- * Check each Epic's `skill NAME@REVISION` pin.
+ * Check each Epic's `skill LIBRARY@REVISION` pin.
  *
- * Details: NAME is a configured library (a root of the `skills` array whose
- * directory name is NAME) or a skill installed in one (`<root>/NAME/SKILL.md`);
- * REVISION must be a commit of that library's git repository (a library
- * outside any git repository has no revisions to check). A repository
- * with no `skills` configured has nothing to resolve against, so its pins are
- * not checked. Diagnostics point at the `skill` line of the Epic file.
+ * Details: the canonical NAME is the library, the folder name of a root of the
+ * `skills` array (`workflow` for `.../suites/workflow`); a skill installed in
+ * a root (`<root>/NAME/SKILL.md`) is also accepted and resolves to that root.
+ * REVISION must be a commit of the library's git repository. A library outside
+ * git cannot be verified: a warning (`EPIC_SKILL_PIN_UNVERIFIED`), not
+ * silence. A repository with no `skills` configured has nothing to resolve
+ * against, so its pins are not checked. Findings point at the `skill` line of
+ * the Epic file.
  */
 export async function validateEpicSkillPins(
   root: string,
   discovery: RepositoryDiscovery,
   config: WorkflowProjectConfig,
-): Promise<RepositoryDiagnostic[]> {
+): Promise<EpicSkillPinFindings> {
   const roots = (config.skills ?? []).map((skillsRoot) =>
     resolve(root, skillsRoot),
   );
-  const diagnostics: RepositoryDiagnostic[] = [];
-  if (roots.length === 0) return diagnostics;
+  const findings: EpicSkillPinFindings = { diagnostics: [], warnings: [] };
+  if (roots.length === 0) return findings;
   for (const { path, model, source } of discovery.epics) {
     if (model.skill === undefined) continue;
     const lineIndex = (source ?? "")
       .split("\n")
       .findIndex((line) => /^skill\s/.test(line));
     const line = lineIndex < 0 ? model.line : lineIndex + 1;
-    const report = (code: string, message: string) =>
-      diagnostics.push({ filePath: path, line, code, message });
+    const report = (code: string, message: string, warning = false) =>
+      (warning ? findings.warnings : findings.diagnostics).push({
+        filePath: path,
+        line,
+        code,
+        message,
+      });
     const pin = skillPinPattern.exec(model.skill.trim());
     if (!pin) {
       report(
         "EPIC_SKILL_PIN_MALFORMED",
-        `Epic skill ${model.skill} must look like NAME@REVISION (a library or skill name, then a git commit).`,
+        `Epic skill ${model.skill} must look like LIBRARY@REVISION: the folder name of a skills root, then a git commit of it.`,
       );
       continue;
     }
@@ -377,15 +379,23 @@ export async function validateEpicSkillPins(
     if (library === undefined) {
       report(
         "EPIC_SKILL_PIN_UNRESOLVED",
-        `Epic skill ${model.skill}: no library or skill ${name} under ${(config.skills ?? []).join(", ")}.`,
+        `Epic skill ${model.skill}: no library ${name} (the folder name of a skills root) and no skill ${name} under ${(config.skills ?? []).join(", ")}.`,
       );
       continue;
     }
-    if (await revisionMissing(library, revision!))
+    if (!(await git(library, ["rev-parse", "--git-dir"]))) {
+      report(
+        "EPIC_SKILL_PIN_UNVERIFIED",
+        `Epic skill ${model.skill}: ${displayPath(root, library)} is not in a git repository, so revision ${revision} cannot be checked.`,
+        true,
+      );
+      continue;
+    }
+    if (!(await git(library, ["cat-file", "-e", `${revision}^{commit}`])))
       report(
         "EPIC_SKILL_PIN_REVISION",
         `Epic skill ${model.skill}: revision ${revision} is not a commit of the git repository of ${displayPath(root, library)}.`,
       );
   }
-  return diagnostics;
+  return findings;
 }

@@ -6,6 +6,7 @@ import type { FileTransactionOptions } from "./file-transaction.js";
 import { formatWorkflowRepository } from "./workflow-cli/repair-format.js";
 import { migrateSpecReferences } from "./spec-reference-migration.js";
 import { repairSpecIndex } from "./repository.js";
+import { readCheckedRepositoryLinks } from "./checked-repository.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type { RepositoryArtifactCodecObserver } from "./repository-check.js";
 import { cleanupTombstones } from "./workflow-mutations.js";
@@ -375,6 +376,7 @@ export type WorkflowLinkRequest = Extract<
 
 const CheckDataSchema = Schema.Struct({
   diagnostics: Schema.Array(RepositoryDiagnosticSchema),
+  warnings: Schema.optionalKey(Schema.Array(RepositoryDiagnosticSchema)),
 });
 
 const TaskReadinessSchema = Schema.Struct({
@@ -1597,7 +1599,11 @@ export function createWorkflowApplicationService(
 
       try {
         const checked = await checkRepositoryWithDiscovery(root);
-        const data = { diagnostics: checked.result.diagnostics };
+        const warnings = readCheckedRepositoryLinks(checked)?.warnings ?? [];
+        const data = {
+          diagnostics: checked.result.diagnostics,
+          ...(warnings.length === 0 ? {} : { warnings }),
+        };
         return checkedWorkflowResultFor(
           request,
           checked.result.ok

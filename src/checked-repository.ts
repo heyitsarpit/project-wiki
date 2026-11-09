@@ -53,6 +53,8 @@ export interface CheckedRepositoryLinks {
   readonly records: readonly WorkflowLink[];
   readonly targets: LinkTargetResolution;
   readonly configDiagnostics: readonly RepositoryDiagnostic[];
+  /** Findings that do not fail check, such as an Epic pin to a library outside git. */
+  readonly warnings: readonly RepositoryDiagnostic[];
 }
 
 interface CheckedSpecIndexState {
@@ -466,11 +468,16 @@ async function checkRepositoryWithSourceSnapshotInternal(
     records,
     projectConfig.config,
   );
+  const pins = await validateEpicSkillPins(
+    root,
+    discovery,
+    projectConfig.config,
+  );
   const repositoryDiagnostics = [
     ...(specIndex.diagnostic ? [specIndex.diagnostic] : []),
     ...projectConfig.diagnostics,
     ...linkTargets.diagnostics,
-    ...(await validateEpicSkillPins(root, discovery, projectConfig.config)),
+    ...pins.diagnostics,
   ];
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(
@@ -488,6 +495,7 @@ async function checkRepositoryWithSourceSnapshotInternal(
       records,
       targets: linkTargets,
       configDiagnostics: projectConfig.diagnostics,
+      warnings: pins.warnings,
     },
   );
 }

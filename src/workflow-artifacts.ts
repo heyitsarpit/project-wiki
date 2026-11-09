@@ -2131,7 +2131,7 @@ function internalEpicTask(
           filePath,
           "EPIC_SKILL",
           line.number,
-          "Epic skill must name the skill and the revision that wrote the loop, such as to-loop@9b1dd09.",
+          "Epic skill must look like LIBRARY@REVISION: the folder name of a skills root, then the git revision that wrote the loop, such as workflow@9b1dd09.",
         );
     } else if (field.name === "blocked_by") {
       if (!previous)
