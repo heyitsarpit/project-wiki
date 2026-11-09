@@ -46,6 +46,11 @@ Prior art: the v3 run at `/Users/arpit/Developer/flow-state/workflow/roadmaps/v3
 14. **No link limits; coverage records are prose** (the user, 2026-11-09): any object may link any object (the rules
     that a Plan may not link a Spec or a Task are removed); the coverage record is a prose convention in the Plan's
     verification entries, not typed fields; the typed-fields proposal was rejected and deleted.
+15. **to-loop is the entry point; Plans come before Epics** (the user, 2026-11-09): to-loop checks, in order, for the
+    user's intent (if unclear it recommends skill:interview), a Plan (if none, skill:playbook-plan first, when needed),
+    an Epic (skill:to-epic, written from the Plan), and then writes the loop. It recommends the missing step and stops
+    (one hop). `policy-delegation` keeps its SKILL.md and drops its references; briefs, parallel slices and pause
+    become one-line rules in the skill.
 12. **Three phase classes:** verifiable, not readily verifiable (split: build and prove the target, then the work),
     non-verifiable (judgment); a confirmed one-page summary before anything is written (the user, 2026-11-09).
 
