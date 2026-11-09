@@ -18,9 +18,7 @@
             "status": "open",
             "priority": "high",
             "assignee": "arpit",
-            "labels": [
-              "backend"
-            ],
+            "labels": ["backend"],
             "comments": [],
             "parent": [],
             "blockedBy": [],

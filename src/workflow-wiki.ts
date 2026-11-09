@@ -116,6 +116,7 @@ const WorkflowStatusDataSchema = Schema.Struct({
       judge: Schema.Literals(["user", "agent"]),
       date: Schema.String,
       text: Schema.String,
+      paragraph: Schema.String,
     }),
   ),
   ready: Schema.Array(
@@ -161,6 +162,7 @@ interface LinkIndex {
   readonly links: readonly WorkflowLink[];
   readonly dangling: readonly WorkflowLink[];
   readonly declared: ReturnType<typeof declaredObjects>;
+  readonly containers: ReadonlySet<string>;
   readonly configDiagnostics: readonly {
     readonly filePath: string;
     readonly line: number;
@@ -182,6 +184,9 @@ function linkIndex(checked: CheckedRepositorySnapshot): LinkIndex {
       ...resolved.targets.dangling,
     ],
     declared,
+    containers: new Set(
+      checked.discovery.phases.map(({ model }) => `@epic.${model.epicId}`),
+    ),
     configDiagnostics: resolved.configDiagnostics,
   };
 }
@@ -246,15 +251,15 @@ function taskGroup(
 }
 
 function linksToTarget(index: LinkIndex, target: string): ReportedLink[] {
-  const prefix = /^(?:code|skill):[^#]+$/.test(target)
-    ? `${target}#`
-    : undefined;
+  const whole = /^(?:code|skill):[^#:]+$/.test(target);
   return uniqueSortedLinks(
     index.links
       .filter(
         (link) =>
           link.target === target ||
-          (prefix !== undefined && link.target.startsWith(prefix)),
+          (whole &&
+            (link.target.startsWith(`${target}#`) ||
+              link.target.startsWith(`${target}:`))),
       )
       .map(reported),
   );
@@ -314,7 +319,10 @@ export async function executeWorkflowQueryLinks(
     if (request.input.mode === "orphans")
       return {
         ...common,
-        data: { ...base, orphans: orphanObjects(index.links, index.declared) },
+        data: {
+          ...base,
+          orphans: orphanObjects(index.links, index.declared, index.containers),
+        },
       };
     if (request.input.mode === "dangling")
       return {
@@ -410,12 +418,13 @@ export async function executeWorkflowQueryStatus(
       })),
       pendingReads: proseDecisions(discovery)
         .filter(({ read }) => read === "pending")
-        .map(({ filePath, line, judge, date, text }) => ({
+        .map(({ filePath, line, judge, date, text, paragraph }) => ({
           filePath,
           line,
           judge,
           date,
           text,
+          paragraph,
         })),
       ready: checked.result.ok
         ? getTaskReadinessSummaries(checked)
@@ -426,7 +435,8 @@ export async function executeWorkflowQueryStatus(
             }))
         : [],
       dangling: index.dangling.length,
-      orphans: orphanObjects(index.links, index.declared).length,
+      orphans: orphanObjects(index.links, index.declared, index.containers)
+        .length,
     };
     return {
       version: 1 as const,

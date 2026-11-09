@@ -82,7 +82,7 @@ const recordTokenPattern =
   /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}|@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*/g;
 
 const codeTokenPattern =
-  /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?/g;
+  /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?::(\d+)\b)?(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?/g;
 
 const skillTokenPattern =
   /skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?))?/g;
@@ -588,6 +588,8 @@ export interface ProseDecision {
   readonly date: string;
   readonly text: string;
   readonly read: "pending" | "done" | undefined;
+  /** The whole decision: its lead line through the line before the next decision or paragraph end. */
+  readonly paragraph: string;
   /** The physical line of its `User's read:` line, when the file's text is known. */
   readonly readLine?: number;
 }
@@ -660,6 +662,7 @@ export function proseDecisions(
           date: lead[2]!.trim(),
           text: lead[3]!,
           read,
+          paragraph: [line, ...body].join("\n"),
           ...(physical?.read === undefined
             ? {}
             : { readLine: physical.read + 1 }),
@@ -673,9 +676,13 @@ export function proseDecisions(
         line.content,
       );
       if (!lead) return;
-      const readEntry = model.lines
-        .slice(index + 1, index + 6)
-        .find((next) => readPattern.test(next.content));
+      const following = model.lines.slice(index + 1, index + 6);
+      const readEntry = following.find((next) =>
+        readPattern.test(next.content),
+      );
+      const paragraphEnd = readEntry
+        ? following.indexOf(readEntry) + 1
+        : following.findIndex(({ content }) => !content.trim());
       const read = readEntry
         ? (readPattern.exec(readEntry.content)![1] as "pending" | "done")
         : undefined;
@@ -686,6 +693,15 @@ export function proseDecisions(
         date: lead[2]!.trim(),
         text: lead[3]!,
         read,
+        paragraph: [
+          line,
+          ...following.slice(
+            0,
+            paragraphEnd < 0 ? following.length : paragraphEnd,
+          ),
+        ]
+          .map(({ content }) => content.trim())
+          .join("\n"),
         ...(readEntry ? { readLine: readEntry.number } : {}),
       });
     });
@@ -708,7 +724,10 @@ export function danglingRecordLinks(
 export function orphanObjects(
   links: readonly WorkflowLink[],
   declared: ReadonlyMap<string, DeclaredObject>,
+  containers: ReadonlySet<string> = new Set(),
 ): DeclaredObject[] {
   const targeted = new Set(links.map(({ target }) => target));
-  return [...declared.values()].filter(({ id }) => !targeted.has(id));
+  return [...declared.values()].filter(
+    ({ id }) => !targeted.has(id) && !containers.has(id),
+  );
 }

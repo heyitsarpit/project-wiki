@@ -11,6 +11,8 @@
   ],
   "maxLineLength": 120,
   "finalFiles": {
-    "workflow/plans/WrapWidth.plan": { "fixture": "../../workflow/expected/plans/WrapWidth.plan" }
+    "workflow/plans/WrapWidth.plan": {
+      "fixture": "../../workflow/expected/plans/WrapWidth.plan"
+    }
   }
 }

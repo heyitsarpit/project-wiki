@@ -173,9 +173,9 @@ The pin's canonical name is the library: the folder name of a root in the `skill
 (`<root>/NAME/SKILL.md`) also resolves, to that root, but write the library. With `skills`
 configured, check refuses a name that resolves to nothing (`EPIC_SKILL_PIN_UNRESOLVED`) and a
 revision that is not a commit of the library's git repository (`EPIC_SKILL_PIN_REVISION`). A
-library outside git cannot be verified; that is a warning (`EPIC_SKILL_PIN_UNVERIFIED`), printed
-on stderr by `check`, listed by `status` and returned as `warnings` in `check --json`, and it does
-not fail check.
+library outside git cannot be verified (`EPIC_SKILL_PIN_UNVERIFIED`), and a git that cannot run or
+times out is `EPIC_SKILL_PIN_GIT_FAILED`; both are warnings, printed on stderr by `check`, listed
+by `status` and returned as `warnings` in `check --json`, and neither fails check.
 
 Add a note with `workflow edit @epic.V3 --now --text note="Paused for review."` (`--now` stamps
 the current UTC time) or `--set note=2026-11-09T04:00:00Z --file note=note.txt`, or write it with
@@ -219,9 +219,10 @@ spans are ignored. Renaming a Plan, Plan object, Epic or Task rewrites its prose
 
 ### Code links
 
-`code:PATH` links to a file in the repository and `code:PATH#TEXT` to text in it, such as a
-function or a named test id: `code:src/core/turn.ts#admit`. `workflow check` fails when the file is
-missing or outside the repository, or does not contain TEXT (`UNRESOLVED_CODE_LINK`).
+`code:PATH` links to a file in the repository, `code:PATH:LINE` to a line of it and
+`code:PATH#TEXT` to text in it, such as a function or a named test id:
+`code:src/core/turn.ts#admit`. `workflow check` fails when the file is missing or outside the
+repository, LINE is past its end, or it does not contain TEXT (`UNRESOLVED_CODE_LINK`).
 
 ### Skill links
 
@@ -236,7 +237,8 @@ ordered `skills` array in `workflow/config.json`, a list of skill-library roots;
 
 Roots are relative to the repository root or absolute. The `metadata.applies` list of every skill
 reached is a list of links too, so a deleted skill shows up as dangling. A missing skill or heading
-is `UNRESOLVED_SKILL_LINK`; with no roots configured, every skill link is. A malformed config, or a
+is `UNRESOLVED_SKILL_LINK`; every anchor written after `#` is checked against the slugs, so
+`#Audit` or `#x` dangles. With no roots configured, every skill link is. A malformed config, or a
 root that is not a directory, is `WORKFLOW_CONFIG`.
 
 ### Backlinks, dangling links and orphans
@@ -248,11 +250,12 @@ Links are stored once, where they are written; backlinks are derived.
   link to it, relationship fields and prose, with file and line. A whole `@spec.ID` keeps its typed
   incoming and outgoing relationships; add `--links` for every link to it.
 - `workflow refs --dangling` lists links to nothing and exits 1 when there are any.
-- `workflow refs --orphans` lists objects nothing links to: a report, never a failure.
+- `workflow refs --orphans` lists objects nothing links to: a report, never a failure. An Epic
+  with phases contains its Tasks and is not an orphan.
 
 Both report even when `workflow check` fails. Editor diagnostics come from the incremental
-workspace validator and do not include prose, code or skill links; mutating commands check record
-links but leave code and skill links to `workflow check`.
+workspace validator and do not include prose, code or skill links; `edit` checks every link it
+adds, code and skill links included.
 
 ## Status
 
@@ -287,28 +290,43 @@ preserve fenced code blocks and do not apply table formatting to fenced-Spec
 Markdown. Table formatting uses the existing format validation and transaction
 behavior.
 
+`workflow status --decisions` prints each pending decision in full, under its `file:line`.
+
 `workflow read PATH:LINE` marks one decision read: its `User's read: pending` becomes `done` in
 place, the one in-place edit a note permits, and `status` stops listing it. PATH:LINE is the line
-`status` prints. `workflow read TIMESTAMP` names the Epic note that holds the decision instead; a
+`status` prints. `workflow read TIMESTAMP` (any valid timestamp, `Z` or an offset; it is compared
+as an instant) names the Epic note that holds the decision instead; a
 note with several pending decisions must be named by line. It is refused when the target is not a
 decision, is already read, or has no `User's read:` line.
 
 ## Editing: lists, inline text and times
 
-Every list field (`labels`, `blocked_by`, `derives_from`, `parent`, `satisfies`) takes one syntax
-in both `create` and `edit`: repeated `--set labels=a --set labels=b`, an artifact-style array
-`--set labels=[a, b]`, or `--set labels=a,b`; the forms combine in order, and an empty value or
-`[]` is the empty list. Items have no spaces; anything else is one usage error naming the flag.
+Every list field (`labels`, `parent`, `blocked_by`, `derives_from`, `satisfies`; an Epic's
+`blocked_by` and `derives_from`; a Spec's `derives_from`) takes one syntax in both `create` and
+`edit`: repeated `--set labels=a --set labels=b`, an artifact-style array `--set labels=[a, b]`,
+or `--set labels=a,b`; the forms combine in order. Items have no spaces; anything else is one
+usage error naming the flag. A Task's relationships can be set this way as well as with `link`.
 
 A text field comes from `--set FIELD=VALUE` (one line), `--text FIELD=TEXT` (inline, any length,
-any field `--file` accepts) or `--file FIELD=PATH|-`; one source per field. An Epic note and a
-phase or Task comment append: the time from `--now` (the current UTC time, to the second) or
-`--set note|comment=TIMESTAMP`, the text from `--text` or `--file`.
+any field `--file` accepts) or `--file FIELD=PATH|-`; one source per field. An empty value (or an
+empty list) is refused: `--clear FIELD` removes an optional field (assignee, defer_until,
+description, acceptance, deleted_at, deletion_reason, cleanup_when_unreferenced) or empties a
+list. An Epic note and a phase or Task comment append: the time from `--now` (the current UTC
+time, to the second) or `--set note|comment=TIMESTAMP`, at most 5 minutes in the future, and the
+text from `--text` or `--file`; an empty note or comment is refused. Task comments, like notes
+and phase comments, never go back in time (`TASK_COMMENT_ORDER`).
 
-A refused edit prints each diagnostic once. A diagnostic about a value the edit supplied names the
-flag (`workflow/tasks/V3/epic.task (--text note): UNRESOLVED_PROSE_REFERENCE: ...`) instead of a
-line that exists only in the proposed text; any other diagnostic keeps `file:line` only when that
-line exists in the file on disk.
+An edit is checked as `workflow check` would check the result, and only diagnostics the edit
+introduces refuse it. Each names the flags of the field it comes from (the field whose block holds
+it in the proposed file), for example
+`workflow/tasks/V3/epic.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: ...`, instead
+of a line that exists only in the proposed text; a diagnostic from no edited field keeps its
+`file:line`. Diagnostics the repository already had do not block the edit: they print as one
+warning on stderr (`preexistingDiagnostics` in `--json`). Every diagnostic prints once.
+
+Refusals and errors go to stderr; with `--json`, the result (including a usage error, as
+`{"ok": false, "error": {"code": "USAGE", ...}}`) goes to stdout. This holds for `edit`,
+`create`, `link`, `read` and `open`.
 
 ## Opening a phase
 
@@ -322,14 +340,14 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 - `show @task...`: `@task.EPIC.T1 [status priority] title (phase)`, the file, each set field
   (assignee, work type, defer until, labels, deletion reason), then description, acceptance and
   comments. `show @epic...`: description, the loop (skill, run, instructions, cadence, stops) and
-  its last notes. `show @plan...`: goal and each section's objects. `show @phase...`: the card,
+  its last three notes (`--notes N` or `--notes all` for more). `show @plan...`: goal and each section's objects. `show @phase...`: the card,
   comments and Tasks.
 - `next`: an in-progress Task first (`In progress: ...`), then the next ready one. With nothing
   ready it says why: the task count by status, how many are blocked by an unresolved blocker, and
   the Epics not active (a draft Epic's Tasks are never ready).
 - `list task`: one line per Task with its phase, then `Total: N tasks.`; `--blocked` adds each
-  Task's unresolved blockers. An unknown `--epic` or `--status` value is an error, not an empty
-  list.
+  Task's unresolved blockers; `--ready` with nothing ready says why, as `next` does. An unknown
+  `--epic`, `--phase` or `--status` value is an error, not an empty list.
 - `refs`: each link once, at the physical line it is written on, sorted by file then line.
   `refs @phase.EPIC.P1` collects links to the phase's Tasks; `refs @epic.ID` links to the Epic and
   all its Tasks.

@@ -238,7 +238,9 @@ export async function resolveLinkTargets(
     return fileText.get(path)!;
   };
   for (const link of links.filter(({ kind }) => kind === "code")) {
-    const match = /^code:([^#]+)(?:#(.+))?$/.exec(link.target)!;
+    const match = /^code:([^#:]+)(?::(\d+))?(?:#(.+))?$/.exec(link.target)!;
+    const lineNumber = match[2] === undefined ? undefined : Number(match[2]);
+    const needle = match[3];
     const path = resolve(repository, match[1]!);
     const inside = relative(repository, path);
     if (!inside || inside.startsWith("..") || isAbsolute(match[1]!)) {
@@ -256,11 +258,21 @@ export async function resolveLinkTargets(
         "UNRESOLVED_CODE_LINK",
         `Code link ${link.target}: no file ${match[1]}.`,
       );
-    else if (match[2] !== undefined && !text.includes(match[2]))
+    else if (
+      lineNumber !== undefined &&
+      (lineNumber < 1 ||
+        lineNumber > text.replace(/\n$/, "").split("\n").length)
+    )
       fail(
         link,
         "UNRESOLVED_CODE_LINK",
-        `Code link ${link.target}: ${match[1]} does not contain "${match[2]}".`,
+        `Code link ${link.target}: ${match[1]} has ${text.replace(/\n$/, "").split("\n").length} lines, not line ${lineNumber}.`,
+      );
+    else if (needle !== undefined && !text.includes(needle))
+      fail(
+        link,
+        "UNRESOLVED_CODE_LINK",
+        `Code link ${link.target}: ${match[1]} does not contain "${needle}".`,
       );
   }
 

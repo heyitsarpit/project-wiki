@@ -23,7 +23,7 @@ A local or cross-file reference written inside prose (a description, comment, no
 A reference to an object, a file or a skill, stored once where it is written: in a relationship field or in prose. Backlinks are derived, never stored. A link that resolves to nothing is dangling; an object nothing links to is an orphan.
 
 **Code link**:
-`code:PATH` or `code:PATH#TEXT`, a link to a repository file or to text in it.
+`code:PATH`, `code:PATH:LINE` or `code:PATH#TEXT`, a link to a repository file, a line of it, or text in it.
 
 **Skill link**:
 `skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `workflow/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.

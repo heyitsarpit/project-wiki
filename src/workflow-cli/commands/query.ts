@@ -32,7 +32,7 @@ export const queryUsage =
 export const queryListUsage =
   "Usage: workflow list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
 export const queryShowUsage =
-  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]\n";
+  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]\n";
 export const queryNextUsage = "Usage: workflow next [--epic <id>]\n";
 export const queryReferencesUsage =
   "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n" +
@@ -347,6 +347,7 @@ function showHandler(
     readonly reference: Option.Option<string>;
     readonly tree: boolean;
     readonly why: boolean;
+    readonly notes: Option.Option<string>;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -409,6 +410,20 @@ function showHandler(
       );
     });
   }
+  const notesFlag = Option.getOrUndefined(input.notes);
+  const notes =
+    notesFlag === undefined || notesFlag === "all"
+      ? notesFlag
+      : /^[1-9]\d*$/.test(notesFlag)
+        ? Number(notesFlag)
+        : null;
+  if (notes === null)
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        `--notes takes a positive count or all, not "${notesFlag}".`,
+        queryShowUsage,
+      );
+    });
   const root = queryRoot(options, state);
   if (!root) return Effect.void;
 
@@ -420,6 +435,7 @@ function showHandler(
       reference,
       ...(input.tree ? { tree: true } : {}),
       ...(input.why ? { why: true } : {}),
+      ...(notes === undefined ? {} : { notes }),
     },
   };
   return runQuery(request, "show", options, state, service);
@@ -710,6 +726,14 @@ export function makeQueryCommands(
           ),
       tree: switchFlag("tree", "Show the task relationship tree."),
       why: switchFlag("why", "Explain why a task is or is not ready."),
+      notes: Flag.string("notes").pipe(
+        Flag.withMetavar("N|all"),
+        Flag.withDescription(
+          "How many of an Epic's latest notes to print (default 3), or all.",
+        ),
+        Flag.atMost(1),
+        Flag.map((values) => Option.fromNullishOr(values[0])),
+      ),
     },
     (input) =>
       Effect.gen(function* () {

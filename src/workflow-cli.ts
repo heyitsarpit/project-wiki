@@ -157,7 +157,10 @@ function makeWorkflowCliFormatter(
   ) => void,
 ): CliOutput.Formatter {
   return {
-    ...defaultCliFormatter,
+    formatCliError: (error) => defaultCliFormatter.formatCliError(error),
+    formatError: (error) => defaultCliFormatter.formatError(error),
+    formatVersion: (name, version) =>
+      defaultCliFormatter.formatVersion(name, version),
     formatHelpDoc: (doc) => {
       captureHelpDoc(doc);
       return formatWorkflowHelp(doc);

@@ -855,7 +855,11 @@ test("phase analysis scans legacy wrap markers once per artifact", () => {
     "            work_type feature",
     "",
   ].join("\n");
-  const originalExec = RegExp.prototype.exec;
+  const execDescriptor = Object.getOwnPropertyDescriptor(
+    RegExp.prototype,
+    "exec",
+  )!;
+  const originalExec = execDescriptor.value as RegExp["exec"];
   const markerPattern = "^(.*[\\t ])(\\\\+)$";
   let markerPatternExecutions = 0;
   RegExp.prototype.exec = function (this: RegExp, source: string) {
@@ -872,7 +876,7 @@ test("phase analysis scans legacy wrap markers once per artifact", () => {
       "one whole-artifact scan plus one decode of the legacy marker",
     );
   } finally {
-    RegExp.prototype.exec = originalExec;
+    Object.defineProperty(RegExp.prototype, "exec", execDescriptor);
   }
 });
 

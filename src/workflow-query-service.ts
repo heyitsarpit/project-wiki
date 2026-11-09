@@ -362,13 +362,22 @@ function listQuery(
     if (input.blocked && !readiness?.blocked) return false;
     return true;
   });
+  const tasks = sortTaskRecords(matchingRecords).map((record) =>
+    projectTask(
+      record,
+      input.blocked
+        ? readinessForTask(checked, record)
+        : readinessByTask?.get(taskIdentity(record.epicId, record.task.id)),
+    ),
+  );
+  if (!input.ready || tasks.length > 0 || !summaries) return { tasks };
   return {
-    tasks: sortTaskRecords(matchingRecords).map((record) =>
-      projectTask(
-        record,
-        input.blocked
-          ? readinessForTask(checked, record)
-          : readinessByTask?.get(taskIdentity(record.epicId, record.task.id)),
+    tasks,
+    why: noReadyReasons(
+      summaries.filter(
+        (summary) =>
+          (!input.epic || summary.epicId === input.epic) &&
+          (!input.phase || summary.phaseId === input.phase),
       ),
     ),
   };
@@ -632,6 +641,49 @@ function compareNextRecords(left: TaskRecord, right: TaskRecord): number {
   );
 }
 
+function unknownListScope(
+  discovery: RepositoryDiscovery,
+  input: Extract<WorkflowQueryRequest, { op: "query.list" }>["input"],
+): string | undefined {
+  if (input.kind === "spec") return undefined;
+  const { epic, phase } = input;
+  if (
+    epic !== undefined &&
+    !discovery.epics.some(({ model }) => model.id === epic)
+  )
+    return `Epic reference @epic.${epic} does not resolve.`;
+  if (
+    input.kind === "task" &&
+    phase !== undefined &&
+    !discovery.phases.some(
+      ({ model }) =>
+        model.id === phase && (epic === undefined || model.epicId === epic),
+    )
+  )
+    return epic === undefined
+      ? `No Epic has a phase ${phase}.`
+      : `Phase reference @phase.${epic}.${phase} does not resolve.`;
+  return undefined;
+}
+
+function noReadyReasons(scoped: ReturnType<typeof getTaskReadinessSummaries>) {
+  const byStatus: Record<string, number> = {};
+  for (const summary of scoped)
+    byStatus[summary.task.status] = (byStatus[summary.task.status] ?? 0) + 1;
+  return {
+    tasks: scoped.length,
+    byStatus,
+    blocked: scoped.filter((summary) => summary.blocked).length,
+    inactiveEpics: [
+      ...new Set(
+        scoped
+          .filter((summary) => summary.reasons.includes("epic-not-active"))
+          .map((summary) => summary.epicId),
+      ),
+    ].sort(compareRepositoryText),
+  };
+}
+
 function nextQuery(
   checked: CheckedRepositorySnapshot,
   epicFilter: string | undefined,
@@ -654,27 +706,7 @@ function nextQuery(
           : selected,
       undefined,
     );
-  if (!winner) {
-    const byStatus: Record<string, number> = {};
-    for (const summary of scoped)
-      byStatus[summary.task.status] = (byStatus[summary.task.status] ?? 0) + 1;
-    return {
-      task: null,
-      inProgress,
-      why: {
-        tasks: scoped.length,
-        byStatus,
-        blocked: scoped.filter((summary) => summary.blocked).length,
-        inactiveEpics: [
-          ...new Set(
-            scoped
-              .filter((summary) => summary.reasons.includes("epic-not-active"))
-              .map((summary) => summary.epicId),
-          ),
-        ].sort(compareRepositoryText),
-      },
-    };
-  }
+  if (!winner) return { task: null, inProgress, why: noReadyReasons(scoped) };
   const readiness: ReadinessProjection = { ready: true, reasons: [] };
   return { task: projectTask(winner, readiness), inProgress };
 }
@@ -696,6 +728,8 @@ export function executeWorkflowQueryAgainstChecked(
   try {
     let data: unknown;
     if (request.op === "query.list") {
+      const missing = unknownListScope(checked.discovery, request.input);
+      if (missing) return { kind: "not-found", message: missing };
       data = listQuery(checked, checked.discovery, request.input);
     } else if (request.op === "query.show") {
       const result = showQuery(checked, checked.discovery, request.input);
@@ -1027,6 +1061,30 @@ function renderTaskTree(task: Schema.JsonObject, indent: number): string[] {
 }
 
 /** Render the stable human argv view from the service's typed query data. */
+function noReadyLines(why: Schema.JsonObject | undefined): string[] {
+  const statuses = Object.entries(record(why?.byStatus) ?? {})
+    .sort(([left], [right]) => compareRepositoryText(left, right))
+    .map(
+      ([status, count]) => `${typeof count === "number" ? count : 0} ${status}`,
+    )
+    .join(", ");
+  const inactive = stringArray(why ?? {}, "inactiveEpics");
+  const reasons = why
+    ? [
+        `No ready tasks. ${numberField(why, "tasks")} ${numberField(why, "tasks") === 1 ? "task" : "tasks"}${statuses ? `: ${statuses}` : ""}.`,
+        ...(numberField(why, "blocked")
+          ? [`${numberField(why, "blocked")} blocked by an unresolved blocker.`]
+          : []),
+        ...(inactive.length
+          ? [
+              `Epics not active: ${inactive.map((id) => `@epic.${escapeTerminalControls(id)}`).join(", ")}.`,
+            ]
+          : []),
+      ]
+    : ["No ready tasks."];
+  return reasons;
+}
+
 export function renderWorkflowQueryHuman(
   request: WorkflowQueryRequest,
   value: unknown,
@@ -1063,6 +1121,8 @@ export function renderWorkflowQueryHuman(
           : "epics";
     const rows = data[field];
     if (!Array.isArray(rows) || rows.length === 0) {
+      const why = record(data.why);
+      if (why) return `${noReadyLines(why).join("\n")}\n`;
       return request.input.kind === "task"
         ? "No tasks found.\n"
         : request.input.kind === "spec"
@@ -1109,31 +1169,7 @@ export function renderWorkflowQueryHuman(
     });
     if (task)
       return `${[...inProgress, humanTaskLine(task, 0, true)].join("\n")}\n`;
-    const why = record(data.why);
-    const statuses = Object.entries(record(why?.byStatus) ?? {})
-      .sort(([left], [right]) => compareRepositoryText(left, right))
-      .map(
-        ([status, count]) =>
-          `${typeof count === "number" ? count : 0} ${status}`,
-      )
-      .join(", ");
-    const inactive = stringArray(why ?? {}, "inactiveEpics");
-    const reasons = why
-      ? [
-          `No ready tasks. ${numberField(why, "tasks")} ${numberField(why, "tasks") === 1 ? "task" : "tasks"}${statuses ? `: ${statuses}` : ""}.`,
-          ...(numberField(why, "blocked")
-            ? [
-                `${numberField(why, "blocked")} blocked by an unresolved blocker.`,
-              ]
-            : []),
-          ...(inactive.length
-            ? [
-                `Epics not active: ${inactive.map((id) => `@epic.${escapeTerminalControls(id)}`).join(", ")}.`,
-              ]
-            : []),
-        ]
-      : ["No ready tasks."];
-    return `${[...inProgress, ...reasons].join("\n")}\n`;
+    return `${[...inProgress, ...noReadyLines(record(data.why))].join("\n")}\n`;
   }
 
   const lines: string[] = [];
@@ -1188,7 +1224,15 @@ export function renderWorkflowQueryHuman(
               : [`  ${label}: ${escapeTerminalControls(text)}`]),
           );
         }
-        lines.push(...humanEntries("Notes", epicValue.notes, 2, 3));
+        const notes = request.input.notes ?? 3;
+        lines.push(
+          ...humanEntries(
+            "Notes",
+            epicValue.notes,
+            2,
+            notes === "all" ? undefined : notes,
+          ),
+        );
       }
     }
     const progress = progressHumanLine(record(data.progress));

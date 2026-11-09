@@ -658,3 +658,104 @@ test("a pin check git cannot run is a git failure, not a missing commit", async 
     process.env.PATH = path;
   }
 });
+
+test("status --decisions prints each pending decision in full", async (t) => {
+  const root = await phaseRepository(t, decisionEpic);
+  const result = await cli(["status", "--decisions", "--root", root]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(
+    result.stdout,
+    [
+      "Waiting for the user's read: 3",
+      "",
+      "workflow/tasks/V3/epic.task:5",
+      "  Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
+      "  Reverse: split it.",
+      "  User's read: pending.",
+      "",
+      "workflow/tasks/V3/epic.task:9",
+      "  Decision (agent, 2026-11-09): one queue. Why: order.",
+      "  User's read: pending.",
+      "",
+      "workflow/tasks/V3/epic.task:12",
+      "  Decision (user, 2026-11-09): two lanes. Why: speed.",
+      "  User's read: pending.",
+      "",
+    ].join("\n"),
+  );
+});
+
+test("show --notes prints all notes or the latest N", async (t) => {
+  const root = await phaseRepository(t, decisionEpic);
+  const all = await cli(["show", "@epic.V3", "--notes", "all", "--root", root]);
+  assert.match(all.stdout, /Notes:\n {4}2026-11-09T01:00:00Z/);
+  const one = await cli(["show", "@epic.V3", "--notes", "1", "--root", root]);
+  assert.match(one.stdout, /Notes \(last 1 of 2\):\n {4}2026-11-09T02:00:00Z/);
+  const bad = await cli(["show", "@epic.V3", "--notes", "0", "--root", root]);
+  assert.equal(bad.status, 2);
+});
+
+test("status lists each Epic's in-progress Tasks before its notes", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": `${epicFile}note 2026-11-09T01:00:00Z\n    Started.\n`,
+    "workflow/tasks/V3/P1.task": phaseFile
+      .replace("status       open", "status       in_progress")
+      .replace("status       draft", "status       in_progress"),
+  });
+  const result = await cli(["status", "--root", root]);
+  assert.match(
+    result.stdout,
+    /@epic\.V3 \[active\] Flow\n {2}in progress: @task\.V3\.T1 First task\n {2}in progress: @task\.V3\.T2 Second task\n {2}note 2026-11-09T01:00:00Z: Started\.\n/,
+  );
+});
+
+test("next and list --ready say why nothing is ready", async (t) => {
+  const root = await phaseRepository(t, epicFile.replace("active", "draft"));
+  const next = await cli(["next", "--epic", "V3", "--root", root]);
+  assert.equal(
+    next.stdout,
+    "No ready tasks. 2 tasks: 1 draft, 1 open.\nEpics not active: @epic.V3.\n",
+  );
+  const list = await cli(["list", "task", "--ready", "--root", root]);
+  assert.equal(list.stdout, next.stdout);
+  const blocked = await repository(t, {
+    "workflow/tasks/V3/epic.task": epicFile,
+    "workflow/tasks/V3/P1.task": phaseFile.replace(
+      "status       draft",
+      "status       open\n        blocked_by   [@T1]",
+    ),
+  });
+  const reasons = await cli(["next", "--root", blocked]);
+  assert.match(reasons.stdout, /^@task\.V3\.T1/);
+  const unknownPhase = await cli([
+    "list",
+    "task",
+    "--phase",
+    "P9",
+    "--root",
+    root,
+  ]);
+  assert.equal(unknownPhase.status, 1);
+  assert.match(
+    unknownPhase.stderr + unknownPhase.stdout,
+    /No Epic has a phase P9\./,
+  );
+});
+
+test("an Epic with phases is not an orphan; a code link past the file's end is dangling", async (t) => {
+  const root = await repository(t, {
+    "workflow/tasks/V3/epic.task": `${epicFile}description  See code:workflow/a.md:2 and code:workflow/a.md:9.\n`,
+    "workflow/tasks/V3/P1.task": phaseFile,
+    "workflow/a.md": "one\ntwo\n",
+  });
+  const orphans = await cli(["refs", "--orphans", "--root", root]);
+  assert.doesNotMatch(orphans.stdout, /@epic\.V3\b/);
+  const check = await cli(["check", "--root", root]);
+  assert.match(
+    check.stdout,
+    /code:workflow\/a\.md:9: workflow\/a\.md has 2 lines, not line 9\./,
+  );
+  assert.doesNotMatch(check.stdout, /a\.md:2:/);
+  const refs = await cli(["refs", "code:workflow/a.md", "--root", root]);
+  assert.match(refs.stdout, /a\.md:2/);
+});

@@ -87,13 +87,16 @@ async function assertOnlyMarkedRead(
   target: ProseDecision,
 ): Promise<void> {
   const checked = await checkProposed(context, changes);
+  const comparable = (decision: ProseDecision) => {
+    const { paragraph: _paragraph, ...rest } = decision;
+    return decisionKey(decision) === decisionKey(target)
+      ? { ...rest, read: "done" as const }
+      : rest;
+  };
   const expected = proseDecisions(context.checkedSnapshot.discovery).map(
-    (decision) =>
-      decisionKey(decision) === decisionKey(target)
-        ? { ...decision, read: "done" as const }
-        : decision,
+    comparable,
   );
-  const actual = proseDecisions(checked.discovery);
+  const actual = proseDecisions(checked.discovery).map(comparable);
   if (!isDeepStrictEqual(actual, expected))
     throw new Refusal(
       `Marking the decision at ${placed(target)} read would change more than its User's read line.`,

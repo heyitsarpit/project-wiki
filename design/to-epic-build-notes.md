@@ -200,6 +200,42 @@ Calls made while building the user's chosen list; each open to reversal.
 - **Help:** `check`, `status`, `edit`, `list`, `show`, `next` and `refs` gained a short
   description for the root listing and a longer one for their own `--help`.
 
+## Fix pass after the independent review (2026-11-09)
+
+- **Edits refuse only what they introduce:** the edit checks the proposed repository and refuses
+  only diagnostics not in the checked snapshot (counted per file, code and message, so line shifts
+  do not matter). Each refused diagnostic carries the edited `field` whose block holds its line in
+  the proposed file (the nearest field header above it); proposal-level refusals carry the field
+  they are about. The CLI shows that field's flags (`--set note, --text note`) and drops the
+  proposed-only line. Pre-existing diagnostics no longer block; they are one stderr warning
+  (`preexistingDiagnostics` in JSON). The message-word guessing is gone.
+- **Times:** a note or comment more than 5 minutes ahead of the clock is refused before the
+  edit runs (`WorkflowEditOptions.now`); `--now` reads an injectable clock (`runWorkflowCli`'s
+  `now`). Task comments get `TASK_COMMENT_ORDER`, as notes and phase comments already had.
+- **Emptying needs `--clear FIELD`** (optional fields and lists); empty `--set`, `--text`, empty
+  lists and empty notes are usage errors.
+- **Task relationships** (`parent`, `blocked_by`, `derives_from`, `satisfies`) are editable with
+  the list syntax; the proposal checks the reparsed references equal what was written.
+- **Output:** with `--json`, usage errors are one `{"ok": false, "error": {"code": "USAGE"}}`
+  object on stdout (`setJsonOutput` per run); refusals of edit, create, link, read and open go to
+  stderr in human mode and stdout as JSON with `--json`.
+- **read:** a timestamp is tried before `PATH:LINE` with the codec's own validator
+  (`isWorkflowTimestamp`) and matched as an instant; the flip is validated by re-reading the
+  decisions of the proposed files (only the target's read state may change).
+- **Skill anchors:** the token now captures any `#anchor` (uppercase, `_`, one character), so
+  every anchor is checked; before, such anchors were silently dropped.
+- **Code links** take `:LINE`; past the end is `UNRESOLVED_CODE_LINK`. `refs code:PATH` also
+  matches `code:PATH:N`.
+- **Orphans:** an Epic with at least one phase is a container, not an orphan.
+- **list:** an unknown `--epic` or `--phase` is an error; `--ready` with nothing ready reports the
+  same reasons as `next` (one `noReadyReasons`).
+- **status --decisions** prints each pending decision's paragraph; `show --notes N|all`.
+- **Pins:** git answers are yes, no or failed; a failure (git missing, timeout) is
+  `EPIC_SKILL_PIN_GIT_FAILED`, a warning.
+- **Code quality:** one `TaskStatusSchema` / `TaskPrioritySchema` (`workflow-schema.ts`); one
+  create field parser (`parseSourceFields`); `edit` is parse flags, check flags, read texts, build
+  fields from a per-kind field table, decode the request, run.
+
 ## Line width 120 (the user, via the runner, 2026-11-09)
 
 - `artifactPrintWidth` and `maximumSpecLineLength` (formatter and Spec model) are 120. The legacy

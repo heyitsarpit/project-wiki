@@ -95,6 +95,12 @@ const WorkflowQueryShowInputSchema = Schema.Struct({
   reference: Schema.NonEmptyString,
   tree: Schema.optionalKey(Schema.Boolean),
   why: Schema.optionalKey(Schema.Boolean),
+  notes: Schema.optionalKey(
+    Schema.Union([
+      Schema.Literal("all"),
+      Schema.Int.check(Schema.isGreaterThan(0)),
+    ]),
+  ),
 });
 
 const WorkflowQueryReferencesInputSchema = Schema.Struct({
@@ -477,8 +483,16 @@ const WorkflowProgressSchema = Schema.Struct({
   statusCounts: Schema.Record(Schema.String, Schema.Number),
 });
 
+const WorkflowNoReadyReasonsSchema = Schema.Struct({
+  tasks: Schema.Number,
+  byStatus: Schema.Record(Schema.String, Schema.Number),
+  blocked: Schema.Number,
+  inactiveEpics: Schema.Array(Schema.String),
+});
+
 const WorkflowTaskListDataSchema = Schema.Struct({
   tasks: Schema.Array(WorkflowTaskProjectionSchema),
+  why: Schema.optionalKey(WorkflowNoReadyReasonsSchema),
 });
 
 const WorkflowEpicListDataSchema = Schema.Struct({
@@ -565,14 +579,7 @@ const WorkflowQueryShowDataSchema = Schema.Union([
 const WorkflowQueryNextDataSchema = Schema.Struct({
   task: Schema.NullOr(WorkflowTaskProjectionSchema),
   inProgress: Schema.Array(WorkflowTaskProjectionSchema),
-  why: Schema.optionalKey(
-    Schema.Struct({
-      tasks: Schema.Number,
-      byStatus: Schema.Record(Schema.String, Schema.Number),
-      blocked: Schema.Number,
-      inactiveEpics: Schema.Array(Schema.String),
-    }),
-  ),
+  why: Schema.optionalKey(WorkflowNoReadyReasonsSchema),
 });
 
 const WorkflowRepairFormatDataSchema = Schema.Struct({

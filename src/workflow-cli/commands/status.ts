@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { Effect, Option } from "effect";
-import { Command } from "effect/unstable/cli";
+import { Command, Flag } from "effect/unstable/cli";
 
 import type { WorkflowApplicationService } from "../../workflow-application.js";
 import { escapeTerminalControls } from "../../workflow-query-service.js";
@@ -47,7 +47,19 @@ function statusHuman(status: WorkflowStatus): string {
   return `${lines.map(escapeTerminalControls).join("\n")}\n`;
 }
 
+function decisionsHuman(status: WorkflowStatus): string {
+  const lines = [`Waiting for the user's read: ${status.pendingReads.length}`];
+  for (const decision of status.pendingReads)
+    lines.push(
+      "",
+      `${decision.filePath}:${decision.line}`,
+      ...decision.paragraph.split("\n").map((line) => `  ${line}`),
+    );
+  return `${lines.map(escapeTerminalControls).join("\n")}\n`;
+}
+
 function statusHandler(
+  decisions: boolean,
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowApplicationService,
@@ -96,7 +108,12 @@ function statusHandler(
         }
         writeWorkflowResult(
           { ok: true, command: "status", root, ...result.data },
-          { json: options.json, human: statusHuman(result.data) },
+          {
+            json: options.json,
+            human: decisions
+              ? decisionsHuman(result.data)
+              : statusHuman(result.data),
+          },
         );
         state.exitCode = 0;
       },
@@ -109,10 +126,19 @@ export function makeStatusCommand(
   state: CliExecutionState,
   service: WorkflowApplicationService,
 ) {
-  return Command.make("status", {}, () =>
+  const flags = {
+    decisions: Flag.boolean("decisions").pipe(
+      Flag.withDescription(
+        "Print each decision waiting for the user's read in full, with its file:line.",
+      ),
+      Flag.atMost(1),
+      Flag.map((values) => values.length > 0),
+    ),
+  };
+  return Command.make("status", flags, ({ decisions }) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* statusHandler(options, state, service);
+      yield* statusHandler(decisions, options, state, service);
     }),
   ).pipe(
     Command.withShortDescription(
@@ -122,7 +148,8 @@ export function makeStatusCommand(
       "Show Epics, pending reads, ready work, and link health.\n" +
         "  Each Epic shows its in-progress Tasks first, then its loop skill and\n" +
         "  last three notes. Pending reads are decisions with User's read:\n" +
-        "  pending, at the line of their lead (mark one with workflow read).\n" +
+        "  pending, at the line of their lead (mark one with workflow read);\n" +
+        "  --decisions prints each in full.\n" +
         "  Link health counts dangling links and orphans. Derived, never stored.",
     ),
     Command.withExamples([
