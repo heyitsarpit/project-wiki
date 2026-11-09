@@ -43,12 +43,11 @@ owner RepositoryMutationCoordinator
               transaction result
 
     invariants
-        I1  the repository lock is acquired before source discovery and remains held through 
-            mutation completion [@R1]
+        I1  the repository lock is acquired before source discovery and remains held through mutation completion [@R1]
         I2  proposed repository state is fully checked before any target is written [@R2]
         I3  drift assertions protect non-target source bytes and candidate-path inventory [@R3]
-        I4  caught commit failures attempt rollback; interrupted transactions may leave stage or 
-            backup files for manual inspection [@R4]
+        I4  caught commit failures attempt rollback; interrupted transactions may leave stage or backup files for 
+            manual inspection [@R4]
 
 operations
     executeRepositoryMutation(root, propose, options) -> MutationResult
@@ -137,10 +136,7 @@ attacks
                     inspectable
 
 tests
-    T1  src/test/repository-mutation.test.ts checks lock, snapshot, proposal, transaction, and 
-        postcondition sequencing.
-    T2  src/test/repository-mutation.test.ts checks refusal of invalid proposed repository state 
-        before writes.
-    T3  src/test/file-transaction.test.ts checks drift, target guards, and preservation of external 
-        content.
+    T1  src/test/repository-mutation.test.ts checks lock, snapshot, proposal, transaction, and postcondition sequencing.
+    T2  src/test/repository-mutation.test.ts checks refusal of invalid proposed repository state before writes.
+    T3  src/test/file-transaction.test.ts checks drift, target guards, and preservation of external content.
     T4  src/test/file-transaction.test.ts checks handled failure rollback and recovery material.

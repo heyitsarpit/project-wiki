@@ -18,26 +18,21 @@ provides     reconcileContextLineage
 
 requirements
     R1
-        source  confirmed by 
-                packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
+        source  confirmed by packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
                 "merges shared ancestry only when all providers attest one exact cut"
         must    combine every provider cut and its ancestors by actor key; shared keys
                 agree only when actor identity and revision are both exact
 
     R2
-        source  confirmed by 
-                packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
-                "rejects recycled actors, consumer cycles, and invalid revisions before changing 
-                inputs"
+        source  confirmed by packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
+                "rejects recycled actors, consumer cycles, and invalid revisions before changing inputs"
         must    reject a mismatched actor key, a negative or unsafe revision, a recycled
                 identity for an existing key, or the consumer in its own ancestry
 
     R3
-        source  confirmed by 
-                packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
+        source  confirmed by packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
                 "retains debt until an exact covering revision arrives";
-                packages/flow-state-rewrite/src/runtime-next/context/lineage-model.ts defines 
-                coverage
+                packages/flow-state-rewrite/src/runtime-next/context/lineage-model.ts defines coverage
         must    retain an edge obligation until the covered cut has the same actor
                 identity and an equal or newer revision
 
@@ -57,8 +52,7 @@ requirements
                 production lineage, and return the previous lineage when unchanged
 
     R6
-        source  confirmed by 
-                packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
+        source  confirmed by packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts,
                 "plans a deep production lineage path without revisiting every ancestor"
                 and "merges a repeated diamond ladder with bounded ancestry work and exact debt"
         must    reuse shared ancestry so deep paths and repeated DAG joins do not
@@ -88,33 +82,28 @@ model
     ContextDebtUpdate = { edge, changed, covered, inherited }
 
 owner ContextCoordinator
-    lifetime  one registered context graph; each node's lineage and debt last until that node is 
-              unregistered
+    lifetime  one registered context graph; each node's lineage and debt last until that node is unregistered
     state     RegisteredContextNode.lineage and RegisteredContextNode.debt
 
     invariants
-        I1  each lineage key equals its cut identity key and each revision is a non-negative safe 
-            integer [@R2]
-        I2  one lineage has at most one cut per actor key; provider paths join only at an exact 
-            identity and revision [@R1]
+        I1  each lineage key equals its cut identity key and each revision is a non-negative safe integer [@R2]
+        I2  one lineage has at most one cut per actor key; provider paths join only at an exact identity and revision 
+            [@R1]
         I3  no consumer appears in its own lineage [@R2]
-        I4  a debt cut is removed only when coverage has the same identity and a sufficient 
-            revision [@R3]
+        I4  a debt cut is removed only when coverage has the same identity and a sufficient revision [@R3]
         I5  newly inherited requirements come only from the provider's current ancestry [@R4]
         I6  a failed reconciliation leaves its input lineage and debt unchanged [@R5]
 
 operations
     reconcileContextLineage(consumer, previous, providers) -> ContextLineage
         fails      MissingContextProvider
-        ensures    returns the union of provider cuts and ancestry, or the previous value when 
-                   unchanged
+        ensures    returns the union of provider cuts and ancestry, or the previous value when unchanged
         completes  after validation and merge, or a typed conflict
 
     planContextLineage(node, captured, lookup) -> { providers, lineage, debt }
         fails      MissingContextProvider
         requires   every provider has a captured cut and a live matching lineage node
-        ensures    returns one complete lineage and its reconciled edge debt without mutating node 
-                   state
+        ensures    returns one complete lineage and its reconciled edge debt without mutating node state
         completes  after all provider paths reconcile, or a typed stale or conflict failure
 
     reconcileContextEdgeDebt(previous, edge, required, covered) -> ContextEdgeDebt
@@ -129,45 +118,42 @@ operations
 
     mergeContextLineageDeltas(sources, ownCuts) -> ContextLineage
         fails      MissingContextProvider
-        ensures    returns a shared ancestry value containing all compatible source cuts and own 
-                   cuts
+        ensures    returns a shared ancestry value containing all compatible source cuts and own cuts
         completes  after validation and merge, or a typed conflict
 
 algorithm
     representation
-        store owned lineages as persistent radix tries keyed by encoded actor-key units; expose 
-            only an immutable mapping, never trie nodes
-        path-copy nodes that change and reuse unchanged subtrees, so sibling lineages retain shared 
-            ancestry
-        associate each public view with its private root; convert unowned caller maps only after 
-            validating their cuts
+        store owned lineages as persistent radix tries keyed by encoded actor-key units; expose only an immutable 
+            mapping, never trie nodes
+        path-copy nodes that change and reuse unchanged subtrees, so sibling lineages retain shared ancestry
+        associate each public view with its private root; convert unowned caller maps only after validating their cuts
 
     reconcileContextLineage
         1. Validate the previous lineage, every provider cut, and each provider ancestry.
         2. Insert each provider cut and its ancestry into one private builder.
-        3. At a shared key, require the same actor identity and the exact same revision; otherwise 
-            fail with MissingContextProvider.
+        3. At a shared key, require the same actor identity and the exact same revision; otherwise fail with 
+            MissingContextProvider.
         4. Reject a result containing the consumer key.
         5. Return the previous value when its cut set already equals the merged result.
 
     reconcileContextEdgeDebt
         1. Start from the prior obligations for the edge and add newly required cuts.
-        2. For a repeated key, keep the greatest required revision only when actor identity is 
-            unchanged; otherwise fail.
-        3. Remove a retained cut only when coverage has the same actor identity and revision 
-            greater than or equal to the requirement.
+        2. For a repeated key, keep the greatest required revision only when actor identity is unchanged; otherwise 
+            fail.
+        3. Remove a retained cut only when coverage has the same actor identity and revision greater than or equal to 
+            the requirement.
         4. Return a new debt map; on conflict, leave the prior map untouched.
 
     reconcileOwnedContextDebtBatch
         1. Reconcile each update against that edge's prior debt and current provider ancestry.
-        2. For inherited updates, select newly changed cuts present in the provider ancestry; 
-            preserve already recorded obligations.
+        2. For inherited updates, select newly changed cuts present in the provider ancestry; preserve already recorded 
+            obligations.
         3. Settle covered cuts and return the complete debt map only after every edge succeeds.
 
     mergeContextLineageDeltas
         1. Validate and own unindexed source maps once, then merge source roots and own cuts.
-        2. Reuse identical roots and disjoint subtrees; traverse only overlapping trie branches 
-            that need reconciliation.
+        2. Reuse identical roots and disjoint subtrees; traverse only overlapping trie branches that need 
+            reconciliation.
 
     argument
         actor-key radix paths make lookup proportional to key length; persistent nodes
@@ -177,8 +163,7 @@ algorithm
         an older requirement
 
     complexity
-        lookup and membership are O(L), where L is the actor key's encoded length in the chosen 
-            realization
+        lookup and membership are O(L), where L is the actor key's encoded length in the chosen realization
         owning an unindexed lineage is O(S), where S is the total key length across its cuts
         insertion is O(L) plus the child-map entries copied along the changed path
         owned-root merge is O(V) plus child-map entries copied at rebuilt nodes, where
@@ -239,15 +224,13 @@ rules
     publication  commit lineage after a no-op plan or accepted publication;
                  a blocked ancestor may commit retained debt alone while keeping prior lineage
     lifetime     builders belong to one reconciliation; debt-pair caches belong to one context wave
-    bounds       each lineage is bounded by the registered graph's configured node capacity; 
-                 actor-key length has no separate bound
+    bounds       each lineage is bounded by the registered graph's configured node capacity; actor-key length has no 
+                 separate bound
 
 realization effect-v4
-    protocol ContextLineage is exposed as a ReadonlyMap while a WeakMap keeps its private trie root
-    key traversal JavaScript string iteration indexes UTF-16 code units, which defines L for this 
-        realization
-    failures Result carries expected reconciliation diagnostics without introducing effects into 
-        pure trie operations
+    protocol       ContextLineage is exposed as a ReadonlyMap while a WeakMap keeps its private trie root
+    key traversal  JavaScript string iteration indexes UTF-16 code units, which defines L for this realization
+    failures Result carries expected reconciliation diagnostics without introducing effects into pure trie operations
 
 coverage
     @R1
@@ -271,8 +254,7 @@ coverage
         proven_by    [@T1, @T2, @T8]
 
     @R6
-        enforced_by  persistent radix paths, subtree reuse, iterative merge, and wave-local pair 
-                     caches
+        enforced_by  persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
         proven_by    [@T5, @T6]
 
 attacks
@@ -298,11 +280,9 @@ attacks
         outcome  work grows with key length; RK1 leaves actor-key limits unresolved
 
 tests
-    T1  shared ancestry merges only for an exact common cut and returns the previous value when 
-        unchanged
+    T1  shared ancestry merges only for an exact common cut and returns the previous value when unchanged
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T2  recycled identity, consumer cycle, and invalid revision fail without changing previous 
-        lineage
+    T2  recycled identity, consumer cycle, and invalid revision fail without changing previous lineage
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
     T3  debt survives insufficient coverage, clears at covering revision, and owns its published cut
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
@@ -310,11 +290,11 @@ tests
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
     T5  a 1,024-actor chain plans without revisiting every ancestor
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T6  a 256-level diamond ladder merges within bounded key and map reads, clears exact debt, and 
-        rejects a conflicting right branch
+    T6  a 256-level diamond ladder merges within bounded key and map reads, clears exact debt, and rejects a 
+        conflicting right branch
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
-    T7  proposed: blocked-edge reconciliation ignores newly changed cuts absent from provider 
-        ancestry and preserves existing debt
+    T7  proposed: blocked-edge reconciliation ignores newly changed cuts absent from provider ancestry and preserves 
+        existing debt
             packages/flow-state-rewrite/src/runtime-next/test/context-lineage-owner.test.ts
     T8  production lineage views reject map writes and own cuts independently of caller mutation
             packages/flow-state-rewrite/src/runtime-next/test/context-debt-owner.test.ts

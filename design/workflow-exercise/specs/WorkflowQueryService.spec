@@ -107,9 +107,6 @@ attacks
                     status before ordering
 
 tests
-    T1  src/test/workflow-query-protocol.test.ts checks list, show, next, and invalid-repository 
-        response behavior.
-    T2  src/test/workflow-query-protocol.test.ts checks filters, trees, readiness explanations, and 
-        Epic/phase progress.
-    T3  src/test/workflow-query-protocol.test.ts checks ready-leaf ordering by priority and stable 
-        task key.
+    T1  src/test/workflow-query-protocol.test.ts checks list, show, next, and invalid-repository response behavior.
+    T2  src/test/workflow-query-protocol.test.ts checks filters, trees, readiness explanations, and Epic/phase progress.
+    T3  src/test/workflow-query-protocol.test.ts checks ready-leaf ordering by priority and stable task key.

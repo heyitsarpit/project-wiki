@@ -2,14 +2,12 @@ plan RebuildWorkflow
 title   Rebuild the workflow and spec system
 status  active
 goal
-    Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI \
-    mutations.
+    Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations.
     Preserve the existing line-oriented feel while adding graph and CLI features.
 
 outcomes
     O1  Repository artifacts have stable logical IDs and can be discovered.
-        Plans, tasks, and distributed specs resolve through IDs rather than embedded filesystem \
-        paths.
+        Plans, tasks, and distributed specs resolve through IDs rather than embedded filesystem paths.
     O2  The CLI answers readiness and progress questions from explicit relationships.
         Agents can inspect the same formatted records that humans edit.
 
