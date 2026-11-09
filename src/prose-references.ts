@@ -104,6 +104,15 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
     const context = { artifactKind: "task", artifactId: model.id } as const;
     add(path, model.line, context, model.title);
     add(path, model.line, context, model.description);
+    for (const text of [
+      model.run,
+      model.instructions,
+      model.cadence,
+      model.stops,
+    ])
+      add(path, model.line, context, text);
+    for (const note of model.notes ?? [])
+      add(path, note.line, context, note.text);
   }
   for (const { path, model } of discovery.phases) {
     const context = { artifactKind: "task", artifactId: model.epicId } as const;

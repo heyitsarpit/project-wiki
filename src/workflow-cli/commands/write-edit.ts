@@ -77,6 +77,12 @@ const allowedSetFields: Readonly<
     "description",
     "blocked_by",
     "derives_from",
+    "skill",
+    "run",
+    "instructions",
+    "cadence",
+    "stops",
+    "note",
   ]),
   phase: new Set(["title"]),
   task: new Set([
@@ -107,7 +113,14 @@ const allowedFileFields: Readonly<
   Record<EditTarget["kind"], ReadonlySet<string>>
 > = {
   plan: new Set(["goal"]),
-  epic: new Set(["description"]),
+  epic: new Set([
+    "description",
+    "run",
+    "instructions",
+    "cadence",
+    "stops",
+    "note",
+  ]),
   phase: new Set(),
   task: new Set(["description", "acceptance", "comment", "deletion_reason"]),
   spec: new Set(),
@@ -168,7 +181,11 @@ function validateFields(
     if (!allowedFileFields[kind].has(field))
       return `File field ${field} is not supported for ${kind} edits.`;
     if (values.length > 1) return `--file ${field} may be provided only once.`;
-    if (setters.values.has(field) && !(kind === "task" && field === "comment"))
+    if (
+      setters.values.has(field) &&
+      !(kind === "task" && field === "comment") &&
+      !(kind === "epic" && field === "note")
+    )
       return `${field} cannot be provided with both --set and --file.`;
   }
   if (
@@ -180,6 +197,12 @@ function validateFields(
     const hasCommentText = files.values.has("comment");
     if (hasCommentTimestamp !== hasCommentText)
       return "comment requires both --set comment=<timestamp> and --file comment=<path|->.";
+  }
+  if (kind === "epic") {
+    const hasNoteTimestamp = setters.values.has("note");
+    const hasNoteText = files.values.has("note");
+    if (hasNoteTimestamp !== hasNoteText)
+      return "note requires both --set note=<timestamp> and --file note=<path|->.";
   }
   if (setters.values.size === 0 && files.values.size === 0)
     return "Provide at least one field to edit.";
@@ -240,6 +263,17 @@ async function makeRequest(
       const descriptionFile = firstValue(files, "description");
       const blockedBy = valuesFor(setters, "blocked_by");
       const derivesFrom = valuesFor(setters, "derives_from");
+      const loopTexts: Partial<
+        Record<"run" | "instructions" | "cadence" | "stops", string>
+      > = {};
+      for (const name of ["run", "instructions", "cadence", "stops"] as const) {
+        const file = firstValue(files, name);
+        const value =
+          file === undefined
+            ? firstValue(setters, name)
+            : await readFileValue(file);
+        if (value !== undefined) loopTexts[name] = value;
+      }
       return {
         version: 1,
         op: "write.edit.epic",
@@ -263,6 +297,18 @@ async function makeRequest(
               : {}),
             ...(setters.values.has("derives_from")
               ? { derives_from: derivesFrom }
+              : {}),
+            ...(firstValue(setters, "skill") === undefined
+              ? {}
+              : { skill: firstValue(setters, "skill")! }),
+            ...loopTexts,
+            ...(setters.values.has("note")
+              ? {
+                  note: {
+                    timestamp: firstValue(setters, "note")!,
+                    text: await readFileValue(firstValue(files, "note")!),
+                  },
+                }
               : {}),
           },
         },

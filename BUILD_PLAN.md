@@ -55,6 +55,7 @@ The existing generic physical-line parser remains the shared syntax layer for .p
 - Align key/value attributes within a sibling group in the gofmt-style layout approved in the before/after examples.
 - A task has at most one assignee. Claiming or assigning a task sets that assignee; v1 has no lease or renewal fields.
 - An Epic has exactly one title and status. Its optional description and relationship collections occur at most once each.
+- An Epic may carry its loop (design/to-epic-proposal.md, W2): `skill`, `run`, `instructions`, `cadence`, `stops`, each at most once and in that order after the contract fields, then append-only `note <timestamp>` entries with plain-text bodies.
 - A tombstone retains its task ID and title and has one non-empty deletion reason. Tombstones resolve references, satisfy blockers, and are excluded from active-work progress.
 - Use lowercase snake_case for every serialized syntax keyword and field key, including `derives_from` and `blocked_by`. Grammar sketches and examples must preserve the relationship meanings and cardinalities in this decision record.
 

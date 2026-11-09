@@ -48,6 +48,13 @@ export const PlanModelSchema = Schema.Struct({
 });
 export type PlanModel = typeof PlanModelSchema.Type;
 
+export const EpicNoteSchema = Schema.Struct({
+  timestamp: Schema.String,
+  text: Schema.String,
+  line: Schema.Number,
+});
+export type EpicNote = typeof EpicNoteSchema.Type;
+
 export const EpicModelSchema = Schema.Struct({
   kind: Schema.Literal("epic"),
   id: Schema.String,
@@ -58,6 +65,12 @@ export const EpicModelSchema = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
   derivesFrom: Schema.Array(WorkflowPlanReferenceSchema),
+  skill: Schema.optionalKey(Schema.String),
+  run: Schema.optionalKey(Schema.String),
+  instructions: Schema.optionalKey(Schema.String),
+  cadence: Schema.optionalKey(Schema.String),
+  stops: Schema.optionalKey(Schema.String),
+  notes: Schema.optionalKey(Schema.Array(EpicNoteSchema)),
 });
 export type EpicModel = typeof EpicModelSchema.Type;
 

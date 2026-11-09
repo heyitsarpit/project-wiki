@@ -25,6 +25,12 @@ Skills are named in prose as `skill:NAME`, such as `skill:policy-testing`. This 
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.
 
+**Loop**:
+The part of an Epic that says how its work is run: `skill` (the to-loop skill and revision that wrote it), then the `run`, `instructions`, `cadence` and `stops` sections, in that fixed order after the Epic's contract fields. An orchestrator pointed at the Epic file follows `run`.
+
+**Note**:
+An append-only, timestamped plain-text entry at the end of an Epic, recording a ruling, call, stop or event of the run. A correction is a new note linking the old one. Per-task notes stay Task comments.
+
 **Phase**:
 An ordered grouping of tasks within an Epic; it is not a task hierarchy level.
 

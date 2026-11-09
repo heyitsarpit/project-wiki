@@ -27,6 +27,14 @@ export interface EpicEditFields {
   readonly blockedBy?: readonly string[];
   /** Ordered, fully qualified plan references for the Epic provenance array. */
   readonly derivesFrom?: readonly string[];
+  /** The skill and revision that wrote the loop, such as `to-loop@9b1dd09`. */
+  readonly skill?: string;
+  readonly run?: string;
+  readonly instructions?: string;
+  readonly cadence?: string;
+  readonly stops?: string;
+  /** A note appended after the existing notes; notes are never edited in place. */
+  readonly note?: { readonly timestamp: string; readonly text: string };
 }
 
 /**
@@ -151,7 +159,7 @@ function multilineEdit(
   source: string,
   analysis: WorkflowArtifactEditAnalysis<unknown>,
   location: WorkflowArtifactSourceField,
-  field: "goal" | "description",
+  field: "goal" | EpicTextField,
   value: string,
 ): SourceEdit | undefined {
   const span = location.span;
@@ -174,10 +182,74 @@ function multilineEdit(
   };
 }
 
-function multilineLines(name: "description", value: string): readonly string[] {
+type EpicTextField =
+  | "description"
+  | "run"
+  | "instructions"
+  | "cadence"
+  | "stops";
+
+const epicFieldRanks: ReadonlyMap<string, number> = new Map([
+  ["title", 0],
+  ["status", 0],
+  ["description", 0],
+  ["blocked_by", 0],
+  ["derives_from", 0],
+  ["skill", 1],
+  ["run", 2],
+  ["instructions", 3],
+  ["cadence", 4],
+  ["stops", 5],
+  ["note", 6],
+]);
+
+function multilineLines(name: string, value: string): readonly string[] {
   const bodyLines = value.replace(/\r\n?/g, "\n").split("\n");
   while (bodyLines.at(-1) === "") bodyLines.pop();
   return [name, ...bodyLines.map((line) => (line ? `    ${line}` : ""))];
+}
+
+function insertBeforeLaterFields(
+  source: string,
+  analysis: WorkflowArtifactEditAnalysis<EpicModel>,
+  inserts: readonly {
+    readonly rank: number;
+    readonly lines: readonly string[];
+  }[],
+): SourceEdit[] {
+  const fields = [...(analysis.sourceFields ?? [])]
+    .filter(({ owner }) => owner === "epic")
+    .sort((left, right) => left.line - right.line);
+  const eol = newline(source);
+  const atEnd: string[] = [];
+  const beforeLine = new Map<number, string[]>();
+  for (const insert of [...inserts].sort(
+    (left, right) => left.rank - right.rank,
+  )) {
+    const later = fields.find(
+      ({ name }) => (epicFieldRanks.get(name) ?? 0) > insert.rank,
+    );
+    if (!later) {
+      atEnd.push(...insert.lines);
+      continue;
+    }
+    beforeLine.set(later.line, [
+      ...(beforeLine.get(later.line) ?? []),
+      ...insert.lines,
+    ]);
+  }
+  const edits: SourceEdit[] = [];
+  for (const [lineNumber, lines] of beforeLine) {
+    const line = analysis.layout.lines[lineNumber - 1]!;
+    edits.push({
+      start: line.span.start,
+      end: line.span.start,
+      replacement: `${lines.join(eol)}${eol}`,
+    });
+  }
+  const appended = appendAtEnd(source, analysis.layout.lines, atEnd);
+  if (appended) edits.push(appended);
+  return edits;
 }
 
 function appendAtEnd(
@@ -329,7 +401,7 @@ export function proposeEpicEditFromAnalysis(
     ]);
   }
   if (
-    [fields.title, fields.status].some(
+    [fields.title, fields.status, fields.skill, fields.note?.timestamp].some(
       (value) => value !== undefined && /[\r\n]/.test(value),
     )
   ) {
@@ -337,12 +409,13 @@ export function proposeEpicEditFromAnalysis(
       editDiagnostic(
         filePath,
         "EDIT_SCALAR_MULTILINE",
-        "Epic title and status values must each stay on one line.",
+        "Epic title, status, skill and note timestamp values must each stay on one line.",
       ),
     ]);
   }
 
   const edits: SourceEdit[] = [];
+  const inserts: { rank: number; lines: readonly string[] }[] = [];
   const appendedFields: string[] = [];
   for (const [name, value] of [
     ["title", fields.title],
@@ -353,26 +426,37 @@ export function proposeEpicEditFromAnalysis(
     const edit = location ? scalarValueEdit(location, value) : undefined;
     if (edit) edits.push(edit);
   }
-  if (fields.description !== undefined) {
-    const location = sourceField(
-      initial,
-      "epic",
-      initial.model.id,
-      "description",
-    );
+  if (fields.skill !== undefined) {
+    const location = sourceField(initial, "epic", initial.model.id, "skill");
+    const edit = location ? scalarValueEdit(location, fields.skill) : undefined;
+    if (edit) edits.push(edit);
+    else if (!location)
+      inserts.push({ rank: 1, lines: [`skill ${fields.skill}`] });
+  }
+  for (const [name, value] of [
+    ["description", fields.description],
+    ["run", fields.run],
+    ["instructions", fields.instructions],
+    ["cadence", fields.cadence],
+    ["stops", fields.stops],
+  ] as const) {
+    if (value === undefined) continue;
+    const location = sourceField(initial, "epic", initial.model.id, name);
     if (location) {
-      const edit = multilineEdit(
-        source,
-        initial,
-        location,
-        "description",
-        fields.description,
-      );
+      const edit = multilineEdit(source, initial, location, name, value);
       if (edit) edits.push(edit);
     } else {
-      appendedFields.push(...multilineLines("description", fields.description));
+      inserts.push({
+        rank: epicFieldRanks.get(name)!,
+        lines: multilineLines(name, value),
+      });
     }
   }
+  if (fields.note !== undefined)
+    inserts.push({
+      rank: epicFieldRanks.get("note")!,
+      lines: multilineLines(`note ${fields.note.timestamp}`, fields.note.text),
+    });
   try {
     if (fields.blockedBy !== undefined) {
       const value = relationshipValue("blocked_by", fields.blockedBy);
@@ -410,8 +494,8 @@ export function proposeEpicEditFromAnalysis(
     ]);
   }
 
-  const appended = appendAtEnd(source, initial.layout.lines, appendedFields);
-  if (appended) edits.push(appended);
+  if (appendedFields.length) inserts.push({ rank: 0, lines: appendedFields });
+  edits.push(...insertBeforeLaterFields(source, initial, inserts));
   const candidate = applySourceEdits(source, edits);
   const result = analyzeEpicArtifact(candidate, filePath);
   if (result.diagnostics.length > 0)

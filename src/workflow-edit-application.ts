@@ -65,6 +65,14 @@ const WorkflowEditEpicRequestSchema = Schema.Struct({
       description: Schema.optionalKey(Schema.String),
       blocked_by: Schema.optionalKey(Schema.Array(Schema.String)),
       derives_from: Schema.optionalKey(Schema.Array(Schema.String)),
+      skill: Schema.optionalKey(Schema.String),
+      run: Schema.optionalKey(Schema.String),
+      instructions: Schema.optionalKey(Schema.String),
+      cadence: Schema.optionalKey(Schema.String),
+      stops: Schema.optionalKey(Schema.String),
+      note: Schema.optionalKey(
+        Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+      ),
     }),
   }),
 });
@@ -628,6 +636,12 @@ async function editEpic(
         description: request.input.fields.description,
         blockedBy: request.input.fields.blocked_by,
         derivesFrom: request.input.fields.derives_from,
+        skill: request.input.fields.skill,
+        run: request.input.fields.run,
+        instructions: request.input.fields.instructions,
+        cadence: request.input.fields.cadence,
+        stops: request.input.fields.stops,
+        note: request.input.fields.note,
       });
       if (!proposal.accepted) {
         throw new WorkflowEditRefusal(proposal.diagnostics);

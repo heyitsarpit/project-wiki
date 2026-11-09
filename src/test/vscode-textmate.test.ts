@@ -142,6 +142,13 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
     "invariants",
     "    I1 module-wide invariant [@R1]",
     "",
+    "epic         V3",
+    "skill        to-loop@9b1dd09",
+    "run",
+    "    1. Read this file.",
+    "note 2026-11-09T03:15:00Z",
+    "    Call for the user's read about @task.V3.T7.",
+    "",
   ];
   let editorState: StateStack | null = null;
   const editorTokens: TokenSpan[][] = [];
@@ -155,7 +162,9 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
     assert.notEqual(start, -1, `${line} should contain ${text}`);
     const end = start + text.length;
     return (editorTokens[lineNumber] ?? [])
-      .filter(({ startIndex, endIndex }) => endIndex > start && startIndex < end)
+      .filter(
+        ({ startIndex, endIndex }) => endIndex > start && startIndex < end,
+      )
       .map(({ scopes }) => scopes);
   };
   const verificationLine = editorLines.indexOf("verification");
@@ -174,7 +183,11 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
     "verification objects should use the stable-ID scope",
   );
   assert.ok(
-    scopesFor(verificationItemLine, verificationItemLineNumber, "focused checks")
+    scopesFor(
+      verificationItemLine,
+      verificationItemLineNumber,
+      "focused checks",
+    )
       .flat()
       .includes("markup.bold.markdown"),
     "verification object titles should retain Markdown highlighting",
@@ -186,11 +199,7 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
   );
   for (const reference of ["@V1", "@plan.Verification.V1"]) {
     assert.ok(
-      scopesFor(
-        verificationDescription,
-        verificationDescriptionLine,
-        reference,
-      )
+      scopesFor(verificationDescription, verificationDescriptionLine, reference)
         .flat()
         .includes("variable.other.reference.workflow"),
       `${reference} should use the workflow reference scope`,
@@ -223,6 +232,35 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
       .flat()
       .includes("variable.other.reference.workflow"),
     "module invariant citations should use the reference scope",
+  );
+
+  const runLine = editorLines.indexOf("run");
+  assert.ok(
+    scopesFor("run", runLine, "run")
+      .flat()
+      .includes("string.unquoted.attribute.workflow"),
+    "Epic loop sections should open a multiline text block",
+  );
+  const noteLine = "note 2026-11-09T03:15:00Z";
+  const noteLineNumber = editorLines.indexOf(noteLine);
+  assert.ok(
+    scopesFor(noteLine, noteLineNumber, "note")
+      .flat()
+      .includes("keyword.other.comment.workflow"),
+    "Epic notes should use the dated-entry keyword scope",
+  );
+  assert.ok(
+    scopesFor(noteLine, noteLineNumber, "2026-11-09T03:15:00Z")
+      .flat()
+      .includes("constant.other.timestamp.workflow"),
+    "Epic note timestamps should use the timestamp scope",
+  );
+  const noteBody = "    Call for the user's read about @task.V3.T7.";
+  assert.ok(
+    scopesFor(noteBody, editorLines.indexOf(noteBody), "@task.V3.T7")
+      .flat()
+      .includes("variable.other.reference.workflow"),
+    "references in a note body should use the reference scope",
   );
 
   const languageConfiguration = JSON.parse(

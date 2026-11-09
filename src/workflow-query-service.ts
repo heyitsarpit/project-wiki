@@ -161,6 +161,16 @@ function projectEpic(epic: EpicModel) {
     ...(epic.description ? { description: epic.description } : {}),
     blockedBy: epic.blockedBy.map(({ value }) => value),
     derivesFrom: epic.derivesFrom.map(({ value }) => value),
+    ...(epic.skill ? { skill: epic.skill } : {}),
+    ...(epic.run ? { run: epic.run } : {}),
+    ...(epic.instructions ? { instructions: epic.instructions } : {}),
+    ...(epic.cadence ? { cadence: epic.cadence } : {}),
+    ...(epic.stops ? { stops: epic.stops } : {}),
+    ...(epic.notes?.length
+      ? {
+          notes: epic.notes.map(({ timestamp, text }) => ({ timestamp, text })),
+        }
+      : {}),
   };
 }
 

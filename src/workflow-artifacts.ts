@@ -14,6 +14,7 @@ import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
   EpicModel,
+  EpicNote,
   PhaseTasksModel,
   PlanModel,
   PlanObject,
@@ -28,6 +29,7 @@ import type {
 export {
   decodeWorkflowModelProjection,
   EpicModelSchema,
+  EpicNoteSchema,
   PhaseTasksModelSchema,
   PlanModelSchema,
   PlanObjectSchema,
@@ -39,6 +41,7 @@ export {
 } from "./workflow-schema.js";
 export type {
   EpicModel,
+  EpicNote,
   PhaseTasksModel,
   PlanModel,
   PlanObject,
@@ -1750,6 +1753,33 @@ interface InternalArtifactResult<T> {
   readonly orderedFieldGroups?: readonly OrderedFieldGroup[];
 }
 
+const epicContractFields = [
+  "title",
+  "status",
+  "description",
+  "blocked_by",
+  "derives_from",
+] as const;
+
+const epicLoopTextFields = ["run", "instructions", "cadence", "stops"] as const;
+
+const epicLoopFields = ["skill", ...epicLoopTextFields] as const;
+
+const epicFieldRank: ReadonlyMap<string, number> = new Map([
+  ...epicContractFields.map((name) => [name, 0] as const),
+  ...epicLoopFields.map((name, index) => [name, index + 1] as const),
+  ["note", epicLoopFields.length + 1],
+]);
+
+type EpicTextField = "description" | (typeof epicLoopTextFields)[number];
+
+function isEpicTextField(name: string): name is EpicTextField {
+  return (
+    name === "description" ||
+    (epicLoopTextFields as readonly string[]).includes(name)
+  );
+}
+
 function internalEpicTask(
   source: string,
   filePath: string,
@@ -1815,12 +1845,18 @@ function internalEpicTask(
 
   let title = "";
   let status = "";
-  let description: string | undefined;
+  let skill: string | undefined;
   let blockedBy: WorkflowTaskReference[] = [];
   let derivesFrom: WorkflowPlanReference[] = [];
+  const texts = new Map<EpicTextField, string>();
+  const notes: EpicNote[] = [];
   const seen = new Set<string>();
   let titleCount = 0;
   let statusCount = 0;
+  let latestField: { readonly name: string; readonly rank: number } = {
+    name: "epic",
+    rank: 0,
+  };
   let index = headerLine ? firstIndex + 1 : 0;
   while (index < lines.length) {
     const line = lines[index]!;
@@ -1840,15 +1876,8 @@ function internalEpicTask(
       index += 1;
       continue;
     }
-    if (
-      !new Set([
-        "title",
-        "status",
-        "description",
-        "blocked_by",
-        "derives_from",
-      ]).has(field.name)
-    ) {
+    const rank = epicFieldRank.get(field.name);
+    if (rank === undefined) {
       diagnostic(
         diagnostics,
         filePath,
@@ -1859,7 +1888,16 @@ function internalEpicTask(
       index += 1;
       continue;
     }
-    const previous = seen.has(field.name);
+    if (rank < latestField.rank)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "EPIC_FIELD_ORDER",
+        line.number,
+        `Epic field ${field.name} must come before ${latestField.name}; the order is the contract fields, then ${epicLoopFields.join(", ")}, then notes.`,
+      );
+    else latestField = { name: field.name, rank };
+    const previous = field.name !== "note" && seen.has(field.name);
     if (previous)
       diagnostic(
         diagnostics,
@@ -1869,6 +1907,70 @@ function internalEpicTask(
         `Epic field ${field.name} appears more than once.`,
       );
     seen.add(field.name);
+    if (field.name === "note") {
+      const block = blockText(
+        lines,
+        index + 1,
+        line.indentation.length + sourceWidth,
+        legacyWrapMode,
+      );
+      if (!timestampIsValid(field.value))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_NOTE_TIMESTAMP",
+          line.number,
+          "Note timestamp must be an ISO-8601 date-time with a UTC offset.",
+        );
+      else {
+        const earlier = notes.at(-1);
+        if (
+          earlier &&
+          timestampIsValid(earlier.timestamp) &&
+          Date.parse(field.value) < Date.parse(earlier.timestamp)
+        )
+          diagnostic(
+            diagnostics,
+            filePath,
+            "EPIC_NOTE_ORDER",
+            line.number,
+            `Notes are append-only: ${field.value} is earlier than the note before it (${earlier.timestamp}).`,
+          );
+      }
+      if (!block.text.trim())
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_NOTE_EMPTY",
+          line.number,
+          "A note needs an indented plain-text body.",
+        );
+      notes.push({
+        timestamp: field.value,
+        text: block.text,
+        line: line.number,
+      });
+      const lastBlockLine = block.lineNumbers.at(-1);
+      sourceFields.push({
+        owner: "epic",
+        ownerId: id,
+        name: "note",
+        line: line.number,
+        span: {
+          start: line.span.start,
+          end: lastBlockLine
+            ? lines[lastBlockLine - 1]!.span.end
+            : line.span.end,
+        },
+      });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: `note ${field.value}`,
+      });
+      markBlockRoles(formatRoles, block, indentationWidth, suppressedLines);
+      index = block.next;
+      continue;
+    }
     let fieldValue = field.value;
     let consumedNext = index + 1;
     const arrayField =
@@ -1901,15 +2003,15 @@ function internalEpicTask(
       while (consumedNext < folded.next)
         suppressedLines.add(lines[consumedNext++]!.number);
     }
-    const block =
-      field.name === "description"
-        ? blockText(
-            lines,
-            consumedNext,
-            line.indentation.length + sourceWidth,
-            legacyWrapMode,
-          )
-        : undefined;
+    const textField = isEpicTextField(field.name) ? field.name : undefined;
+    const block = textField
+      ? blockText(
+          lines,
+          consumedNext,
+          line.indentation.length + sourceWidth,
+          legacyWrapMode,
+        )
+      : undefined;
     if (field.name === "title") {
       titleCount += 1;
       title = fieldValue;
@@ -1958,23 +2060,25 @@ function internalEpicTask(
           line.number,
           "Epic status must not be empty.",
         );
-    } else if (field.name === "description") {
+    } else if (textField) {
       if (fieldValue && block!.text.trim()) {
         diagnostic(
           diagnostics,
           filePath,
-          "EPIC_DESCRIPTION_BOTH",
+          textField === "description"
+            ? "EPIC_DESCRIPTION_BOTH"
+            : "EPIC_TEXT_BOTH",
           line.number,
-          "Epic description cannot combine inline and multiline text.",
+          `Epic ${textField} cannot combine inline and multiline text.`,
         );
       }
-      description = fieldValue || block!.text;
+      texts.set(textField, fieldValue || block!.text);
       if (!previous) {
         const lastBlockLine = block!.lineNumbers.at(-1);
         sourceFields.push({
           owner: "epic",
           ownerId: id,
-          name: "description",
+          name: textField,
           line: line.number,
           span: {
             start: line.span.start,
@@ -1987,12 +2091,37 @@ function internalEpicTask(
       formatRoles.set(line.number, {
         indentation: 0,
         content: fieldValue
-          ? alignedWorkflowField("description", fieldValue)
-          : "description",
+          ? alignedWorkflowField(textField, fieldValue)
+          : textField,
       });
       markBlockRoles(formatRoles, block!, indentationWidth, suppressedLines);
       index = block!.next;
       continue;
+    } else if (field.name === "skill") {
+      skill = fieldValue;
+      if (!previous)
+        sourceFields.push({
+          owner: "epic",
+          ownerId: id,
+          name: "skill",
+          line: line.number,
+          span: line.span,
+          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
+        });
+      formatRoles.set(line.number, {
+        indentation: 0,
+        content: alignedWorkflowField("skill", fieldValue),
+      });
+      if (
+        !/^[A-Za-z][A-Za-z0-9_-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/.test(fieldValue)
+      )
+        diagnostic(
+          diagnostics,
+          filePath,
+          "EPIC_SKILL",
+          line.number,
+          "Epic skill must name the skill and the revision that wrote the loop, such as to-loop@9b1dd09.",
+        );
     } else if (field.name === "blocked_by") {
       if (!previous)
         sourceFields.push({
@@ -2068,9 +2197,18 @@ function internalEpicTask(
     filePath,
     title,
     status,
-    ...(description !== undefined ? { description } : {}),
+    ...(texts.has("description")
+      ? { description: texts.get("description") }
+      : {}),
     blockedBy,
     derivesFrom,
+    ...(skill !== undefined ? { skill } : {}),
+    ...Object.fromEntries(
+      epicLoopTextFields.flatMap((name) =>
+        texts.has(name) ? [[name, texts.get(name)]] : [],
+      ),
+    ),
+    ...(notes.length ? { notes } : {}),
   };
   const admitted = decodeWorkflowModelProjection(
     "epic",

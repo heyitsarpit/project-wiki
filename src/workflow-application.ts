@@ -428,6 +428,16 @@ const WorkflowEpicProjectionSchema = Schema.Struct({
   description: Schema.optionalKey(Schema.String),
   blockedBy: Schema.Array(Schema.String),
   derivesFrom: Schema.Array(Schema.String),
+  skill: Schema.optionalKey(Schema.String),
+  run: Schema.optionalKey(Schema.String),
+  instructions: Schema.optionalKey(Schema.String),
+  cadence: Schema.optionalKey(Schema.String),
+  stops: Schema.optionalKey(Schema.String),
+  notes: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
+    ),
+  ),
 });
 
 const WorkflowPhaseProjectionSchema = Schema.Struct({
