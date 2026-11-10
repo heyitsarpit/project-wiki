@@ -34,11 +34,9 @@ function statusHuman(status: WorkflowStatus): string {
     for (const note of epic.lastNotes)
       lines.push(`  note ${note.timestamp}: ${note.text}`);
   }
-  lines.push(`Waiting for the user's read: ${status.pendingReads.length}`);
-  for (const decision of status.pendingReads)
-    lines.push(
-      `  ${decision.filePath}:${decision.line} Decision (${decision.judge}, ${decision.date}): ${decision.text}`,
-    );
+  lines.push(
+    `Agent decisions: ${status.agentDecisions.length}${status.agentDecisions.length > 0 ? " (workflow status --decisions prints them)" : ""}`,
+  );
   lines.push(`Ready: ${status.ready.length}`);
   for (const task of status.ready) lines.push(`  ${task.id} ${task.title}`);
   lines.push(
@@ -48,8 +46,8 @@ function statusHuman(status: WorkflowStatus): string {
 }
 
 function decisionsHuman(status: WorkflowStatus): string {
-  const lines = [`Waiting for the user's read: ${status.pendingReads.length}`];
-  for (const decision of status.pendingReads)
+  const lines = [`Agent decisions: ${status.agentDecisions.length}`];
+  for (const decision of status.agentDecisions)
     lines.push(
       "",
       `${decision.filePath}:${decision.line}`,
@@ -129,7 +127,7 @@ export function makeStatusCommand(
   const flags = {
     decisions: Flag.boolean("decisions").pipe(
       Flag.withDescription(
-        "Print each decision waiting for the user's read in full, with its file:line.",
+        "Print each decision an agent made in full, with its file:line.",
       ),
       Flag.atMost(1),
       Flag.map((values) => values.length > 0),
@@ -142,14 +140,14 @@ export function makeStatusCommand(
     }),
   ).pipe(
     Command.withShortDescription(
-      "Show Epics, pending reads, ready work, and link health.",
+      "Show Epics, agent decisions, ready work, and link health.",
     ),
     Command.withDescription(
-      "Show Epics, pending reads, ready work, and link health.\n" +
+      "Show Epics, agent decisions, ready work, and link health.\n" +
         "  Each Epic shows its in-progress Tasks first, then its loop skill and\n" +
-        "  last three notes. Pending reads are decisions with User's read:\n" +
-        "  pending, at the line of their lead (mark one with workflow read);\n" +
-        "  --decisions prints each in full.\n" +
+        "  last three notes. Agent decisions are counted from their\n" +
+        "  Decision (agent, date): lead-ins; --decisions prints each in full,\n" +
+        "  at the line of its lead.\n" +
         "  Link health counts dangling links and orphans. Derived, never stored.",
     ),
     Command.withExamples([

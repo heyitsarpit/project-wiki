@@ -97,14 +97,14 @@ workflow create plan --id ID --path workflow/plans/project-1/ID.plan --set title
 Add `--root DIR` to any repository command and `--json` for structured output. Every query validates the repository
 before returning results. Run `workflow COMMAND --help` for options and examples.
 
-| Group | Commands |
-|---|---|
-| Start | `init`, `check [PATH]`, `lint [PATH]` (`--strict` exits 1 on findings), `status` (`--decisions`) |
-| Find and inspect | `list task`, `list epic`, `list spec`, `next`, `show REF` (`--tree`, `--why`, `--notes`), `refs` |
-| Create | `create plan`, `create epic`, `create phase`, `create task`, `create spec` |
-| Change | `edit REF`, `read PATH:LINE\|TIMESTAMP`, `open @phase.EPIC.P1`, `link`, `unlink` |
-| Maintain | `format [PATH]`, `index`, `cleanup`, `migrate spec-refs` |
-| Transfer data | `export`, `import` |
+| Group            | Commands                                                                                                                            |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Start            | `init`, `check [PATH]`, `lint [PATH]` (`--strict` exits 1 on findings), `status` (`--decisions`)                                    |
+| Find and inspect | `list task`, `list epic`, `list spec`, `next`, `show REF` (`--tree`, `--why`, `--notes`), `refs`, `brief @task.EPIC.T1` (`--check`) |
+| Create           | `create plan`, `create epic`, `create phase`, `create task`, `create spec`                                                          |
+| Change           | `edit REF`, `open @phase.EPIC.P1`, `link`, `unlink`                                                                                 |
+| Maintain         | `format [PATH]`, `index`, `cleanup`, `migrate spec-refs`                                                                            |
+| Transfer data    | `export`, `import`                                                                                                                  |
 
 ```sh
 workflow list spec
@@ -112,11 +112,14 @@ workflow show @spec.CliGuide
 workflow refs @spec.CliGuide        # every link to the Spec
 workflow refs --dangling            # links to nothing; exits 1 if any
 workflow refs --orphans             # objects nothing links to
-workflow status                     # Epics, pending reads, ready work, dangling links and orphans
+workflow status                     # Epics, agent decisions, ready work, dangling links and orphans
+workflow brief @task.V3.T16         # what a lead needs for one Task
 ```
 
-`status` summarizes Epics (in-progress Tasks, loop, latest notes), pending decisions awaiting the user's read, ready
-work, dangling links and orphans. `read` marks a decision read; `open` opens every draft Task of a phase.
+`status` summarizes Epics (in-progress Tasks, loop, latest notes), agent decisions, ready work, dangling links and
+orphans. `open` opens every draft Task of a phase. `brief` prints a Task, its phase card, the Specs and Plan items it
+links in full, the Epic's constraints whose scope covers its phase, and the notes that link them. An Epic's notes may
+live in `workflow/tasks/ID/log.task` beside it ([the log file](docs/workflow-cli.md#the-log-file)).
 
 ## Formatting
 

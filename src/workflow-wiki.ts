@@ -10,6 +10,7 @@ import {
 import { compareRepositoryText } from "./repository-order.js";
 import type { RepositoryDiscovery } from "./repository-discovery.js";
 import { getTaskReadinessSummaries } from "./repository-graph.js";
+import { epicNotes } from "./workflow-epic-log.js";
 import {
   danglingRecordLinks,
   declaredObjects,
@@ -109,11 +110,10 @@ const WorkflowStatusDataSchema = Schema.Struct({
       ),
     }),
   ),
-  pendingReads: Schema.Array(
+  agentDecisions: Schema.Array(
     Schema.Struct({
       filePath: Schema.String,
       line: Schema.Number,
-      judge: Schema.Literals(["user", "agent"]),
       date: Schema.String,
       text: Schema.String,
       paragraph: Schema.String,
@@ -382,7 +382,7 @@ export async function executeWorkflowQueryLinks(
 
 /**
  * Run `query.status`: each Epic with its loop and last three notes, the
- * decisions waiting for the user's read, the ready queue (when the repository
+ * decisions agents made, the ready queue (when the repository
  * checks clean), and counts of dangling links and orphans. Nothing is stored.
  */
 export async function executeWorkflowQueryStatus(
@@ -411,17 +411,18 @@ export async function executeWorkflowQueryStatus(
             id: `@task.${model.id}.${task.id}`,
             title: task.title,
           })),
-        lastNotes: (model.notes ?? []).slice(-3).map(({ timestamp, text }) => ({
-          timestamp,
-          text: text.split("\n")[0] ?? "",
-        })),
+        lastNotes: epicNotes(discovery, model.id)
+          .slice(-3)
+          .map(({ timestamp, text }) => ({
+            timestamp,
+            text: text.split("\n")[0] ?? "",
+          })),
       })),
-      pendingReads: proseDecisions(discovery)
-        .filter(({ read }) => read === "pending")
-        .map(({ filePath, line, judge, date, text, paragraph }) => ({
+      agentDecisions: proseDecisions(discovery)
+        .filter(({ judge }) => judge === "agent")
+        .map(({ filePath, line, date, text, paragraph }) => ({
           filePath,
           line,
-          judge,
           date,
           text,
           paragraph,

@@ -10,7 +10,10 @@ import type {
   RepositoryDiagnostic,
   RepositoryDiscovery,
 } from "./repository-discovery.js";
+import { validateEpicLogs } from "./workflow-epic-log.js";
+import { workflowTaskFileKind } from "./workflow-artifacts.js";
 import type {
+  EpicLogModel,
   EpicModel,
   PhaseTasksModel,
   PlanModel,
@@ -27,6 +30,7 @@ import {
 interface SourceArtifacts {
   readonly plan?: DiscoveredArtifact<PlanModel>;
   readonly epic?: DiscoveredArtifact<EpicModel>;
+  readonly log?: DiscoveredArtifact<EpicLogModel>;
   readonly phase?: DiscoveredArtifact<PhaseTasksModel>;
   readonly spec?: DiscoveredArtifact<SpecModel>;
 }
@@ -103,6 +107,11 @@ function buildSourceArtifactIndex(
       ...result.get(artifact.path),
       epic: artifact,
     });
+  for (const artifact of discovery.logs)
+    result.set(artifact.path, {
+      ...result.get(artifact.path),
+      log: artifact,
+    });
   for (const artifact of discovery.phases)
     result.set(artifact.path, {
       ...result.get(artifact.path),
@@ -138,16 +147,38 @@ function discoveryForSources(
 ): RepositoryDiscovery {
   const plans: DiscoveredArtifact<PlanModel>[] = [];
   const epics: DiscoveredArtifact<EpicModel>[] = [];
+  const logs: DiscoveredArtifact<EpicLogModel>[] = [];
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
   const specs: DiscoveredArtifact<SpecModel>[] = [];
   for (const path of paths) {
     const source = sourceIndex.get(path);
     if (source?.plan) plans.push(source.plan);
     if (source?.epic) epics.push(source.epic);
+    if (source?.log) logs.push(source.log);
     if (source?.phase) phases.push(source.phase);
     if (source?.spec) specs.push(source.spec);
   }
-  return { plans, epics, phases, specs };
+  return { plans, epics, logs, phases, specs };
+}
+
+/** Epic-and-log fit (`validateEpicLogs`), by path; it reads every Epic and log. */
+function epicLogDiagnostics(
+  sourceIndex: SourceArtifactIndex,
+): ReadonlyMap<string, readonly RepositoryDiagnostic[]> {
+  const epics: DiscoveredArtifact<EpicModel>[] = [];
+  const logs: DiscoveredArtifact<EpicLogModel>[] = [];
+  for (const source of sourceIndex.values()) {
+    if (source.epic) epics.push(source.epic);
+    if (source.log) logs.push(source.log);
+  }
+  return groupByPath(validateEpicLogs({ epics, logs }));
+}
+
+function touchesEpicOrLog(paths: readonly string[]): boolean {
+  return paths.some(
+    (path) =>
+      path.endsWith(".task") && workflowTaskFileKind(path) !== "phase-tasks",
+  );
 }
 
 function referenceTargetEntriesForPath(
@@ -310,6 +341,7 @@ function artifactDiagnosticsForPath(
   return [
     ...(source?.plan?.diagnostics ?? []),
     ...(source?.epic?.diagnostics ?? []),
+    ...(source?.log?.diagnostics ?? []),
     ...(source?.phase?.diagnostics ?? []),
     ...(source?.spec?.diagnostics ?? []),
   ];
@@ -571,6 +603,10 @@ export class IncrementalWorkspaceValidator {
       readonly RepositoryDiagnostic[]
     >,
     private readonly referenceTargets: ReferenceTargetState,
+    private readonly epicLogsByPath: ReadonlyMap<
+      string,
+      readonly RepositoryDiagnostic[]
+    >,
   ) {}
 
   get diagnostics(): readonly RepositoryDiagnostic[] {
@@ -579,6 +615,7 @@ export class IncrementalWorkspaceValidator {
       this.identity.diagnosticsByPath,
       this.referencesByPath,
       this.cyclesByPath,
+      this.epicLogsByPath,
     );
   }
 
@@ -590,6 +627,7 @@ export class IncrementalWorkspaceValidator {
       this.identity.diagnosticsByPath,
       this.referencesByPath,
       this.cyclesByPath,
+      this.epicLogsByPath,
     ];
     const result = new Map<string, readonly RepositoryDiagnostic[]>();
     for (const path of paths) {
@@ -636,6 +674,7 @@ export class IncrementalWorkspaceValidator {
       references,
       cycles,
       referenceTargets,
+      epicLogDiagnostics(sourceArtifacts),
     );
   }
 
@@ -697,6 +736,9 @@ export class IncrementalWorkspaceValidator {
       referencesByPath,
       cyclesByPath,
       referenceTargets,
+      touchesEpicOrLog(changedPaths)
+        ? epicLogDiagnostics(sourceArtifacts)
+        : this.epicLogsByPath,
     );
     const deltaMetrics = workspaceDeltaMetrics([
       sourceArtifacts,

@@ -19,6 +19,7 @@ import type {
 import {
   analyzeEpicArtifact,
   analyzePlanArtifact,
+  epicFilePath,
 } from "../../workflow-artifacts.js";
 import {
   usageError,
@@ -363,7 +364,7 @@ export async function createArtifact(
   const path =
     kind === "plan"
       ? (planPath ?? `workflow/plans/${id}.plan`)
-      : `workflow/tasks/${id}/epic.task`;
+      : epicFilePath(id);
   if (isPrunedDirectory(path)) {
     throw new Error(`Artifact path is inside an ignored directory: ${path}`);
   }

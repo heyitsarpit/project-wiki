@@ -14,6 +14,7 @@ import {
 import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import type {
+  EpicLogModel,
   EpicModel,
   EpicNote,
   PhaseTasksModel,
@@ -29,6 +30,7 @@ import type {
 
 export {
   decodeWorkflowModelProjection,
+  EpicLogModelSchema,
   EpicModelSchema,
   EpicNoteSchema,
   PhaseTasksModelSchema,
@@ -41,6 +43,7 @@ export {
   WorkflowTaskReferenceSchema,
 } from "./workflow-schema.js";
 export type {
+  EpicLogModel,
   EpicModel,
   EpicNote,
   PhaseTasksModel,
@@ -1286,7 +1289,12 @@ const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
 function isTaskPriority(value: string): value is TaskModel["priority"] {
   return priorities.has(value as TaskModel["priority"]);
 }
-const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
+/** A phase id: `P` and a number, then optional letter-number segments. */
+export const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
+
+/** A qualified Task reference, `@task.EPIC.T1`: groups 1 and 2 are the Epic and Task ids. */
+export const taskReferencePattern =
+  /^@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)$/;
 
 function parseLabelArray(
   value: string,
@@ -1337,8 +1345,7 @@ function parseTaskAddress(
   diagnostics: WorkflowArtifactDiagnostic[],
   localEpicId?: string,
 ): WorkflowTaskReference | undefined {
-  const match =
-    /^@task\.([A-Za-z][A-Za-z0-9_-]*)\.(T\d+(?:[A-Za-z]\d*)*)$/.exec(value);
+  const match = taskReferencePattern.exec(value);
   const localMatch = localEpicId
     ? /^@(T\d+(?:[A-Za-z]\d*)*)$/.exec(value)
     : undefined;
@@ -1923,6 +1930,243 @@ function isEpicTextField(name: string): name is EpicTextField {
   );
 }
 
+interface NoteParseContext {
+  readonly lines: readonly SourceLine[];
+  readonly filePath: string;
+  readonly ownerId: string;
+  readonly sourceWidth: IndentationWidth;
+  readonly indentationWidth: IndentationWidth;
+  readonly legacyWrapMode: boolean;
+  readonly diagnostics: WorkflowArtifactDiagnostic[];
+  readonly notes: EpicNote[];
+  readonly sourceFields: WorkflowArtifactSourceField[];
+  readonly formatRoles: Map<number, FormatRole>;
+  readonly suppressedLines: Set<number>;
+}
+
+/** Read one `note <timestamp>` block at `index`; returns the index after it. */
+function parseNote(
+  context: NoteParseContext,
+  index: number,
+  timestamp: string,
+): number {
+  const { lines, filePath, diagnostics, notes } = context;
+  const line = lines[index]!;
+  const block = blockText(
+    lines,
+    index + 1,
+    line.indentation.length + context.sourceWidth,
+    context.legacyWrapMode,
+  );
+  if (!timestampIsValid(timestamp))
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_NOTE_TIMESTAMP",
+      line.number,
+      "Note timestamp must be an ISO-8601 date-time with a UTC offset.",
+    );
+  else {
+    const earlier = notes.at(-1);
+    if (
+      earlier &&
+      timestampIsValid(earlier.timestamp) &&
+      Date.parse(timestamp) < Date.parse(earlier.timestamp)
+    )
+      diagnostic(
+        diagnostics,
+        filePath,
+        "EPIC_NOTE_ORDER",
+        line.number,
+        `Notes are append-only: ${timestamp} is earlier than the note before it (${earlier.timestamp}).`,
+      );
+  }
+  if (!block.text.trim())
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_NOTE_EMPTY",
+      line.number,
+      "A note needs an indented plain-text body.",
+    );
+  notes.push({ timestamp, text: block.text, line: line.number });
+  const lastBlockLine = block.lineNumbers.at(-1);
+  context.sourceFields.push({
+    owner: "epic",
+    ownerId: context.ownerId,
+    name: "note",
+    line: line.number,
+    span: {
+      start: line.span.start,
+      end: lastBlockLine ? lines[lastBlockLine - 1]!.span.end : line.span.end,
+    },
+  });
+  context.formatRoles.set(line.number, {
+    indentation: 0,
+    content: `note ${timestamp}`,
+  });
+  markBlockRoles(
+    context.formatRoles,
+    block,
+    context.indentationWidth,
+    context.suppressedLines,
+  );
+  return block.next;
+}
+
+const epicLogPathPattern =
+  /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/log\.task$/;
+
+/** The repository path of an Epic's log file. */
+export function epicLogPath(epicId: string): string {
+  return `workflow/tasks/${epicId}/log.task`;
+}
+
+/** The repository path of an Epic's file. */
+export function epicFilePath(epicId: string): string {
+  return `workflow/tasks/${epicId}/epic.task`;
+}
+
+/**
+ * Which codec reads a `.task` file under `workflow/tasks/`: `epic.task` is an
+ * Epic, `log.task` an Epic's log, any other name a phase.
+ */
+export function workflowTaskFileKind(
+  path: string,
+): "epic" | "epic-log" | "phase-tasks" {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  return name === "epic.task"
+    ? "epic"
+    : name === "log.task"
+      ? "epic-log"
+      : "phase-tasks";
+}
+
+function internalEpicLog(
+  source: string,
+  filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
+  indentationWidth: IndentationWidth = 4,
+): InternalArtifactResult<EpicLogModel> {
+  observer?.onLayoutParse?.("epic");
+  const layout = parseLayout(source);
+  const sourceWidth = epicSourceIndentationWidth(layout);
+  const diagnostics: WorkflowArtifactDiagnostic[] = layout.syntaxIssues.map(
+    (issue) => ({
+      code: issue.kind === "lexer" ? "SYNTAX_LEXER" : "SYNTAX_PARSER",
+      severity: "error",
+      filePath,
+      line: issue.line,
+      message: issue.message,
+    }),
+  );
+  const lines = layout.lines;
+  const formatRoles = new Map<number, FormatRole>();
+  const sourceFields: WorkflowArtifactSourceField[] = [];
+  const suppressedLines = new Set<number>();
+  const pathId = epicLogPathPattern.exec(filePath)?.[1];
+  if (!pathId || isPrunedDirectory(filePath))
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_LOG_PATH",
+      1,
+      "Expected a repository path shaped like workflow/tasks/<epic-id>/log.task.",
+    );
+  const firstIndex = lines.findIndex((line) => !isBlank(line));
+  const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;
+  const header = headerLine
+    ? /^log\s+([A-Za-z][A-Za-z0-9_-]*)$/.exec(headerLine.content.trim())
+    : undefined;
+  if (!header || !headerLine)
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_LOG_HEADER",
+      headerLine?.number ?? 1,
+      "Expected `log <epic-id>` as the first non-blank line.",
+    );
+  const epicId = pathId ?? header?.[1] ?? "";
+  if (headerLine && header) {
+    formatRoles.set(headerLine.number, {
+      indentation: 0,
+      content: `log ${header[1]!}`,
+    });
+    if (pathId && header[1] !== pathId)
+      diagnostic(
+        diagnostics,
+        filePath,
+        "EPIC_LOG_ID_PATH_MISMATCH",
+        headerLine.number,
+        `Log ${header[1]} does not match its directory's Epic ${pathId}.`,
+      );
+  }
+  const notes: EpicNote[] = [];
+  const context: NoteParseContext = {
+    lines,
+    filePath,
+    ownerId: epicId,
+    sourceWidth,
+    indentationWidth,
+    legacyWrapMode: hasLegacyWrapMarkers(lines),
+    diagnostics,
+    notes,
+    sourceFields,
+    formatRoles,
+    suppressedLines,
+  };
+  let index = headerLine ? firstIndex + 1 : 0;
+  while (index < lines.length) {
+    const line = lines[index]!;
+    if (isBlank(line)) {
+      index += 1;
+      continue;
+    }
+    const field = scalarField(line);
+    if (field?.name === "note" && line.indentation.length === 0) {
+      index = parseNote(context, index, field.value);
+      continue;
+    }
+    diagnostic(
+      diagnostics,
+      filePath,
+      "EPIC_LOG_FIELD",
+      line.number,
+      `An Epic log holds only notes (\`note <timestamp>\` and an indented body): ${line.content.trim()}.`,
+    );
+    index += 1;
+  }
+  const admitted = decodeWorkflowModelProjection(
+    "epic-log",
+    {
+      kind: "epic-log",
+      epicId,
+      line: headerLine?.number ?? 1,
+      filePath,
+      notes,
+    },
+    filePath,
+    observer?.onSchemaDecode,
+  );
+  diagnostics.push(...admitted.diagnostics);
+  const model = admitted.admitted
+    ? admitted.model
+    : {
+        kind: "epic-log" as const,
+        epicId,
+        line: headerLine?.number ?? 1,
+        filePath,
+        notes: [],
+      };
+  return {
+    result: { model, diagnostics },
+    formatRoles,
+    layout,
+    sourceFields,
+    suppressedLines,
+  };
+}
+
 function internalEpicTask(
   source: string,
   filePath: string,
@@ -2051,67 +2295,23 @@ function internalEpicTask(
       );
     seen.add(field.name);
     if (field.name === "note") {
-      const block = blockText(
-        lines,
-        index + 1,
-        line.indentation.length + sourceWidth,
-        legacyWrapMode,
-      );
-      if (!timestampIsValid(field.value))
-        diagnostic(
-          diagnostics,
+      index = parseNote(
+        {
+          lines,
           filePath,
-          "EPIC_NOTE_TIMESTAMP",
-          line.number,
-          "Note timestamp must be an ISO-8601 date-time with a UTC offset.",
-        );
-      else {
-        const earlier = notes.at(-1);
-        if (
-          earlier &&
-          timestampIsValid(earlier.timestamp) &&
-          Date.parse(field.value) < Date.parse(earlier.timestamp)
-        )
-          diagnostic(
-            diagnostics,
-            filePath,
-            "EPIC_NOTE_ORDER",
-            line.number,
-            `Notes are append-only: ${field.value} is earlier than the note before it (${earlier.timestamp}).`,
-          );
-      }
-      if (!block.text.trim())
-        diagnostic(
+          ownerId: id,
+          sourceWidth,
+          indentationWidth,
+          legacyWrapMode,
           diagnostics,
-          filePath,
-          "EPIC_NOTE_EMPTY",
-          line.number,
-          "A note needs an indented plain-text body.",
-        );
-      notes.push({
-        timestamp: field.value,
-        text: block.text,
-        line: line.number,
-      });
-      const lastBlockLine = block.lineNumbers.at(-1);
-      sourceFields.push({
-        owner: "epic",
-        ownerId: id,
-        name: "note",
-        line: line.number,
-        span: {
-          start: line.span.start,
-          end: lastBlockLine
-            ? lines[lastBlockLine - 1]!.span.end
-            : line.span.end,
+          notes,
+          sourceFields,
+          formatRoles,
+          suppressedLines,
         },
-      });
-      formatRoles.set(line.number, {
-        indentation: 0,
-        content: `note ${field.value}`,
-      });
-      markBlockRoles(formatRoles, block, indentationWidth, suppressedLines);
-      index = block.next;
+        index,
+        field.value,
+      );
       continue;
     }
     let fieldValue = field.value;
@@ -3544,6 +3744,41 @@ export function formatEpicTask(
   options?: FormattingOptions,
 ): string {
   const analysis = analyzeEpicArtifact(source, filePath, undefined, options);
+  if (analysis.diagnostics.length)
+    throw new WorkflowArtifactFormatError(analysis.diagnostics);
+  return analysis.formatted!;
+}
+
+/** Analyze an Epic's `log.task`: its notes, diagnostics and formatted text. */
+export function analyzeEpicLogArtifact(
+  source: string,
+  filePath: string,
+  observer?: WorkflowArtifactCodecObserver,
+  options?: FormattingOptions,
+): WorkflowArtifactAnalysis<EpicLogModel> {
+  const indentationWidth = resolveIndentationWidth(options);
+  return analyzeWorkflowArtifact(
+    internalEpicLog(source, filePath, observer, indentationWidth),
+    observer,
+    "epic",
+  );
+}
+
+/** Parse an Epic's `log.task`. */
+export function parseEpicLog(
+  source: string,
+  filePath: string,
+): WorkflowArtifactResult<EpicLogModel> {
+  return internalEpicLog(source, filePath).result;
+}
+
+/** Format an Epic's `log.task`; throws on diagnostics. */
+export function formatEpicLog(
+  source: string,
+  filePath: string,
+  options?: FormattingOptions,
+): string {
+  const analysis = analyzeEpicLogArtifact(source, filePath, undefined, options);
   if (analysis.diagnostics.length)
     throw new WorkflowArtifactFormatError(analysis.diagnostics);
   return analysis.formatted!;

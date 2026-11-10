@@ -1242,6 +1242,7 @@ export class WorkflowWorkspace {
           const changed = changedArtifacts ?? {
             plans: [],
             epics: [],
+            logs: [],
             phases: [],
             specs: [],
           };

@@ -1,7 +1,7 @@
 import { isPrunedDirectory } from "./repository-path-policy.js";
 export { isPrunedDirectory } from "./repository-path-policy.js";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
-import { basename, extname, join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import type { FileChange } from "./file-transaction.js";
@@ -11,9 +11,11 @@ import {
   type WorkflowArtifactCodecObserver,
 } from "./workflow-codec-analysis.js";
 import {
+  type EpicLogModel,
   type EpicModel,
   type PhaseTasksModel,
   type PlanModel,
+  workflowTaskFileKind,
 } from "./workflow-artifacts.js";
 import type { SpecModel } from "./spec-model.js";
 
@@ -39,6 +41,8 @@ export interface DiscoveredArtifact<T> {
 export interface RepositoryDiscovery {
   readonly plans: readonly DiscoveredArtifact<PlanModel>[];
   readonly epics: readonly DiscoveredArtifact<EpicModel>[];
+  /** Epic logs (`workflow/tasks/<ID>/log.task`): the notes of their Epic. */
+  readonly logs: readonly DiscoveredArtifact<EpicLogModel>[];
   readonly phases: readonly DiscoveredArtifact<PhaseTasksModel>[];
   readonly specs: readonly DiscoveredArtifact<SpecModel>[];
 }
@@ -78,7 +82,9 @@ function isNodeError(error: unknown, code: string): boolean {
 /** A nested directory with its own `workflow/spec.index` is a separate repository; the outer one does not read it. */
 async function isNestedRepository(absoluteDirectory: string): Promise<boolean> {
   try {
-    return (await stat(join(absoluteDirectory, "workflow/spec.index"))).isFile();
+    return (
+      await stat(join(absoluteDirectory, "workflow/spec.index"))
+    ).isFile();
   } catch (error) {
     if (isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR"))
       return false;
@@ -627,9 +633,13 @@ async function discoverRepositoryInternal(
 
   const plans: DiscoveredArtifact<PlanModel>[] = [];
   const epics: DiscoveredArtifact<EpicModel>[] = [];
+  const logs: DiscoveredArtifact<EpicLogModel>[] = [];
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
   const specs: DiscoveredArtifact<SpecModel>[] = [];
 
+  const reusableLogs = new Map(
+    (reuse?.discovery.logs ?? []).map((artifact) => [artifact.path, artifact]),
+  );
   const reusablePlans = new Map(
     (reuse?.discovery.plans ?? []).map((artifact) => [artifact.path, artifact]),
   );
@@ -701,7 +711,28 @@ async function discoverRepositoryInternal(
       extname(file.path) === ".task"
     ) {
       const source = await readSource();
-      if (basename(file.path) === "epic.task") {
+      const fileKind = workflowTaskFileKind(file.path);
+      if (fileKind === "epic-log") {
+        const reused = reusedArtifact(file, source, reusableLogs);
+        if (reused) {
+          logs.push(reused);
+          continue;
+        }
+        const parsed = analyzeWorkflowArtifactForDiscovery(
+          file.path,
+          source,
+          observer,
+          pathToFileURL(resolve(file.absolutePath)).toString(),
+        );
+        if (parsed.artifactKind !== "epic-log")
+          throw new Error(`Expected an Epic log projection for ${file.path}.`);
+        logs.push({
+          path: file.path,
+          model: copyCodecModel(parsed.model) as EpicLogModel,
+          source,
+          diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
+        });
+      } else if (fileKind === "epic") {
         const reused = reusedArtifact(file, source, reusableEpics);
         if (reused) {
           epics.push(reused);
@@ -749,5 +780,5 @@ async function discoverRepositoryInternal(
     }
   }
 
-  return { plans, epics, phases, specs };
+  return { plans, epics, logs, phases, specs };
 }

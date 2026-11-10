@@ -4,12 +4,9 @@ import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/unstable/cli";
 
 import {
-  markDecisionRead,
   openPhaseDrafts,
-  type DecisionTarget,
   type RunWriteRefusal,
 } from "../../workflow-run-writes.js";
-import { isWorkflowTimestamp } from "../../workflow-artifacts.js";
 import { escapeTerminalControls } from "../../workflow-query-service.js";
 import {
   usageError,
@@ -21,18 +18,8 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { refusalText } from "../diagnostics.js";
 
-export const readUsage =
-  "Usage: workflow read <PATH:LINE|NOTE_TIMESTAMP> [--json] [--root <dir>]\n";
 export const openUsage =
   "Usage: workflow open <@phase.EPIC.P1> [--json] [--root <dir>]\n";
-
-function parseDecisionTarget(value: string): DecisionTarget | undefined {
-  if (isWorkflowTimestamp(value)) return { kind: "note", timestamp: value };
-  const line = /^(.+):(\d+)$/.exec(value);
-  return line
-    ? { kind: "line", filePath: line[1]!, line: Number(line[2]) }
-    : undefined;
-}
 
 function rootOf(
   options: WorkflowOptions,
@@ -108,54 +95,6 @@ function failure(state: CliExecutionState) {
   };
 }
 
-function handleRead(
-  target: string,
-  options: WorkflowOptions,
-  state: CliExecutionState,
-): Effect.Effect<void> {
-  if (help("read", readUsage, options, state)) return Effect.void;
-  const decision = parseDecisionTarget(target);
-  if (!decision)
-    return Effect.sync(() => {
-      state.exitCode = usageError(
-        `Invalid read target "${target}": give PATH:LINE as workflow status prints it, or an Epic note's timestamp.`,
-        readUsage,
-      );
-    });
-  const root = rootOf(options, state, readUsage);
-  if (root === undefined) return Effect.void;
-  return Effect.tryPromise({
-    try: () => markDecisionRead(root, decision),
-    catch: (error) => error,
-  }).pipe(
-    Effect.match({
-      onFailure: failure(state),
-      onSuccess: (result) => {
-        if (!result.ok) {
-          writeRefusal("read", root, target, result, options, state);
-          return;
-        }
-        writeWorkflowResult(
-          {
-            ok: true,
-            command: "read",
-            root,
-            filePath: result.filePath,
-            line: result.line,
-          },
-          {
-            json: options.json,
-            human: `${escapeTerminalControls(
-              `Read: ${result.filePath}:${result.line} ${result.text}`,
-            )}\n`,
-          },
-        );
-        state.exitCode = 0;
-      },
-    }),
-  );
-}
-
 function handleOpen(
   target: string,
   options: WorkflowOptions,
@@ -208,42 +147,8 @@ function handleOpen(
   );
 }
 
-/** `workflow read` and `workflow open`: the run's two small writes. */
+/** `workflow open`: the run's one small write. */
 export function makeRunWriteCommands(state: CliExecutionState) {
-  const read = Command.make(
-    "read",
-    {
-      target: Argument.string("target").pipe(
-        Argument.withMetavar("PATH:LINE|NOTE_TIMESTAMP"),
-        Argument.withDescription(
-          "The decision: its line as workflow status prints it, or the timestamp of the Epic note that holds it.",
-        ),
-      ),
-    },
-    ({ target }) =>
-      Effect.gen(function* () {
-        const options = yield* workflow;
-        yield* handleRead(target, options, state);
-      }),
-  ).pipe(
-    Command.withShortDescription("Mark a decision read by the user."),
-    Command.withDescription(
-      "Mark a decision read by the user.\n" +
-        "  Flips its User's read: pending to done in place, the one in-place\n" +
-        "  edit a note permits; workflow status stops listing it. Refused when\n" +
-        "  the target is not a decision pending the user's read.",
-    ),
-    Command.withExamples([
-      {
-        command: "workflow read workflow/tasks/V3/epic.task:320",
-        description: "Mark the decision whose lead is on that line read.",
-      },
-      {
-        command: "workflow read 2026-11-09T13:50:00Z",
-        description: "Mark the one pending decision in that Epic note read.",
-      },
-    ]),
-  );
   const open = Command.make(
     "open",
     {
@@ -271,5 +176,5 @@ export function makeRunWriteCommands(state: CliExecutionState) {
       },
     ]),
   );
-  return [read, open] as const;
+  return [open] as const;
 }

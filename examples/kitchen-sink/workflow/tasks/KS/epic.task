@@ -8,7 +8,7 @@ description
 
     Build what @plan.KitchenSink asks for: the **queue**, the *delay curve*, and the ***host adapter***, in
     `src/`. The design is @spec.KitchenSink; the plan outcomes are @plan.KitchenSink.O1 and @plan.KitchenSink.O2.
-    Work that is ~~out of scope~~ deferred is listed in the notes below.
+    Work that is ~~out of scope~~ deferred is listed in the notes, in `log.task`.
 
     ### Where the work happens
 
@@ -84,18 +84,3 @@ stops
     - A change to the delay curve that @D1 does not allow.
     - Two failed attempts on one Task (see the *Failure limit* in the phase card).
     - Any use of `Date.now()` outside code:src/clock.ts:5.
-note 2026-11-09T09:00:00+00:00
-    Opened the Epic from @plan.KitchenSink. The first phase is P1; its Tasks are @T1 and @T2.
-note 2026-11-09T11:30:00+00:00
-    Decision (agent, 2026-11-09): build the delay before the queue.
-    Why: the queue calls code:src/backoff_policy.ts#nextDelay, so a wrong curve would spread into the queue tests.
-    Reverse: build the queue with a stub delay and swap it in; costs one extra pass through @T2.
-    User's read: pending
-note 2026-11-09T14:15:00+00:00
-    Decision (user, 2026-11-09): keep **one** adapter for every host.
-    Why: a second adapter doubles the clock tests; see @plan.KitchenSink.C1.
-    Reverse: split the adapter per host and re-open @T4.
-    User's read: done
-note 2026-11-09T16:40:00+00:00
-    Deferred: jitter on the delay (see @plan.KitchenSink.Q1). Revisit after @T3, when real retries show whether a
-    herd forms. Correction of the 11:30 note: the stub-delay path was tried and rejected, see @T2.

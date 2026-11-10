@@ -49,6 +49,8 @@ interface ProseText {
   readonly text: string;
   readonly context: ReferenceContext;
   readonly structuralLinesSkipped: boolean;
+  /** An Epic note, in `epic.task` or `log.task`: its dangling links are warnings. */
+  readonly note?: true;
   /** The file's physical lines, when known; links are then placed on the line they are written on. */
   readonly source?: SourceIndex;
 }
@@ -242,6 +244,7 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
     line: number,
     context: ReferenceContext,
     text: string | undefined,
+    note = false,
   ) => {
     if (text)
       texts.push({
@@ -250,6 +253,7 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
         text,
         context,
         structuralLinesSkipped: false,
+        ...(note ? { note: true as const } : {}),
         ...(source === undefined ? {} : { source }),
       });
   };
@@ -271,7 +275,16 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
     for (const name of epicLoopTextFields)
       add(path, model.line, context, model[name]);
     for (const note of model.notes ?? [])
-      add(path, note.line, context, note.text);
+      add(path, note.line, context, note.text, true);
+  }
+  for (const { path, model, source: text } of discovery.logs) {
+    source = sourceIndex(sources, path, text);
+    const context = {
+      artifactKind: "task",
+      artifactId: model.epicId,
+    } as const;
+    for (const note of model.notes)
+      add(path, note.line, context, note.text, true);
   }
   for (const { path, model, source: text } of discovery.phases) {
     source = sourceIndex(sources, path, text);
@@ -575,6 +588,46 @@ export function workflowLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
 }
 
 /**
+ * The links written in one piece of prose that one object owns.
+ *
+ * When to use: the links of a single Task's text or a single note, where the
+ * repository-wide {@link workflowLinks} cannot say which object wrote a link.
+ *
+ * Details: the same token rules as the link index. `line` is the owner's
+ * line; with the file's `source`, each link is placed on its physical line.
+ * Bare local ids bind to `context`.
+ */
+export function proseLinksIn(prose: {
+  readonly filePath: string;
+  readonly line: number;
+  readonly text: string;
+  readonly context: ReferenceContext;
+  readonly source?: string;
+}): WorkflowLink[] {
+  const source = sourceIndex(new Map(), prose.filePath, prose.source);
+  return proseLinks({
+    filePath: prose.filePath,
+    line: prose.line,
+    text: prose.text,
+    context: prose.context,
+    structuralLinesSkipped: false,
+    ...(source === undefined ? {} : { source }),
+  });
+}
+
+/**
+ * The links written in Epic notes, in `epic.task` or `log.task`.
+ *
+ * When to use: tombstone cleanup, where a Task a note links keeps its
+ * tombstone, and telling a note's dangling links (warnings) from others.
+ */
+export function epicNoteLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
+  return proseTexts(discovery)
+    .filter((text) => text.note)
+    .flatMap(proseLinks);
+}
+
+/**
  * Resolve the record links written in prose, for `workflow check`.
  *
  * Details: a token starting with `@plan.`, `@spec.`, `@task.` or `@epic.` must
@@ -585,15 +638,40 @@ export function workflowLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
  *
  * Gotchas: diagnostics point at the physical line the token is written on.
  * Hand-built discoveries without source text fall back to the owning record's
- * line.
+ * line. Links in Epic notes are left out: there a dangling link is a warning
+ * ({@link noteProseReferenceWarnings}), since a note records what was true
+ * when it was written.
  */
 export function validateProseReferences(
   discovery: RepositoryDiscovery,
 ): RepositoryDiagnostic[] {
+  return proseReferenceDiagnostics(discovery, (text) => !text.note);
+}
+
+/**
+ * The prose record links in Epic notes that are malformed or resolve to
+ * nothing: warnings, never failures.
+ *
+ * When to use: `workflow check` and `workflow status` report them beside the
+ * errors. A note is append-only history, so a link it holds may name an
+ * object since removed.
+ */
+export function noteProseReferenceWarnings(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
+  return proseReferenceDiagnostics(discovery, (text) => text.note === true);
+}
+
+function proseReferenceDiagnostics(
+  discovery: RepositoryDiscovery,
+  include: (text: ProseText) => boolean,
+): RepositoryDiagnostic[] {
   const declared = declaredObjects(discovery);
   const diagnostics: RepositoryDiagnostic[] = [];
   const reported = new Set<string>();
-  for (const link of proseTexts(discovery).flatMap(proseLinks)) {
+  for (const link of proseTexts(discovery)
+    .filter(include)
+    .flatMap(proseLinks)) {
     if (link.kind !== "record") continue;
     if (!link.malformed && declared.has(link.target)) continue;
     const key = `${link.filePath}\u0000${link.line}\u0000${link.written}`;
@@ -623,45 +701,45 @@ export interface ProseDecision {
   readonly judge: "user" | "agent";
   readonly date: string;
   readonly text: string;
-  readonly read: "pending" | "done" | undefined;
-  /** The whole decision: its lead line through the line before the next decision or paragraph end. */
+  /**
+   * The whole decision: its lead line through the line before the next
+   * decision or paragraph end, with the `Why:` and `Reverse:` paragraphs that
+   * follow it.
+   */
   readonly paragraph: string;
-  /** The physical line of its `User's read:` line, when the file's text is known. */
-  readonly readLine?: number;
 }
 
-const readPattern = /User's read:\s*(pending|done)\b/;
+/** The lead-in, plain or bold: `Decision (agent, 2026-11-09): text`. */
+const decisionLead =
+  /^\s*\*{0,2}Decision \((user|agent),\s*([^)]+)\):\*{0,2}\s*(.*)$/;
 
-/**
- * The physical lines of a decision lead and of its `User's read:` line,
- * searching from `from` (0-based); the read line ends at a blank line or the
- * next decision.
- */
-function decisionLines(
+const startsDecision = (line: string): boolean =>
+  /^\*{0,2}Decision \(/.test(line);
+
+const continuesDecision = (line: string | undefined): boolean =>
+  line !== undefined && /^\*{0,2}(?:Why|Reverse):/.test(line);
+
+/** The physical line (0-based) of a decision lead, searching from `from`. */
+function decisionLine(
   lines: readonly string[],
   lead: string,
   from: number,
-): { readonly lead: number; readonly read?: number } | undefined {
+): number | undefined {
   const key = lead.slice(0, 40);
-  for (let index = Math.max(0, from); index < lines.length; index += 1) {
-    if (!lines[index]!.includes(key)) continue;
-    for (let next = index; next < lines.length; next += 1) {
-      const content = lines[next]!.trim();
-      if (next > index && (content === "" || content.startsWith("Decision (")))
-        break;
-      if (readPattern.test(content)) return { lead: index, read: next };
-    }
-    return { lead: index };
-  }
+  for (let index = Math.max(0, from); index < lines.length; index += 1)
+    if (lines[index]!.includes(key)) return index;
   return undefined;
 }
 
 /**
  * Find the decisions written in prose by the writing convention
- * `Decision (user|agent, date): … Why: … Reverse: … User's read: pending|done`.
+ * `Decision (user|agent, date): … Why: … Reverse: …`.
  *
- * When to use: to derive the user's read queue (`workflow status`); the
+ * When to use: to list the decisions agents made (`workflow status`); the
  * convention itself is never checked.
+ *
+ * Details: the lead-in may be bold. `Why:` and `Reverse:` may follow on the
+ * lead's own lines or as paragraphs of their own.
  */
 export function proseDecisions(
   discovery: RepositoryDiscovery,
@@ -670,65 +748,51 @@ export function proseDecisions(
   for (const text of proseTexts(discovery)) {
     if (text.structuralLinesSkipped) continue;
     let cursor = text.line - 1;
-    const paragraphs = text.text.split(/\n\s*\n/);
-    for (const paragraph of paragraphs) {
+    let open: { paragraph: string } | undefined;
+    for (const paragraph of text.text.split(/\n\s*\n/)) {
       const lines = paragraph.split("\n").map((line) => line.trim());
+      if (open && continuesDecision(lines[0])) {
+        open.paragraph += `\n${lines.join("\n")}`;
+        continue;
+      }
+      open = undefined;
       lines.forEach((line, index) => {
-        const lead = /^Decision \((user|agent),\s*([^)]+)\):\s*(.*)$/.exec(
-          line,
-        );
+        const lead = decisionLead.exec(line);
         if (!lead) return;
         const rest = lines.slice(index + 1);
-        const end = rest.findIndex((next) => next.startsWith("Decision ("));
+        const end = rest.findIndex(startsDecision);
         const body = end < 0 ? rest : rest.slice(0, end);
-        const read = body
-          .map((next) => /^User's read:\s*(pending|done)\b/.exec(next)?.[1])
-          .find((value) => value !== undefined) as
-          | "pending"
-          | "done"
-          | undefined;
         const physical = text.source
-          ? decisionLines(text.source.lines, line, cursor)
+          ? decisionLine(text.source.lines, line, cursor)
           : undefined;
-        if (physical) cursor = physical.lead + 1;
-        decisions.push({
+        if (physical !== undefined) cursor = physical + 1;
+        const found = {
           filePath: text.filePath,
-          line: physical ? physical.lead + 1 : text.line,
+          line: physical === undefined ? text.line : physical + 1,
           judge: lead[1] as "user" | "agent",
           date: lead[2]!.trim(),
           text: lead[3]!,
-          read,
           paragraph: [line, ...body].join("\n"),
-          ...(physical?.read === undefined
-            ? {}
-            : { readLine: physical.read + 1 }),
-        });
+        };
+        decisions.push(found);
+        open = found;
       });
     }
   }
   for (const { path, model } of discovery.specs) {
     model.lines.forEach((line, index) => {
-      const lead = /^\s*Decision \((user|agent),\s*([^)]+)\):\s*(.*)$/.exec(
-        line.content,
-      );
+      const lead = decisionLead.exec(line.content);
       if (!lead) return;
-      const following = model.lines.slice(index + 1, index + 6);
-      const readEntry = following.find((next) =>
-        readPattern.test(next.content),
+      const following = model.lines.slice(index + 1, index + 12);
+      const paragraphEnd = following.findIndex(
+        ({ content }) => !content.trim() || startsDecision(content.trim()),
       );
-      const paragraphEnd = readEntry
-        ? following.indexOf(readEntry) + 1
-        : following.findIndex(({ content }) => !content.trim());
-      const read = readEntry
-        ? (readPattern.exec(readEntry.content)![1] as "pending" | "done")
-        : undefined;
       decisions.push({
         filePath: path,
         line: line.number,
         judge: lead[1] as "user" | "agent",
         date: lead[2]!.trim(),
         text: lead[3]!,
-        read,
         paragraph: [
           line,
           ...following.slice(
@@ -738,7 +802,6 @@ export function proseDecisions(
         ]
           .map(({ content }) => content.trim())
           .join("\n"),
-        ...(readEntry ? { readLine: readEntry.number } : {}),
       });
     });
   }

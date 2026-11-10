@@ -29,11 +29,15 @@ import {
 import { compareRepositoryText } from "./repository-order.js";
 import { parseReferenceArray } from "./spec-references.js";
 import type { SpecModel } from "./spec-model.js";
-import { replaceInProse } from "./workflow-links.js";
+import { epicNoteLinks, replaceInProse } from "./workflow-links.js";
 import {
   analyzeEpicArtifact,
+  analyzeEpicLogArtifact,
   analyzePhaseTasksArtifact,
   analyzePlanArtifact,
+  epicFilePath,
+  workflowTaskFileKind,
+  type EpicLogModel,
   type EpicModel,
   type PlanModel,
   type PhaseTasksModel,
@@ -602,6 +606,10 @@ function incomingTaskReferenceSources(
       if (target) add(target.epicId, target.taskId, null);
     }
   }
+  for (const link of epicNoteLinks(discovery)) {
+    const target = /^@task\.([^.]+)\.([^.]+)$/.exec(link.target);
+    if (link.kind === "record" && target) add(target[1]!, target[2], null);
+  }
   for (const { model } of discovery.specs) {
     for (const root of model.roots) {
       const field = /^derives_from\s+(.*)$/.exec(root.content.trim());
@@ -876,7 +884,7 @@ function replaceProposedArtifacts(
       change.content === null ||
       !change.path.startsWith("workflow/tasks/") ||
       !change.path.endsWith(".task") ||
-      change.path.endsWith("/epic.task") ||
+      workflowTaskFileKind(change.path) !== "phase-tasks" ||
       seenPhasePaths.has(change.path)
     ) {
       continue;
@@ -919,7 +927,7 @@ function replaceProposedArtifacts(
     if (
       change.content === null ||
       !change.path.startsWith("workflow/tasks/") ||
-      !change.path.endsWith("/epic.task") ||
+      workflowTaskFileKind(change.path) !== "epic" ||
       seenEpicPaths.has(change.path)
     ) {
       continue;
@@ -988,7 +996,43 @@ function replaceProposedArtifacts(
       ),
     });
   }
-  return { ...discovery, plans, phases, epics, specs };
+  const logs: DiscoveredArtifact<EpicLogModel>[] = [];
+  const seenLogPaths = new Set<string>();
+  for (const artifact of discovery.logs) {
+    seenLogPaths.add(artifact.path);
+    const change = changes.get(artifact.path);
+    if (change?.content === null) continue;
+    if (change === undefined) {
+      logs.push(artifact);
+      continue;
+    }
+    logs.push(proposedLog(artifact.path, change.content, observer));
+  }
+  for (const change of changes.values()) {
+    if (
+      change.content === null ||
+      !change.path.startsWith("workflow/tasks/") ||
+      workflowTaskFileKind(change.path) !== "epic-log" ||
+      seenLogPaths.has(change.path)
+    )
+      continue;
+    logs.push(proposedLog(change.path, change.content, observer));
+  }
+  return { ...discovery, plans, phases, epics, logs, specs };
+}
+
+function proposedLog(
+  path: string,
+  content: string,
+  observer?: MutationArtifactCodecObserver,
+): DiscoveredArtifact<EpicLogModel> {
+  const parsed = analyzeEpicLogArtifact(content, path, observer);
+  return {
+    path,
+    model: parsed.model,
+    source: content,
+    diagnostics: diagnosticsFromWorkflowArtifact(path, parsed.diagnostics),
+  };
 }
 
 class TombstoneCleanupEditError extends Error {
@@ -1415,7 +1459,7 @@ async function renameEpicId(
   const sourceEpics = discovery.epics.filter(
     ({ model }) => model.id === request.oldId,
   );
-  const filePath = `workflow/tasks/${request.oldId}/epic.task`;
+  const filePath = epicFilePath(request.oldId);
   if (
     !identityPattern.test(request.newId) ||
     request.oldId === request.newId ||
@@ -1501,7 +1545,7 @@ async function renameEpicId(
       diagnostics: [
         {
           code: "EPIC_RENAME_DESTINATION_EXISTS",
-          filePath: `${destinationDirectoryRelative}/epic.task`,
+          filePath: epicFilePath(request.newId),
           line: 1,
           message: `Destination directory ${destinationDirectoryRelative} already exists.`,
         },
@@ -1518,10 +1562,13 @@ async function renameEpicId(
   );
   const movedArtifacts: {
     readonly path: string;
-    readonly model: EpicModel | PhaseTasksModel;
-    readonly kind: "epic" | "phase";
+    readonly model: EpicModel | EpicLogModel | PhaseTasksModel;
+    readonly kind: "epic" | "log" | "phase";
   }[] = [
     ...sourceEpics.map((artifact) => ({ ...artifact, kind: "epic" as const })),
+    ...discovery.logs
+      .filter(({ model }) => model.epicId === request.oldId)
+      .map((artifact) => ({ ...artifact, kind: "log" as const })),
     ...sourcePhases.map((artifact) => ({
       ...artifact,
       kind: "phase" as const,
@@ -1583,13 +1630,15 @@ async function renameEpicId(
       request.oldId,
       request.newId,
     );
-    if (artifact.kind === "epic") {
+    if (artifact.kind !== "phase") {
       updated = replaceLine(updated, artifact.model.line, (line) => {
         const header = new RegExp(
-          `^(\\s*epic\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`,
+          `^(\\s*${artifact.kind}\\s+)${escapeRegExp(request.oldId)}(?=\\s*$)`,
         );
         if (!header.test(line))
-          throw new Error(`Could not find Epic header ${request.oldId}.`);
+          throw new Error(
+            `Could not find ${artifact.kind === "epic" ? "Epic" : "log"} header ${request.oldId}.`,
+          );
         return line.replace(header, `$1${request.newId}`);
       });
     }

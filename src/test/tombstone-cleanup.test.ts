@@ -64,6 +64,7 @@ function pureCleanupInput(phases: readonly (readonly [string, string])[]) {
     discovery: {
       plans: [],
       epics: [],
+      logs: [],
       phases: phaseArtifacts,
       specs: [],
     },

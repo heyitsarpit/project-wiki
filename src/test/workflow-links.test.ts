@@ -116,7 +116,7 @@ test("a dangling plan object in prose fails check", async (t) => {
   );
 });
 
-test("a dangling reference in an Epic loop section or note fails check", async (t) => {
+test("a dangling reference in an Epic loop section fails check; in a note it does not", async (t) => {
   const root = await repository(t, {
     "workflow/tasks/V3/epic.task": [
       epic("Fine.").trimEnd(),
@@ -134,10 +134,7 @@ test("a dangling reference in an Epic loop section or note fails check", async (
 
   assert.deepEqual(
     result.diagnostics.map(({ line, message }) => `${line} ${message}`),
-    [
-      "8 Prose reference @plan.Road.O7 does not resolve.",
-      "10 Prose reference @task.V3.T9 does not resolve.",
-    ],
+    ["8 Prose reference @plan.Road.O7 does not resolve."],
   );
 });
 

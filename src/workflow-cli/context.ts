@@ -35,12 +35,12 @@ export const workflowCommands = [
   "check",
   "lint",
   "status",
+  "brief",
   "format",
   "list",
   "next",
   "show",
   "edit",
-  "read",
   "open",
   "create",
   "refs",
@@ -76,6 +76,9 @@ export const checkUsage =
   "Usage: workflow check [path] [--json] [--root <dir>]";
 export const statusUsage =
   "Usage: workflow status [--decisions] [--json] [--root <dir>]";
+
+export const briefUsage =
+  "Usage: workflow brief <@task.EPIC.T1> [--check] [--json] [--root <dir>]";
 
 export const lintUsage =
   "Usage: workflow lint [path] [--json] [--root <dir>] [--strict]";

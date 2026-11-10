@@ -7,9 +7,11 @@ import type { FileChange } from "./file-transaction.js";
 import { parseReferenceArray } from "./spec-references.js";
 import {
   analyzeEpicArtifact,
+  analyzeEpicLogArtifact,
   analyzePlanArtifact,
   epicFieldRank,
   epicLoopTextFields,
+  type EpicLogModel,
   type EpicModel,
   type EpicTextField,
   type PlanModel,
@@ -360,6 +362,54 @@ export function proposePlanEditFromAnalysis(
   if (result.diagnostics.length > 0)
     return refuse(filePath, initial.model, result.diagnostics);
   return makeProposal(filePath, source, result.model, candidate);
+}
+
+/**
+ * Append one note to an Epic's `log.task`, creating the log when `source` is
+ * undefined.
+ *
+ * Details: the note goes after the last line; a new log is `log <ID>` then
+ * the note. The candidate is checked by the log codec, so a note earlier than
+ * the last one is refused (`EPIC_NOTE_ORDER`).
+ */
+export function proposeEpicLogAppend(
+  source: string | undefined,
+  filePath: string,
+  epicId: string,
+  note: { readonly timestamp: string; readonly text: string },
+): WorkflowArtifactEditProposal<EpicLogModel> {
+  const noteLines = multilineLines(`note ${note.timestamp}`, note.text);
+  const empty: EpicLogModel = {
+    kind: "epic-log",
+    epicId,
+    line: 1,
+    filePath,
+    notes: [],
+  };
+  if (/[\r\n]/.test(note.timestamp))
+    return refuse(filePath, empty, [
+      editDiagnostic(
+        filePath,
+        "EDIT_SCALAR_MULTILINE",
+        "A note timestamp must stay on one line.",
+      ),
+    ]);
+  const base =
+    source === undefined
+      ? `log ${epicId}\n`
+      : source.length === 0 || source.endsWith("\n")
+        ? source
+        : `${source}\n`;
+  const candidate = `${base}${noteLines.join("\n")}\n`;
+  const result = analyzeEpicLogArtifact(candidate, filePath);
+  if (result.diagnostics.length > 0)
+    return refuse(filePath, result.model, result.diagnostics);
+  return {
+    accepted: true,
+    changes: [{ path: filePath, expected: source ?? null, content: candidate }],
+    diagnostics: [],
+    model: result.model,
+  };
 }
 
 /** Build a codec-validated, pure FileChange proposal for one Epic source. */

@@ -41,6 +41,7 @@ test("edit refuses a note citing a missing code, skill or heading link", async (
     await readFile(join(root, "workflow/tasks/V3/epic.task")),
     before,
   );
+  await assert.rejects(readFile(join(root, "workflow/tasks/V3/log.task")));
 
   await writeFile(noteFile, "See code:workflow/real.md.\n", "utf8");
   const good = await cli([

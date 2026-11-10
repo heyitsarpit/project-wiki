@@ -86,7 +86,13 @@ function fixtureContext(
       return { path, model: analysis.model, diagnostics: [] };
     });
 
-  const discovery: RepositoryDiscovery = { plans, epics, phases, specs };
+  const discovery: RepositoryDiscovery = {
+    plans,
+    epics,
+    logs: [],
+    phases,
+    specs,
+  };
   return { discovery, sources };
 }
 

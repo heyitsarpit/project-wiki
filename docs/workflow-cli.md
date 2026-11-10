@@ -186,6 +186,36 @@ Add a note with `workflow edit @epic.V3 --now --text note="Paused for review."` 
 the current UTC time) or `--set note=2026-11-09T04:00:00Z --file note=note.txt`, or write it with
 an editor and run `workflow format --write` and `workflow check`.
 
+### The log file
+
+An Epic's notes may live in their own file beside it, `workflow/tasks/V3/log.task`, so the Epic
+file holds only its frame and loop. The log starts with `log V3` (the Epic's id, matching its
+folder) and holds only notes, in the same syntax and the same strict time order:
+
+```text
+log V3
+note 2026-11-09T03:15:00Z
+    The user: keep going. Phase 2 runs without a stop.
+note 2026-11-09T04:00:00Z
+    Decision (agent, 2026-11-09): run P4 before P5. See @task.V3.T16.
+```
+
+The log's notes are the Epic's notes everywhere: `show @epic.V3` and `--notes`, `status`, JSON
+output, agent decisions and `brief`. `edit @epic.V3 --now --text note=...` appends to the log
+when it holds notes or the Epic file holds none (creating the log if needed), and to the Epic
+file when that still holds notes and the log holds none (a legacy Epic). To move a legacy Epic's
+notes, cut every `note` block from `epic.task` into `log.task` under its `log ID` line.
+
+`workflow check` fails when an Epic has notes in both files (`EPIC_NOTES_IN_BOTH`), when the
+header names another Epic (`EPIC_LOG_ID_PATH_MISMATCH`), when the log holds anything but notes
+(`EPIC_LOG_FIELD`) and when its folder has no `epic.task` (`EPIC_LOG_WITHOUT_EPIC`). A note
+records what was true when it was written, so a dangling link in any Epic note, in the log or a
+legacy `epic.task`, record, code or skill, is a warning, not an error; it is still listed by
+`refs --dangling`. A note added with `edit` must link what exists when it is written: `edit`
+refuses a link it adds to a note that resolves to nothing, while older notes' stale links do not
+block it. Links from notes count as incoming links: their targets are not orphans, and a
+tombstoned Task a note links is not cleaned up. `log.task` outside `workflow/tasks/<ID>/` is not discovered.
+
 ## Phase cards and comments
 
 A phase can say what it is for and record what happened to it as a whole. After `title` come an
@@ -266,17 +296,44 @@ adds, code and skill links included.
 
 `workflow status [--json] [--root DIR]` shows a derived home view, never stored: each Epic with its
 status, its in-progress Tasks first (`in progress: @task.V3.T4 ...`), its loop (`skill`) and its
-last three notes; warnings (such as an unverified Epic pin); decisions waiting for the user's read,
-each at the line its `Decision (` lead is written on; the ready queue (when the repository checks
-clean); and counts of dangling links and orphans. A decision is prose written by the convention
-below; it is found, never checked:
+last three notes; warnings (such as an unverified Epic pin); the count of decisions agents made;
+the ready queue (when the repository checks clean); and counts of dangling links and orphans. A
+decision is prose written by the convention below; it is found, never checked. The lead-in may be
+bold, and `Why:` and `Reverse:` may be paragraphs of their own:
 
 ```text
 Decision (agent, 2026-11-09): reset per record, reported per definition.
 Why: resetting records that still decode loses data for no safety gain.
 Reverse: reset every record of the definition; one rule in the boot.
-User's read: pending.
 ```
+
+Nothing tracks whether the user has read a decision: the user may overturn one at any time.
+
+## Briefing a lead
+
+`workflow brief @task.EPIC.T1 [--check] [--json] [--root DIR]` prints, read-only, what a lead
+needs for one Task, in this order:
+
+1. **Task**: what `show @task` prints, with the Task's `file:line`.
+2. **Phase**: the phase card (description and comments) with its `file:line`, without the Tasks.
+3. **Specs**: every Spec or Plan item the Task links, in its relationship fields
+   (`derives_from`, `satisfies`) or its prose, and every Spec whose relationship field links the
+   Task (`spec-trace`), each in full with its id and `file:line`. A whole linked Spec or Plan is
+   its file; an object is its block. An object inside a listed whole record is not repeated.
+4. **Constraints**: the bullets of the Epic description's `## Constraints` section whose scope
+   covers the Task's phase. Each parenthesis holding a `;` gives a scope, the text after its last
+   `;`, as in `(the user, 2026-11-09; P3 to P10)`: `whole run`, a phase (`P4`), a range
+   (`P3 to P10`), or a list of them (`P3, P4`). A bullet with several such parentheses covers the
+   phase when any of them does; phases compare in id order (`P2` before `P10`). A bullet with no
+   scope, or with one that cannot be read (a reversed range among them), is always included and
+   marked `(scope not read; included)`.
+5. **Notes**: the Epic's notes (from `log.task` or a legacy `epic.task`) that link the Task, an
+   item of section 3, the whole Spec or Plan of a listed object, or an object inside a listed
+   whole record, each with its time and `file:line`.
+
+Record links from the Task that resolve to nothing are listed under **Missing**; `--check` exits
+1 when there are any. The brief is built even when `workflow check` fails (`valid: false` in
+`--json`); a reference that names no Task exits 1.
 
 ## Readability lint and Markdown tables
 
@@ -295,14 +352,8 @@ preserve fenced code blocks and do not apply table formatting to fenced-Spec
 Markdown. Table formatting uses the existing format validation and transaction
 behavior.
 
-`workflow status --decisions` prints each pending decision in full, under its `file:line`.
-
-`workflow read PATH:LINE` marks one decision read: its `User's read: pending` becomes `done` in
-place, the one in-place edit a note permits, and `status` stops listing it. PATH:LINE is the line
-`status` prints. `workflow read TIMESTAMP` (any valid timestamp, `Z` or an offset; it is compared
-as an instant) names the Epic note that holds the decision instead; a
-note with several pending decisions must be named by line. It is refused when the target is not a
-decision, is already read, or has no `User's read:` line.
+`workflow status --decisions` prints each agent decision in full, under the `file:line` of its
+lead.
 
 ## Editing: lists, inline text and times
 
@@ -368,6 +419,7 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 | `workflow list epic [--text TEXT] [--status VALUE] [--epic ID]`                                                                                                                                     | List Epic summaries, optionally matching text, status, or Epic ID.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Task-only filters (`--phase`, `--assignee`, `--priority`, `--label`, `--ready`, `--blocked`) do not apply. No pagination or explicit sort controls.                                                                                                                                                                                                                                                                                                                                                               |
 | `workflow list spec`                                                                                                                                                                                | List Spec summaries.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Spec listing accepts no filters. Every query validates the full repository and returns no partial rows for an invalid repository.                                                                                                                                                                                                                                                                                                                                                                                 |
 | `workflow show REF [--tree\|--why]`                                                                                                                                                                 | Show one canonical `@task.Epic.T1`, `@phase.Epic.P1`, `@epic.Epic`, or `@spec.ID` reference. Also `@plan.ID`. Prints the fields readably (Task: file, set fields, description, acceptance, comments; Epic: description, loop, last notes). `--tree` shows task, phase, or Epic hierarchy; task `--why` explains readiness and blockers.                                                                                                                                                                                                                                                                                                    | One reference per call. `--tree` and `--why` are mutually exclusive; `--why` applies only to task references.                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `workflow brief @task.EPIC.T1 [--check]`                                                                                                                                                            | Print what a lead needs for one Task: the Task as `show` prints it, its phase card, every Spec or Plan item it links (and Specs that link it) in full with `file:line`, the Epic's `## Constraints` bullets whose scope covers its phase, and the Epic notes that link it or those items.                                                                                                                                                                                                                                                                                                                                                  | Read-only. One Task per call. A constraint scope it cannot read is included, never dropped. `--check` exits 1 when a linked record is missing.                                                                                                                                                                                                                                                                                                                                                                    |
 | `workflow refs ID [--links]`, `workflow refs --dangling`, `workflow refs --orphans`                                                                                                                 | Show every link to an id, `@phase`, `@epic`, `code:` or `skill:` target, each once at its physical line, sorted; a phase or Epic collects links to its Tasks. A whole `@spec.ID` shows its typed references unless `--links`.                                                                                                                                                                                                                                                                                                                                                                                                              | `--dangling` exits 1 when links resolve to nothing; `--orphans` is a report. Every query validates the full repository and returns no partial rows for an invalid repository.                                                                                                                                                                                                                                                                                                                                     |
 | `workflow next [--epic ID]`                                                                                                                                                                         | Return the highest-priority currently ready task, optionally within one Epic, after any in-progress Task; with none ready, say why (counts by status, blocked, Epics not active). Tie-breaking is deterministic.                                                                                                                                                                                                                                                                                                                                                                                                                           | Read-only suggestion, not a claim/lock/queue operation. It returns at most one task and does not record history. An unknown `--epic` is an error.                                                                                                                                                                                                                                                                                                                                                                 |
 | `workflow create plan --id ID --set title=... --file goal=PATH\|-`                                                                                                                                  | Create a Plan at `workflow/plans/ID.plan`; optional `--set status=...` and `--path workflow/plans/project-1/ID.plan`. Nested parent directories are created transactionally. The repository-relative path must remain under `workflow/plans`, use safe segments, and end in the matching `ID.plan`; symlink ancestors and existing targets are refused. Logical identity remains `@plan.ID`. The whole proposed repository is checked before transactional write.                                                                                                                                                                          | The argv form exposes only title/status and goal text. It cannot create arbitrary Plan objects or modify an existing Plan. The typed JSON protocol accepts full Plan source and an optional `input.path` with the same path rules.                                                                                                                                                                                                                                                                                |
@@ -377,7 +429,6 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 | `workflow create spec --id ID --path RELATIVE.spec --set status=... --set basis=... --set location=... [--set derives_from=...] [--set realized_by=...] [--set provides=...] [--file body=PATH\|-]` | Create a Spec; `status`, `basis`, and `location` are required. `derives_from`, `realized_by`, `provides`, and body are optional. Updates `workflow/spec.index` in the same validated mutation.                                                                                                                                                                                                                                                                                                                                                                                                                                             | Cannot use absolute paths, traversal, backslashes, protected directories, or an existing target path. It creates only a `.spec` file; fenced Markdown Specs are not create targets.                                                                                                                                                                                                                                                                                                                               |
 | `workflow edit REF [--set FIELD=VALUE] [--text FIELD=TEXT] [--file FIELD=PATH\|-] [--now]`                                                                                                          | Edit Plan fields `title`, `status`, `goal`; Epic `title`, `status`, `description`, `blocked_by`, `derives_from`, `skill`, `run`, `instructions`, `cadence`, `stops`, `note`; phase `title`, `description`, `comment`; task `title`, `status`, `priority`, `assignee`, `labels`, `defer_until`, `description`, `acceptance`, `comment`, `deleted_at`, `deletion_reason`, `cleanup_when_unreferenced`; Spec `status`, `basis`, `location`, `realized_by`, `derives_from`, `provides`. Multiline text can use `--text` or `--file`; list fields take repeated `--set`, `[a, b]` or `a,b`; nullable fields can be cleared with an empty value. | Does not edit Spec declaration/body text. It cannot change task relationship fields through the edit route; use `link`. `work_type` is create-only. Repeated values are limited to list fields. A comment needs a time (`--now` or `--set comment=TIMESTAMP`) and a body (`--text` or `--file`); so does an Epic note, which is always appended after the existing notes. A refused edit names the flag at fault. A missing Epic field is inserted in its fixed place.                                            |
 | `workflow link SOURCE TARGET --type TYPE` / `workflow unlink SOURCE TARGET --type TYPE`                                                                                                             | Add or remove one `parent`, `blocked-by`, `derives-from`, `satisfies`, or `spec-trace` relationship. Validates endpoints, relation direction, cardinality, and the resulting repository; link removal also runs eligible tombstone cleanup.                                                                                                                                                                                                                                                                                                                                                                                                | One source-target pair per call; the CLI does not accept grouped-reference sugar such as `@plan.Name.{D1,C1}`. Relation kinds have specific endpoint rules: `satisfies` targets an existing Plan outcome; `spec-trace` links a Spec to a task or Plan.                                                                                                                                                                                                                                                            |
-| `workflow read PATH:LINE\|TIMESTAMP`                                                                                                                                                                | Mark one decision read: `User's read: pending` becomes `done` in place. The target is the line `status` prints, or the timestamp of the Epic note holding it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | The only in-place edit to a note. Refused when the target is not a pending decision; a note with several must be named by line.                                                                                                                                                                                                                                                                                                                                                                                   |
 | `workflow open @phase.EPIC.P1`                                                                                                                                                                      | Turn every `draft` Task of the phase `open` in one checked write; report how many.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Refused unless the repository checks clean and the Epic is `active`. Other statuses are left alone.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `workflow format [path] --check [--indent-width 2\|4]`                                                                                                                                              | Check canonical formatting for `.spec`, fenced-Spec Markdown, `.plan`, and `.task` artifacts, plus GFM tables in ordinary Markdown under `workflow/`; exit 1 when changes are needed. Optional path scopes the result to a discovered artifact. Indentation defaults to four spaces; `--indent-width` accepts `2` or `4`.                                                                                                                                                                                                                                                                                                                  | Every field can span multiple lines. Values wrap at 120 columns with indentation-aligned continuation lines and no visible trailing backslash marker. Blank lines preserve paragraph breaks, and authored hard line breaks remain. Only ordinary Markdown tables under `workflow/` are aligned. Fenced code stays unchanged, and fenced-Spec Markdown keeps its existing formatter path. It analyzes repository candidates before path selection, so unrelated invalid candidates may block a targeted operation. |
 | `workflow format [path] --write [--indent-width 2\|4]`                                                                                                                                              | Format supported artifacts, validate the proposed repository, and transactionally write changed files with the selected indentation width.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Requires exactly one of `--check` or `--write`. It does not bypass validation or follow symlink targets.                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -455,7 +506,8 @@ These are two separate interfaces:
    ```
 
 The protocol operations are `check`; `query.list`, `query.show`,
-`query.references`, `query.next`, `query.batch`;
+`query.references`, `query.next`, `query.batch`, `query.links`, `query.status`,
+`query.brief`;
 `repair.format`, `repair.index`, `repair.cleanup`, `repair.migrate.spec-refs`;
 `data.export`, `data.import`; `write.create.plan`, `.epic`, `.phase`, `.task`,
 `.spec`; `write.edit.plan`, `.epic`, `.phase`, `.task`, `.spec`; and

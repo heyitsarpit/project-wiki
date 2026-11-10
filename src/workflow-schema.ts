@@ -97,6 +97,20 @@ export const EpicModelSchema = Schema.Struct({
 });
 export type EpicModel = typeof EpicModelSchema.Type;
 
+/**
+ * An Epic's log: `workflow/tasks/<ID>/log.task`, headed `log <ID>`, holding
+ * only the Epic's notes. Its notes are the Epic's notes; the Epic file then
+ * holds none.
+ */
+export const EpicLogModelSchema = Schema.Struct({
+  kind: Schema.Literal("epic-log"),
+  epicId: Schema.String,
+  line: Schema.Number,
+  filePath: Schema.String,
+  notes: Schema.Array(EpicNoteSchema),
+});
+export type EpicLogModel = typeof EpicLogModelSchema.Type;
+
 export const TaskCommentSchema = Schema.Struct({
   timestamp: Schema.String,
   text: Schema.String,
@@ -277,15 +291,30 @@ export function decodeWorkflowModelProjection(
   onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ): WorkflowModelProjectionResult<PhaseTasksModel>;
 export function decodeWorkflowModelProjection(
-  kind: "plan" | "epic" | "phase-tasks",
+  kind: "epic-log",
+  projection: unknown,
+  filePath: string,
+  onSchemaDecode?: WorkflowSchemaDecodeObserver,
+): WorkflowModelProjectionResult<EpicLogModel>;
+export function decodeWorkflowModelProjection(
+  kind: "plan" | "epic" | "phase-tasks" | "epic-log",
   projection: unknown,
   filePath: string,
   onSchemaDecode?: WorkflowSchemaDecodeObserver,
 ):
   | WorkflowModelProjectionResult<PlanModel>
   | WorkflowModelProjectionResult<EpicModel>
-  | WorkflowModelProjectionResult<PhaseTasksModel> {
+  | WorkflowModelProjectionResult<PhaseTasksModel>
+  | WorkflowModelProjectionResult<EpicLogModel> {
   switch (kind) {
+    case "epic-log":
+      return decodeProjection(
+        EpicLogModelSchema,
+        projection,
+        filePath,
+        "epic",
+        onSchemaDecode,
+      );
     case "plan":
       return decodeProjection(
         PlanModelSchema,

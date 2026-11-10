@@ -1,4 +1,5 @@
 import { validateProseReferences } from "./workflow-links.js";
+import { validateEpicLogs } from "./workflow-epic-log.js";
 import { parseReferenceArray } from "./spec-references.js";
 import { readCheckedRepositorySnapshot } from "./checked-repository.js";
 import type { CheckedRepositorySnapshot } from "./checked-repository.js";
@@ -607,12 +608,17 @@ function validateReferences(
       ? [
           ...artifactDiagnostics(discovery.plans),
           ...artifactDiagnostics(discovery.epics),
+          ...artifactDiagnostics(discovery.logs),
           ...artifactDiagnostics(discovery.phases),
           ...artifactDiagnostics(discovery.specs),
         ]
       : []),
     ...(includeGlobalDiagnostics
-      ? [...validateIdentities(discovery), ...validateCycles(discovery)]
+      ? [
+          ...validateIdentities(discovery),
+          ...validateEpicLogs(discovery),
+          ...validateCycles(discovery),
+        ]
       : []),
   ];
   const { planObjectIdsById, tasksById, taskPathsById } =
@@ -745,6 +751,7 @@ export function validateRepositoryCyclesForTasks(
     plans: [],
     specs: [],
     epics: discovery.epics.filter(({ model }) => epicIds.has(model.id)),
+    logs: [],
     phases,
   };
   return validateCycles(selected);

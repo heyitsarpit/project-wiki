@@ -559,6 +559,7 @@ test("duplicate Epic IDs retain first-artifact blocker semantics during cycle va
           diagnostics: duplicate.diagnostics,
         },
       ],
+      logs: [],
       phases,
       specs: [],
     }),
@@ -1226,7 +1227,7 @@ function largeGraphDiscovery(): RepositoryDiscovery {
     addLargeGraphPhase(phases, epicId, tasks);
   }
 
-  return { plans: [], epics, phases, specs: [] };
+  return { plans: [], epics, logs: [], phases, specs: [] };
 }
 
 function satisfiedBlockerChainDiscovery(
@@ -1258,7 +1259,7 @@ function satisfiedBlockerChainDiscovery(
   }
   addLargeGraphPhase(phases, "AChain", tasks);
   addLargeGraphPhase(phases, "ZBlocker", queryTaskSource("T1", "done", "low"));
-  return { plans: [], epics, phases, specs: [] };
+  return { plans: [], epics, logs: [], phases, specs: [] };
 }
 
 function addLargeGraphPhase(

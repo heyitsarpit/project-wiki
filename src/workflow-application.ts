@@ -48,6 +48,17 @@ import {
   WorkflowQueryStatusRequestSchema,
   WorkflowQueryWikiResultSchemas,
 } from "./workflow-wiki.js";
+import {
+  executeWorkflowQueryBrief,
+  WorkflowQueryBriefRequestSchema,
+  WorkflowQueryBriefResultSchemas,
+} from "./workflow-brief.js";
+
+import {
+  WorkflowPhaseProjectionSchema,
+  WorkflowTaskProjectionFields,
+  WorkflowTaskProjectionSchema,
+} from "./workflow-projections.js";
 
 const RepositoryDiagnosticSchema = Schema.Struct({
   filePath: Schema.String,
@@ -330,6 +341,7 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowQueryReferencesRequestSchema,
   WorkflowQueryLinksRequestSchema,
   WorkflowQueryStatusRequestSchema,
+  WorkflowQueryBriefRequestSchema,
   WorkflowRepairFormatRequestSchema,
   WorkflowRepairIndexRequestSchema,
   WorkflowRepairCleanupRequestSchema,
@@ -385,49 +397,6 @@ const CheckDataSchema = Schema.Struct({
   warnings: Schema.optionalKey(Schema.Array(RepositoryDiagnosticSchema)),
 });
 
-const TaskReadinessSchema = Schema.Struct({
-  ready: Schema.Boolean,
-  reasons: Schema.Array(
-    Schema.Literals([
-      "ambiguous-task",
-      "task-not-open",
-      "not-leaf",
-      "epic-not-active",
-      "deferred",
-      "unresolved-blocker",
-    ]),
-  ),
-  unresolvedBlockers: Schema.optionalKey(Schema.Array(Schema.String)),
-});
-
-const WorkflowTaskProjectionFields = {
-  id: Schema.String,
-  epicId: Schema.String,
-  phaseId: Schema.String,
-  filePath: Schema.String,
-  title: Schema.String,
-  status: Schema.String,
-  priority: Schema.Literals(["low", "medium", "high", "max"]),
-  assignee: Schema.optionalKey(Schema.String),
-  workType: Schema.optionalKey(Schema.String),
-  labels: Schema.Array(Schema.String),
-  deferUntil: Schema.optionalKey(Schema.String),
-  description: Schema.optionalKey(Schema.String),
-  acceptance: Schema.optionalKey(Schema.String),
-  deletionReason: Schema.optionalKey(Schema.String),
-  comments: Schema.Array(
-    Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
-  ),
-  parent: Schema.Array(Schema.String),
-  blockedBy: Schema.Array(Schema.String),
-  derivesFrom: Schema.Array(Schema.String),
-  satisfies: Schema.Array(Schema.String),
-  readiness: Schema.optionalKey(TaskReadinessSchema),
-};
-
-const WorkflowTaskProjectionSchema = Schema.Struct(
-  WorkflowTaskProjectionFields,
-);
 type WorkflowTaskProjection = typeof WorkflowTaskProjectionSchema.Type;
 
 interface WorkflowTaskTreeProjection extends WorkflowTaskProjection {
@@ -456,19 +425,6 @@ const WorkflowEpicProjectionSchema = Schema.Struct({
   cadence: Schema.optionalKey(Schema.String),
   stops: Schema.optionalKey(Schema.String),
   notes: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
-    ),
-  ),
-});
-
-const WorkflowPhaseProjectionSchema = Schema.Struct({
-  kind: Schema.Literal("phase-tasks"),
-  id: Schema.String,
-  epicId: Schema.String,
-  title: Schema.String,
-  description: Schema.optionalKey(Schema.String),
-  comments: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({ timestamp: Schema.String, text: Schema.String }),
     ),
@@ -1062,6 +1018,7 @@ const WorkflowErrorResponseSchema = Schema.Struct({
 /** Result variants are added here as their application routes are integrated. */
 export const WorkflowResultSchema = Schema.Union([
   ...WorkflowQueryWikiResultSchemas,
+  ...WorkflowQueryBriefResultSchemas,
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
   WorkflowCheckErrorSchema,
@@ -1540,6 +1497,12 @@ export function createWorkflowApplicationService(
           await executeWorkflowQueryStatus({ ...request, root }),
         );
       }
+      if (request.op === "query.brief") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryBrief({ ...request, root }),
+        );
+      }
       if (request.op === "write.link") {
         return checkedWorkflowResultFor(
           request,
@@ -1746,6 +1709,7 @@ export async function runWorkflowJsonProtocol(
     value.op !== "query.references" &&
     value.op !== "query.links" &&
     value.op !== "query.status" &&
+    value.op !== "query.brief" &&
     value.op !== "repair.format" &&
     value.op !== "repair.index" &&
     value.op !== "repair.cleanup" &&

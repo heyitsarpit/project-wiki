@@ -1,12 +1,5 @@
 import { lstat, readFile } from "node:fs/promises";
-import {
-  basename,
-  extname,
-  isAbsolute,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import {
   formatDocument,
@@ -44,10 +37,13 @@ import {
 } from "../repository-mutation.js";
 import {
   analyzeEpicArtifact,
+  analyzeEpicLogArtifact,
   analyzePhaseTasksArtifact,
   analyzePlanArtifact,
+  parseEpicLog,
   parseEpicTask,
   parsePhaseTasks,
+  workflowTaskFileKind,
   parsePlan,
   WorkflowArtifactFormatError,
 } from "../workflow-artifacts.js";
@@ -163,18 +159,17 @@ function validateWorkflowCandidate(
     kind = "plan";
     observer?.onLayoutParse?.(kind);
     diagnostics = parsePlan(source, path).diagnostics;
-  } else if (
-    path.startsWith("workflow/tasks/") &&
-    extension === ".task" &&
-    basename(path) === "epic.task"
-  ) {
-    kind = "epic";
-    observer?.onLayoutParse?.(kind);
-    diagnostics = parseEpicTask(source, path).diagnostics;
   } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
-    kind = "phase-tasks";
+    const fileKind = workflowTaskFileKind(path);
+    kind = fileKind === "phase-tasks" ? "phase-tasks" : "epic";
     observer?.onLayoutParse?.(kind);
-    diagnostics = parsePhaseTasks(source, path).diagnostics;
+    diagnostics = (
+      fileKind === "epic"
+        ? parseEpicTask(source, path)
+        : fileKind === "epic-log"
+          ? parseEpicLog(source, path)
+          : parsePhaseTasks(source, path)
+    ).diagnostics;
   } else {
     return { path, source, diagnostics: [] };
   }
@@ -261,12 +256,17 @@ function formatCandidate(
       formatted = analysis.formatted!;
     } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
       if (!render) return validateWorkflowCandidate(path, source, observer);
+      const fileKind = workflowTaskFileKind(path);
       const analysis =
-        basename(path) === "epic.task"
+        fileKind === "epic"
           ? analyzeEpicArtifact(source, path, observer, { indentationWidth })
-          : analyzePhaseTasksArtifact(source, path, observer, {
-              indentationWidth,
-            });
+          : fileKind === "epic-log"
+            ? analyzeEpicLogArtifact(source, path, observer, {
+                indentationWidth,
+              })
+            : analyzePhaseTasksArtifact(source, path, observer, {
+                indentationWidth,
+              });
       if (analysis.diagnostics.length)
         throw new WorkflowArtifactFormatError(analysis.diagnostics);
       formatted = analysis.formatted!;
@@ -306,6 +306,7 @@ function workflowDiagnosticsByPath(
   const artifacts = [
     ...discovery.plans,
     ...discovery.epics,
+    ...discovery.logs,
     ...discovery.phases,
   ];
   return new Map(

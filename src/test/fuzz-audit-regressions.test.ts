@@ -348,6 +348,7 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
   const discovery = {
     plans: [],
     epics: [{ path: epicPath, model: epic.model, diagnostics: [] }],
+    logs: [],
     phases: [{ path: phasePath, model: phase.model, diagnostics: [] }],
     specs: [],
   };

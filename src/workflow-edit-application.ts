@@ -4,7 +4,11 @@ import { TaskPrioritySchema, TaskStatusSchema } from "./workflow-schema.js";
 import { Schema } from "effect";
 
 import type { FileChange, FileTransactionOptions } from "./file-transaction.js";
-import { checkProposedRepositoryWithSourceSnapshot } from "./checked-repository.js";
+import {
+  checkProposedRepositoryWithSourceSnapshot,
+  readCheckedRepositoryLinks,
+  type CheckedRepositorySnapshot,
+} from "./checked-repository.js";
 import type {
   RepositoryArtifactCodecObserver,
   RepositoryDiagnostic,
@@ -24,7 +28,13 @@ import {
   type TaskEditPatch,
 } from "./workflow-edit-proposals.js";
 import type { SpecMetadataEdit } from "./spec-edit.js";
-import { proposeEpicEdit, proposePlanEdit } from "./workflow-plan-epic-edit.js";
+import {
+  proposeEpicEdit,
+  proposeEpicLogAppend,
+  proposePlanEdit,
+} from "./workflow-plan-epic-edit.js";
+import { epicFilePath, epicLogPath } from "./workflow-artifacts.js";
+import { epicNoteTarget } from "./workflow-epic-log.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 
 const WorkflowLogicalIdSchema = Schema.String.check(
@@ -453,9 +463,24 @@ function editedFieldNames(request: WorkflowEditRequest): ReadonlySet<string> {
 }
 
 /**
+ * What an edit may not add: check's diagnostics, and the dangling links of
+ * Epic notes, which check reports only as warnings because a link may go stale
+ * after its note is written, but which must resolve when the note is written.
+ */
+function blockingDiagnostics(
+  checked: CheckedRepositorySnapshot,
+): readonly RepositoryDiagnostic[] {
+  return [
+    ...checked.result.diagnostics,
+    ...(readCheckedRepositoryLinks(checked)?.noteLinkWarnings ?? []),
+  ];
+}
+
+/**
  * Check the proposed files as `workflow check` would and refuse only the
  * diagnostics the edit introduces, each attributed to the edited field it
- * sits in; diagnostics the repository already had do not block.
+ * sits in; diagnostics the repository already had do not block. A link the
+ * edit adds to an Epic note must resolve too.
  */
 async function assertNoNewDiagnostics(
   context: RepositoryMutationContext,
@@ -480,8 +505,8 @@ async function assertNoNewDiagnostics(
     artifactObserver,
   );
   const introduced = introducedDiagnostics(
-    context.checkedSnapshot.result.diagnostics,
-    checked.result.diagnostics,
+    blockingDiagnostics(context.checkedSnapshot),
+    blockingDiagnostics(checked),
   );
   if (introduced.length > 0)
     throw new WorkflowEditRefusal(
@@ -648,7 +673,7 @@ async function editEpic(
         throw new WorkflowEditRefusal([
           {
             code: "EDIT_TARGET_NOT_FOUND",
-            filePath: `workflow/tasks/${request.input.epicId}/epic.task`,
+            filePath: epicFilePath(request.input.epicId),
             line: 1,
             message: `Epic ${request.input.epicId} does not exist.`,
           },
@@ -666,6 +691,11 @@ async function editEpic(
           },
         ]);
       }
+      const note = request.input.fields.note;
+      const noteTarget =
+        note === undefined
+          ? undefined
+          : epicNoteTarget(context.checkedSnapshot.discovery, target.model.id);
       const proposal = proposeEpicEdit(source, target.path, {
         title: request.input.fields.title,
         status: request.input.fields.status,
@@ -677,12 +707,40 @@ async function editEpic(
         instructions: request.input.fields.instructions,
         cadence: request.input.fields.cadence,
         stops: request.input.fields.stops,
-        note: request.input.fields.note,
+        note: noteTarget === "epic" ? note : undefined,
       });
       if (!proposal.accepted) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }
-      const priorChanges = proposal.changes;
+      const logPath = epicLogPath(target.model.id);
+      const logChanges = (() => {
+        if (note === undefined || noteTarget === "epic") return [];
+        const logSource = context.sourceSnapshot.contents.get(logPath);
+        if (noteTarget === "log" && logSource === undefined)
+          throw new WorkflowEditRefusal([
+            {
+              code: "EDIT_SOURCE_MISSING",
+              filePath: logPath,
+              line: 1,
+              message:
+                "The checked source snapshot has no content for this Epic's log.",
+            },
+          ]);
+        const appended = proposeEpicLogAppend(
+          noteTarget === "log" ? logSource : undefined,
+          logPath,
+          target.model.id,
+          note,
+        );
+        if (!appended.accepted)
+          throw new WorkflowEditRefusal(appended.diagnostics);
+        return appended.changes;
+      })();
+      const priorChanges = [...proposal.changes, ...logChanges];
+      const writtenPath =
+        proposal.changes.length === 0 && logChanges.length > 0
+          ? logPath
+          : target.path;
       const cleanup =
         priorChanges.length > 0 &&
         (request.input.fields.blocked_by !== undefined ||
@@ -709,7 +767,7 @@ async function editEpic(
           );
         },
         postcondition: async (_mutationContext, transaction) => ({
-          path: target.path,
+          path: writtenPath,
           written: transaction.written,
           cleanupWarnings: transaction.cleanupWarnings,
           warnings: context.checkedSnapshot.result.diagnostics,

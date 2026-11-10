@@ -1,4 +1,4 @@
-import { basename, extname } from "node:path";
+import { extname } from "node:path";
 
 import { analyzeSpecArtifact } from "./formatter.js";
 import type { ParsedLayout } from "./parser.js";
@@ -6,12 +6,15 @@ import type { SpecModel } from "./spec-model.js";
 import type { Diagnostic as SpecDiagnostic } from "./validator.js";
 import {
   analyzeEpicArtifact,
+  analyzeEpicLogArtifact,
   analyzePhaseTasksArtifact,
   analyzePlanArtifact,
+  workflowTaskFileKind,
   type WorkflowArtifactDiagnostic,
   type WorkflowArtifactSourceField,
 } from "./workflow-artifacts.js";
 import type {
+  EpicLogModel,
   EpicModel,
   PhaseTasksModel,
   PlanModel,
@@ -31,10 +34,11 @@ export type WorkflowArtifactModel =
   | SpecModel
   | PlanModel
   | EpicModel
+  | EpicLogModel
   | PhaseTasksModel;
 
 export interface WorkflowArtifactCodecAnalysis {
-  readonly artifactKind: "spec" | "plan" | "epic" | "phase-tasks";
+  readonly artifactKind: "spec" | "plan" | "epic" | "epic-log" | "phase-tasks";
   readonly path: string;
   readonly model: WorkflowArtifactModel;
   readonly layout: ParsedLayout;
@@ -104,10 +108,23 @@ function decodeArtifact(
         : { sourceFields: result.sourceFields }),
     };
   }
-  if (extension === ".task" && basename(path) === "epic.task") {
+  if (extension === ".task" && workflowTaskFileKind(path) === "epic") {
     const result = analyzeEpicArtifact(source, path, observer);
     return {
       artifactKind: "epic",
+      path,
+      model: result.model,
+      layout: result.layout,
+      diagnostics: result.diagnostics,
+      ...(result.sourceFields === undefined
+        ? {}
+        : { sourceFields: result.sourceFields }),
+    };
+  }
+  if (extension === ".task" && workflowTaskFileKind(path) === "epic-log") {
+    const result = analyzeEpicLogArtifact(source, path, observer);
+    return {
+      artifactKind: "epic-log",
       path,
       model: result.model,
       layout: result.layout,

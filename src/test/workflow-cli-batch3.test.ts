@@ -132,7 +132,7 @@ test("edit appends an Epic note from --text stamped with --now", async (t) => {
     root,
   ]);
   assert.equal(result.status, 0, result.stderr);
-  const source = await read(root, "workflow/tasks/V3/epic.task");
+  const source = await read(root, "workflow/tasks/V3/log.task");
   const stamp =
     /note (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\n {4}Paused for @task\.V3\.T1\.\n/.exec(
       source,
@@ -200,7 +200,7 @@ test("a refused edit names the flag at fault and no line the file lacks", async 
   assert.equal(
     note.stderr,
     "Workflow edit was refused.\n" +
-      "workflow/tasks/V3/epic.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
+      "workflow/tasks/V3/log.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
   );
   const relation = await cli([
     "edit",
@@ -243,81 +243,48 @@ const decisionEpic = [
   "note 2026-11-09T01:00:00Z",
   "    Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
   "    Reverse: split it.",
-  "    User's read: pending.",
   "note 2026-11-09T02:00:00Z",
-  "    Decision (agent, 2026-11-09): one queue. Why: order.",
-  "    User's read: pending.",
+  "    **Decision (agent, 2026-11-09):** one queue.",
+  "",
+  "    **Why:** order.",
   "",
   "    Decision (user, 2026-11-09): two lanes. Why: speed.",
-  "    User's read: pending.",
   "",
 ].join("\n");
 
-test("read marks a decision read by line or by its note, and status stops listing it", async (t) => {
+test("status counts the decisions agents made, plain or bold, and there is no read command", async (t) => {
   const root = await phaseRepository(t, decisionEpic);
-  const before = await cli(["status", "--root", root]);
+  const status = await cli(["status", "--root", root]);
+  assert.equal(status.status, 0, status.stderr);
   assert.match(
-    before.stdout,
-    /Waiting for the user's read: 3\n {2}workflow\/tasks\/V3\/epic\.task:5 /,
+    status.stdout,
+    /Agent decisions: 2 \(workflow status --decisions prints them\)\n/,
   );
+  assert.doesNotMatch(status.stdout, /user's read/i);
 
-  const byLine = await cli([
-    "read",
-    "workflow/tasks/V3/epic.task:5",
-    "--root",
-    root,
-  ]);
-  assert.equal(byLine.status, 0, byLine.stderr);
-  assert.equal(
-    byLine.stdout,
-    "Read: workflow/tasks/V3/epic.task:5 keep the lane. Why: it is simpler.\n",
-  );
-  const source = await read(root, "workflow/tasks/V3/epic.task");
-  assert.equal(
-    source,
-    decisionEpic.replace(
-      "Reverse: split it.\n    User's read: pending.",
-      "Reverse: split it.\n    User's read: done.",
+  const json = await cli(["status", "--json", "--root", root]);
+  assert.deepEqual(
+    JSON.parse(json.stdout).agentDecisions.map(
+      ({ line, text }: { line: number; text: string }) => ({ line, text }),
     ),
+    [
+      { line: 5, text: "keep the lane. Why: it is simpler." },
+      { line: 8, text: "one queue." },
+    ],
   );
-  const after = await cli(["status", "--root", root]);
-  assert.match(after.stdout, /Waiting for the user's read: 2\n/);
-  assert.doesNotMatch(after.stdout, /epic\.task:5 /);
 
-  const again = await cli([
+  const gone = await cli([
     "read",
     "workflow/tasks/V3/epic.task:5",
     "--root",
     root,
   ]);
-  assert.equal(again.status, 1);
-  assert.match(again.stderr, /already read/);
-
-  const notDecision = await cli([
-    "read",
-    "workflow/tasks/V3/epic.task:6",
-    "--root",
-    root,
-  ]);
-  assert.equal(notDecision.status, 1);
-  assert.match(
-    notDecision.stderr,
-    /No decision starts at workflow\/tasks\/V3\/epic\.task:6/,
+  assert.notEqual(gone.status, 0);
+  assert.equal(
+    await read(root, "workflow/tasks/V3/epic.task"),
+    decisionEpic,
+    "an unknown command writes nothing",
   );
-
-  const ambiguous = await cli(["read", "2026-11-09T02:00:00Z", "--root", root]);
-  assert.equal(ambiguous.status, 1);
-  assert.match(
-    ambiguous.stderr,
-    /holds 2 pending decisions; name one by its line: workflow\/tasks\/V3\/epic\.task:9, workflow\/tasks\/V3\/epic\.task:12/,
-  );
-
-  const byNote = await cli(["read", "2026-11-09T01:00:00Z", "--root", root]);
-  assert.equal(byNote.status, 1);
-  assert.match(byNote.stderr, /holds no decision pending/);
-
-  const bad = await cli(["read", "nonsense", "--root", root]);
-  assert.equal(bad.status, 2);
 });
 
 test("open turns a phase's draft Tasks open only when the Epic is active", async (t) => {
@@ -460,8 +427,8 @@ test("--now stamps the injected clock's time exactly", async (t) => {
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(
-    await read(root, "workflow/tasks/V3/epic.task"),
-    /note 2020-01-02T03:04:05Z\n {4}Stamped\.\n$/,
+    await read(root, "workflow/tasks/V3/log.task"),
+    /^log V3\nnote 2020-01-02T03:04:05Z\n {4}Stamped\.\n$/,
   );
 });
 
@@ -574,34 +541,12 @@ test("usage errors honour --json and refusals go to stderr", async (t) => {
     JSON.parse(json.stdout).error.message,
     "priority must be one of low, medium, high, max.",
   );
-  const badRef = await cli(["read", "nope", "--json", "--root", root]);
+  const badRef = await cli(["open", "nope", "--json", "--root", root]);
   assert.equal(badRef.status, 2);
   assert.equal(JSON.parse(badRef.stdout).error.code, "USAGE");
   const refused = await cli(["open", "@phase.V3.P9", "--root", root]);
   assert.equal(refused.stdout, "");
   assert.match(refused.stderr, /does not exist/);
-});
-
-test("read accepts any codec-valid note timestamp, offsets included", async (t) => {
-  const root = await phaseRepository(t, decisionEpic);
-  const result = await cli([
-    "read",
-    "2026-11-09T01:00:00+00:00",
-    "--root",
-    root,
-  ]);
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(
-    result.stdout,
-    /^Read: workflow\/tasks\/V3\/epic\.task:5 keep the lane/,
-  );
-  const offset = await cli([
-    "read",
-    "2026-11-09T03:00:00+01:00",
-    "--root",
-    root,
-  ]);
-  assert.match(offset.stderr, /holds 2 pending decisions/);
 });
 
 test("every skill heading anchor is checked, in check and in edit", async (t) => {
@@ -659,27 +604,22 @@ test("a pin check git cannot run is a git failure, not a missing commit", async 
   }
 });
 
-test("status --decisions prints each pending decision in full", async (t) => {
+test("status --decisions prints each agent decision in full, with its Why paragraph", async (t) => {
   const root = await phaseRepository(t, decisionEpic);
   const result = await cli(["status", "--decisions", "--root", root]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(
     result.stdout,
     [
-      "Waiting for the user's read: 3",
+      "Agent decisions: 2",
       "",
       "workflow/tasks/V3/epic.task:5",
       "  Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
       "  Reverse: split it.",
-      "  User's read: pending.",
       "",
-      "workflow/tasks/V3/epic.task:9",
-      "  Decision (agent, 2026-11-09): one queue. Why: order.",
-      "  User's read: pending.",
-      "",
-      "workflow/tasks/V3/epic.task:12",
-      "  Decision (user, 2026-11-09): two lanes. Why: speed.",
-      "  User's read: pending.",
+      "workflow/tasks/V3/epic.task:8",
+      "  **Decision (agent, 2026-11-09):** one queue.",
+      "  **Why:** order.",
       "",
     ].join("\n"),
   );

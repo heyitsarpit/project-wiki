@@ -16,6 +16,7 @@ import {
   type WorkflowArtifactCodecAnalysis,
 } from "../workflow-codec-analysis.js";
 import type {
+  EpicLogModel,
   EpicModel,
   PhaseTasksModel,
   PlanModel,
@@ -109,6 +110,7 @@ export type DocumentAnalysis = DocumentAnalysisBase &
     | { readonly artifactKind: "plan"; readonly model: PlanModel }
     | { readonly artifactKind: "epic"; readonly model: EpicModel }
     | { readonly artifactKind: "phase-tasks"; readonly model: PhaseTasksModel }
+    | { readonly artifactKind: "epic-log"; readonly model: EpicLogModel }
   );
 
 export interface DocumentAnalysisInput {
@@ -366,6 +368,11 @@ function referenceContext(artifact: ArtifactCodecResult): ReferenceContext {
         artifactKind: "task",
         artifactId: (artifact.model as PhaseTasksModel).epicId,
       };
+    case "epic-log":
+      return {
+        artifactKind: "task",
+        artifactId: (artifact.model as EpicLogModel).epicId,
+      };
   }
 }
 
@@ -446,6 +453,7 @@ function admittedReferences(
     case "spec":
       return specReferenceLines(artifact.model as SpecModel);
     case "plan":
+    case "epic-log":
       return [];
     case "epic": {
       const model = artifact.model as EpicModel;

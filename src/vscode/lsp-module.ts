@@ -14,9 +14,11 @@ import {
 import { formatSpec } from "../formatter.js";
 import type { FormattingOptions } from "../formatting-options.js";
 import {
+  formatEpicLog,
   formatEpicTask,
   formatPhaseTasks,
   formatPlan,
+  workflowTaskFileKind,
 } from "../workflow-artifacts.js";
 import {
   WorkflowDefinitionProvider,
@@ -62,9 +64,11 @@ class WorkflowFormatter implements Formatter {
         segments[1] === "tasks"
       ) {
         formatted =
-          path.basename(document.uri.fsPath) === "epic.task"
+          workflowTaskFileKind(context.path) === "epic"
             ? formatEpicTask(source, context.path, formattingOptions)
-            : formatPhaseTasks(source, context.path, formattingOptions);
+            : workflowTaskFileKind(context.path) === "epic-log"
+              ? formatEpicLog(source, context.path, formattingOptions)
+              : formatPhaseTasks(source, context.path, formattingOptions);
       }
     }
 

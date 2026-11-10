@@ -2354,7 +2354,7 @@ function parseGraphSources(
     assert.deepEqual(parsed.diagnostics, []);
     return { path, model: parsed.model, diagnostics: [] };
   });
-  return { plans: [], epics, phases, specs: [] };
+  return { plans: [], epics, logs: [], phases, specs: [] };
 }
 
 function assertGraphScenario(scenario: Record<string, unknown>): void {
@@ -3461,10 +3461,7 @@ function assertEffectHelpDoc(
       assert.match(output, new RegExp(`\\n  ${subcommand}\\s`));
     }
   } else {
-    assert.match(
-      output,
-      /Validate repository artifacts, graph and links\./,
-    );
+    assert.match(output, /Validate repository artifacts, graph and links\./);
     assert.match(output, /workflow check \[flags\] \[<path>\]/);
     assert.match(output, /\nARGUMENTS\n/);
     assert.match(output, /\nFLAGS\n/);

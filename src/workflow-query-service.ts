@@ -25,14 +25,17 @@ import type {
   RepositoryDiagnostic,
   RepositoryDiscovery,
 } from "./repository.js";
+import { epicNotes } from "./workflow-epic-log.js";
 import type {
   EpicModel,
+  EpicNote,
   PhaseTasksModel,
   TaskModel,
 } from "./workflow-artifacts.js";
 import type { WorkflowQueryRequest } from "./workflow-application.js";
 
-interface TaskRecord {
+/** A Task with the Epic, phase and file it belongs to. */
+export interface TaskRecord {
   readonly epicId: string;
   readonly phaseId: string;
   readonly filePath: string;
@@ -54,7 +57,8 @@ export type WorkflowQueryExecution =
   | { readonly kind: "not-found"; readonly message: string }
   | { readonly kind: "failure"; readonly message: string };
 
-function compareNaturalId(left: string, right: string): number {
+/** Order ids such as `P2`, `P10`, `T3a1` by their number and letter segments. */
+export function compareNaturalId(left: string, right: string): number {
   const leftSegments = left.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
   const rightSegments = right.slice(1).match(/\d+|[A-Za-z]+/g) ?? [];
   for (
@@ -129,7 +133,11 @@ function projectReadiness(readiness: ReadinessProjection) {
   };
 }
 
-function projectTask(record: TaskRecord, readiness?: ReadinessProjection) {
+/** A Task as `show @task` reports it. */
+export function projectTask(
+  record: TaskRecord,
+  readiness?: ReadinessProjection,
+) {
   return {
     id: record.task.id,
     epicId: record.epicId,
@@ -161,7 +169,7 @@ function projectTask(record: TaskRecord, readiness?: ReadinessProjection) {
   };
 }
 
-function projectEpic(epic: EpicModel) {
+function projectEpic(epic: EpicModel, notes: readonly EpicNote[]) {
   return {
     kind: "epic" as const,
     id: epic.id,
@@ -175,15 +183,14 @@ function projectEpic(epic: EpicModel) {
     ...(epic.instructions ? { instructions: epic.instructions } : {}),
     ...(epic.cadence ? { cadence: epic.cadence } : {}),
     ...(epic.stops ? { stops: epic.stops } : {}),
-    ...(epic.notes?.length
-      ? {
-          notes: epic.notes.map(({ timestamp, text }) => ({ timestamp, text })),
-        }
+    ...(notes.length
+      ? { notes: notes.map(({ timestamp, text }) => ({ timestamp, text })) }
       : {}),
   };
 }
 
-function projectPhase(phase: PhaseTasksModel) {
+/** A phase card as `show @phase` reports it, without its Tasks. */
+export function projectPhase(phase: PhaseTasksModel) {
   return {
     kind: "phase-tasks" as const,
     id: phase.id,
@@ -320,7 +327,7 @@ function listQuery(
             .includes(text),
       )
       .sort((left, right) => compareRepositoryText(left.id, right.id))
-      .map(projectEpic);
+      .map((epic) => projectEpic(epic, epicNotes(discovery, epic.id)));
     return { epics };
   }
 
@@ -575,8 +582,9 @@ function showQuery(
       .filter(({ model }) => model.epicId === epic.id)
       .map(({ model }) => model)
       .sort((left, right) => compareNaturalId(left.id, right.id));
+    const notes = epicNotes(discovery, epic.id);
     const tree = {
-      ...projectEpic(epic),
+      ...projectEpic(epic, notes),
       phases: phases.map((phase) => ({
         ...projectPhase(phase),
         tasks: phase.tasks
@@ -593,7 +601,7 @@ function showQuery(
     return {
       data: input.tree
         ? { tree, progress }
-        : { epic: projectEpic(epic), progress },
+        : { epic: projectEpic(epic, notes), progress },
     };
   }
 
@@ -897,6 +905,21 @@ function humanEntries(
         ),
       ];
     }),
+  ];
+}
+
+/** The lines `show @task` prints for one Task. */
+export function humanTaskLines(task: Schema.JsonObject): string[] {
+  return [humanTaskLine(task, 0, true), ...humanTaskDetail(task, 2)];
+}
+
+/** The lines `show @phase` prints for a phase card, without progress. */
+export function humanPhaseCardLines(phase: Schema.JsonObject): string[] {
+  const description = stringField(phase, "description");
+  return [
+    humanPhaseLine(phase),
+    ...(description ? humanBlock("Description", description, 2) : []),
+    ...humanEntries("Comments", phase.comments, 2),
   ];
 }
 

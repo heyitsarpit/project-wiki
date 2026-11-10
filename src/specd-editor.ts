@@ -1,4 +1,4 @@
-import { extname, resolve, basename } from "node:path";
+import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -14,9 +14,11 @@ import {
 } from "./repository-discovery.js";
 import { proseLinkTokens } from "./workflow-links.js";
 import {
+  formatEpicLog,
   formatEpicTask,
   formatPhaseTasks,
   formatPlan,
+  workflowTaskFileKind,
 } from "./workflow-artifacts.js";
 import type { FormattingOptions } from "./formatting-options.js";
 import {
@@ -182,9 +184,11 @@ function formatArtifact(source: string, path: string, tabSize: number): string {
     formatted = formatPlan(source, path, options);
   } else if (extension === ".task" && path.startsWith("workflow/tasks/")) {
     formatted =
-      basename(path) === "epic.task"
+      workflowTaskFileKind(path) === "epic"
         ? formatEpicTask(source, path, options)
-        : formatPhaseTasks(source, path, options);
+        : workflowTaskFileKind(path) === "epic-log"
+          ? formatEpicLog(source, path, options)
+          : formatPhaseTasks(source, path, options);
   }
   if (formatted === undefined || !source.includes("\r\n"))
     return formatted ?? source;

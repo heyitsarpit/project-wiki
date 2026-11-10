@@ -191,13 +191,11 @@ decisions
         Decision (user, 2026-11-09): double the delay each attempt, from 200 ms up to 30 s.
         Why: a flat delay hammers a struggling service; doubling backs off quickly and is easy to explain.
         Reverse: replace `nextDelay` and re-run @V1; no stored data depends on the curve.
-        User's read: done
 
     D2  Time is injected, not read
         Decision (agent, 2026-11-09): the queue takes `now` as an argument.
         Why: tests and stories replay without a fake timer; see @C1.
         Reverse: read the clock inside `retry`; every caller of code:src/queue.ts#retry changes.
-        User's read: pending
 
 verification
     V1  The delay doubles and is capped

@@ -95,11 +95,9 @@ const epic = (extra: readonly string[] = []) =>
     "    Decision (agent, 2026-11-09): reset per record.",
     "    Why: no data lost.",
     "    Reverse: reset every record; one rule.",
-    "    User's read: pending.",
     "",
     "note 2026-11-09T04:00:00Z",
     "    Decision (user, 2026-11-09): keep notes in the Epic.",
-    "    User's read: done.",
     ...extra,
     "",
   ].join("\n");
@@ -192,7 +190,7 @@ test("refs lists every link to an id, a file and a skill, with file and line", a
   assert.deepEqual(report.dangling, []);
 });
 
-test("a dangling code, skill, heading or applies link fails check and is listed", async (t) => {
+test("a dangling code, skill, heading or applies link is listed; outside a note it fails check", async (t) => {
   const root = await repository(t, {
     "workflow/tasks/V3/epic.task": epic([
       "note 2026-11-09T05:00:00Z",
@@ -209,14 +207,11 @@ test("a dangling code, skill, heading or applies link fails check and is listed"
   const result = await checkRepository(root);
   const report = await workflowLinkReport(root);
 
-  assert.deepEqual(result.diagnostics.map(({ code }) => code).sort(), [
-    "UNRESOLVED_CODE_LINK",
-    "UNRESOLVED_CODE_LINK",
-    "UNRESOLVED_CODE_LINK",
-    "UNRESOLVED_SKILL_LINK",
-    "UNRESOLVED_SKILL_LINK",
-    "UNRESOLVED_SKILL_LINK",
-  ]);
+  assert.deepEqual(
+    result.diagnostics.map(({ code, filePath }) => `${code} ${filePath}`),
+    ["UNRESOLVED_SKILL_LINK skills-b/policy-records/SKILL.md"],
+    "the note's dangling links are warnings; the applies link is an error",
+  );
   assert.deepEqual(report.dangling.map(({ target }) => target).sort(), [
     "code:../outside.ts",
     "code:src/nope.ts",
@@ -297,8 +292,8 @@ test("status derives loops, pending reads, the ready queue and link health", asy
     ],
   );
   assert.deepEqual(
-    status.pendingReads.map(({ judge, text, line }) => ({ judge, text, line })),
-    [{ judge: "agent", text: "reset per record.", line: 8 }],
+    status.agentDecisions.map(({ text, line }) => ({ text, line })),
+    [{ text: "reset per record.", line: 8 }],
   );
   assert.deepEqual(status.ready, [
     { id: "@task.V3.T1", title: "Admit records" },
@@ -354,7 +349,10 @@ test("workflow status prints the home view and surfaces config errors", async (t
     shown.stdout,
     /@epic\.V3 \[active\] Flow — loop skills-a@9b1dd09/,
   );
-  assert.match(shown.stdout, /Waiting for the user's read: 1\n/);
+  assert.match(
+    shown.stdout,
+    /Agent decisions: 1 \(workflow status --decisions prints them\)\n/,
+  );
   assert.match(shown.stdout, /Ready: 1\n  @task\.V3\.T1 Admit records\n/);
 
   const broken = await repository(t, { "workflow/config.json": "{not json\n" });

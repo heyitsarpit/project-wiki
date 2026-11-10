@@ -21,7 +21,12 @@ import {
   validateEpicSkillPins,
   type LinkTargetResolution,
 } from "./workflow-link-targets.js";
-import { workflowLinks, type WorkflowLink } from "./workflow-links.js";
+import {
+  epicNoteLinks,
+  noteProseReferenceWarnings,
+  workflowLinks,
+  type WorkflowLink,
+} from "./workflow-links.js";
 
 export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
@@ -55,6 +60,8 @@ export interface CheckedRepositoryLinks {
   readonly configDiagnostics: readonly RepositoryDiagnostic[];
   /** Findings that do not fail check, such as an Epic pin to a library outside git. */
   readonly warnings: readonly RepositoryDiagnostic[];
+  /** The warnings that are dangling links in Epic notes; an edit may not add one. */
+  readonly noteLinkWarnings: readonly RepositoryDiagnostic[];
 }
 
 interface CheckedSpecIndexState {
@@ -473,12 +480,26 @@ async function checkRepositoryWithSourceSnapshotInternal(
     discovery,
     projectConfig.config,
   );
+  const noteLines = new Set(
+    epicNoteLinks(discovery).map(
+      ({ filePath, line }) => `${filePath}\u0000${line}`,
+    ),
+  );
+  const inNote = ({ filePath, line }: RepositoryDiagnostic) =>
+    noteLines.has(`${filePath}\u0000${line}`);
   const repositoryDiagnostics = [
     ...(specIndex.diagnostic ? [specIndex.diagnostic] : []),
     ...projectConfig.diagnostics,
-    ...linkTargets.diagnostics,
+    ...linkTargets.diagnostics.filter((diagnostic) => !inNote(diagnostic)),
     ...pins.diagnostics,
   ];
+  const noteLinkWarnings = [
+    ...noteProseReferenceWarnings(discovery),
+    ...linkTargets.diagnostics.filter(inNote),
+  ].sort(compareDiagnostics);
+  const warnings = [...pins.warnings, ...noteLinkWarnings].sort(
+    compareDiagnostics,
+  );
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(
         discovery,
@@ -495,7 +516,8 @@ async function checkRepositoryWithSourceSnapshotInternal(
       records,
       targets: linkTargets,
       configDiagnostics: projectConfig.diagnostics,
-      warnings: pins.warnings,
+      warnings,
+      noteLinkWarnings,
     },
   );
 }
@@ -569,6 +591,7 @@ export async function updateRepositoryWithSourceSnapshot(
       updated.epics,
       changed,
     ),
+    logs: mergeChangedArtifacts(previous.discovery.logs, updated.logs, changed),
     phases: mergeChangedArtifacts(
       previous.discovery.phases,
       updated.phases,
