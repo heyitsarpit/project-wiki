@@ -137,7 +137,7 @@ function invoke(
   });
 }
 
-test("workflow check uses a compatible specd check result", async (t) => {
+test("workflow check runs one-shot even beside a compatible specd", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-specd-rpc-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
@@ -234,17 +234,22 @@ test("workflow check uses a compatible specd check result", async (t) => {
     root,
     join(sandbox, "state"),
   );
-  assert.deepEqual(methods, ["initialize", "health", "check"], result.stderr);
-  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(
+    methods,
+    [],
+    "check never asks the daemon, whose incremental view has no link warnings",
+  );
+  assert.equal(result.status, 0, result.stderr);
   assert.equal(
     result.stdout,
     `${JSON.stringify({
-      ok: false,
+      ok: true,
       command: "check",
       root: resolve(root),
-      diagnostics: [diagnostic],
+      diagnostics: [],
     })}\n`,
   );
+  assert.notEqual(diagnostic.code, "");
   assert.equal(result.stderr, "");
 
   methods.length = 0;
@@ -455,7 +460,7 @@ test("workflow check falls back for a running daemon without a watcher", async (
   assert.equal(withNoWatchDaemon.stderr, oneShotAfterEdit.stderr);
 });
 
-test("workflow check reconciles an immediate workflow/spec.index edit before replying", async (t) => {
+test("workflow check beside a daemon sees an immediate workflow/spec.index edit", async (t) => {
   const sandbox = await mkdtemp(
     join(tmpdir(), "workflow-cli-specd-index-refresh-"),
   );
@@ -482,7 +487,6 @@ test("workflow check reconciles an immediate workflow/spec.index edit before rep
   );
   assert.equal(daemon.status, 1, daemon.stderr);
   assert.match(daemon.stdout, /SPEC_INDEX_STALE/);
-  assert.equal(server.workspace.snapshot.result.ok, false);
 
   await server.close();
   const oneShot = await invoke(
@@ -495,7 +499,7 @@ test("workflow check reconciles an immediate workflow/spec.index edit before rep
   assert.equal(daemon.stderr, oneShot.stderr);
 });
 
-test("workflow check reconciles an immediate external spec edit before replying", async (t) => {
+test("workflow check beside a daemon sees an immediate external spec edit", async (t) => {
   const sandbox = await mkdtemp(
     join(tmpdir(), "workflow-cli-specd-spec-refresh-"),
   );
@@ -533,7 +537,6 @@ test("workflow check reconciles an immediate external spec edit before replying"
   );
   assert.equal(daemon.status, 1, daemon.stderr);
   assert.equal(JSON.parse(daemon.stdout).ok, false);
-  assert.equal(server.workspace.snapshot.result.ok, false);
 
   await server.close();
   const oneShot = await invoke(
@@ -613,4 +616,34 @@ test("workflow check falls back after incompatible or failed daemon transport", 
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   }
+});
+
+test("workflow check beside a fresh daemon prints the same warnings as one-shot", async (t) => {
+  const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-specd-warn-"));
+  t.after(() => rm(sandbox, { recursive: true, force: true }));
+  const root = join(sandbox, "repo");
+  await mkdir(join(root, "workflow/tasks/V3"), { recursive: true });
+  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await writeFile(
+    join(root, "workflow/tasks/V3/epic.task"),
+    "epic         V3\ntitle        Flow\nstatus       active\n",
+    "utf8",
+  );
+  await writeFile(
+    join(root, "workflow/tasks/V3/log.task"),
+    "log V3\nnote 2026-11-09T03:15:00Z\n    Retired @task.V3.T9.\n",
+    "utf8",
+  );
+  const runCheck = () =>
+    invoke(["check", "--root", root, "--json"], root, join(sandbox, "state"));
+  const oneShot = await runCheck();
+  assert.equal(oneShot.status, 0, oneShot.stderr);
+  assert.match(oneShot.stdout, /UNRESOLVED_PROSE_REFERENCE/);
+
+  const server = await startSpecdServer(root, { startWatching: true });
+  t.after(() => server.close());
+  const withDaemon = await runCheck();
+  assert.equal(withDaemon.status, oneShot.status);
+  assert.equal(withDaemon.stdout, oneShot.stdout);
+  assert.equal(withDaemon.stderr, oneShot.stderr);
 });

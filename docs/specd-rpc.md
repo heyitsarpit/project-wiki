@@ -42,8 +42,8 @@ the frame cap; oversized method errors or results are replaced with a concise
 `-32603` response that echoes an ID within the limit. Finite numeric IDs are
 measured after JSON serialization, so their compact wire form remains small.
 
-Every request carries the `protocolVersion` extension with value `1`. Each
-connection first calls `initialize` with `{ "protocolVersion": 1 }`. The server
+Every request carries the `protocolVersion` extension with value `2`. Each
+connection first calls `initialize` with `{ "protocolVersion": 2 }`. The server
 rejects a missing or unsupported version with JSON-RPC error `-32002`. Successful
 responses include the negotiated protocol version and a `workspaceVersion`
 extension; `result` is `{ "workspaceVersion": n, "data": ... }`. The client
@@ -62,7 +62,7 @@ start.
 
 | Method       | Parameters                                                      | Result                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | none                                                            | Reconciles source contents and `workflow/spec.index` from disk, then returns current check diagnostics.                                                                                            |
+| `check`      | none                                                            | Reconciles source contents and `workflow/spec.index` from disk, then returns current check diagnostics.                                                                                   |
 | `references` | optional `sourcePath`, `target`                                 | Matching references from the current workspace snapshot.                                                                                                                                  |
 | `graph`      | none                                                            | The current workflow nodes and edges.                                                                                                                                                     |
 | `definition` | `{ "path": "...", "position": { "line": 0, "character": 0 } }`  | The declaration range resolved at a zero-based UTF-16 cursor position, or `null` when no definition resolves.                                                                             |
@@ -83,11 +83,11 @@ and subsequent requests are serialized per connection, so a later read observes
 earlier file notifications. The client API has matching
 `notifyFilesCreated`, `notifyFilesChanged`, and `notifyFilesDeleted` methods.
 
-The CLI reuses an already-running `specd` for `workflow check`, and only
-when initialization and health confirm the expected protocol, canonical root,
-and active filesystem watching. It does not start the daemon. A daemon started
-with `--no-watch` is for clients that own file notifications; CLI checks fall
-back to the full one-shot check when that daemon is present.
+`workflow check` always runs the full one-shot check: the daemon's incremental
+validation resolves no prose, code or skill links and reports no warnings, so
+reusing it would answer differently from a fresh check. The `check` method stays
+for editor clients. A daemon started with `--no-watch` is for clients that own
+file notifications.
 
 Single CLI `query list`, `query show`, `query next`, and equivalent single stdin
 requests use the optional `query/execute` capability. Its parameters are one

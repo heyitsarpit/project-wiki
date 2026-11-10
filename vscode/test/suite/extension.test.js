@@ -1242,12 +1242,12 @@ suite("Workflow language support", () => {
               `${JSON.stringify({
                 jsonrpc: "2.0",
                 id: request.id,
-                protocolVersion: 1,
+                protocolVersion: 2,
                 workspaceVersion,
                 result: {
                   workspaceVersion,
                   data: {
-                    protocolVersion: 1,
+                    protocolVersion: 2,
                     root: canonicalRoot,
                     methods: ["check", "health"],
                   },
@@ -1260,7 +1260,7 @@ suite("Workflow language support", () => {
               `${JSON.stringify({
                 jsonrpc: "2.0",
                 id: request.id,
-                protocolVersion: 1,
+                protocolVersion: 2,
                 workspaceVersion: 1,
                 result: { accepted: true },
               })}\n`,
