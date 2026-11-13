@@ -482,7 +482,7 @@ function requestId(value: unknown): JsonRpcId {
 }
 
 function currentWorkspaceVersion(workspace: WorkflowWorkspace): number {
-  return workspace.snapshot.version;
+  return workspace.version;
 }
 
 async function definitionAt(
@@ -526,19 +526,19 @@ async function definitionAt(
   const service = new WorkflowDocumentAnalysisService();
   const analysis = service.analyze({
     uri: pathToFileURL(
-      resolve(workspace.snapshot.root, ...path.split("/")),
+      resolve(workspace.root, ...path.split("/")),
     ).toString(),
     path,
-    version: workspace.snapshot.version,
+    version: workspace.version,
     source,
   });
   return resolveWorkflowDefinitionFromAnalysis(
-    workspace.snapshot.root,
+    workspace.root,
     analysis,
     { line, character },
     checked,
     service,
-    () => workspace.snapshot.version,
+    () => workspace.version,
   );
 }
 
@@ -979,7 +979,7 @@ export async function startSpecdServerWithDependencies(
           id,
           {
             protocolVersion: SPEC_D_PROTOCOL_VERSION,
-            root: ownedWorkspace.snapshot.root,
+            root: ownedWorkspace.root,
             methods: [
               "check",
               "query/execute",
@@ -1084,7 +1084,7 @@ export async function startSpecdServerWithDependencies(
             -32602,
             "Invalid params: expected a single workflow query.",
           );
-        if (query.root !== ownedWorkspace.snapshot.root)
+        if (query.root !== ownedWorkspace.root)
           throw new SpecdRpcError(
             -32602,
             "Invalid params: query root does not match this daemon.",

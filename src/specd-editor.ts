@@ -283,7 +283,7 @@ export class SpecdEditorSession {
     }
     return {
       documentVersion: documentVersion ?? null,
-      workspaceVersion: this.workspace.snapshot.version,
+      workspaceVersion: this.workspace.version,
       diagnostics,
       semanticTokens: analysis.semanticTokens,
     };
@@ -298,7 +298,7 @@ export class SpecdEditorSession {
     );
     const checked = await this.checkedRepository("lookup");
     const target = await resolveWorkflowDefinitionFromAnalysis(
-      this.workspace.snapshot.root,
+      this.workspace.root,
       analysis,
       input.position,
       checked,
@@ -308,7 +308,7 @@ export class SpecdEditorSession {
     return target
       ? {
           documentVersion: documentVersion ?? null,
-          workspaceVersion: this.workspace.snapshot.version,
+          workspaceVersion: this.workspace.version,
           target,
         }
       : undefined;
@@ -326,7 +326,7 @@ export class SpecdEditorSession {
       if (target.kind === "reference") {
         const checked = await this.checkedRepository("lookup");
         const resolved = await resolveWorkflowHoverFromAnalysis(
-          this.workspace.snapshot.root,
+          this.workspace.root,
           analysis,
           input.position,
           checked,
@@ -336,7 +336,7 @@ export class SpecdEditorSession {
         if (!resolved) return undefined;
         return {
           documentVersion: documentVersion ?? null,
-          workspaceVersion: this.workspace.snapshot.version,
+          workspaceVersion: this.workspace.version,
           range: target.range,
           contents: formatDefinitionHover(
             resolved.definition.path,
@@ -348,7 +348,7 @@ export class SpecdEditorSession {
       }
       return {
         documentVersion: documentVersion ?? null,
-        workspaceVersion: this.workspace.snapshot.version,
+        workspaceVersion: this.workspace.version,
         range: target.range,
         contents: target.kind === "enum" ? target.documentation : target.value,
         markdown: target.kind === "enum",
@@ -358,7 +358,7 @@ export class SpecdEditorSession {
     if (!status) return undefined;
     return {
       documentVersion: documentVersion ?? null,
-      workspaceVersion: this.workspace.snapshot.version,
+      workspaceVersion: this.workspace.version,
       range: status.range,
       contents: formatOpenEndedStatusHover(status.artifact, status.value),
       markdown: true,
@@ -445,7 +445,7 @@ export class SpecdEditorSession {
     const cached = this.checkedCaches.get(kind);
     if (
       cached &&
-      cached.workspaceVersion === this.workspace.snapshot.version &&
+      cached.workspaceVersion === this.workspace.version &&
       cached.overlayRevision === this.overlayRevision
     )
       return cached.checked;
@@ -460,7 +460,7 @@ export class SpecdEditorSession {
     kind: CheckKind,
   ): Promise<CheckedRepositorySnapshot> {
     await this.workspace.reconcileFromDisk();
-    const workspaceVersion = this.workspace.snapshot.version;
+    const workspaceVersion = this.workspace.version;
     const cached = this.checkedCaches.get(kind);
     if (
       cached &&
@@ -498,7 +498,7 @@ export class SpecdEditorSession {
         "specd checked repository data is unavailable.",
       );
     const overlays = [...this.overlays];
-    const root = this.workspace.snapshot.root;
+    const root = this.workspace.root;
     let sourceSnapshot: RepositorySourceSnapshot = data.sourceSnapshot;
     for (const [path, document] of overlays) {
       // Keep the repository candidate inventory disk-backed. Open buffers replace
@@ -520,7 +520,7 @@ export class SpecdEditorSession {
 
   private uri(path: string): string {
     return pathToFileURL(
-      resolve(this.workspace.snapshot.root, path),
+      resolve(this.workspace.root, path),
     ).toString();
   }
 }

@@ -991,7 +991,7 @@ export class WorkflowWorkspace {
   private indexes!: WorkspaceIndexes;
   private validator!: IncrementalWorkspaceValidator;
   private currentSnapshot: WorkflowWorkspaceSnapshot | undefined;
-  private version = 0;
+  private revision = 0;
   private readonly listeners = new Set<
     (change: WorkflowWorkspaceChange) => void
   >();
@@ -1008,7 +1008,7 @@ export class WorkflowWorkspace {
   private readonly signatures = new Map<string, string>();
 
   private constructor(
-    private readonly root: string,
+    readonly root: string,
     private readonly options: WorkflowWorkspaceOptions,
   ) {}
 
@@ -1034,8 +1034,13 @@ export class WorkflowWorkspace {
     workspace.validator = IncrementalWorkspaceValidator.open(
       workspace.checked.discovery,
     );
-    workspace.version += 1;
+    workspace.revision += 1;
     return workspace;
+  }
+
+  /** Current workspace version, read without materializing the immutable snapshot. */
+  get version(): number {
+    return this.revision;
   }
 
   get snapshot(): WorkflowWorkspaceSnapshot {
@@ -1049,7 +1054,7 @@ export class WorkflowWorkspace {
       const result = { ok: diagnostics.length === 0, diagnostics };
       this.currentSnapshot = immutableSnapshot(
         this.root,
-        this.version,
+        this.revision,
         this.checked,
         this.indexes,
         result,
@@ -1106,7 +1111,7 @@ export class WorkflowWorkspace {
     this.assertOpen();
     return this.enqueue(async () => {
       await this.reconcileSnapshotContents();
-      return { version: this.version, checked: this.checked };
+      return { version: this.revision, checked: this.checked };
     });
   }
 
@@ -1318,7 +1323,7 @@ export class WorkflowWorkspace {
       ]),
     );
     const change: WorkflowWorkspaceChange = {
-      version: this.version + 1,
+      version: this.revision + 1,
       changedPaths: changedPaths.sort(compareRepositoryText),
       createdPaths: createdPaths.sort(compareRepositoryText),
       updatedPaths: updatedPaths.sort(compareRepositoryText),
@@ -1357,7 +1362,7 @@ export class WorkflowWorkspace {
     this.checked = nextChecked;
     this.indexes = completedIndexes;
     this.validator = validationUpdate.validator;
-    this.version = change.version;
+    this.revision = change.version;
     this.currentSnapshot = undefined;
     for (const listener of this.listeners) {
       try {
