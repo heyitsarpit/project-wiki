@@ -7,7 +7,7 @@ import type { FileTransactionOptions } from "./file-transaction.js";
 import { formatWorkflowRepository } from "./workflow-cli/repair-format.js";
 import { migrateSpecReferences } from "./spec-reference-migration.js";
 import { readCheckedRepositoryLinks } from "./checked-repository.js";
-import { checkRepositoryWithDiscovery } from "./repository-check.js";
+import { checkRepositoryOnce } from "./repository-check.js";
 import type { RepositoryArtifactCodecObserver } from "./repository-check.js";
 import { cleanupTombstones } from "./workflow-mutations.js";
 import { executeWorkflowCreateOperation } from "./workflow-create-application.js";
@@ -1481,7 +1481,7 @@ export function createWorkflowApplicationService(
       }
 
       try {
-        const checked = await checkRepositoryWithDiscovery(root);
+        const checked = await checkRepositoryOnce(root);
         const warnings = readCheckedRepositoryLinks(checked)?.warnings ?? [];
         const data = {
           diagnostics: checked.result.diagnostics,

@@ -256,9 +256,12 @@ function registerCheckedRepositorySnapshot(
   result: RepositoryCheckResult,
   sourceSnapshot: RepositorySourceSnapshot,
   links?: CheckedRepositoryLinks,
+  freeze = true,
 ): CheckedRepositorySnapshot {
-  const stableDiscovery = freezeCheckedRepositoryValue(discovery);
-  const stableResult = freezeCheckedRepositoryValue(result);
+  const stableDiscovery = freeze
+    ? freezeCheckedRepositoryValue(discovery)
+    : discovery;
+  const stableResult = freeze ? freezeCheckedRepositoryValue(result) : result;
   // Captured source snapshots are already opaque and deeply immutable; preserving identity is
   // required for the repository-discovery registry to verify the snapshot's origin.
   const stableSourceSnapshot = sourceSnapshot;
@@ -316,6 +319,8 @@ async function checkRepositoryWithSourceSnapshotInternal(
   observer?: RepositoryArtifactCodecObserver,
   options: {
     readonly validate?: RepositorySnapshotValidator;
+    /** A one-shot check keeps its result unfrozen and uncopied; nothing else reads it. */
+    readonly oneShot?: boolean;
   } = {},
   reuse?: CheckedRepositorySnapshotData,
 ): Promise<CheckedRepositorySnapshot> {
@@ -330,7 +335,9 @@ async function checkRepositoryWithSourceSnapshotInternal(
         reuse.discovery,
         observer,
       )
-    : await discoverRepository(root, sourceSnapshot, observer);
+    : await discoverRepository(root, sourceSnapshot, observer, {
+        copyModels: !options.oneShot,
+      });
   const projectConfig = await readWorkflowProjectConfig(root);
   const records = workflowLinks(discovery);
   const linkTargets = await resolveLinkTargets(
@@ -380,6 +387,7 @@ async function checkRepositoryWithSourceSnapshotInternal(
       warnings,
       noteLinkWarnings,
     },
+    !options.oneShot,
   );
 }
 
@@ -477,6 +485,23 @@ export async function updateRepositoryWithSourceSnapshot(
     result,
     sourceSnapshot,
   );
+}
+
+/**
+ * Discover and check one repository for a one-shot command such as `wk check`. Same result as
+ * `checkRepositoryWithDiscovery`; the snapshot is not frozen because the process ends after it.
+ */
+export async function checkRepositoryOnce(
+  rootDirectory: string,
+  observer?: RepositoryArtifactCodecObserver,
+): Promise<CheckedRepositorySnapshot> {
+  configureRecordsDir(rootDirectory);
+  const root = resolve(rootDirectory);
+  await assertRootDirectory(root);
+  const sourceSnapshot = await captureRepositorySourceSnapshot(root);
+  return checkRepositoryWithSourceSnapshotInternal(root, sourceSnapshot, observer, {
+    oneShot: true,
+  });
 }
 
 /** Discover and check one repository snapshot. */

@@ -1,6 +1,7 @@
 export {
   buildRepositoryCheckResult,
   checkRepository,
+  checkRepositoryOnce,
   checkRepositoryWithDiscovery,
 } from "./checked-repository.js";
 export type {

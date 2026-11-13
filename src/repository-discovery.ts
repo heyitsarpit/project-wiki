@@ -26,6 +26,11 @@ import type { SpecModel } from "./spec-model.js";
 
 export type RepositoryArtifactCodecObserver = WorkflowArtifactCodecObserver;
 
+/** Discovery options; the default copies every model so callers may freeze the result. */
+export interface RepositoryDiscoveryOptions {
+  readonly copyModels?: boolean;
+}
+
 export interface RepositoryDiagnostic {
   readonly code: string;
   readonly filePath: string;
@@ -465,6 +470,11 @@ function toRepositoryDiagnostics(
   }));
 }
 
+/** Models decoded for one check are not shared with any cache, so copying them is only needed when they will be frozen. */
+function ownModel<T>(model: T, copy: boolean): T {
+  return copy ? (copyCodecModel(model) as T) : model;
+}
+
 function copyCodecModel<T>(value: T, seen = new WeakMap<object, object>()): T {
   if (typeof value !== "object" || value === null) return value;
   const prior = seen.get(value);
@@ -502,7 +512,8 @@ function copyCodecModel<T>(value: T, seen = new WeakMap<object, object>()): T {
 function discoverSpec(
   file: RepositoryFile,
   source: string,
-  observer?: RepositoryArtifactCodecObserver,
+  observer: RepositoryArtifactCodecObserver | undefined,
+  copyModels: boolean,
 ): DiscoveredArtifact<SpecModel> {
   const analysis = analyzeWorkflowArtifactForDiscovery(
     file.path,
@@ -530,7 +541,7 @@ function discoverSpec(
   ];
   return {
     path: file.path,
-    model: copyCodecModel(analysis.model) as SpecModel,
+    model: ownModel(analysis.model, copyModels) as SpecModel,
     diagnostics,
   };
 }
@@ -539,8 +550,15 @@ export async function discoverRepository(
   rootDirectory: string,
   sourceSnapshot?: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
+  options: RepositoryDiscoveryOptions = {},
 ): Promise<RepositoryDiscovery> {
-  return discoverRepositoryInternal(rootDirectory, sourceSnapshot, observer);
+  return discoverRepositoryInternal(
+    rootDirectory,
+    sourceSnapshot,
+    observer,
+    undefined,
+    options,
+  );
 }
 
 /** @internal Recheck a proposal while reusing only same-root, byte-identical artifacts. */
@@ -614,7 +632,9 @@ async function discoverRepositoryInternal(
   sourceSnapshot?: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
   reuse?: ReusableRepositoryDiscovery,
+  options: RepositoryDiscoveryOptions = {},
 ): Promise<RepositoryDiscovery> {
+  const copyModels = options.copyModels ?? true;
   const root = resolve(rootDirectory);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
@@ -669,7 +689,7 @@ async function discoverRepositoryInternal(
       const source = await readSource();
       specs.push(
         reusedArtifact(file, source, reusableSpecs) ??
-          discoverSpec(file, source, observer),
+          discoverSpec(file, source, observer, copyModels),
       );
       continue;
     }
@@ -694,7 +714,7 @@ async function discoverRepositoryInternal(
         throw new Error(`Expected a Plan codec projection for ${file.path}.`);
       plans.push({
         path: file.path,
-        model: copyCodecModel(parsed.model) as PlanModel,
+        model: ownModel(parsed.model, copyModels) as PlanModel,
         source,
         diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
       });
@@ -723,7 +743,7 @@ async function discoverRepositoryInternal(
           throw new Error(`Expected an Epic log projection for ${file.path}.`);
         logs.push({
           path: file.path,
-          model: copyCodecModel(parsed.model) as EpicLogModel,
+          model: ownModel(parsed.model, copyModels) as EpicLogModel,
           source,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
@@ -745,7 +765,7 @@ async function discoverRepositoryInternal(
           );
         epics.push({
           path: file.path,
-          model: copyCodecModel(parsed.model) as EpicModel,
+          model: ownModel(parsed.model, copyModels) as EpicModel,
           source,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
@@ -767,7 +787,7 @@ async function discoverRepositoryInternal(
           );
         phases.push({
           path: file.path,
-          model: copyCodecModel(parsed.model) as PhaseTasksModel,
+          model: ownModel(parsed.model, copyModels) as PhaseTasksModel,
           source,
           diagnostics: toRepositoryDiagnostics(file.path, parsed.diagnostics),
         });
