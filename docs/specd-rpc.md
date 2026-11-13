@@ -62,7 +62,7 @@ start.
 
 | Method       | Parameters                                                      | Result                                                                                                                                                                                    |
 | ------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check`      | none                                                            | Reconciles source contents and `workflow/spec.index` from disk, then returns current check diagnostics.                                                                                   |
+| `check`      | none                                                            | Reconciles source contents from disk, then returns current check diagnostics.                                                                                       |
 | `references` | optional `sourcePath`, `target`                                 | Matching references from the current workspace snapshot.                                                                                                                                  |
 | `graph`      | none                                                            | The current workflow nodes and edges.                                                                                                                                                     |
 | `definition` | `{ "path": "...", "position": { "line": 0, "character": 0 } }`  | The declaration range resolved at a zero-based UTF-16 cursor position, or `null` when no definition resolves.                                                                             |
@@ -97,7 +97,7 @@ version attached by the RPC transport. Older daemons without this advertised
 capability, incompatible connections, and failed requests use the one-shot
 application service. The CLI does not start or stop a daemon for these reads.
 
-Query projection reconciles source bytes and `workflow/spec.index` exactly once inside
+Query projection reconciles source bytes exactly once inside
 the workspace's serialized barrier, capturing one immutable checked handle and
 its matching version. That handle includes incremental semantic diagnostics,
 so invalidating updates cannot be admitted using a stale success result.
@@ -108,8 +108,7 @@ batch requests retain their existing one-shot, one-snapshot behavior.
 
 Each `check` request reconciles the source inventory and source file contents
 from disk before returning. Unchanged source files are compared by content and
-are not reparsed; `workflow/spec.index` is reread explicitly because it is not a source
-candidate. This barrier keeps checks current even when a filesystem event has
+are not reparsed. This barrier keeps checks current even when a filesystem event has
 not reached the watcher yet.
 
 Standard JSON-RPC errors are used for parse errors (`-32700`), invalid requests

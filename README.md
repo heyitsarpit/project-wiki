@@ -3,7 +3,7 @@
 The `wk` CLI and VS Code extension for Plan, Task and Spec files: check, query, create and format them in a
 repository.
 
-`wk` validates `.plan`, `.task` and `.spec` artifacts, their references and the derived `workflow/spec.index`.
+`wk` validates `.plan`, `.task` and `.spec` artifacts, their references.
 Mutating commands validate the proposed repository before writing. The [glossary](CONTEXT.md) defines the records.
 
 ## Contents
@@ -40,22 +40,19 @@ accepts the path as its positional argument.
 
 ```sh
 cd /path/to/your/repository
-wk init                                # create the directories, rebuild workflow/spec.index
+wk init                                # create the records directories
 wk check                               # validate; reports problems without changing files
 wk check --root ../another-repository
 ```
 
-`wk init` creates the workflow directories and rebuilds `workflow/spec.index` without creating any Plans, Tasks
-or Specs. The canonical index is `workflow/spec.index`; its entries are relative to the project root, for example
-`specs/Account.spec`. `wk init` or `wk index` migrates a legacy root `spec.index` in one transaction, and
-refuses symlink indexes or a symlink `workflow/` directory.
+`wk init [--dir NAME]` creates the workflow directories (the records folder is `wiki` unless `wk.config.json` at the repository root sets `{"dir": "NAME"}`; `--dir` writes that file) without creating any Plans, Tasks
+or Specs. Specs are discovered by scanning for `*.spec` files anywhere in the project, so there is no index to maintain. `wk init` refuses a symlink records directory.
 
-`wk check` validates Plans, Tasks, Specs, references, graph rules, formatting and the index.
+`wk check` validates Plans, Tasks, Specs, references, graph rules and formatting.
 
 ## Quick start
 
-Create a Spec, read it back, edit it and check the repository. The create command writes the Spec and updates
-`workflow/spec.index` as one validated mutation.
+Create a Spec, read it back, edit it and check the repository. The create command writes the Spec as one validated mutation.
 
 ```sh
 wk init
@@ -85,11 +82,11 @@ wk edit @spec.CliGuide --set status=accepted
 wk check
 ```
 
-Plans default to `workflow/plans/ID.plan`. To nest them, pass a path whose filename matches the Plan ID; missing
+Plans default to `wiki/plans/ID.plan`. To nest them, pass a path whose filename matches the Plan ID; missing
 parent directories are created transactionally. Logical references stay `@plan.ID`.
 
 ```sh
-wk create plan --id ID --path workflow/plans/project-1/ID.plan --set title=Title --file goal=goal.md
+wk create plan --id ID --path wiki/plans/project-1/ID.plan --set title=Title --file goal=goal.md
 ```
 
 ## Commands
@@ -103,7 +100,7 @@ before returning results. Run `wk COMMAND --help` for options and examples.
 | Find and inspect | `list task`, `list epic`, `list spec`, `next`, `show REF` (`--tree`, `--why`, `--notes`), `refs`, `brief @task.EPIC.T1` (`--check`) |
 | Create           | `create plan`, `create epic`, `create phase`, `create task`, `create spec`                                                          |
 | Change           | `edit REF`, `open @phase.EPIC.P1`, `link`, `unlink`                                                                                 |
-| Maintain         | `format [PATH]`, `index`, `cleanup`, `migrate spec-refs`                                                                            |
+| Maintain         | `format [PATH]`, `cleanup`, `migrate spec-refs`                                                                            |
 | Transfer data    | `export`, `import`                                                                                                                  |
 
 ```sh
@@ -119,7 +116,7 @@ wk brief @task.V3.T16         # what a lead needs for one Task
 `status` summarizes Epics (in-progress Tasks, loop, latest notes), agent decisions, ready work, dangling links and
 orphans. `open` opens every draft Task of a phase. `brief` prints a Task, its phase card, the Specs and Plan items it
 links in full, the Epic's constraints whose scope covers its phase, and the notes that link them. An Epic's notes may
-live in `workflow/tasks/ID/log.task` beside it ([the log file](docs/workflow-cli.md#the-log-file)).
+live in `wiki/tasks/ID/log.task` beside it ([the log file](docs/workflow-cli.md#the-log-file)).
 
 ## Formatting
 

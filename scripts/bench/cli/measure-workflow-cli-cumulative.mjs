@@ -856,16 +856,6 @@ function buildCases({
     const suffix = dryRun ? "dry-run" : "write";
     const flag = dryRun ? ["--dry-run"] : [];
     addAction({
-      id: `repair-index-${suffix}`,
-      name: `Repair spec index (${suffix})`,
-      family: "repair",
-      args: () => ["index", ...flag],
-      request: (root) => workflowEnvelope(1, "repair.index", root, { dryRun }),
-      prepare: async (context) => {
-        await writeFile(join(context.root, "workflow/spec.index"), "__benchmark_stale__.spec\n", "utf8");
-      },
-    });
-    addAction({
       id: `repair-cleanup-${suffix}`,
       name: `Clean tombstones (${suffix})`,
       family: "repair",
@@ -1816,7 +1806,7 @@ async function benchmark(options, fixture) {
       arch: process.arch,
     },
     coverage: {
-      rootHelpCommands: ["init", "check", "format", "list", "next", "show", "edit", "create", "refs", "link", "unlink", "index", "cleanup", "migrate", "export", "import"],
+      rootHelpCommands: ["init", "check", "format", "list", "next", "show", "edit", "create", "refs", "link", "unlink", "cleanup", "migrate", "export", "import"],
       protocol: "Every operational workflow route is paired with a stdin JSON case when its protocol operation exists.",
       linkTypes: ["parent", "blocked-by", "derives-from", "satisfies", "spec-trace"],
       omittedVariants: [

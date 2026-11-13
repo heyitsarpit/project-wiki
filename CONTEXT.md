@@ -8,7 +8,7 @@ This glossary defines the records and relationships used by the repository's hum
 A project record represented as a plan, task, or specification file.
 
 **Nested repository**:
-A directory inside a repository that has its own `workflow/spec.index`; it is a separate repository and the outer one never reads its records.
+A directory inside a repository that has its own records folder; it is a separate repository and the outer one never reads its records.
 
 **Logical ID**:
 A stable name for a record or addressable object that does not depend on its file path.
@@ -29,7 +29,7 @@ A reference to an object, a file or a skill, stored once where it is written: in
 `code:PATH`, `code:PATH:LINE` or `code:PATH#TEXT`, a link to a repository file, a line of it, or text in it.
 
 **Skill link**:
-`skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `workflow/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
+`skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `wiki/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
 
 **Decision (prose)**:
 A paragraph led by `Decision (user|agent, date):`, followed by `Why:` and `Reverse:`. A writing convention, never checked; `wk status` counts the ones agents made and `--decisions` prints each at the line of its lead. Nothing tracks whether the user has read one.

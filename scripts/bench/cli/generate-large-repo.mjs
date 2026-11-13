@@ -466,8 +466,6 @@ async function generate(root) {
   specPaths.push(legacyPath);
   referenceCounter.value += 11;
 
-  const specIndex = `${specPaths.sort().join("\n")}\n`;
-  await writeGeneratedFile(root, "workflow/spec.index", specIndex);
 
   const targets = {
     plan: target(targetPaths.plan, LARGE_PLAN_ID),
@@ -538,7 +536,7 @@ async function generate(root) {
   let manifestText = "";
   for (let iteration = 0; iteration < 4; iteration += 1) {
     manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
-    counts.lines = artifactLines + linesIn(specIndex) + markerLines + linesIn(manifestText);
+    counts.lines = artifactLines + markerLines + linesIn(manifestText);
     const updated = `${JSON.stringify(manifest, null, 2)}\n`;
     if (updated === manifestText) break;
     manifestText = updated;
