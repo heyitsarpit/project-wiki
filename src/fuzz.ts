@@ -57,6 +57,7 @@ import { buildSpecModel, decodeSpecModelProjection } from "./spec-model.js";
 import { runWorkflowCli } from "./workflow-cli.js";
 import { helpText } from "./workflow-cli/context.js";
 import { CLI_NAME, cmd } from "./workflow-cli/program.js";
+import { runIncrementalParityTrace } from "./test/helpers/incremental-parity.js";
 
 export type FuzzBoundaryId =
   | "syntax-multiline"
@@ -66,7 +67,8 @@ export type FuzzBoundaryId =
   | "cli-argv-path"
   | "repository-lock"
   | "transaction-fault"
-  | "coordinator-transaction-fault";
+  | "coordinator-transaction-fault"
+  | "incremental-parity";
 
 export interface FuzzCaseIdentity {
   readonly seed: number;
@@ -129,6 +131,12 @@ export const FUZZ_BOUNDARIES: readonly FuzzBoundaryDefinition[] = [
     kind: "temporary",
     routineCases: 4,
     extendedCases: 128,
+  },
+  {
+    id: "incremental-parity",
+    kind: "temporary",
+    routineCases: 4,
+    extendedCases: 64,
   },
 ];
 
@@ -4558,6 +4566,13 @@ async function repositoryLockCase(context: FuzzCaseContext): Promise<void> {
   await assertRepositoryLockScenario(scenario, context.sandboxRoot!);
 }
 
+/** Each case is one random edit trace; a divergence from a full check replays from its tuple. */
+async function incrementalParityCase(context: FuzzCaseContext): Promise<void> {
+  await runIncrementalParityTrace(context.random, context.sandboxRoot!, {
+    steps: 30,
+  });
+}
+
 type CaseRunner = (context: FuzzCaseContext) => void | Promise<void>;
 const CASE_RUNNERS: Readonly<Record<FuzzBoundaryId, CaseRunner>> = {
   "syntax-multiline": syntaxMultilineCase,
@@ -4569,6 +4584,7 @@ const CASE_RUNNERS: Readonly<Record<FuzzBoundaryId, CaseRunner>> = {
   "transaction-fault": transactionFaultCase,
   "coordinator-transaction-fault": (context) =>
     transactionFaultCase(context, true),
+  "incremental-parity": incrementalParityCase,
 };
 
 function profileCaseCount(

@@ -170,7 +170,59 @@ function taskTarget(reference: WorkflowTaskReference): string {
   return `@task.${reference.epicId}.${reference.taskId}`;
 }
 
+/**
+ * Link extraction is a function of one artifact's own text, so each artifact's links are memoized by
+ * the artifact object. An incremental update keeps unchanged artifact objects, so it re-extracts only
+ * what changed.
+ */
+const structuralLinksByArtifact = new WeakMap<object, readonly WorkflowLink[]>();
+
 function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
+  return [
+    ...discovery.epics.flatMap((artifact) =>
+      memoizedByArtifact(structuralLinksByArtifact, artifact, () =>
+        epicStructuralLinks(artifact),
+      ),
+    ),
+    ...discovery.phases.flatMap((artifact) =>
+      memoizedByArtifact(structuralLinksByArtifact, artifact, () =>
+        phaseStructuralLinks(artifact),
+      ),
+    ),
+    ...discovery.specs.flatMap((artifact) =>
+      memoizedByArtifact(structuralLinksByArtifact, artifact, () =>
+        specStructuralLinks(artifact),
+      ),
+    ),
+  ];
+}
+
+function memoizedByArtifact<V>(
+  cache: WeakMap<object, V>,
+  artifact: object,
+  compute: () => V,
+): V {
+  const cached = cache.get(artifact);
+  if (cached !== undefined) return cached;
+  const value = compute();
+  cache.set(artifact, value);
+  return value;
+}
+
+function structuralLink(
+  filePath: string,
+  line: number,
+  via: string,
+  target: string,
+  written: string,
+): WorkflowLink {
+  return { filePath, line, target, written, via, kind: "record" };
+}
+
+function epicStructuralLinks(
+  artifact: RepositoryDiscovery["epics"][number],
+): WorkflowLink[] {
+  const { path, model } = artifact;
   const links: WorkflowLink[] = [];
   const add = (
     filePath: string,
@@ -178,74 +230,99 @@ function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
     via: string,
     target: string,
     written: string,
-  ) => links.push({ filePath, line, target, written, via, kind: "record" });
-  for (const { path, model } of discovery.epics) {
-    for (const reference of model.derivesFrom)
-      add(
-        path,
-        reference.line,
-        "derives_from",
-        planTarget(reference),
-        reference.value,
-      );
-    for (const reference of model.blockedBy)
-      add(
-        path,
-        reference.line,
-        "blocked_by",
-        taskTarget(reference),
-        reference.value,
-      );
+  ) => links.push(structuralLink(filePath, line, via, target, written));
+  for (const reference of model.derivesFrom)
+    add(
+      path,
+      reference.line,
+      "derives_from",
+      planTarget(reference),
+      reference.value,
+    );
+  for (const reference of model.blockedBy)
+    add(
+      path,
+      reference.line,
+      "blocked_by",
+      taskTarget(reference),
+      reference.value,
+    );
+  return links;
+}
+
+function phaseStructuralLinks(
+  artifact: RepositoryDiscovery["phases"][number],
+): WorkflowLink[] {
+  const { path, model } = artifact;
+  const links: WorkflowLink[] = [];
+  const add = (
+    filePath: string,
+    line: number,
+    via: string,
+    target: string,
+    written: string,
+  ) => links.push(structuralLink(filePath, line, via, target, written));
+  for (const task of model.tasks) {
+    for (const [via, references] of [
+      ["parent", task.parent],
+      ["blocked_by", task.blockedBy],
+    ] as const)
+      for (const reference of references)
+        add(
+          path,
+          reference.line,
+          via,
+          taskTarget(reference),
+          reference.value,
+        );
+    for (const [via, references] of [
+      ["derives_from", task.derivesFrom],
+      ["satisfies", task.satisfies],
+    ] as const)
+      for (const reference of references)
+        add(
+          path,
+          reference.line,
+          via,
+          planTarget(reference),
+          reference.value,
+        );
   }
-  for (const { path, model } of discovery.phases)
-    for (const task of model.tasks) {
-      for (const [via, references] of [
-        ["parent", task.parent],
-        ["blocked_by", task.blockedBy],
-      ] as const)
-        for (const reference of references)
-          add(
-            path,
-            reference.line,
-            via,
-            taskTarget(reference),
-            reference.value,
-          );
-      for (const [via, references] of [
-        ["derives_from", task.derivesFrom],
-        ["satisfies", task.satisfies],
-      ] as const)
-        for (const reference of references)
-          add(
-            path,
-            reference.line,
-            via,
-            planTarget(reference),
-            reference.value,
-          );
-    }
-  for (const { path, model } of discovery.specs) {
-    if (!model.name) continue;
-    const derivesLine =
-      model.roots.find(({ content }) => /^derives_from\b/.test(content.trim()))
-        ?.line ?? 1;
-    for (const value of model.header.derivesFrom) {
-      const reference = parseQualifiedReference(value);
-      if (reference)
-        add(path, derivesLine, "derives_from", canonical(reference), value);
-    }
-    for (const reference of model.references) {
-      const qualified = parseQualifiedReference(reference.target);
-      add(
-        path,
-        reference.line,
-        reference.field,
-        qualified
-          ? canonical(qualified)
-          : `@spec.${model.name}.${reference.id}`,
-        reference.target,
-      );
-    }
+  return links;
+}
+
+function specStructuralLinks(
+  artifact: RepositoryDiscovery["specs"][number],
+): WorkflowLink[] {
+  const { path, model } = artifact;
+  const links: WorkflowLink[] = [];
+  const add = (
+    filePath: string,
+    line: number,
+    via: string,
+    target: string,
+    written: string,
+  ) => links.push(structuralLink(filePath, line, via, target, written));
+  if (!model.name) return links;
+  const derivesLine =
+    model.roots.find(({ content }) => /^derives_from\b/.test(content.trim()))
+      ?.line ?? 1;
+  for (const value of model.header.derivesFrom) {
+    const reference = parseQualifiedReference(value);
+    if (reference)
+      add(path, derivesLine, "derives_from", canonical(reference), value);
+  }
+  for (const reference of model.references) {
+    const qualified = parseQualifiedReference(reference.target);
+    add(
+      path,
+      reference.line,
+      reference.field,
+      qualified
+        ? canonical(qualified)
+        : `@spec.${model.name}.${reference.id}`,
+      reference.target,
+    );
   }
   return links;
 }
@@ -257,22 +334,54 @@ interface ProseIndex {
 }
 
 const proseIndexCache = new WeakMap<RepositoryDiscovery, ProseIndex>();
+const proseByArtifact = new WeakMap<object, ProseIndex>();
 
 function proseIndex(discovery: RepositoryDiscovery): ProseIndex {
   const cached = proseIndexCache.get(discovery);
   if (cached) return cached;
-  const texts = proseTexts(discovery);
-  const index = { texts, links: texts.map(proseLinks) };
+  const parts = [
+    ...discovery.plans.map((artifact) =>
+      memoizedByArtifact(proseByArtifact, artifact, () =>
+        proseOfArtifact(planProseTexts(artifact)),
+      ),
+    ),
+    ...discovery.epics.map((artifact) =>
+      memoizedByArtifact(proseByArtifact, artifact, () =>
+        proseOfArtifact(epicProseTexts(artifact)),
+      ),
+    ),
+    ...discovery.logs.map((artifact) =>
+      memoizedByArtifact(proseByArtifact, artifact, () =>
+        proseOfArtifact(logProseTexts(artifact)),
+      ),
+    ),
+    ...discovery.phases.map((artifact) =>
+      memoizedByArtifact(proseByArtifact, artifact, () =>
+        proseOfArtifact(phaseProseTexts(artifact)),
+      ),
+    ),
+    ...discovery.specs.map((artifact) =>
+      memoizedByArtifact(proseByArtifact, artifact, () =>
+        proseOfArtifact(specProseTexts(artifact)),
+      ),
+    ),
+  ];
+  const index = {
+    texts: parts.flatMap((part) => part.texts),
+    links: parts.flatMap((part) => part.links),
+  };
   proseIndexCache.set(discovery, index);
   return index;
 }
 
-function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
+function proseOfArtifact(texts: readonly ProseText[]): ProseIndex {
+  return { texts, links: texts.map(proseLinks) };
+}
+
+/** Prose texts of one artifact, each with its file's physical lines when the artifact has source. */
+function textCollector(filePath: string, source: SourceIndex | undefined) {
   const texts: ProseText[] = [];
-  const sources = new Map<string, SourceIndex>();
-  let source: SourceIndex | undefined;
   const add = (
-    filePath: string,
     line: number,
     context: ReferenceContext,
     text: string | undefined,
@@ -289,64 +398,82 @@ function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
         ...(source === undefined ? {} : { source }),
       });
   };
-  for (const { path, model, source: text } of discovery.plans) {
-    source = sourceIndex(sources, path, text);
-    const context = { artifactKind: "plan", artifactId: model.id } as const;
-    add(path, model.line, context, model.title);
-    add(path, model.line, context, model.goal);
-    for (const object of planObjects(model)) {
-      add(path, object.line, context, object.title);
-      add(path, object.line, context, object.description);
-    }
+  return { texts, add };
+}
+
+function planProseTexts(
+  artifact: RepositoryDiscovery["plans"][number],
+): ProseText[] {
+  const { path, model, source: text } = artifact;
+  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const context = { artifactKind: "plan", artifactId: model.id } as const;
+  add(model.line, context, model.title);
+  add(model.line, context, model.goal);
+  for (const object of planObjects(model)) {
+    add(object.line, context, object.title);
+    add(object.line, context, object.description);
   }
-  for (const { path, model, source: text } of discovery.epics) {
-    source = sourceIndex(sources, path, text);
-    const context = { artifactKind: "task", artifactId: model.id } as const;
-    add(path, model.line, context, model.title);
-    add(path, model.line, context, model.description);
-    for (const name of epicLoopTextFields)
-      add(path, model.line, context, model[name]);
-    for (const note of model.notes ?? [])
-      add(path, note.line, context, note.text, true);
+  return texts;
+}
+
+function epicProseTexts(
+  artifact: RepositoryDiscovery["epics"][number],
+): ProseText[] {
+  const { path, model, source: text } = artifact;
+  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const context = { artifactKind: "task", artifactId: model.id } as const;
+  add(model.line, context, model.title);
+  add(model.line, context, model.description);
+  for (const name of epicLoopTextFields) add(model.line, context, model[name]);
+  for (const note of model.notes ?? []) add(note.line, context, note.text, true);
+  return texts;
+}
+
+function logProseTexts(
+  artifact: RepositoryDiscovery["logs"][number],
+): ProseText[] {
+  const { path, model, source: text } = artifact;
+  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const context = { artifactKind: "task", artifactId: model.epicId } as const;
+  for (const note of model.notes) add(note.line, context, note.text, true);
+  return texts;
+}
+
+function phaseProseTexts(
+  artifact: RepositoryDiscovery["phases"][number],
+): ProseText[] {
+  const { path, model, source: text } = artifact;
+  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const context = { artifactKind: "task", artifactId: model.epicId } as const;
+  add(model.line, context, model.title);
+  add(model.line, context, model.description);
+  for (const comment of model.comments ?? []) add(comment.line, context, comment.text);
+  for (const task of model.tasks) {
+    add(task.line, context, task.title);
+    add(task.line, context, task.description);
+    add(task.line, context, task.acceptance);
+    add(task.line, context, task.deletionReason);
+    for (const comment of task.comments) add(comment.line, context, comment.text);
   }
-  for (const { path, model, source: text } of discovery.logs) {
-    source = sourceIndex(sources, path, text);
-    const context = {
-      artifactKind: "task",
-      artifactId: model.epicId,
-    } as const;
-    for (const note of model.notes)
-      add(path, note.line, context, note.text, true);
-  }
-  for (const { path, model, source: text } of discovery.phases) {
-    source = sourceIndex(sources, path, text);
-    const context = { artifactKind: "task", artifactId: model.epicId } as const;
-    add(path, model.line, context, model.title);
-    add(path, model.line, context, model.description);
-    for (const comment of model.comments ?? [])
-      add(path, comment.line, context, comment.text);
-    for (const task of model.tasks) {
-      add(path, task.line, context, task.title);
-      add(path, task.line, context, task.description);
-      add(path, task.line, context, task.acceptance);
-      add(path, task.line, context, task.deletionReason);
-      for (const comment of task.comments)
-        add(path, comment.line, context, comment.text);
-    }
-  }
-  source = undefined;
-  for (const { path, model } of discovery.specs) {
-    const context = { artifactKind: "spec", artifactId: model.name } as const;
-    for (const line of model.lines)
-      if (/@|code:|skill:/.test(line.content))
-        texts.push({
-          filePath: path,
-          line: line.number,
-          text: line.content,
-          context,
-          structuralLinesSkipped: true,
-        });
-  }
+  return texts;
+}
+
+/** Spec lines are prose without a physical-line index: the file's lines are not kept per Spec. */
+function specProseTexts(
+  artifact: RepositoryDiscovery["specs"][number],
+): ProseText[] {
+  const { path, model } = artifact;
+  const context = { artifactKind: "spec", artifactId: model.name } as const;
+  const texts: ProseText[] = [];
+  for (const line of model.lines)
+    if (/@|code:|skill:/.test(line.content))
+      texts.push({
+        filePath: path,
+        line: line.number,
+        text: line.content,
+        context,
+        structuralLinesSkipped: true,
+      });
   return texts;
 }
 

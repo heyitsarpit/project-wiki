@@ -47,14 +47,132 @@ const decodeConfig = Schema.decodeUnknownResult(WorkflowProjectConfigSchema);
 
 const skillNamePattern = /^[a-z0-9][a-z0-9-]*$/;
 
+/**
+ * Memo of the reads and git answers that link checks make, owned by one long-lived workspace.
+ *
+ * Files are keyed by stat signature and read again whenever it moves, so a cached text is never stale
+ * for a file that exists. Git answers are kept only when positive: a commit that exists is not removed
+ * by an edit, while a missing one can appear, so a negative answer is always asked again.
+ */
+export interface LinkTargetCache {
+  /**
+   * The observation epoch. A file read is trusted within the epoch that stat'ed it: the owner starts
+   * a new epoch whenever it observes the disk, so reads between two observations cost no stat.
+   */
+  epoch: number;
+  readonly files: Map<
+    string,
+    {
+      readonly signature: string | undefined;
+      readonly text: string | undefined;
+      readonly epoch: number;
+    }
+  >;
+  /** Parsed headings and metadata of each skill file, reused while its text is unchanged. */
+  readonly skillParses: Map<
+    string,
+    {
+      readonly text: string;
+      readonly headings: ReadonlySet<string>;
+      readonly applies: InstalledSkill["applies"];
+    }
+  >;
+  readonly configs: Map<
+    string,
+    {
+      readonly signature: string;
+      readonly result: {
+        readonly config: WorkflowProjectConfig;
+        readonly diagnostics: readonly RepositoryDiagnostic[];
+      };
+    }
+  >;
+  readonly gitAnswers: Set<string>;
+}
+
+/**
+ * Record that the owner just observed `path` with `signature` in the current epoch. A cached read whose
+ * signature still matches is then trusted for this epoch without a second stat.
+ */
+export function noteObservedSignature(
+  cache: LinkTargetCache,
+  path: string,
+  signature: string | undefined,
+): void {
+  const hit = cache.files.get(path);
+  if (
+    hit !== undefined &&
+    hit.signature === signature &&
+    hit.epoch !== cache.epoch
+  )
+    cache.files.set(path, { ...hit, epoch: cache.epoch });
+}
+
+export function createLinkTargetCache(): LinkTargetCache {
+  return {
+    epoch: 0,
+    files: new Map(),
+    skillParses: new Map(),
+    configs: new Map(),
+    gitAnswers: new Set(),
+  };
+}
+
+/** Stat signature of a regular file; undefined when it is missing or not a file. */
+async function fileSignature(path: string): Promise<string | undefined> {
+  try {
+    const details = await stat(path);
+    return details.isFile()
+      ? `${details.size}:${details.mtimeMs}:${details.ino}`
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A file's text, read again only when its signature moved within an epoch; undefined when it is not a
+ * file. Within one epoch the first observation stands, so repeated checks cost no stat.
+ */
+async function fileText(
+  path: string,
+  cache: LinkTargetCache | undefined,
+): Promise<string | undefined> {
+  if (cache === undefined)
+    return (await isFile(path)) ? readFile(path, "utf8") : undefined;
+  const hit = cache.files.get(path);
+  if (hit?.epoch === cache.epoch) return hit.text;
+  // The signature is taken before the read: a write racing the read leaves a stale signature, so
+  // the next epoch reads again instead of trusting the new text under the old signature.
+  const signature = await fileSignature(path);
+  if (signature === undefined) {
+    cache.files.set(path, { signature, text: undefined, epoch: cache.epoch });
+    return undefined;
+  }
+  if (hit?.signature === signature) {
+    cache.files.set(path, { signature, text: hit.text, epoch: cache.epoch });
+    return hit.text;
+  }
+  const text = await readFile(path, "utf8");
+  cache.files.set(path, { signature, text, epoch: cache.epoch });
+  return text;
+}
+
 /** Read and decode `RECORDS_DIR/config.json`; a missing file is an empty config. */
-export async function readWorkflowProjectConfig(root: string): Promise<{
+export async function readWorkflowProjectConfig(
+  root: string,
+  cache?: LinkTargetCache,
+): Promise<{
   readonly config: WorkflowProjectConfig;
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }> {
+  const path = join(root, workflowConfigPath());
+  const signature = cache ? await fileSignature(path) : undefined;
+  const hit = signature === undefined ? undefined : cache?.configs.get(path);
+  if (hit && hit.signature === signature) return hit.result;
   let text: string;
   try {
-    text = await readFile(join(root, workflowConfigPath()), "utf8");
+    text = await readFile(path, "utf8");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
       return { config: {}, diagnostics: [] };
@@ -62,7 +180,10 @@ export async function readWorkflowProjectConfig(root: string): Promise<{
       `${RECORDS_DIR}/config.json cannot be read: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  return parseWorkflowProjectConfig(text);
+  const result = parseWorkflowProjectConfig(text);
+  if (cache && signature !== undefined)
+    cache.configs.set(path, { signature, result });
+  return result;
 }
 
 function invalid(message: string): {
@@ -154,10 +275,35 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
+/** A skill's headings and metadata, parsed again only when its text changed. */
+function parsedSkill(
+  path: string,
+  text: string,
+  cache: LinkTargetCache | undefined,
+): {
+  readonly headings: ReadonlySet<string>;
+  readonly applies: InstalledSkill["applies"];
+} {
+  const hit = cache?.skillParses.get(path);
+  if (hit !== undefined && hit.text === text) return hit;
+  const parsed = {
+    text,
+    headings: new Set(
+      [...text.matchAll(/^#+\s+(.+)$/gm)].map((match) =>
+        headingSlug(match[1]!.trim()),
+      ),
+    ),
+    applies: frontmatterApplies(text),
+  };
+  cache?.skillParses.set(path, parsed);
+  return parsed;
+}
+
 async function installedSkills(
   root: string,
   roots: readonly string[],
   names: ReadonlySet<string>,
+  cache: LinkTargetCache | undefined,
 ): Promise<Map<string, InstalledSkill>> {
   const skills = new Map<string, InstalledSkill>();
   const pending = [...names];
@@ -166,17 +312,14 @@ async function installedSkills(
     const name = pending.pop()!;
     for (const skillsRoot of roots) {
       const path = join(resolve(root, skillsRoot), name, "SKILL.md");
-      if (!(await isFile(path))) continue;
-      const text = await readFile(path, "utf8");
-      const applies = frontmatterApplies(text);
+      const text = await fileText(path, cache);
+      if (text === undefined) continue;
+      const parsed = parsedSkill(path, text, cache);
+      const applies = parsed.applies;
       skills.set(name, {
         name,
         path,
-        headings: new Set(
-          [...text.matchAll(/^#+\s+(.+)$/gm)].map((match) =>
-            headingSlug(match[1]!.trim()),
-          ),
-        ),
+        headings: parsed.headings,
         applies,
       });
       for (const { name: applied } of applies)
@@ -214,6 +357,7 @@ export async function resolveLinkTargets(
   root: string,
   links: readonly WorkflowLink[],
   config: WorkflowProjectConfig,
+  cache?: LinkTargetCache,
 ): Promise<LinkTargetResolution> {
   const repository = resolve(root);
   const diagnostics: RepositoryDiagnostic[] = [];
@@ -227,16 +371,10 @@ export async function resolveLinkTargets(
       message,
     });
   };
-  const fileText = new Map<string, Promise<string | undefined>>();
+  const readTexts = new Map<string, Promise<string | undefined>>();
   const readCode = (path: string) => {
-    if (!fileText.has(path))
-      fileText.set(
-        path,
-        isFile(path).then((exists) =>
-          exists ? readFile(path, "utf8") : undefined,
-        ),
-      );
-    return fileText.get(path)!;
+    if (!readTexts.has(path)) readTexts.set(path, fileText(path, cache));
+    return readTexts.get(path)!;
   };
   for (const link of links.filter(({ kind }) => kind === "code")) {
     const match = /^code:([^#:]+)(?::(\d+))?(?:#(.+))?$/.exec(link.target)!;
@@ -290,7 +428,7 @@ export async function resolveLinkTargets(
   const names = new Set(
     skillLinks.map(({ target }) => /^skill:([^#]+)/.exec(target)![1]!),
   );
-  const skills = await installedSkills(repository, roots, names);
+  const skills = await installedSkills(repository, roots, names, cache);
   const appliesLinks: WorkflowLink[] = [...skills.values()].flatMap((skill) =>
     skill.applies.map(({ name, line }) => ({
       filePath: displayPath(repository, skill.path),
@@ -372,7 +510,19 @@ export async function validateEpicSkillPins(
   root: string,
   discovery: RepositoryDiscovery,
   config: WorkflowProjectConfig,
+  cache?: LinkTargetCache,
 ): Promise<EpicSkillPinFindings> {
+  // Positive git answers are memoized in the cache; a negative one is asked again every time.
+  const gitAnswer = async (
+    directory: string,
+    args: readonly string[],
+  ): Promise<GitAnswer> => {
+    const key = `${directory}\u0000${args.join("\u0000")}`;
+    if (cache?.gitAnswers.has(key)) return { kind: "yes" };
+    const answer = await git(directory, args);
+    if (cache && answer.kind === "yes") cache.gitAnswers.add(key);
+    return answer;
+  };
   const roots = (config.skills ?? []).map((skillsRoot) =>
     resolve(root, skillsRoot),
   );
@@ -416,11 +566,15 @@ export async function validateEpicSkillPins(
     }
     // A commit found by cat-file already proves a git repository, so the rev-parse query runs only
     // when the commit query fails, to classify the failure. Same outcomes, one git process less.
-    const found = await git(library, ["cat-file", "-e", `${revision}^{commit}`]);
+    const found = await gitAnswer(library, [
+      "cat-file",
+      "-e",
+      `${revision}^{commit}`,
+    ]);
     const repository: GitAnswer =
       found.kind === "yes"
         ? found
-        : await git(library, ["rev-parse", "--git-dir"]);
+        : await gitAnswer(library, ["rev-parse", "--git-dir"]);
     const commit = repository.kind === "yes" ? found : repository;
     if (repository.kind === "no")
       report(

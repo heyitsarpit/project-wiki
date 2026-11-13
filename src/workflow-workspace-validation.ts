@@ -580,6 +580,21 @@ function updateIdentityState(
   };
 }
 
+/**
+ * Every source path and every task id: the scope of a whole task-cycle recomputation. Epic files
+ * are included because cycle diagnostics can be attributed to them.
+ */
+function taskCycleScope(sourceIndex: SourceArtifactIndex): {
+  readonly paths: ReadonlySet<string>;
+  readonly taskIds: ReadonlySet<string>;
+} {
+  const taskIds = new Set<string>();
+  for (const source of sourceIndex.values())
+    for (const task of source.phase?.model.tasks ?? [])
+      taskIds.add(`@task.${source.phase!.model.epicId}.${task.id}`);
+  return { paths: new Set(sourceIndex.keys()), taskIds };
+}
+
 function flattenDiagnostics(
   ...groups: readonly ReadonlyMap<string, readonly RepositoryDiagnostic[]>[]
 ): RepositoryDiagnostic[] {
@@ -718,12 +733,17 @@ export class IncrementalWorkspaceValidator {
     for (const [path, diagnostics] of references)
       referencesByPath.set(path, diagnostics);
 
-    const cyclesByPath = new WorkspaceDeltaMap(this.cyclesByPath);
-    for (const path of impact.cyclePaths) cyclesByPath.delete(path);
+    // Task cycles are recomputed whole. A cycle can run through an Epic-level blocker that the graph
+    // impact does not see, and a whole pass over every task costs far less than the impact analysis
+    // it would replace, so the incremental result cannot drift from a full check here.
+    const cycleScope = taskCycleScope(sourceArtifacts);
+    const cyclesByPath = new WorkspaceDeltaMap(
+      new Map<string, readonly RepositoryDiagnostic[]>(),
+    );
     const cycles = groupByPath(
       validateRepositoryCyclesForTasks(
-        discoveryForSources(sourceArtifacts, impact.cyclePaths),
-        impact.cycleTaskIds,
+        discoveryForSources(sourceArtifacts, cycleScope.paths),
+        cycleScope.taskIds,
       ),
     );
     for (const [path, diagnostics] of cycles)

@@ -3,7 +3,8 @@ import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 
 import {RECORDS_DIR, isRecordSourcePath} from "./records-dir.js";
-import {checkRepositoryWithSourceSnapshot, freezeCheckedRepositoryValue, updateRepositoryWithSourceSnapshot, type CheckedRepositorySnapshot, type RepositoryArtifactCodecObserver, type RepositoryCheckResult} from "./checked-repository.js";
+import {checkRepositoryWithSourceSnapshot, freezeCheckedRepositoryValue, readCheckedRepositoryLinks, updateRepositoryWithSourceSnapshot, type CheckedRepositorySnapshot, type RepositoryArtifactCodecObserver, type RepositoryCheckResult} from "./checked-repository.js";
+import {createLinkTargetCache, noteObservedSignature, type LinkTargetCache} from "./workflow-link-targets.js";
 import {
   captureRepositorySourceSnapshot,
   isPrunedDirectory,
@@ -1006,6 +1007,13 @@ export class WorkflowWorkspace {
   private latestWatcherError: WorkflowWorkspaceWatcherError | undefined;
   /** Stat signature per captured source path, taken before each read; absent when the path is missing. */
   private readonly signatures = new Map<string, string>();
+  /**
+   * Stat signature per repository file outside the records folder that the checked result read
+   * (config, code and skill files). A change to one of them is a change to the repository result.
+   */
+  private observedSignatures = new Map<string, string>();
+  /** Reads and git answers that the repository-level passes reuse while their files are unchanged. */
+  private readonly linkCache: LinkTargetCache = createLinkTargetCache();
 
   private constructor(
     readonly root: string,
@@ -1029,6 +1037,11 @@ export class WorkflowWorkspace {
       root,
       workspace.sourceSnapshot,
       options.artifactObserver,
+      { linkCache: workspace.linkCache },
+    );
+    workspace.observedSignatures = await captureObservedSignatures(
+      workspace.checked,
+      workspace.linkCache,
     );
     workspace.indexes = deriveWorkspaceIndexes(workspace.checked.discovery);
     workspace.validator = IncrementalWorkspaceValidator.open(
@@ -1045,13 +1058,9 @@ export class WorkflowWorkspace {
 
   get snapshot(): WorkflowWorkspaceSnapshot {
     if (!this.currentSnapshot) {
-      const diagnostics = [...this.validator.diagnostics].sort(
-        (left, right) =>
-          compareRepositoryText(left.filePath, right.filePath) ||
-          left.line - right.line ||
-          compareRepositoryText(left.code, right.code),
-      );
-      const result = { ok: diagnostics.length === 0, diagnostics };
+      // The checked result is the one a full check would produce: artifact diagnostics from the
+      // incremental validator plus the repository-level passes.
+      const result = this.checked.result;
       this.currentSnapshot = immutableSnapshot(
         this.root,
         this.revision,
@@ -1095,7 +1104,10 @@ export class WorkflowWorkspace {
     paths: readonly string[],
   ): Promise<WorkflowWorkspaceChange | undefined> {
     this.assertOpen();
-    return this.enqueue(() => this.updateFilesNow(paths));
+    return this.enqueue(() => {
+      this.linkCache.epoch += 1;
+      return this.updateFilesNow(paths);
+    });
   }
 
   /** Reconcile source files from disk before serving a fresh check. */
@@ -1218,6 +1230,7 @@ export class WorkflowWorkspace {
       changedPaths,
       this.options.artifactObserver,
       {
+        linkCache: this.linkCache,
         validate: (_discovery, changedArtifacts) => {
           const changed = changedArtifacts ?? {
             plans: [],
@@ -1289,7 +1302,7 @@ export class WorkflowWorkspace {
       changedPaths.push(path);
     }
 
-    if (changedPaths.length === 0) {
+    if (changedPaths.length === 0 && !(await this.observedChanged())) {
       this.commitSignatures(pendingSignatures);
       return undefined;
     }
@@ -1301,14 +1314,24 @@ export class WorkflowWorkspace {
       validationUpdate,
     } = await this.revalidate(candidate, changedPaths);
     this.assertOpen();
+    const observedSignatures = await captureObservedSignatures(
+      nextChecked,
+      this.linkCache,
+    );
     const affectedPaths = [
       ...new Set([
         ...impact.paths,
         ...validationUpdate.identityPaths,
+        // Repository-level passes can change a finding in a file no artifact edit names.
+        ...pathsWithChangedDiagnostics(
+          this.checked.result.diagnostics,
+          nextChecked.result.diagnostics,
+        ),
       ]),
     ].sort(compareRepositoryText);
-    const diagnosticsByPath = new Map(
-      validationUpdate.validator.diagnosticsForPaths(affectedPaths),
+    const diagnosticsByPath = diagnosticsByFilePath(
+      nextChecked.result.diagnostics,
+      affectedPaths,
     );
     const referencesBySource = new Map(
       affectedPaths.map((path) => [
@@ -1359,6 +1382,7 @@ export class WorkflowWorkspace {
     };
     this.sourceSnapshot = candidate;
     this.commitSignatures(pendingSignatures);
+    this.observedSignatures = observedSignatures;
     this.checked = nextChecked;
     this.indexes = completedIndexes;
     this.validator = validationUpdate.validator;
@@ -1450,6 +1474,7 @@ export class WorkflowWorkspace {
       const events = [...this.watcherEvents];
       this.watcherEvents.clear();
       void this.enqueue(async () => {
+        this.linkCache.epoch += 1;
         const filePaths: string[] = [];
         let reconcile = false;
         let reconcileContents = false;
@@ -1483,6 +1508,7 @@ export class WorkflowWorkspace {
 
   private async reconcileInventory(): Promise<void> {
     if (this.closed) return;
+    this.linkCache.epoch += 1;
     const files = (await listRepositoryFiles(this.root))
       .filter(({ path }) => isSourceCandidate(path))
       .map(({ path }) => path);
@@ -1493,6 +1519,23 @@ export class WorkflowWorkspace {
     for (const path of current) if (!actual.has(path)) changed.add(path);
     for (const path of actual) if (!current.has(path)) changed.add(path);
     if (changed.size) await this.updateFilesNow([...changed]);
+  }
+
+  /** Whether a repository file outside the records folder moved since the checked result read it. */
+  private async observedChanged(): Promise<boolean> {
+    const paths = new Set([
+      ...(readCheckedRepositoryLinks(this.checked)?.observedPaths ?? []),
+      ...this.linkCache.files.keys(),
+      ...this.observedSignatures.keys(),
+    ]);
+    let moved = false;
+    for (const path of paths) {
+      const signature = await absoluteSignature(path);
+      // The stat is this epoch's observation: cached reads of an unchanged file need no second stat.
+      noteObservedSignature(this.linkCache, path, signature);
+      if (signature !== this.observedSignatures.get(path)) moved = true;
+    }
+    return moved;
   }
 
   /** Record signatures only after the snapshot that they describe has been admitted. */
@@ -1506,6 +1549,8 @@ export class WorkflowWorkspace {
   /** Read only source candidates whose stat signature moved, plus candidates that disappeared. */
   private async reconcileSnapshotContents(): Promise<void> {
     if (this.closed) return;
+    // A new observation of the disk: earlier reads of repository files are no longer trusted.
+    this.linkCache.epoch += 1;
     const listed = (await listRepositoryFiles(this.root))
       .map(({ path }) => path)
       .filter((path) => isSourceCandidate(path));
@@ -1521,6 +1566,88 @@ export class WorkflowWorkspace {
       if (!present.has(path)) changed.push(path);
     }
     if (this.closed) return;
-    if (changed.length) await this.updateFilesNow(changed);
+    if (changed.length || (await this.observedChanged()))
+      await this.updateFilesNow(changed);
   }
+}
+
+/**
+ * Stat signatures of the repository files the checked result read outside the records folder: the
+ * configured observed paths, and every file the link checks read, which includes skills reached only
+ * through a `metadata.applies` chain.
+ */
+async function captureObservedSignatures(
+  checked: CheckedRepositorySnapshot,
+  linkCache: LinkTargetCache,
+): Promise<Map<string, string>> {
+  const signatures = new Map<string, string>();
+  const paths = new Set([
+    ...(readCheckedRepositoryLinks(checked)?.observedPaths ?? []),
+    ...linkCache.files.keys(),
+  ]);
+  for (const path of paths) {
+    const signature = await absoluteSignature(path);
+    if (signature !== undefined) signatures.set(path, signature);
+  }
+  return signatures;
+}
+
+/** Stat signature of an absolute file path; undefined when it is missing or not a file. */
+async function absoluteSignature(path: string): Promise<string | undefined> {
+  try {
+    const details = await stat(path);
+    if (!details.isFile()) return undefined;
+    return `${details.size}:${details.mtimeMs}:${details.ino}`;
+  } catch (error) {
+    if (isMissingPathError(error)) return undefined;
+    throw error;
+  }
+}
+
+/** Paths whose diagnostics differ between two results, compared as sorted sets per file. */
+function pathsWithChangedDiagnostics(
+  before: readonly RepositoryDiagnostic[],
+  after: readonly RepositoryDiagnostic[],
+): string[] {
+  const keyed = (diagnostics: readonly RepositoryDiagnostic[]) => {
+    const byPath = new Map<string, string[]>();
+    for (const diagnostic of diagnostics) {
+      const entries = byPath.get(diagnostic.filePath) ?? [];
+      entries.push(
+        JSON.stringify([
+          diagnostic.line,
+          diagnostic.code,
+          diagnostic.message,
+          diagnostic.start ?? null,
+          diagnostic.end ?? null,
+        ]),
+      );
+      byPath.set(diagnostic.filePath, entries);
+    }
+    for (const entries of byPath.values()) entries.sort();
+    return byPath;
+  };
+  const left = keyed(before);
+  const right = keyed(after);
+  return [...new Set([...left.keys(), ...right.keys()])]
+    .filter(
+      (path) =>
+        JSON.stringify(left.get(path) ?? []) !==
+        JSON.stringify(right.get(path) ?? []),
+    )
+    .sort(compareRepositoryText);
+}
+
+function diagnosticsByFilePath(
+  diagnostics: readonly RepositoryDiagnostic[],
+  paths: readonly string[],
+): Map<string, readonly RepositoryDiagnostic[]> {
+  const wanted = new Set(paths);
+  const byPath = new Map<string, RepositoryDiagnostic[]>(
+    paths.map((path) => [path, []]),
+  );
+  for (const diagnostic of diagnostics)
+    if (wanted.has(diagnostic.filePath))
+      byPath.get(diagnostic.filePath)!.push(diagnostic);
+  return byPath;
 }

@@ -9,7 +9,7 @@ test("routine seeded fuzz profile covers every currently implemented boundary", 
     profile: "routine",
     seeds: 3,
     memoryCases: 576,
-    temporaryCases: 60,
-    totalCases: 636,
+    temporaryCases: 72,
+    totalCases: 648,
   });
 });

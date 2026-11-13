@@ -20,11 +20,15 @@ import {
   readWorkflowProjectConfig,
   resolveLinkTargets,
   validateEpicSkillPins,
+  workflowConfigPath,
+  type LinkTargetCache,
   type LinkTargetResolution,
+  type WorkflowProjectConfig,
 } from "./workflow-link-targets.js";
 import {
   epicNoteLinks,
   noteProseReferenceWarnings,
+  validateProseReferences,
   workflowLinks,
   type WorkflowLink,
 } from "./workflow-links.js";
@@ -62,6 +66,12 @@ export interface CheckedRepositoryLinks {
   readonly warnings: readonly RepositoryDiagnostic[];
   /** The warnings that are dangling links in Epic notes; an edit may not add one. */
   readonly noteLinkWarnings: readonly RepositoryDiagnostic[];
+  /**
+   * Repository files outside the records folder that the repository-level passes read: the project
+   * config, each code link's file, and each skill entry file a link or Epic pin names. Sorted,
+   * repository-relative, and always inside the repository.
+   */
+  readonly observedPaths: readonly string[];
 }
 
 const checkedSnapshots = new WeakMap<object, CheckedRepositorySnapshotData>();
@@ -302,6 +312,7 @@ export async function checkRepositoryWithSourceSnapshot(
   observer?: RepositoryArtifactCodecObserver,
   options: {
     readonly validate?: RepositorySnapshotValidator;
+    readonly linkCache?: LinkTargetCache;
   } = {},
 ): Promise<CheckedRepositorySnapshot> {
   configureRecordsDir(rootDirectory);
@@ -321,6 +332,7 @@ async function checkRepositoryWithSourceSnapshotInternal(
     readonly validate?: RepositorySnapshotValidator;
     /** A one-shot check keeps its result unfrozen and uncopied; nothing else reads it. */
     readonly oneShot?: boolean;
+    readonly linkCache?: LinkTargetCache;
   } = {},
   reuse?: CheckedRepositorySnapshotData,
 ): Promise<CheckedRepositorySnapshot> {
@@ -338,16 +350,85 @@ async function checkRepositoryWithSourceSnapshotInternal(
     : await discoverRepository(root, sourceSnapshot, observer, {
         copyModels: !options.oneShot,
       });
-  const projectConfig = await readWorkflowProjectConfig(root);
+  const level = await repositoryLevelChecks(root, discovery, options.linkCache);
+  const result = options.validate
+    ? buildRepositoryCheckResultFromValidation(
+        discovery,
+        options.validate(discovery),
+        level.repositoryDiagnostics,
+      )
+    : buildRepositoryCheckResult(discovery, level.repositoryDiagnostics);
+  return registerCheckedRepositorySnapshot(
+    discovery,
+    result,
+    sourceSnapshot,
+    level.links,
+    !options.oneShot,
+  );
+}
+
+interface RepositoryLevelChecks {
+  /** Config, non-note link-target and skill-pin diagnostics: findings no artifact validator makes. */
+  readonly repositoryDiagnostics: readonly RepositoryDiagnostic[];
+  readonly links: CheckedRepositoryLinks;
+}
+
+function observedRepositoryPaths(
+  root: string,
+  config: WorkflowProjectConfig,
+  records: readonly WorkflowLink[],
+  discovery: RepositoryDiscovery,
+): readonly string[] {
+  const paths = new Set<string>([workflowConfigPath()]);
+  const skillNames = new Set<string>();
+  for (const link of records) {
+    if (link.kind === "code") {
+      const file = /^code:([^#:]+)/.exec(link.target)?.[1];
+      if (file !== undefined) paths.add(file);
+    } else if (link.kind === "skill") {
+      const name = /^skill:([^#]+)/.exec(link.target)?.[1];
+      if (name !== undefined) skillNames.add(name);
+    }
+  }
+  for (const { model } of discovery.epics) {
+    const name = model.skill?.trim().split("@")[0];
+    if (name) skillNames.add(name);
+  }
+  for (const skillsRoot of config.skills ?? [])
+    for (const name of skillNames)
+      paths.add(`${skillsRoot}/${name}/SKILL.md`);
+  // Absolute, so a skills root outside the repository is observed too.
+  return [...new Set([...paths].map((path) => resolve(root, path)))].sort(
+    compareRepositoryText,
+  );
+}
+
+/**
+ * The passes that read beyond the artifact graph: project config, code and skill links, Epic skill
+ * pins and prose references. A full check and an incremental update both run exactly these, so their
+ * diagnostics cannot drift apart. A cache, when given, only avoids re-reading unchanged files.
+ */
+async function repositoryLevelChecks(
+  root: string,
+  discovery: RepositoryDiscovery,
+  cache?: LinkTargetCache,
+): Promise<RepositoryLevelChecks> {
+  const projectConfig = await readWorkflowProjectConfig(root, cache);
   // Start the Epic pin checks (git processes) before the synchronous link index; they need only the
   // discovery and the config, so their wait overlaps that work. Awaited below, in the same order.
-  const pinChecks = validateEpicSkillPins(root, discovery, projectConfig.config);
+  const pinChecks = validateEpicSkillPins(
+    root,
+    discovery,
+    projectConfig.config,
+    cache,
+  );
   pinChecks.catch(() => undefined);
   const records = workflowLinks(discovery);
   const linkTargets = await resolveLinkTargets(
     root,
     records,
     projectConfig.config,
+    cache,
   );
   const pins = await pinChecks;
   const noteLines = new Set(
@@ -369,26 +450,22 @@ async function checkRepositoryWithSourceSnapshotInternal(
   const warnings = [...pins.warnings, ...noteLinkWarnings].sort(
     compareDiagnostics,
   );
-  const result = options.validate
-    ? buildRepositoryCheckResultFromValidation(
-        discovery,
-        options.validate(discovery),
-        repositoryDiagnostics,
-      )
-    : buildRepositoryCheckResult(discovery, repositoryDiagnostics);
-  return registerCheckedRepositorySnapshot(
-    discovery,
-    result,
-    sourceSnapshot,
-    {
+  return {
+    repositoryDiagnostics,
+    links: {
       records,
       targets: linkTargets,
       configDiagnostics: projectConfig.diagnostics,
       warnings,
       noteLinkWarnings,
+      observedPaths: observedRepositoryPaths(
+        root,
+        projectConfig.config,
+        records,
+        discovery,
+      ),
     },
-    !options.oneShot,
-  );
+  };
 }
 
 /** @internal Check a proposed snapshot against a previously admitted snapshot. */
@@ -432,6 +509,7 @@ export async function updateRepositoryWithSourceSnapshot(
   observer?: RepositoryArtifactCodecObserver,
   options: {
     readonly validate?: RepositorySnapshotValidator;
+    readonly linkCache?: LinkTargetCache;
   } = {},
 ): Promise<CheckedRepositorySnapshot> {
   configureRecordsDir(rootDirectory);
@@ -472,7 +550,13 @@ export async function updateRepositoryWithSourceSnapshot(
       changed,
     ),
   };
-  const repositoryDiagnostics: readonly RepositoryDiagnostic[] = [];
+  // The repository-level passes are recomputed whole: they read the config, code, skill and pin
+  // files that a record edit does not name, so a partial recomputation could keep a stale finding.
+  // Prose references are the one pass the incremental validator does not carry.
+  const level = await repositoryLevelChecks(root, discovery, options.linkCache);
+  const repositoryDiagnostics = options.validate
+    ? [...level.repositoryDiagnostics, ...validateProseReferences(discovery)]
+    : level.repositoryDiagnostics;
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(
         discovery,
@@ -484,6 +568,8 @@ export async function updateRepositoryWithSourceSnapshot(
     discovery,
     result,
     sourceSnapshot,
+    level.links,
+    !options.oneShot,
   );
 }
 

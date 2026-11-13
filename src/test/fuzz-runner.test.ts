@@ -43,6 +43,7 @@ test("fuzz CLI defaults to the bounded routine profile and exposes only implemen
       { id: "repository-lock", kind: "temporary" },
       { id: "transaction-fault", kind: "temporary" },
       { id: "coordinator-transaction-fault", kind: "temporary" },
+      { id: "incremental-parity", kind: "temporary" },
     ],
   );
 });
