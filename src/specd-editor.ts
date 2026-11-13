@@ -461,9 +461,19 @@ export class SpecdEditorSession {
     )
       return cached.checked;
 
-    const data = readCheckedRepositorySnapshot(
-      this.workspace.getCheckedRepositorySnapshot(),
-    );
+    const workspaceChecked = this.workspace.getCheckedRepositorySnapshot();
+    if (this.overlays.size === 0) {
+      // No unsaved buffers: the workspace's admitted view is already the disk-owned view.
+      const checked = Promise.resolve(workspaceChecked);
+      this.checkedCache = {
+        workspaceVersion,
+        overlayRevision: this.overlayRevision,
+        checked,
+      };
+      return workspaceChecked;
+    }
+
+    const data = readCheckedRepositorySnapshot(workspaceChecked);
     if (!data)
       throw new SpecdRpcError(
         -32603,
