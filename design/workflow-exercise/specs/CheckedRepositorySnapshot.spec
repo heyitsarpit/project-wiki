@@ -9,7 +9,7 @@ provides      admission
 requirements
     R1  One checked repository snapshot
         source  checkRepositoryWithSourceSnapshot receives one captured RepositorySourceSnapshot, 
-                performs discovery and artifact admission from it, validates workflow/spec.index, and mints 
+                performs discovery and artifact admission from it, validates wiki/spec.index, and mints 
                 the checked snapshot in src/checked-repository.ts.
         must    Every admitted checked view represents one repository root and one captured source 
                 snapshot; reads reuse that view rather than rediscovering or reparsing artifacts.
@@ -47,7 +47,7 @@ operations
     checkRepositoryWithSourceSnapshot(root, sourceSnapshot) -> CheckedRepositorySnapshot
         requires  root is a repository directory and sourceSnapshot is the captured source 
                   inventory and bytes for that root
-        ensures   discovery, schema admission, graph validation, and workflow/spec.index validation refer to 
+        ensures   discovery, schema admission, graph validation, and wiki/spec.index validation refer to 
                   the supplied snapshot
 
     checkRepositoryWithDiscovery(root) -> CheckedRepositorySnapshot
@@ -60,7 +60,7 @@ algorithm
     check-one-snapshot
         1. Resolve the repository root and capture or receive one RepositorySourceSnapshot.
         2. Discover artifacts and analyze them through the shared codec path from that snapshot.
-        3. Validate artifact schemas, cross-file graph relationships, and workflow/spec.index state.
+        3. Validate artifact schemas, cross-file graph relationships, and wiki/spec.index state.
         4. Build the complete sorted check result and reusable query indexes once.
         5. Mint the snapshot handle; expose checked data only through readCheckedRepositorySnapshot.
 
@@ -110,7 +110,7 @@ attacks
         blocked_by  reusable indexes are retained on the checked view
 
 tests
-    T1  src/test/repository.test.ts checks checked admission, repository discovery, and workflow/spec.index diagnostics.
+    T1  src/test/repository.test.ts checks checked admission, repository discovery, and wiki/spec.index diagnostics.
     T2  src/test/workflow-query-protocol.test.ts checks that invalid repositories return diagnostics without partial 
         query rows.
     T3  src/test/workflow-query-protocol.test.ts checks list, show, next, readiness, and the checked query view.

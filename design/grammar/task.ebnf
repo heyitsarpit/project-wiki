@@ -1,8 +1,8 @@
 (* Proposed typed .task records over the shared Langium physical-line parser.
    This is a semantic schema sketch, not a second parser.
    Proposed task layout:
-   workflow/tasks/<epic-id>/epic.task
-   workflow/tasks/<epic-id>/<phase-id>.task
+   wiki/tasks/<epic-id>/epic.task
+   wiki/tasks/<epic-id>/<phase-id>.task
    The directory supplies the Epic ID to each contained task file. *)
 
 EpicMetadataFile = "epic", Space, EpicId, Newline,
