@@ -414,11 +414,14 @@ export async function validateEpicSkillPins(
       );
       continue;
     }
-    const repository = await git(library, ["rev-parse", "--git-dir"]);
-    const commit =
-      repository.kind === "yes"
-        ? await git(library, ["cat-file", "-e", `${revision}^{commit}`])
-        : repository;
+    // A commit found by cat-file already proves a git repository, so the rev-parse query runs only
+    // when the commit query fails, to classify the failure. Same outcomes, one git process less.
+    const found = await git(library, ["cat-file", "-e", `${revision}^{commit}`]);
+    const repository: GitAnswer =
+      found.kind === "yes"
+        ? found
+        : await git(library, ["rev-parse", "--git-dir"]);
+    const commit = repository.kind === "yes" ? found : repository;
     if (repository.kind === "no")
       report(
         "EPIC_SKILL_PIN_UNVERIFIED",
