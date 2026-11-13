@@ -3,7 +3,7 @@ import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
-  checkRepositoryWithSourceSnapshot,
+  checkProposedRepositoryWithSourceSnapshot,
   readCheckedRepositorySnapshot,
   type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
@@ -484,10 +484,12 @@ export class SpecdEditorSession {
           document.text,
         );
       }
-      return checkRepositoryWithSourceSnapshot(
+      // Unchanged records are reused from the workspace's admitted snapshot, so an overlay
+      // costs the edited file plus validation, not a re-parse of the whole repository.
+      return checkProposedRepositoryWithSourceSnapshot(
         root,
         sourceSnapshot,
-        undefined,
+        this.workspace.getCheckedRepositorySnapshot(),
       );
     })();
     this.checkedCache = {
