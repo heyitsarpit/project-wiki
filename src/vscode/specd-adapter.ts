@@ -11,6 +11,8 @@ import {
   SpecdConnectionError,
   SpecdProtocolCompatibilityError,
 } from "../specd-client.js";
+import { SpecdRpcError } from "../specd-protocol.js";
+import { CoalescedJob } from "./coalesced-job.js";
 import type {
   SpecdEditorAnalysis,
   SpecdEditorDocumentInput,
@@ -76,6 +78,9 @@ interface AdapterOptions {
   readonly output: vscode.OutputChannel;
 }
 
+// Diagnostics and semantic tokens for a document wait for typing to settle, so a burst of
+// keystrokes costs one editor/analysis round trip instead of two per keystroke.
+const analysisDebounceMs = 120;
 const artifactLanguages = ["code-spec", "code-plan", "code-task"] as const;
 const artifactSelector = artifactLanguages.map((language) => ({ language }));
 const semanticLegend = new vscode.SemanticTokensLegend(
@@ -246,6 +251,20 @@ export class SpecdEditorAdapter implements vscode.Disposable {
   private readonly diagnostics =
     vscode.languages.createDiagnosticCollection("workflow-spec");
   private readonly subscriptions: vscode.Disposable[] = [];
+  private readonly analysisTargets = new Map<
+    string,
+    {
+      readonly session: RootSession;
+      readonly context: EditorDocumentContext;
+      readonly document: vscode.TextDocument;
+    }
+  >();
+  private readonly analysisJob = new CoalescedJob<
+    SpecdEditorAnalysis | undefined
+  >({
+    delayMs: analysisDebounceMs,
+    run: (key) => this.runAnalysis(key),
+  });
   private disposed = false;
   private stopping: Promise<void> | undefined;
   private documentEventSequence = 0;
@@ -314,11 +333,12 @@ export class SpecdEditorAdapter implements vscode.Disposable {
             (await this.withDocumentSession(
               document,
               async (context, session) => {
-                const analysis = await session.client.editorAnalysis({
-                  path: context.path,
-                  version: document.version,
-                });
-                if (analysis.documentVersion !== document.version)
+                const analysis = await this.requestAnalysis(
+                  session,
+                  context,
+                  document,
+                );
+                if (!analysis || analysis.documentVersion !== document.version)
                   return new vscode.SemanticTokens(new Uint32Array());
                 const builder = new vscode.SemanticTokensBuilder(
                   semanticLegend,
@@ -578,6 +598,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
           version: Math.max(document.version, current.version),
         });
       });
+      this.analysisTargets.delete(document.uri.toString());
       this.diagnostics.delete(document.uri);
     } catch (error) {
       this.report("document close", error);
@@ -664,10 +685,8 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     context: EditorDocumentContext,
     document: vscode.TextDocument,
   ): Promise<void> {
-    const result = await session.client.editorAnalysis({
-      path: context.path,
-      version: document.version,
-    });
+    const result = await this.requestAnalysis(session, context, document);
+    if (!result) return;
     const current = vscode.workspace.textDocuments.find(
       ({ uri }) => uri.toString() === document.uri.toString(),
     );
@@ -676,6 +695,37 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       document.uri,
       diagnosticsFor(result, document.languageId),
     );
+  }
+
+  /**
+   * Joins the coalesced analysis run for this document. Resolves undefined when the run was
+   * superseded by a newer edit, which publishes its own result.
+   */
+  private requestAnalysis(
+    session: RootSession,
+    context: EditorDocumentContext,
+    document: vscode.TextDocument,
+  ): Promise<SpecdEditorAnalysis | undefined> {
+    const key = document.uri.toString();
+    this.analysisTargets.set(key, { session, context, document });
+    return this.analysisJob.request(key);
+  }
+
+  private async runAnalysis(
+    key: string,
+  ): Promise<SpecdEditorAnalysis | undefined> {
+    const target = this.analysisTargets.get(key);
+    if (!target || this.disposed) return undefined;
+    try {
+      return await target.session.client.editorAnalysis({
+        path: target.context.path,
+        version: target.document.version,
+      });
+    } catch (error) {
+      // The daemon has not received the newest edit yet; the request for that edit runs later.
+      if (error instanceof SpecdRpcError && error.code === -32003) return undefined;
+      throw error;
+    }
   }
 
   private async sessionFor(
