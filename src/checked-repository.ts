@@ -339,17 +339,17 @@ async function checkRepositoryWithSourceSnapshotInternal(
         copyModels: !options.oneShot,
       });
   const projectConfig = await readWorkflowProjectConfig(root);
+  // Start the Epic pin checks (git processes) before the synchronous link index; they need only the
+  // discovery and the config, so their wait overlaps that work. Awaited below, in the same order.
+  const pinChecks = validateEpicSkillPins(root, discovery, projectConfig.config);
+  pinChecks.catch(() => undefined);
   const records = workflowLinks(discovery);
   const linkTargets = await resolveLinkTargets(
     root,
     records,
     projectConfig.config,
   );
-  const pins = await validateEpicSkillPins(
-    root,
-    discovery,
-    projectConfig.config,
-  );
+  const pins = await pinChecks;
   const noteLines = new Set(
     epicNoteLinks(discovery).map(
       ({ filePath, line }) => `${filePath}\u0000${line}`,
