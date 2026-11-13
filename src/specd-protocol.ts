@@ -1,4 +1,4 @@
-export const SPEC_D_PROTOCOL_VERSION = 2;
+export const SPEC_D_PROTOCOL_VERSION = 3;
 export const SPEC_D_MAX_FRAME_BYTES = 16 * 1024 * 1024;
 export const SPEC_D_MAX_BATCH_ITEMS = 1_024;
 export const SPEC_D_RESPONSE_FALLBACK_RESERVE_BYTES = 256;

@@ -1,4 +1,5 @@
-import {RECORDS_DIR, configureRecordsDir, hasRecordsFolder} from "../records-dir.js";
+import {RECORDS_DIR, configureRecordsDir, hasRecordsFolder, isSpecPath} from "../records-dir.js";
+import {statSync} from "node:fs";
 import {realpath} from "node:fs/promises";
 import {dirname, extname, isAbsolute, relative, resolve, sep} from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -26,6 +27,7 @@ export type SpecdAdapterLifecycleTraceEntry =
   | { readonly type: "owned-child-ready"; readonly pid: number }
   | { readonly type: "owned-child-spawn"; readonly pid: number | undefined }
   | { readonly type: "owned-child-stop"; readonly pid: number | undefined }
+  | { readonly type: "stale-daemon-replace"; readonly pid: number }
   | { readonly type: "recovery-start"; readonly pid: number | undefined }
   | { readonly type: "connection-start" };
 
@@ -99,7 +101,7 @@ function isArtifactPath(path: string): boolean {
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     return false;
-  if (path.endsWith(".spec")) return true;
+  if (isSpecPath(path)) return true;
   if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
     return true;
   return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
@@ -841,6 +843,42 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     session.ownedChildExitListener = undefined;
   }
 
+  /**
+   * A daemon started by an older install of this extension keeps running after a reinstall or
+   * upgrade. It is stale when it reports no build, or was launched from an older copy of this
+   * extension's entrypoint.
+   */
+  private isStaleDaemon(
+    build: { readonly entrypoint: string; readonly mtimeMs: number } | null | undefined,
+  ): boolean {
+    if (!build) return true;
+    const ours = resolve(this.options.extensionPath, "dist", "specd-main.js");
+    if (build.entrypoint === ours) {
+      try {
+        return build.mtimeMs < statSync(ours).mtimeMs;
+      } catch {
+        return false;
+      }
+    }
+    return build.entrypoint.includes("workflow-spec.workflow-language-support");
+  }
+
+  private async waitForEndpointFree(root: string): Promise<void> {
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      try {
+        const probe = await SpecdClient.connect(root, {
+          connectTimeoutMs: 100,
+          reconnectAttempts: 1,
+        });
+        await probe.close();
+      } catch {
+        return;
+      }
+      await new Promise((done) => setTimeout(done, 100));
+    }
+  }
+
   private async connectOrStart(
     root: string,
     previousOwner?: RootSession,
@@ -858,6 +896,18 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         reconnectAttempts: 1,
       });
       this.assertActive();
+      if (!previousChild) {
+        const existing = await client.health();
+        if (this.isStaleDaemon(existing.build)) {
+          this.traceLifecycle({ type: "stale-daemon-replace", pid: existing.pid });
+          await client.shutdownIfConnected(existing.pid);
+          await client.close();
+          await this.waitForEndpointFree(root);
+          throw new SpecdConnectionError(
+            "Replaced a specd daemon left over from an older install.",
+          );
+        }
+      }
       if (previousChild) {
         const health = await client.health();
         if (health.pid === previousChild.pid) {

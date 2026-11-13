@@ -1,5 +1,6 @@
 import { configureRecordsDir } from "./records-dir.js";
 import { createHash } from "node:crypto";
+import { statSync } from "node:fs";
 import { chmod, lstat, unlink } from "node:fs/promises";
 import {
   createServer,
@@ -590,6 +591,18 @@ function statusForTarget(workspace: WorkflowWorkspace, targetValue: unknown) {
   );
 }
 
+/** Which build this daemon runs: lets an editor replace a daemon left over from an older install. */
+const daemonBuild = (() => {
+  const entrypoint = process.argv[1];
+  if (!entrypoint) return null;
+  try {
+    const path = resolve(entrypoint);
+    return { entrypoint: path, mtimeMs: statSync(path).mtimeMs };
+  } catch {
+    return null;
+  }
+})();
+
 function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
   const snapshot = workspace.snapshot;
   const memory = process.memoryUsage();
@@ -599,6 +612,7 @@ function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
     root: snapshot.root,
     endpoint,
     protocolVersion: SPEC_D_PROTOCOL_VERSION,
+    build: daemonBuild,
     watching:
       workspace.activeWatcherCount > 0 &&
       workspace.lastWatcherError === undefined,

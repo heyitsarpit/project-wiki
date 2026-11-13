@@ -42,8 +42,8 @@ the frame cap; oversized method errors or results are replaced with a concise
 `-32603` response that echoes an ID within the limit. Finite numeric IDs are
 measured after JSON serialization, so their compact wire form remains small.
 
-Every request carries the `protocolVersion` extension with value `2`. Each
-connection first calls `initialize` with `{ "protocolVersion": 2 }`. The server
+Every request carries the `protocolVersion` extension with value `3`. Each
+connection first calls `initialize` with `{ "protocolVersion": 3 }`. The server
 rejects a missing or unsupported version with JSON-RPC error `-32002`. Successful
 responses include the negotiated protocol version and a `workspaceVersion`
 extension; `result` is `{ "workspaceVersion": n, "data": ... }`. The client
