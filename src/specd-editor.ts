@@ -441,18 +441,11 @@ export class SpecdEditorSession {
     };
   }
 
+  /**
+   * Read barrier: every editor read first reconciles the disk, so a save whose watcher event has
+   * not been delivered yet is still seen. The reconcile is a stat pass; unchanged files are not read.
+   */
   private checkedRepository(kind: CheckKind): Promise<CheckedRepositorySnapshot> {
-    const cached = this.checkedCaches.get(kind);
-    if (
-      cached &&
-      cached.workspaceVersion === this.workspace.version &&
-      cached.overlayRevision === this.overlayRevision
-    )
-      return cached.checked;
-
-    // Provider requests can arrive before the filesystem watcher has delivered a
-    // create/delete event. Refresh the disk-owned view before applying this
-    // connection's overlays; this never includes any unsaved buffer.
     return this.refreshCheckedRepository(kind);
   }
 
