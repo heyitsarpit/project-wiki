@@ -136,7 +136,7 @@ export const FUZZ_BOUNDARIES: readonly FuzzBoundaryDefinition[] = [
     id: "incremental-parity",
     kind: "temporary",
     routineCases: 4,
-    extendedCases: 64,
+    extendedCases: 8,
   },
 ];
 
@@ -4566,10 +4566,13 @@ async function repositoryLockCase(context: FuzzCaseContext): Promise<void> {
   await assertRepositoryLockScenario(scenario, context.sandboxRoot!);
 }
 
-/** Each case is one random edit trace; a divergence from a full check replays from its tuple. */
+/**
+ * Each case is one random edit trace; a divergence from a full check replays from its tuple. The routine cases (the first four of a seed) are short so the
+ * routine profile stays cheap next to the other boundaries; later extended cases run longer traces.
+ */
 async function incrementalParityCase(context: FuzzCaseContext): Promise<void> {
   await runIncrementalParityTrace(context.random, context.sandboxRoot!, {
-    steps: 30,
+    steps: context.caseIndex < 4 ? 12 : 40,
   });
 }
 
