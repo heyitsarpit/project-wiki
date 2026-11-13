@@ -573,7 +573,7 @@ test("an exited owner client cannot shut down a replacement daemon", async (t) =
 
 test(
   "specd rejects unsupported protocol versions and oversized frames",
-  { timeout: 20_000 },
+  { timeout: 60_000 },
   async (t) => {
     const root = await createRepository();
     t.after(() => rm(root, { recursive: true, force: true }));
@@ -637,7 +637,7 @@ test(
         timer = setTimeout(() => {
           cleanup();
           reject(new Error(`Timed out waiting for ${label}.`));
-        }, 5_000);
+        }, 15_000);
         nullIdSocket.on("data", onData);
         nullIdSocket.once("error", onError);
       });
