@@ -8,6 +8,7 @@ import type {
   WorkflowRequest,
 } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { cmd } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -158,23 +159,23 @@ test("JSON create help preserves its existing output shape", async () => {
   const helpCases = [
     [
       "plan",
-      "workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]",
+      cmd("create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]"),
     ],
     [
       "epic",
-      "workflow create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]",
+      cmd("create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]"),
     ],
     [
       "phase",
-      "workflow create phase --epic <id> [--id <phase-id>] --set title=<title>",
+      cmd("create phase --epic <id> [--id <phase-id>] --set title=<title>"),
     ],
     [
       "task",
-      "workflow create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]",
+      cmd("create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]"),
     ],
     [
       "spec",
-      "workflow create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]",
+      cmd("create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]"),
     ],
   ] as const;
 

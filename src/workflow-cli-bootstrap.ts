@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { helpText } from "./workflow-cli/help-text.js";
+import { CLI_NAME } from "./workflow-cli/program.js";
 
 interface PackageMetadata {
   readonly name?: unknown;
@@ -90,7 +91,7 @@ async function main(): Promise<void> {
     args.length === 1 &&
     (args[0] === "--version" || args[0] === "-v")
   ) {
-    process.stdout.write(`workflow v${workflowVersion()}\n`);
+    process.stdout.write(`${CLI_NAME} v${workflowVersion()}\n`);
   } else {
     await runEffectCli(args);
   }

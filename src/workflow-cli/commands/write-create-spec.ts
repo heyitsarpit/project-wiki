@@ -24,6 +24,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 import { parseSourceFields } from "../field-values.js";
 import type { WorkflowApplicationService } from "../../workflow-application.js";
 import { validRepositorySpecPath } from "../../workflow-create-validation.js";
@@ -33,8 +34,9 @@ import {
   writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
-const usage =
-  "Usage: workflow create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]";
+const usage = usageLine(
+  "create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]",
+);
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 type IndexSnapshot =
@@ -170,7 +172,7 @@ async function inspectIndex(
       filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_MISSING",
-      message: "workflow/spec.index is missing; run workflow index.",
+      message: `workflow/spec.index is missing; run ${cmd("index")}.`,
     };
   } else if (snapshot.kind === "other") {
     diagnostic = {
@@ -184,8 +186,7 @@ async function inspectIndex(
       filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
-      message:
-        "workflow/spec.index does not match discovered .spec paths; run workflow index.",
+      message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
     };
   }
   return { snapshot, diagnostics: diagnostic ? [diagnostic] : [] };
@@ -609,8 +610,9 @@ export function makeCreateSpecCommand(
     ),
     Command.withExamples([
       {
-        command:
-          "workflow create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime",
+        command: cmd(
+          "create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime",
+        ),
         description: "Create a specification with its required header fields.",
       },
     ]),

@@ -19,7 +19,7 @@
     "url": "git+https://github.com/heyitsarpit/spec-lang.git"
   },
   "bin": {
-    "workflow": "dist/workflow-cli/workflow-cli-bootstrap.mjs"
+    "wk": "dist/workflow-cli/workflow-cli-bootstrap.mjs"
   },
   "files": [
     "docs/workflow-cli.md",

@@ -17,6 +17,7 @@ import {
   checkRepository,
   checkRepositoryWithDiscovery,
 } from "../repository-check.js";
+import { cmd } from "../workflow-cli/program.js";
 
 const validSpecFixture = new URL(
   "../../test/fixtures/expected/actor-lifecycle.spec",
@@ -103,7 +104,7 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
         filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_MISSING",
-        message: "workflow/spec.index is missing; run workflow index.",
+        message: `workflow/spec.index is missing; run ${cmd("index")}.`,
       },
       {
         filePath: "specs/z/Shared.spec",
@@ -383,8 +384,7 @@ test("checkRepository diagnoses a stale index from discovered file paths", async
         filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_STALE",
-        message:
-          "workflow/spec.index does not match discovered .spec paths; run workflow index.",
+        message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
       },
     ],
   });

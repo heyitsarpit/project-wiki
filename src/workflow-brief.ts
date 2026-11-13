@@ -6,6 +6,7 @@ import { checkRepositoryWithDiscovery } from "./checked-repository.js";
 import type { RepositoryDiscovery } from "./repository-discovery.js";
 import type { ReferenceContext } from "./spec-references.js";
 import { phaseIdPattern, taskReferencePattern } from "./workflow-artifacts.js";
+import { cmd } from "./workflow-cli/program.js";
 import { epicNotes } from "./workflow-epic-log.js";
 import {
   declaredObjects,
@@ -543,7 +544,7 @@ export function renderWorkflowBrief(brief: WorkflowBrief): string {
     ...(brief.valid
       ? []
       : [
-          "Repository check failed (run workflow check); brief built anyway.",
+          `Repository check failed (run ${cmd("check")}); brief built anyway.`,
           "",
         ]),
     ...section("Task", humanTaskLines(task)),

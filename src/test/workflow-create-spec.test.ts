@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 import { compareRepositoryText } from "../repository-order.js";
+import { readExpectedFixture } from "./helpers/cli-expected.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
@@ -59,7 +60,7 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
   const input = JSON.parse(await readFile(inputPath, "utf8")) as {
     readonly scenarios: readonly Scenario[];
   };
-  const expected = JSON.parse(await readFile(expectedPath, "utf8")) as {
+  const expected = (await readExpectedFixture(expectedPath)) as {
     readonly scenarios: readonly ExpectedScenario[];
   };
   assert.deepEqual(

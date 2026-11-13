@@ -21,6 +21,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 
 const formatDescription =
   "Format workflow artifacts using the repository's formatting rules.";
@@ -30,11 +31,11 @@ const formatIndentWidthDescription =
   "Set indentation to 2 or 4 spaces (default: 4).";
 const formatExamples = [
   {
-    command: "workflow format --check --root ./repo",
+    command: cmd("format --check --root ./repo"),
     description: "Check formatting without writing files.",
   },
   {
-    command: "workflow format --write --indent-width 2 --root ./repo",
+    command: cmd("format --write --indent-width 2 --root ./repo"),
     description: "Write formatted artifacts with two-space indentation.",
   },
 ] as const;
@@ -42,18 +43,18 @@ const indexDescription =
   "Rebuild workflow/spec.index from repository artifacts.";
 const indexExamples = [
   {
-    command: "workflow index --dry-run --root ./repo",
+    command: cmd("index --dry-run --root ./repo"),
     description: "Preview the index changes.",
   },
   {
-    command: "workflow index --root ./repo",
+    command: cmd("index --root ./repo"),
     description: "Write the rebuilt index.",
   },
 ] as const;
 const cleanupDescription = "Remove eligible tombstone task artifacts.";
 const cleanupExamples = [
   {
-    command: "workflow cleanup --dry-run --root ./repo",
+    command: cmd("cleanup --dry-run --root ./repo"),
     description: "Preview tombstones eligible for removal.",
   },
 ] as const;
@@ -62,7 +63,7 @@ const migrateSpecRefsDescription =
   "Replace legacy spec references with canonical references.";
 const migrateSpecRefsExamples = [
   {
-    command: "workflow migrate spec-refs --dry-run --root ./repo",
+    command: cmd("migrate spec-refs --dry-run --root ./repo"),
     description: "Preview canonical reference updates.",
   },
 ] as const;
@@ -133,7 +134,7 @@ function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
       subcommands: ["spec-refs"],
     },
     options,
-    "Usage: workflow migrate <spec-refs> ...\n",
+    `${usageLine("migrate <spec-refs> ...")}\n`,
   );
 }
 
@@ -594,7 +595,7 @@ export function makeRepairCommands(
       const options = yield* workflow;
       if (versionOrHelp(options, state, () => migrateHelp(options, state)))
         return;
-      state.exitCode = usageError("Usage: workflow migrate <spec-refs> ...");
+      state.exitCode = usageError(usageLine("migrate <spec-refs> ..."));
     }),
   ).pipe(
     Command.withDescription(migrateDescription),

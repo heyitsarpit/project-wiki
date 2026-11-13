@@ -9,6 +9,7 @@ import test from "node:test";
 
 import { lintWorkflowSources } from "../workflow-lint.js";
 import { formatPlan } from "../workflow-artifacts.js";
+import { cmd } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -228,5 +229,5 @@ test("lint rejects combining a positional repository with --root", async (t) => 
   const result = invoke(["lint", root, "--root", root], root);
 
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /Usage: workflow lint \[path\]/);
+  assert.ok(result.stderr.includes(`Usage: ${cmd("lint [path]")}`));
 });

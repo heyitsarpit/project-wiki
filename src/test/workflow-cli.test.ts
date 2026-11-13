@@ -11,6 +11,7 @@ import {
   rm,
   symlink,
 } from "node:fs/promises";
+import { readExpectedFixture } from "./helpers/cli-expected.js";
 import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import test from "node:test";
 
 import { compareRepositoryText } from "../repository-order.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { CLI_NAME } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const scenarioNames = [
@@ -103,7 +105,7 @@ for (const name of scenarioNames) {
       symlinks?: Record<string, string>;
       locales?: string[];
     };
-    const golden = JSON.parse(await readFile(expected, "utf8")) as {
+    const golden = (await readExpectedFixture(expected)) as {
       status?: number;
       stdout?: string;
       stdoutContains?: string[];
@@ -520,7 +522,7 @@ test("workflow CLI seeded argv adversaries keep bounded exit codes and preserve 
           0,
           `seed=${seed} boundary=cli-argv-path case=${caseIndex}`,
         );
-        assert.equal(stdout, "workflow v0.1.0\n");
+        assert.equal(stdout, `${CLI_NAME} v0.1.0\n`);
         assert.equal(stderr, "");
       }
     }

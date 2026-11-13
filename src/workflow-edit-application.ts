@@ -150,7 +150,7 @@ const WorkflowEditSpecRequestSchema = Schema.Struct({
   }),
 });
 
-/** Write-edit requests share the JSON protocol envelope used by the workflow CLI. */
+/** Write-edit requests share the JSON protocol envelope used by the wk CLI. */
 export const WorkflowEditRequestSchema = Schema.Union([
   WorkflowEditPlanRequestSchema,
   WorkflowEditEpicRequestSchema,
@@ -477,7 +477,7 @@ function blockingDiagnostics(
 }
 
 /**
- * Check the proposed files as `workflow check` would and refuse only the
+ * Check the proposed files as `wk check` would and refuse only the
  * diagnostics the edit introduces, each attributed to the edited field it
  * sits in; diagnostics the repository already had do not block. A link the
  * edit adds to an Epic note must resolve too.
@@ -1148,7 +1148,7 @@ function appendedEntry(
   return undefined;
 }
 
-/** Execute one checked, source-preserving workflow edit. */
+/** Execute one checked, source-preserving wk edit. */
 export async function executeWorkflowEditRequest(
   request: WorkflowEditRequest,
   options: WorkflowEditOptions = {},

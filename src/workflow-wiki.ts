@@ -125,7 +125,7 @@ const WorkflowStatusDataSchema = Schema.Struct({
   dangling: Schema.Number,
   orphans: Schema.Number,
 });
-/** The derived home view of `workflow status`. */
+/** The derived home view of `wk status`. */
 export type WorkflowStatus = typeof WorkflowStatusDataSchema.Type;
 
 const WorkflowQueryStatusSuccessSchema = Schema.Struct({

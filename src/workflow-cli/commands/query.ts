@@ -13,6 +13,7 @@ import {
   renderWorkflowQueryHuman,
 } from "../../workflow-query-service.js";
 import type { ReportedLink } from "../../workflow-wiki.js";
+import { cmd, usage as usageLine } from "../program.js";
 import {
   usageError,
   versionOrHelp,
@@ -23,20 +24,18 @@ import {
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 
 export const queryUsage =
-  "Usage: workflow <list|show|refs|next> ...\n" +
-  "List: workflow list <task|epic|spec> [filters]\n" +
-  "Show: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]\n" +
-  "References: workflow refs <ID|code:PATH|skill:NAME> [--links] | workflow refs --dangling|--orphans\n" +
-  "Next: workflow next [--epic <id>]\n";
+  `${usageLine("<list|show|refs|next> ...")}\n` +
+  `List: ${cmd("list <task|epic|spec> [filters]")}\n` +
+  `Show: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]")}\n` +
+  `References: ${cmd("refs <ID|code:PATH|skill:NAME> [--links]")} | ${cmd("refs --dangling|--orphans")}\n` +
+  `Next: ${cmd("next [--epic <id>]")}\n`;
 
-export const queryListUsage =
-  "Usage: workflow list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]\n";
-export const queryShowUsage =
-  "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]\n";
-export const queryNextUsage = "Usage: workflow next [--epic <id>]\n";
+export const queryListUsage = `${usageLine("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]")}\n`;
+export const queryShowUsage = `${usageLine("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]")}\n`;
+export const queryNextUsage = `${usageLine("next [--epic <id>]")}\n`;
 export const queryReferencesUsage =
-  "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n" +
-  "       workflow refs --dangling | --orphans\n";
+  `${usageLine("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]")}\n` +
+  `       ${cmd("refs --dangling | --orphans")}\n`;
 
 const taskPriorityValues = ["low", "medium", "high", "max"] as const;
 
@@ -702,15 +701,15 @@ export function makeQueryCommands(
     ),
     Command.withExamples([
       {
-        command: "workflow list task --ready",
+        command: cmd("list task --ready"),
         description: "List ready tasks.",
       },
       {
-        command: "workflow list task --priority high",
+        command: cmd("list task --priority high"),
         description: "List high priority tasks.",
       },
       {
-        command: "workflow list epic --status active",
+        command: cmd("list epic --status active"),
         description: "List active Epics.",
       },
     ]),
@@ -753,11 +752,11 @@ export function makeQueryCommands(
     ),
     Command.withExamples([
       {
-        command: "workflow show @task.Example.T1",
+        command: cmd("show @task.Example.T1"),
         description: "Show one task.",
       },
       {
-        command: "workflow show @task.Example.T1 --why",
+        command: cmd("show @task.Example.T1 --why"),
         description: "Explain task readiness.",
       },
     ]),
@@ -788,11 +787,11 @@ export function makeQueryCommands(
     ),
     Command.withExamples([
       {
-        command: "workflow next",
+        command: cmd("next"),
         description: "Find the next ready task.",
       },
       {
-        command: "workflow next --epic Example",
+        command: cmd("next --epic Example"),
         description: "Find the next ready task in one Epic.",
       },
     ]),

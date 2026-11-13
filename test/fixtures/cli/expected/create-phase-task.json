@@ -40,7 +40,7 @@
       "name": "phase-invalid-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid phase ID \"bad\".\nUsage: workflow create phase --epic <id> [--id <phase-id>] --set title=<title>\n",
+      "stderr": "Invalid phase ID \"bad\".\nUsage: {{cli}} create phase --epic <id> [--id <phase-id>] --set title=<title>\n",
       "repositoryState": "unchanged"
     },
     {
@@ -133,7 +133,7 @@
       "name": "task-invalid-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid task ID \"nope\".\nUsage: workflow create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]\n",
+      "stderr": "Invalid task ID \"nope\".\nUsage: {{cli}} create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {

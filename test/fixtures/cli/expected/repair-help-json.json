@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "{\"ok\":true,\"command\":\"format help\",\"usage\":\"workflow format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]\"}\n",
+  "stdout": "{\"ok\":true,\"command\":\"format help\",\"usage\":\"{{cli}} format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]\"}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

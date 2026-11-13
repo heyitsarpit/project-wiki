@@ -21,11 +21,11 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 import { formatDiagnostic, refusalText } from "../diagnostics.js";
 import { parseFieldFlags } from "../field-values.js";
 
-export const writeEditUsage =
-  "Usage: workflow edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]\n";
+export const writeEditUsage = `${usageLine("edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]")}\n`;
 
 interface EditArguments {
   readonly target: string;
@@ -613,29 +613,29 @@ export function makeWriteEditCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow edit @task.RebuildWorkflow.T1 --set priority=high",
+        command: cmd("edit @task.RebuildWorkflow.T1 --set priority=high"),
         description: "Raise a task's priority.",
       },
       {
-        command:
-          'workflow edit @epic.V3 --now --text note="Paused for review."',
+        command: cmd('edit @epic.V3 --now --text note="Paused for review."'),
         description: "Append a note stamped with the current UTC time.",
       },
       {
-        command:
-          "workflow edit @epic.V3 --set note=2026-11-09T04:00:00Z --file note=-",
+        command: cmd(
+          "edit @epic.V3 --set note=2026-11-09T04:00:00Z --file note=-",
+        ),
         description: "Append a note read from stdin, at a given time.",
       },
       {
-        command: "workflow edit @task.V3.T4 --set blocked_by=[@T2, @T3]",
+        command: cmd("edit @task.V3.T4 --set blocked_by=[@T2, @T3]"),
         description: "Replace a task's blockers.",
       },
       {
-        command: "workflow edit @spec.Runtime --set location=runtime",
+        command: cmd("edit @spec.Runtime --set location=runtime"),
         description: "Update a specification location.",
       },
       {
-        command: "workflow edit @task.V3.T4 --clear assignee",
+        command: cmd("edit @task.V3.T4 --clear assignee"),
         description: "Remove a task's assignee.",
       },
     ]),

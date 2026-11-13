@@ -4,6 +4,7 @@ import { Option } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/unstable/cli";
 
 import { helpText } from "./help-text.js";
+import { CLI_NAME, usage } from "./program.js";
 
 export function workflowVersionFromModuleUrl(moduleUrl: string): string {
   for (const packageUrl of [
@@ -72,28 +73,36 @@ export interface CliExecutionState {
 
 export { helpText };
 
-export const checkUsage =
-  "Usage: workflow check [path] [--json] [--root <dir>]";
-export const statusUsage =
-  "Usage: workflow status [--decisions] [--json] [--root <dir>]";
+export const checkUsage = usage("check [path] [--json] [--root <dir>]");
+export const statusUsage = usage(
+  "status [--decisions] [--json] [--root <dir>]",
+);
 
-export const briefUsage =
-  "Usage: workflow brief <@task.EPIC.T1> [--check] [--json] [--root <dir>]";
+export const briefUsage = usage(
+  "brief <@task.EPIC.T1> [--check] [--json] [--root <dir>]",
+);
 
-export const lintUsage =
-  "Usage: workflow lint [path] [--json] [--root <dir>] [--strict]";
-export const formatRepairUsage =
-  "Usage: workflow format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]";
-export const indexRepairUsage =
-  "Usage: workflow index [--dry-run] [--json] [--root <dir>]";
-export const cleanupRepairUsage =
-  "Usage: workflow cleanup [--dry-run] [--json] [--root <dir>]";
-export const migrateRepairUsage =
-  "Usage: workflow migrate spec-refs [--dry-run] [--json] [--root <dir>]";
-export const dataExportUsage =
-  "Usage: workflow export [--output <file>] [--json] [--root <dir>]";
-export const dataImportUsage =
-  "Usage: workflow import [--dry-run] [--json] [--root <dir>]";
+export const lintUsage = usage(
+  "lint [path] [--json] [--root <dir>] [--strict]",
+);
+export const formatRepairUsage = usage(
+  "format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]",
+);
+export const indexRepairUsage = usage(
+  "index [--dry-run] [--json] [--root <dir>]",
+);
+export const cleanupRepairUsage = usage(
+  "cleanup [--dry-run] [--json] [--root <dir>]",
+);
+export const migrateRepairUsage = usage(
+  "migrate spec-refs [--dry-run] [--json] [--root <dir>]",
+);
+export const dataExportUsage = usage(
+  "export [--output <file>] [--json] [--root <dir>]",
+);
+export const dataImportUsage = usage(
+  "import [--dry-run] [--json] [--root <dir>]",
+);
 
 /** Write one command result according to the shared human or JSON stdout contract. */
 export function writeWorkflowResult(
@@ -151,7 +160,7 @@ export function writeFailure(
 }
 
 export function writeVersion(): void {
-  process.stdout.write(`workflow v${workflowVersion}\n`);
+  process.stdout.write(`${CLI_NAME} v${workflowVersion}\n`);
 }
 
 export function writeHelpResult(
@@ -242,7 +251,7 @@ const sharedFlags = {
   version: uniqueSwitch("version", "v").pipe(Flag.withHidden),
 };
 
-const workflowBase = Command.make("workflow");
+const workflowBase = Command.make(CLI_NAME);
 
 /** Root command used by handlers and JSON help dispatch. */
 export const workflow = workflowBase.pipe(Command.withSharedFlags(sharedFlags));

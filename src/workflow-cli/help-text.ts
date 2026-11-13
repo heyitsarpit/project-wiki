@@ -1,3 +1,5 @@
+import { CLI_TITLE, cmd, usage as usageLine } from "./program.js";
+
 const helpDescriptionColumn = 36;
 
 function helpRow(syntax: string, description: string, indent = 2): string {
@@ -15,8 +17,8 @@ function helpExample(command: string, description: string): string {
 }
 
 export const helpText = [
-  "Workflow CLI — Plans, Tasks, Specs",
-  "Usage: workflow COMMAND [ARGS] [OPTIONS]",
+  CLI_TITLE,
+  usageLine("COMMAND [ARGS] [OPTIONS]"),
   "",
   "Start",
   helpRow("init", "Prepare dirs and rebuild workflow/spec.index."),
@@ -158,30 +160,30 @@ export const helpText = [
   helpRow("--completions <bash|zsh|fish|sh>", "Print shell completions."),
   "",
   "Examples",
-  helpExample("workflow list task --ready", "List ready tasks."),
-  helpExample("workflow show @task.Demo.T1 --why", "Explain task blockers."),
+  helpExample(cmd("list task --ready"), "List ready tasks."),
+  helpExample(cmd("show @task.Demo.T1 --why"), "Explain task blockers."),
   helpExample(
-    "workflow edit @task.Demo.T1 --set priority=high",
+    cmd("edit @task.Demo.T1 --set priority=high"),
     "Change one task field.",
   ),
-  helpExample("workflow refs @spec.ID --links", "Every link to a Spec."),
-  helpExample("workflow refs --dangling", "List broken links."),
+  helpExample(cmd("refs @spec.ID --links"), "Every link to a Spec."),
+  helpExample(cmd("refs --dangling"), "List broken links."),
   helpExample(
-    'workflow edit @epic.V3 --now --text note="…"',
+    cmd('edit @epic.V3 --now --text note="…"'),
     "Append a note stamped now.",
   ),
-  helpExample("workflow brief @task.V3.T16", "Brief a lead on one Task."),
-  helpExample("workflow format --check --root ./repo", "Check formatting."),
+  helpExample(cmd("brief @task.V3.T16"), "Brief a lead on one Task."),
+  helpExample(cmd("format --check --root ./repo"), "Check formatting."),
   helpExample(
-    "workflow lint --strict --root ./repo",
+    cmd("lint --strict --root ./repo"),
     "Fail when advisory findings are present.",
   ),
-  helpExample("workflow export --root ./repo", "Print envelope to stdout."),
+  helpExample(cmd("export --root ./repo"), "Print envelope to stdout."),
   helpExample(
-    "cat backup.json | workflow import --dry-run",
+    `cat backup.json | ${cmd("import --dry-run")}`,
     "Preview import from stdin.",
   ),
   "",
-  "Use workflow COMMAND --help for full command details and examples.",
+  `Use ${cmd("COMMAND --help")} for full command details and examples.`,
   "",
 ].join("\n");

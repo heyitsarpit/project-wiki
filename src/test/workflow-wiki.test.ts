@@ -8,6 +8,7 @@ import { checkRepository } from "../repository-check.js";
 import { createWorkflowApplicationService } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
 import { writeFile } from "./helpers/index-file.js";
+import { CLI_NAME } from "../workflow-cli/program.js";
 
 const service = createWorkflowApplicationService();
 
@@ -351,7 +352,9 @@ test("workflow status prints the home view and surfaces config errors", async (t
   );
   assert.match(
     shown.stdout,
-    /Agent decisions: 1 \(workflow status --decisions prints them\)\n/,
+    new RegExp(
+      `Agent decisions: 1 \\(${CLI_NAME} status --decisions prints them\\)\\n`,
+    ),
   );
   assert.match(shown.stdout, /Ready: 1\n  @task\.V3\.T1 Admit records\n/);
 

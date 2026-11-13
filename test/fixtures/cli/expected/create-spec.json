@@ -15,7 +15,7 @@
     {
       "name": "create-spec-help-documents-all-set-fields",
       "status": 0,
-      "stdout": "DESCRIPTION\n  Create one specification file and update workflow/spec.index atomically.\n\nUSAGE\n  workflow create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  workflow create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime\n",
+      "stdout": "DESCRIPTION\n  Create one specification file and update workflow/spec.index atomically.\n\nUSAGE\n  {{cli}} create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  {{cli}} create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime\n",
       "stderr": "",
       "repositoryState": "unchanged"
     },
@@ -35,14 +35,14 @@
       "name": "create-spec-refuses-missing-index",
       "status": 1,
       "stdout": "",
-      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_MISSING: workflow/spec.index is missing; run workflow index.\n",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_MISSING: workflow/spec.index is missing; run {{cli}} index.\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "create-spec-refuses-stale-index",
       "status": 1,
       "stdout": "",
-      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_STALE: workflow/spec.index does not match discovered .spec paths; run workflow index.\n",
+      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_STALE: workflow/spec.index does not match discovered .spec paths; run {{cli}} index.\n",
       "repositoryState": "unchanged"
     },
     {
@@ -70,14 +70,14 @@
       "name": "create-spec-rejects-invalid-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid spec ID \"bad id\".\nUsage: workflow create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
+      "stderr": "Invalid spec ID \"bad id\".\nUsage: {{cli}} create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "create-spec-rejects-path-escape",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid spec path \"../escape.spec\".\nUsage: workflow create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
+      "stderr": "Invalid spec path \"../escape.spec\".\nUsage: {{cli}} create spec --id <id> --path <repository-relative.spec> --set status=<status> --set basis=<basis> --set location=<location> [--set derives_from=<array>] [--set realized_by=<value>] [--set provides=<value>] [--file body=<path|->]\n",
       "repositoryState": "unchanged"
     },
     {

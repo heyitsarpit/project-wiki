@@ -18,6 +18,7 @@ import test from "node:test";
 
 import { cleanupTombstones } from "../workflow-mutations.js";
 import { migrateSpecReferences } from "../spec-reference-migration.js";
+import { cmd } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const fixtureRoot = fileURLToPath(
@@ -867,12 +868,12 @@ test("cleanup and migration reject extra positional arguments with usage status 
     {
       name: "cleanup",
       args: ["cleanup", "extra", "--root", "$ROOT"],
-      usage: "workflow cleanup [flags]",
+      usage: cmd("cleanup [flags]"),
     },
     {
       name: "spec-reference migration",
       args: ["migrate", "spec-refs", "extra", "--root", "$ROOT"],
-      usage: "workflow migrate spec-refs [flags]",
+      usage: cmd("migrate spec-refs [flags]"),
     },
   ] as const;
 

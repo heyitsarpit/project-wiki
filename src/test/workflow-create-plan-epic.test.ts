@@ -18,6 +18,7 @@ import test from "node:test";
 
 import { createCaseRandom } from "../fuzz.js";
 import { compareRepositoryText } from "../repository-order.js";
+import { readExpectedFixture } from "./helpers/cli-expected.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
@@ -68,7 +69,7 @@ test("workflow create plan/epic matches paired CLI and repository fixtures", asy
   const input = JSON.parse(await readFile(inputPath, "utf8")) as {
     readonly scenarios: readonly Scenario[];
   };
-  const expected = JSON.parse(await readFile(expectedPath, "utf8")) as {
+  const expected = (await readExpectedFixture(expectedPath)) as {
     readonly scenarios: readonly ExpectedScenario[];
   };
   assert.deepEqual(

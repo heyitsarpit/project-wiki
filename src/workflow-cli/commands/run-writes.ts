@@ -17,9 +17,9 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { refusalText } from "../diagnostics.js";
+import { cmd, usage as usageLine } from "../program.js";
 
-export const openUsage =
-  "Usage: workflow open <@phase.EPIC.P1> [--json] [--root <dir>]\n";
+export const openUsage = `${usageLine("open <@phase.EPIC.P1> [--json] [--root <dir>]")}\n`;
 
 function rootOf(
   options: WorkflowOptions,
@@ -147,7 +147,7 @@ function handleOpen(
   );
 }
 
-/** `workflow open`: the run's one small write. */
+/** `wk open`: the run's one small write. */
 export function makeRunWriteCommands(state: CliExecutionState) {
   const open = Command.make(
     "open",
@@ -171,7 +171,7 @@ export function makeRunWriteCommands(state: CliExecutionState) {
     ),
     Command.withExamples([
       {
-        command: "workflow open @phase.V3.P4",
+        command: cmd("open @phase.V3.P4"),
         description: "Open P4's draft Tasks.",
       },
     ]),

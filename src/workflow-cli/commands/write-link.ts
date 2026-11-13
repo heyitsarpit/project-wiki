@@ -21,11 +21,10 @@ import {
 } from "../context.js";
 import { refusalText } from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 
-export const writeLinkUsage =
-  "Usage: workflow link <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
-const unlinkUsage =
-  "Usage: workflow unlink <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]\n";
+export const writeLinkUsage = `${usageLine("link <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]")}\n`;
+const unlinkUsage = `${usageLine("unlink <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]")}\n`;
 
 const linkKinds = [
   "parent",
@@ -248,8 +247,9 @@ export function makeWriteLinkCommands(
     Command.withDescription("Add one typed workflow relationship."),
     Command.withExamples([
       {
-        command:
-          "workflow link @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        command: cmd(
+          "link @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        ),
         description: "Set T1 as T2's parent task.",
       },
     ]),
@@ -271,8 +271,9 @@ export function makeWriteLinkCommands(
     Command.withDescription("Remove one typed workflow relationship."),
     Command.withExamples([
       {
-        command:
-          "workflow unlink @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        command: cmd(
+          "unlink @task.RebuildWorkflow.T2 @task.RebuildWorkflow.T1 --type parent",
+        ),
         description: "Remove T1 as T2's parent task.",
       },
     ]),

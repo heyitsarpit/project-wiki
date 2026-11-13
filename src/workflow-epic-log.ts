@@ -17,7 +17,7 @@ export interface LocatedEpicNote extends EpicNote {
  * Epic, in `epic.task`.
  *
  * Details: an Epic's notes live in one file. When both files hold notes,
- * `workflow check` fails (`EPIC_NOTES_IN_BOTH`) and this returns the Epic
+ * `wk check` fails (`EPIC_NOTES_IN_BOTH`) and this returns the Epic
  * file's notes first, then the log's.
  */
 export function epicNotes(

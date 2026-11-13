@@ -19,6 +19,7 @@ import type {
 } from "../workflow-application.js";
 import { importWorkflowData } from "../workflow-data.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { cmd } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -315,7 +316,7 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
     invalidUsage.stderr,
     /Unexpected positional argument: "extra-argument"/,
   );
-  assert.match(invalidUsage.stderr, /USAGE\n  workflow import/);
+  assert.ok(invalidUsage.stderr.includes(`USAGE\n  ${cmd("import")}`));
 });
 
 test("top-level workflow --json stdin dispatch routes export and import", async (t) => {

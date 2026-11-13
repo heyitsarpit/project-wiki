@@ -569,7 +569,7 @@ function proseLinks(text: ProseText): WorkflowLink[] {
 /**
  * Every link in the repository's records: relationship fields and prose.
  *
- * When to use: for `workflow check`, `workflow refs`, and `workflow status`.
+ * When to use: for `wk check`, `wk refs`, and `wk status`.
  * Links are stored once, where they are written; backlinks are derived from
  * this list and never stored.
  *
@@ -628,7 +628,7 @@ export function epicNoteLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
 }
 
 /**
- * Resolve the record links written in prose, for `workflow check`.
+ * Resolve the record links written in prose, for `wk check`.
  *
  * Details: a token starting with `@plan.`, `@spec.`, `@task.` or `@epic.` must
  * parse (`MALFORMED_PROSE_REFERENCE`) and resolve (`UNRESOLVED_PROSE_REFERENCE`);
@@ -652,7 +652,7 @@ export function validateProseReferences(
  * The prose record links in Epic notes that are malformed or resolve to
  * nothing: warnings, never failures.
  *
- * When to use: `workflow check` and `workflow status` report them beside the
+ * When to use: `wk check` and `wk status` report them beside the
  * errors. A note is append-only history, so a link it holds may name an
  * object since removed.
  */
@@ -735,7 +735,7 @@ function decisionLine(
  * Find the decisions written in prose by the writing convention
  * `Decision (user|agent, date): … Why: … Reverse: …`.
  *
- * When to use: to list the decisions agents made (`workflow status`); the
+ * When to use: to list the decisions agents made (`wk status`); the
  * convention itself is never checked.
  *
  * Details: the lead-in may be bold. `Why:` and `Reverse:` may follow on the

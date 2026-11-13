@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { CLI_NAME } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -166,5 +167,5 @@ test("piped stdin does not select JSON protocol mode without --json", async (t) 
 
   assert.equal(result.status, 2);
   assert.equal(result.stdout, "");
-  assert.match(result.stderr, /Usage: workflow/);
+  assert.match(result.stderr, new RegExp(`Usage: ${CLI_NAME}`));
 });

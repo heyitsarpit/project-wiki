@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { CLI_NAME } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -15,7 +16,7 @@ test("spec help examples create and edit a valid specification", async (t) => {
   });
   assert.equal(help.status, 0, help.stderr);
   const example = help.stdout.match(
-    /^\s+(workflow create spec --id .+)$/m,
+    new RegExp(`^\\s+(${CLI_NAME} create spec --id .+)$`, "m"),
   )?.[1];
   assert.ok(example, "help includes a create spec example");
 
@@ -62,7 +63,7 @@ test("spec help examples create and edit a valid specification", async (t) => {
   assert.equal(editHelp.status, 0, editHelp.stderr);
   assert.ok(!editHelp.stdout.includes("--file body="));
   const editExample = editHelp.stdout.match(
-    /^\s+(workflow edit @spec\.Runtime .+)$/m,
+    new RegExp(`^\\s+(${CLI_NAME} edit @spec\\.Runtime .+)$`, "m"),
   )?.[1];
   assert.ok(editExample, "help includes a spec edit example");
   const edited = spawnSync(

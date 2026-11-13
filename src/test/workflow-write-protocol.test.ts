@@ -19,6 +19,7 @@ import type {
   WorkflowResultForRequest,
 } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { CLI_TITLE, cmd } from "../workflow-cli/program.js";
 
 const root = "/tmp/workflow-write-protocol-repository";
 
@@ -519,10 +520,11 @@ test("root help lists supported commands", async () => {
   const result = await captureArgv(["--help"], workflowApplicationService);
 
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /^Workflow CLI — Plans, Tasks, Specs$/m);
-  assert.match(
-    result.stdout,
-    /^Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]$/m,
+  assert.match(result.stdout, new RegExp(`^${CLI_TITLE}$`, "m"));
+  assert.ok(
+    result.stdout
+      .split("\n")
+      .includes(`Usage: ${cmd("COMMAND [ARGS] [OPTIONS]")}`),
   );
   assert.match(result.stdout, /^Start$/m);
   assert.match(result.stdout, /^Find and inspect$/m);

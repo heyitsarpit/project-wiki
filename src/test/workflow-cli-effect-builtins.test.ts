@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { CLI_NAME, CLI_TITLE, cmd } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -12,7 +13,7 @@ function invoke(...args: string[]) {
 test("workflow CLI built-ins expose version and native shell completions", () => {
   const version = invoke("--version");
   assert.equal(version.status, 0);
-  assert.equal(version.stdout, "workflow v0.1.0\n");
+  assert.equal(version.stdout, `${CLI_NAME} v0.1.0\n`);
   assert.equal(version.stderr, "");
 
   const completionScripts = new Map<string, string>();
@@ -20,7 +21,7 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
     const completions = invoke("--completions", shell);
     assert.equal(completions.status, 0, completions.stderr);
     assert.equal(completions.stderr, "");
-    assert.match(completions.stdout, /workflow/);
+    assert.ok(completions.stdout.includes(CLI_NAME));
     completionScripts.set(shell, completions.stdout);
   }
   assert.equal(completionScripts.get("sh"), completionScripts.get("bash"));
@@ -46,8 +47,10 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   const rootHelp = invoke("--help");
   assert.equal(rootHelp.status, 0, rootHelp.stderr);
   assert.equal(rootHelp.stderr, "");
-  assert.match(rootHelp.stdout, /Workflow CLI — Plans, Tasks, Specs/);
-  assert.match(rootHelp.stdout, /Usage: workflow COMMAND \[ARGS\] \[OPTIONS\]/);
+  assert.ok(rootHelp.stdout.includes(CLI_TITLE));
+  assert.ok(
+    rootHelp.stdout.includes(`Usage: ${cmd("COMMAND [ARGS] [OPTIONS]")}`),
+  );
   assert.match(rootHelp.stdout, /^Global options$/m);
   assert.match(
     rootHelp.stdout,
@@ -94,10 +97,9 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.ok(rootHelp.stdout.includes("Relationship types: parent|blocked-by|"));
   assert.ok(rootHelp.stdout.includes("REF: @task.Epic.T1, @phase.Epic.P1,"));
   assert.ok(rootHelp.stdout.includes("@epic.Epic, or @spec.ID."));
-  assert.match(rootHelp.stdout, /workflow export --root \.\/repo/);
-  assert.match(
-    rootHelp.stdout,
-    /cat backup\.json \| workflow import --dry-run/,
+  assert.ok(rootHelp.stdout.includes(cmd("export --root ./repo")));
+  assert.ok(
+    rootHelp.stdout.includes(`cat backup.json | ${cmd("import --dry-run")}`),
   );
   assert.match(rootHelp.stdout, /^Examples$/m);
   assert.match(rootHelp.stdout, /check/);
@@ -105,7 +107,7 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   const noArguments = invoke();
   assert.equal(noArguments.status, 0, noArguments.stderr);
   assert.equal(noArguments.stderr, "");
-  assert.match(noArguments.stdout, /Workflow CLI — Plans, Tasks, Specs/);
+  assert.ok(noArguments.stdout.includes(CLI_TITLE));
 
   const queryHelp = invoke("list", "--help");
   assert.equal(queryHelp.status, 0, queryHelp.stderr);

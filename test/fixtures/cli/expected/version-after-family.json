@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "workflow v0.1.0\n",
+  "stdout": "{{cli}} v0.1.0\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

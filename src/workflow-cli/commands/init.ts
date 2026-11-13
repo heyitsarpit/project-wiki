@@ -16,8 +16,9 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 
-const initUsage = "Usage: workflow init [--root DIR] [--json]";
+const initUsage = usageLine("init [--root DIR] [--json]");
 const directories = ["workflow", "workflow/plans", "workflow/tasks"] as const;
 
 function isNodeError(error: unknown, code: string): boolean {
@@ -191,11 +192,11 @@ export function makeInitCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow init",
+        command: cmd("init"),
         description: "Initialize workflow files in the current repository.",
       },
       {
-        command: "workflow init --root ./another-repository",
+        command: cmd("init --root ./another-repository"),
         description: "Initialize another existing repository.",
       },
     ]),

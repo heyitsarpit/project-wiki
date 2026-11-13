@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { WorkflowApplicationService } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { cmd } from "../workflow-cli/program.js";
 
 async function captureCli(
   args: readonly string[],
@@ -99,7 +100,7 @@ test("query human help documents required values and JSON help stays stable", as
     assert.equal(help.status, 0, args.join(" "));
     assert.equal(help.stderr, "", args.join(" "));
     assert.ok(
-      help.stdout.includes(`workflow ${args[0]} [flags] ${metavariable}`),
+      help.stdout.includes(cmd(`${args[0]} [flags] ${metavariable}`)),
       args.join(" "),
     );
     if (args[0] === "refs") {
@@ -115,18 +116,15 @@ test("query human help documents required values and JSON help stays stable", as
   const jsonHelpCases = [
     {
       verb: "list",
-      usage:
-        "Usage: workflow list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]",
+      usage: `Usage: ${cmd("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]")}`,
     },
     {
       verb: "show",
-      usage:
-        "Usage: workflow show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]",
+      usage: `Usage: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]")}`,
     },
     {
       verb: "refs",
-      usage:
-        "Usage: workflow refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]\n       workflow refs --dangling | --orphans",
+      usage: `Usage: ${cmd("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]")}\n       ${cmd("refs --dangling | --orphans")}`,
     },
   ] as const;
   for (const { verb, usage } of jsonHelpCases) {

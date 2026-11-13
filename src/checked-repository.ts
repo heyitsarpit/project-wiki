@@ -27,6 +27,7 @@ import {
   workflowLinks,
   type WorkflowLink,
 } from "./workflow-links.js";
+import { cmd } from "./workflow-cli/program.js";
 
 export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
@@ -304,8 +305,7 @@ async function checkSpecIndex(
                   filePath: "workflow/spec.index",
                   line: 1,
                   code: "SPEC_INDEX_STALE",
-                  message:
-                    "workflow/spec.index does not match discovered .spec paths; run workflow index.",
+                  message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
                 },
               }),
         };
@@ -321,7 +321,7 @@ async function checkSpecIndex(
           filePath: "workflow/spec.index",
           line: 1,
           code: "SPEC_INDEX_MISSING",
-          message: "workflow/spec.index is missing; run workflow index.",
+          message: `workflow/spec.index is missing; run ${cmd("index")}.`,
         },
       };
     }
@@ -364,8 +364,7 @@ async function checkSpecIndex(
         filePath: "workflow/spec.index",
         line: 1,
         code: "SPEC_INDEX_STALE",
-        message:
-          "workflow/spec.index does not match discovered .spec paths; run workflow index.",
+        message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
       },
     };
   }
@@ -414,7 +413,7 @@ function registerCheckedRepositorySnapshot(
  * The links a full check resolved: record links, code and skill link
  * resolution, and the project config's diagnostics.
  *
- * When to use: `workflow refs` and `workflow status`, so the link index is
+ * When to use: `wk refs` and `wk status`, so the link index is
  * built once per check. Absent for snapshots from the incremental proposed
  * check, which does not resolve code and skill links.
  */

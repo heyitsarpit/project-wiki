@@ -486,7 +486,7 @@ function indentedBlock(
 /**
  * Propose a phase edit: replace the title or description, or append one comment.
  *
- * When to use: `workflow edit @phase.EPIC.Pn` with `title`, `description` or
+ * When to use: `wk edit @phase.EPIC.Pn` with `title`, `description` or
  * `comment` fields. Task records are left byte for byte.
  *
  * Details: a missing description is inserted after the title and existing

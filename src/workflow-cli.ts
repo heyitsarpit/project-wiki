@@ -252,7 +252,7 @@ async function readStandardInput(): Promise<string> {
   return chunks.join("");
 }
 
-/** Parse and dispatch the workflow CLI through the Effect v4 CLI command tree. */
+/** Parse and dispatch the wk CLI through the Effect v4 CLI command tree. */
 export async function runWorkflowCli(
   args: readonly string[],
   options: {

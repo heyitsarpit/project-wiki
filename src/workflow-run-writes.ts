@@ -83,7 +83,7 @@ export interface PhaseOpened {
  * When to use: when the user approves a phase's work, to move its Tasks from
  * `draft` to `open` in one write.
  *
- * Details: one file change, checked as `workflow check` would; Tasks in any
+ * Details: one file change, checked as `wk check` would; Tasks in any
  * other status are left alone. A phase with no draft Task writes nothing.
  *
  * Gotchas: refused unless the repository checks clean and the Epic is

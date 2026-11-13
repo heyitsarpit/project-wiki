@@ -55,6 +55,7 @@ import { parseLayout } from "./parser.js";
 import { buildSpecModel, decodeSpecModelProjection } from "./spec-model.js";
 import { runWorkflowCli } from "./workflow-cli.js";
 import { helpText } from "./workflow-cli/context.js";
+import { CLI_NAME, cmd } from "./workflow-cli/program.js";
 
 export type FuzzBoundaryId =
   | "syntax-multiline"
@@ -3425,7 +3426,7 @@ interface CliArgvScenario {
 
 function assertEffectHelpDoc(
   output: string,
-  command: "workflow" | "workflow check",
+  command: typeof CLI_NAME | `${typeof CLI_NAME} check`,
 ): void {
   assert.match(output, /^DESCRIPTION\n/);
   assert.match(output, /\nUSAGE\n/);
@@ -3433,9 +3434,9 @@ function assertEffectHelpDoc(
   assert.match(output, /--help, -h/);
   assert.match(output, /--version, -v/);
   assert.match(output, /--completions <bash\|zsh\|fish\|sh>/);
-  if (command === "workflow") {
+  if (command === CLI_NAME) {
     assert.match(output, /Inspect and manage workflow repositories\./);
-    assert.match(output, /workflow <subcommand> \[flags\]/);
+    assert.ok(output.includes(`${CLI_NAME} <subcommand> [flags]`));
     assert.match(output, /\nFLAGS\n/);
     assert.match(output, /--json\s+Emit command results as JSON\./);
     assert.match(output, /--root DIR\s+Use this repository root/);
@@ -3462,7 +3463,7 @@ function assertEffectHelpDoc(
     }
   } else {
     assert.match(output, /Validate repository artifacts, graph and links\./);
-    assert.match(output, /workflow check \[flags\] \[<path>\]/);
+    assert.ok(output.includes(`${cmd("check")} [flags] [<path>]`));
     assert.match(output, /\nARGUMENTS\n/);
     assert.match(output, /\nFLAGS\n/);
   }
@@ -3527,15 +3528,14 @@ async function assertCliScenarioResult(
     assert.ok(result.stderr.startsWith(errorPrefix));
     assertEffectHelpDoc(
       result.stderr.slice(errorPrefix.length),
-      "workflow check",
+      `${CLI_NAME} check`,
     );
     assert.ok(result.stderr.endsWith("\n"));
   } else if (scenario.mode === 4) {
     assert.equal(result.stdout, "");
-    const errorPrefix =
-      '\nERROR\n  Unknown subcommand "unknown-family" for "workflow"\n';
+    const errorPrefix = `\nERROR\n  Unknown subcommand "unknown-family" for "${CLI_NAME}"\n`;
     assert.ok(result.stderr.startsWith(errorPrefix));
-    assertEffectHelpDoc(result.stderr.slice(errorPrefix.length), "workflow");
+    assertEffectHelpDoc(result.stderr.slice(errorPrefix.length), CLI_NAME);
     assert.ok(result.stderr.endsWith("\n"));
   } else if (scenario.mode === 5) {
     assert.equal(result.stderr, "");
@@ -3544,7 +3544,7 @@ async function assertCliScenarioResult(
     assert.equal(result.stdout, "");
     assert.ok(
       result.stderr.startsWith(
-        "Usage: workflow check [path] [--json] [--root <dir>]\n",
+        `Usage: ${cmd("check [path] [--json] [--root <dir>]")}\n`,
       ),
     );
     assert.ok(result.stderr.endsWith(helpText));

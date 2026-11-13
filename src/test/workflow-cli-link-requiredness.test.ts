@@ -7,6 +7,7 @@ import type {
   WorkflowRequest,
   WorkflowResultForRequest,
 } from "../workflow-application.js";
+import { cmd } from "../workflow-cli/program.js";
 
 async function invoke(
   args: readonly string[],
@@ -87,7 +88,7 @@ test("link JSON help retains its stable application response", async () => {
   assert.equal(result.status, 0);
   assert.equal(
     result.stdout,
-    '{"ok":true,"command":"link help","usage":"Usage: workflow link <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]"}\n',
+    `{"ok":true,"command":"link help","usage":"Usage: ${cmd("link <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]")}"}\n`,
   );
   assert.equal(result.stderr, "");
   assert.equal(serviceCalled.value, false);
@@ -105,7 +106,7 @@ test("unlink JSON help uses unlink-specific usage", async () => {
     ok: true,
     command: "unlink help",
     usage:
-      "Usage: workflow unlink <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]",
+      `Usage: ${cmd("unlink <source> <target> --type <parent|blocked-by|derives-from|satisfies|spec-trace> [--json] [--root <dir>]")}`,
   });
   assert.equal(result.stderr, "");
   assert.equal(serviceCalled.value, false);

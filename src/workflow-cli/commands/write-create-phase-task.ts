@@ -27,6 +27,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 import { parseSourceFields } from "../field-values.js";
 import type {
   WorkflowApplicationService,
@@ -37,10 +38,12 @@ import {
   writeCreateRefusal,
 } from "../../workflow-create-errors.js";
 
-const phaseUsage =
-  "Usage: workflow create phase --epic <id> [--id <phase-id>] --set title=<title>";
-const taskUsage =
-  "Usage: workflow create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]";
+const phaseUsage = usageLine(
+  "create phase --epic <id> [--id <phase-id>] --set title=<title>",
+);
+const taskUsage = usageLine(
+  "create task --epic <id> --phase <phase-id> [--id <task-id>] --set title=<title> --set status=<status> --set priority=<priority> [--file description|acceptance=<path|->]",
+);
 const epicIdPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
 const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
@@ -183,7 +186,7 @@ async function inspectSpecIndex(
       filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_MISSING",
-      message: "workflow/spec.index is missing; run workflow index.",
+      message: `workflow/spec.index is missing; run ${cmd("index")}.`,
     };
   } else if (snapshot.kind === "other") {
     diagnostic = {
@@ -197,8 +200,7 @@ async function inspectSpecIndex(
       filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
-      message:
-        "workflow/spec.index does not match discovered .spec paths; run workflow index.",
+      message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
     };
   }
   return {
@@ -878,15 +880,17 @@ function makeCreateCommand(
       kind === "phase"
         ? [
             {
-              command:
-                "workflow create phase --epic Rebuild --id P2 --set title=Implementation",
+              command: cmd(
+                "create phase --epic Rebuild --id P2 --set title=Implementation",
+              ),
               description: "Add a phase to an existing epic.",
             },
           ]
         : [
             {
-              command:
-                "workflow create task --epic Rebuild --phase P1 --set title=Implement --set status=open --set priority=high",
+              command: cmd(
+                "create task --epic Rebuild --phase P1 --set title=Implement --set status=open --set priority=high",
+              ),
               description: "Add a task to an existing phase.",
             },
           ],

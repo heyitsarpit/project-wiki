@@ -199,8 +199,8 @@ function displayPath(root: string, path: string): string {
 /**
  * Resolve `code:` and `skill:` links against the filesystem.
  *
- * When to use: at the repository edge of `workflow check`, `workflow refs`
- * and `workflow status`; record links are resolved purely elsewhere.
+ * When to use: at the repository edge of `wk check`, `wk refs`
+ * and `wk status`; record links are resolved purely elsewhere.
  *
  * Details: `code:PATH` must name a file inside the repository and
  * `code:PATH#TEXT` must also contain TEXT. `skill:NAME` resolves through the

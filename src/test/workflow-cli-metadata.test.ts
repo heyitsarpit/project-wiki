@@ -8,6 +8,7 @@ import type {
   WorkflowRequest,
 } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
+import { cmd } from "../workflow-cli/program.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 
@@ -102,6 +103,6 @@ test("format and export help use Effect metadata and preserve JSON help", () => 
     ok: true,
     command: "export help",
     usage:
-      "Usage: workflow export [--output <file>] [--json] [--root <dir>]",
+      `Usage: ${cmd("export [--output <file>] [--json] [--root <dir>]")}`,
   });
 });

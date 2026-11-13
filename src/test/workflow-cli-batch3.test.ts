@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { cli, repository } from "./helpers/cli-drive.js";
+import { CLI_NAME } from "../workflow-cli/program.js";
 
 const epicFile = [
   "epic         V3",
@@ -258,7 +259,9 @@ test("status counts the decisions agents made, plain or bold, and there is no re
   assert.equal(status.status, 0, status.stderr);
   assert.match(
     status.stdout,
-    /Agent decisions: 2 \(workflow status --decisions prints them\)\n/,
+    new RegExp(
+      `Agent decisions: 2 \\(${CLI_NAME} status --decisions prints them\\)\\n`,
+    ),
   );
   assert.doesNotMatch(status.stdout, /user's read/i);
 

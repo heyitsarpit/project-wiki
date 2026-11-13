@@ -14,6 +14,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd } from "../program.js";
 
 function lintHelp(
   options: { readonly json: boolean },
@@ -119,11 +120,11 @@ export function makeLintCommand(state: CliExecutionState) {
     Command.withDescription("Report advisory Plan and Markdown findings."),
     Command.withExamples([
       {
-        command: "workflow lint --root ./repo",
+        command: cmd("lint --root ./repo"),
         description: "Report advisory findings without changing files.",
       },
       {
-        command: "workflow lint --strict",
+        command: cmd("lint --strict"),
         description: "Exit 1 when findings are present.",
       },
     ]),

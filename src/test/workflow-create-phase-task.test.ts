@@ -21,6 +21,7 @@ import { compareRepositoryText } from "../repository-order.js";
 import { runWorkflowCli } from "../workflow-cli.js";
 import { analyzePhaseTasksArtifact } from "../workflow-artifacts.js";
 import { createTask } from "../workflow-cli/commands/write-create-phase-task.js";
+import { readExpectedFixture } from "./helpers/cli-expected.js";
 
 const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 const inputPath = fileURLToPath(
@@ -68,7 +69,7 @@ test("workflow create phase/task matches CLI and repository fixtures", async (t)
   const input = JSON.parse(await readFile(inputPath, "utf8")) as {
     readonly scenarios: readonly Scenario[];
   };
-  const expected = JSON.parse(await readFile(expectedPath, "utf8")) as {
+  const expected = (await readExpectedFixture(expectedPath)) as {
     readonly scenarios: readonly ExpectedScenario[];
   };
   assert.deepEqual(

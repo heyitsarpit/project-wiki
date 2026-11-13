@@ -16,10 +16,11 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { formatDiagnostic } from "../diagnostics.js";
+import { cmd } from "../program.js";
 
 function statusHuman(status: WorkflowStatus): string {
   const lines = [
-    `Repository: ${status.valid ? "valid" : `${status.diagnostics} check diagnostics (run workflow check)`}`,
+    `Repository: ${status.valid ? "valid" : `${status.diagnostics} check diagnostics (run ${cmd("check")})`}`,
     ...status.configDiagnostics.map(formatDiagnostic),
     ...status.warnings.map(
       (warning) => `Warning: ${formatDiagnostic(warning)}`,
@@ -35,7 +36,7 @@ function statusHuman(status: WorkflowStatus): string {
       lines.push(`  note ${note.timestamp}: ${note.text}`);
   }
   lines.push(
-    `Agent decisions: ${status.agentDecisions.length}${status.agentDecisions.length > 0 ? " (workflow status --decisions prints them)" : ""}`,
+    `Agent decisions: ${status.agentDecisions.length}${status.agentDecisions.length > 0 ? ` (${cmd("status --decisions")} prints them)` : ""}`,
   );
   lines.push(`Ready: ${status.ready.length}`);
   for (const task of status.ready) lines.push(`  ${task.id} ${task.title}`);
@@ -119,7 +120,7 @@ function statusHandler(
   );
 }
 
-/** `workflow status`: the derived home view; nothing it shows is stored. */
+/** `wk status`: the derived home view; nothing it shows is stored. */
 export function makeStatusCommand(
   state: CliExecutionState,
   service: WorkflowApplicationService,
@@ -152,7 +153,7 @@ export function makeStatusCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow status --root ./repo",
+        command: cmd("status --root ./repo"),
         description: "Show the derived home view of a repository.",
       },
     ]),

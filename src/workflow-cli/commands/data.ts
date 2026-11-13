@@ -20,6 +20,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd } from "../program.js";
 
 const exportDescription =
   "Export workflow artifacts as a portable versioned JSON envelope.";
@@ -27,11 +28,11 @@ const exportOutputDescription =
   "Write the envelope to a file instead of printing it to standard output.";
 const exportExamples = [
   {
-    command: "workflow export --root ./repo",
+    command: cmd("export --root ./repo"),
     description: "Print the workflow data envelope to standard output.",
   },
   {
-    command: "workflow export --output ./backup.json --root ./repo",
+    command: cmd("export --output ./backup.json --root ./repo"),
     description: "Write the envelope to a file.",
   },
 ] as const;
@@ -39,7 +40,7 @@ const importDescription =
   "Import a versioned workflow data envelope from standard input.";
 const importExamples = [
   {
-    command: "cat backup.json | workflow import --dry-run --root ./repo",
+    command: `cat backup.json | ${cmd("import --dry-run --root ./repo")}`,
     description: "Preview imported files without writing them.",
   },
 ] as const;

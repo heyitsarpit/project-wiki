@@ -10,7 +10,7 @@
             "filePath": "workflow/spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "workflow/spec.index is missing; run workflow index."
+            "message": "workflow/spec.index is missing; run {{cli}} index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",
@@ -34,7 +34,7 @@
             "filePath": "workflow/spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "workflow/spec.index is missing; run workflow index."
+            "message": "workflow/spec.index is missing; run {{cli}} index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",
@@ -58,7 +58,7 @@
             "filePath": "workflow/spec.index",
             "line": 1,
             "code": "SPEC_INDEX_MISSING",
-            "message": "workflow/spec.index is missing; run workflow index."
+            "message": "workflow/spec.index is missing; run {{cli}} index."
           },
           {
             "filePath": "workflow/tasks/Demo/P1.task",

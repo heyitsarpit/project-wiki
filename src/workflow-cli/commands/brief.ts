@@ -18,6 +18,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd } from "../program.js";
 
 function briefHandler(
   input: {
@@ -98,7 +99,7 @@ function briefHandler(
   );
 }
 
-/** `workflow brief @task.EPIC.Tn`: what a lead needs for one Task, read-only. */
+/** `wk brief @task.EPIC.Tn`: what a lead needs for one Task, read-only. */
 export function makeBriefCommand(
   state: CliExecutionState,
   service: WorkflowApplicationService,
@@ -140,11 +141,11 @@ export function makeBriefCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow brief @task.V3.T16",
+        command: cmd("brief @task.V3.T16"),
         description: "Brief the lead of one Task.",
       },
       {
-        command: "workflow brief @task.V3.T16 --check --json",
+        command: cmd("brief @task.V3.T16 --check --json"),
         description: "Structured brief; exit 1 on a missing link.",
       },
     ]),

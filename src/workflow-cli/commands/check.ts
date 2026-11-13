@@ -22,6 +22,7 @@ import {
   uniqueDiagnostics,
 } from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd } from "../program.js";
 
 function checkHelp(
   options: { readonly json: boolean },
@@ -145,11 +146,11 @@ export function makeCheckCommand(
     ),
     Command.withExamples([
       {
-        command: "workflow check",
+        command: cmd("check"),
         description: "Check the current repository.",
       },
       {
-        command: "workflow check ./other-repository",
+        command: cmd("check ./other-repository"),
         description: "Check another repository.",
       },
     ]),

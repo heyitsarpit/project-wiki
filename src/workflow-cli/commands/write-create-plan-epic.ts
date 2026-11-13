@@ -29,6 +29,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { cmd, usage as usageLine } from "../program.js";
 import { parseSourceFields } from "../field-values.js";
 import type {
   WorkflowApplicationService,
@@ -42,10 +43,12 @@ import {
 
 import { validRepositoryPlanPath } from "../../workflow-create-validation.js";
 
-const planUsage =
-  "Usage: workflow create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]";
-const epicUsage =
-  "Usage: workflow create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]";
+const planUsage = usageLine(
+  "create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]",
+);
+const epicUsage = usageLine(
+  "create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]",
+);
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 type Kind = "plan" | "epic";
@@ -254,7 +257,7 @@ async function inspectSpecIndex(
       filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_MISSING",
-      message: "workflow/spec.index is missing; run workflow index.",
+      message: `workflow/spec.index is missing; run ${cmd("index")}.`,
     };
   } else if (snapshot.kind === "other") {
     diagnostic = {
@@ -268,8 +271,7 @@ async function inspectSpecIndex(
       filePath: "workflow/spec.index",
       line: 1,
       code: "SPEC_INDEX_STALE",
-      message:
-        "workflow/spec.index does not match discovered .spec paths; run workflow index.",
+      message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
     };
   }
   return {
@@ -586,15 +588,17 @@ function writeOptions(
       kind === "plan"
         ? [
             {
-              command:
-                "workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md",
+              command: cmd(
+                "create plan --id Rebuild --set title=Rebuild --file goal=goal.md",
+              ),
               description: "Create a plan from a goal file.",
             },
           ]
         : [
             {
-              command:
-                "workflow create epic --id Rebuild --set title=Rebuild --set status=in_progress",
+              command: cmd(
+                "create epic --id Rebuild --set title=Rebuild --set status=in_progress",
+              ),
               description: "Create an epic with its required fields.",
             },
           ],
@@ -834,17 +838,17 @@ export function makeCreatePlanEpicCommand(
             {
               ok: true,
               command: "create help",
-              usage: "workflow create <plan|epic|phase|task|spec> ...",
+              usage: cmd("create <plan|epic|phase|task|spec> ..."),
             },
             options,
-            "Usage: workflow create <plan|epic|phase|task|spec> ...\n",
+            `${usageLine("create <plan|epic|phase|task|spec> ...")}\n`,
           );
         })
       ) {
         return;
       }
       state.exitCode = usageError(
-        "Usage: workflow create <plan|epic|phase|task|spec> ...",
+        usageLine("create <plan|epic|phase|task|spec> ..."),
         "",
       );
     }),
@@ -854,13 +858,15 @@ export function makeCreatePlanEpicCommand(
     ),
     Command.withExamples([
       {
-        command:
-          "workflow create plan --id Rebuild --set title=Rebuild --file goal=goal.md",
+        command: cmd(
+          "create plan --id Rebuild --set title=Rebuild --file goal=goal.md",
+        ),
         description: "Create a plan from a goal file.",
       },
       {
-        command:
-          "workflow create task --epic Rebuild --phase P1 --set title=Implement --set status=open --set priority=high",
+        command: cmd(
+          "create task --epic Rebuild --phase P1 --set title=Implement --set status=open --set priority=high",
+        ),
         description: "Create a task in an existing phase.",
       },
     ]),
