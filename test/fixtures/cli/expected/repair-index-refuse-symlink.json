@@ -1,6 +1,0 @@
-{
-  "status": 1,
-  "stderrNonEmpty": true,
-  "stderrContains": ["workflow/spec.index"],
-  "repositoryState": "unchanged"
-}

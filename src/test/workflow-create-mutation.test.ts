@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -36,23 +35,22 @@ async function makeRepository(
   options: { readonly withEpic?: boolean; readonly withPhase?: boolean } = {},
 ): Promise<TestRepository> {
   const root = await mkdtemp(join(tmpdir(), prefix));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks"), { recursive: true });
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks"), { recursive: true });
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   if (options.withEpic || options.withPhase) {
-    await mkdir(join(root, "workflow", "tasks", "Demo"), {
+    await mkdir(join(root, "wiki", "tasks", "Demo"), {
       recursive: true,
     });
     await writeFile(
-      join(root, "workflow", "tasks", "Demo", "epic.task"),
+      join(root, "wiki", "tasks", "Demo", "epic.task"),
       epicSource,
       "utf8",
     );
   }
   if (options.withPhase) {
     await writeFile(
-      join(root, "workflow", "tasks", "Demo", "P1.task"),
+      join(root, "wiki", "tasks", "Demo", "P1.task"),
       phaseSource,
       "utf8",
     );
@@ -158,7 +156,7 @@ test("create validation refuses a target that appears before transaction preflig
   const cases = [
     {
       name: "plan",
-      path: "workflow/plans/Injected.plan",
+      path: "wiki/plans/Injected.plan",
       setup: {},
       run: (root: string, observer: ReturnType<typeof stageObserver>) =>
         createArtifact(
@@ -171,7 +169,7 @@ test("create validation refuses a target that appears before transaction preflig
     },
     {
       name: "phase",
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       setup: { withEpic: true },
       run: (root: string, observer: ReturnType<typeof stageObserver>) =>
         createPhase("Demo", "P1", "Injected phase", root, undefined, observer),
@@ -219,11 +217,6 @@ test("create validation refuses a target that appears before transaction preflig
         "transaction refusal preserves the competing target",
       );
       if (route.name === "spec") {
-        assert.equal(
-          await readFile(join(repository.root, "workflow/spec.index"), "utf8"),
-          "",
-          "refusal leaves workflow/spec.index unchanged",
-        );
       }
     });
   }
@@ -233,7 +226,7 @@ test("post-transaction source drift prevents create success postconditions", asy
   const cases = [
     {
       name: "plan",
-      path: "workflow/plans/Drifted.plan",
+      path: "wiki/plans/Drifted.plan",
       setup: {},
       run: (root: string, observer: ReturnType<typeof stageObserver>) =>
         createArtifact(
@@ -246,7 +239,7 @@ test("post-transaction source drift prevents create success postconditions", asy
     },
     {
       name: "phase",
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       setup: { withEpic: true },
       run: (root: string, observer: ReturnType<typeof stageObserver>) =>
         createPhase("Demo", "P1", "Drifted phase", root, undefined, observer),
@@ -298,52 +291,3 @@ test("post-transaction source drift prevents create success postconditions", asy
   }
 });
 
-test("plan and epic postconditions reject workflow/spec.index drift after commit", async (t) => {
-  for (const kind of ["plan", "epic"] as const) {
-    await t.test(kind, async (routeTest) => {
-      const repository = await makeRepository(
-        `workflow-create-index-postcondition-${kind}-`,
-      );
-      routeTest.after(repository.cleanup);
-      const stages: string[] = [];
-      const externalIndex = "external.spec\n";
-      const path =
-        kind === "plan"
-          ? "workflow/plans/IndexGuard.plan"
-          : "workflow/tasks/IndexGuard/epic.task";
-      const source =
-        kind === "plan"
-          ? "plan IndexGuard\n    title Index guard\n    goal\n        Keep the index stable.\n"
-          : "epic IndexGuard\n    title Index guard\n    status active\n";
-
-      await assert.rejects(
-        createArtifact(
-          kind,
-          "IndexGuard",
-          source,
-          repository.root,
-          stageObserver(stages, (stage) => {
-            if (stage === "transaction-applied") {
-              writeFileSync(
-                join(repository.root, "workflow/spec.index"),
-                externalIndex,
-              );
-            }
-          }),
-        ),
-        /Repository source changed after preflight: workflow\/spec.index/,
-      );
-
-      assert.deepEqual(stages, expectedStages.slice(0, 6));
-      assert.equal(
-        await readFile(join(repository.root, "workflow/spec.index"), "utf8"),
-        externalIndex,
-        "postcondition preserves the competing index write",
-      );
-      assert.ok(
-        (await readFile(join(repository.root, path), "utf8")).length > 0,
-        "the committed artifact remains available for drift diagnosis",
-      );
-    });
-  }
-});

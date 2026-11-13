@@ -9,16 +9,16 @@ cp -R test/fixtures/vscode/verification-playground /tmp/workflow-verification-pl
 code /tmp/workflow-verification-playground
 ```
 
-The index at `workflow/spec.index` contains paths relative to the copied project root.
+The index at `wiki/spec.index` contains paths relative to the copied project root.
 These artifacts describe real arpit.one behavior at revision `8fb087b`.
 Browser journeys have not been executed; task statuses remain open.
 
 ## Five checks in VS Code (about 5 minutes)
 
-1. **Plan targets and highlighting:** open [the Plan](workflow/plans/ArpitOneJourneys.plan).
+1. **Plan targets and highlighting:** open [the Plan](wiki/plans/ArpitOneJourneys.plan).
    `verification`, V1–V5, and outcomes/decisions/constraints/questions should be highlighted.
    V2 specifies HTTP 308; V4 specifies 390 × 844; V5 specifies the exact missing-playlist error.
-2. **Cross-file navigation and hover:** open [the Tasks](workflow/tasks/ArpitOneJourneys/P1.task).
+2. **Cross-file navigation and hover:** open [the Tasks](wiki/tasks/ArpitOneJourneys/P1.task).
    Cmd-click `@plan.ArpitOneJourneys.{V1,V2,D1}` on each member: V1 and V2 must land on
    their verification declarations; D1 must land on its decision. Hover the references.
    Cmd-click the local `@T1` in T2's `blocked_by`: it must land on T1 in this file.

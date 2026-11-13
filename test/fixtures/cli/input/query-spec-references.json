@@ -1,11 +1,17 @@
 {
   "runs": [
-    ["refs", "@spec.Alpha", "--json"],
-    ["refs", "@spec.Alpha"]
+    [
+      "refs",
+      "@spec.Alpha",
+      "--json"
+    ],
+    [
+      "refs",
+      "@spec.Alpha"
+    ]
   ],
   "files": {
-    "workflow/spec.index": "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
-    "workflow/plans/Source.plan": "plan Source\n    title Source plan\n    goal\n        Inspect references.\n    outcomes\n        O1 Preserve typed links.\n",
+    "wiki/plans/Source.plan": "plan Source\n    title Source plan\n    goal\n        Inspect references.\n    outcomes\n        O1 Preserve typed links.\n",
     "specs/a/Shared.spec": "spec Alpha\nstatus proposed\nbasis contract\nlocation alpha\nderives_from [@plan.Source.O1]\nrequirements\n    R1\n        source Inspection contract.\n        must Preserve references.\ncoverage\n    @R1\n        enforced_by inspection\n        proven_by [@T1]\ntests\n    T1 Inspects references.\n",
     "specs/z/Shared.spec": "spec AlphaBeta\nstatus proposed\nbasis contract\nlocation alpha-beta\nrequirements\n    R1\n        source Other contract.\n        must Keep local references local.\ncoverage\n    @R1\n        enforced_by inspection\n        proven_by [@T1]\ntests\n    T1 Other proof.\n"
   }

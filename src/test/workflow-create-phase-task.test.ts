@@ -1,15 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  readlink,
-  realpath,
-  rm,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -91,9 +81,8 @@ test("workflow create phase/task matches CLI and repository fixtures", async (t)
       );
       await mkdir(root);
       await mkdir(values);
-      await mkdir(join(root, "workflow", "tasks"), { recursive: true });
+      await mkdir(join(root, "wiki", "tasks"), { recursive: true });
       await writeFile(join(root, "keep.txt"), "keep this file\n", "utf8");
-      await writeFile(join(root, "workflow/spec.index"), "", "utf8");
       await writeFiles(root, scenario.files, inputPath);
       await writeFiles(values, scenario.values, inputPath);
       if (scenario.lockStateHome === "file") {
@@ -139,7 +128,7 @@ test("workflow create phase/task matches CLI and repository fixtures", async (t)
       const after = await snapshot(root);
       if (scenario.name === "task-auto-id-arrays-and-multiline-json") {
         const created = await readFile(
-          join(root, "workflow/tasks/Build/P1.task"),
+          join(root, "wiki/tasks/Build/P1.task"),
           "utf8",
         );
         assert.ok(
@@ -191,8 +180,7 @@ test("phase and task create routes each analyze their written artifact once", as
   );
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
-  await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
   for (const name of ["epic.task", "P1.task"]) {
     const source = await readFile(
       new URL(
@@ -201,11 +189,7 @@ test("phase and task create routes each analyze their written artifact once", as
       ),
       "utf8",
     );
-    await writeFile(
-      join(root, "workflow", "tasks", "Build", name),
-      source,
-      "utf8",
-    );
+    await writeFile(join(root, "wiki", "tasks", "Build", name), source, "utf8");
   }
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
@@ -301,11 +285,10 @@ test("task creation preserves populated phase semantics across source indentatio
           scenario.after(async () =>
             rm(root, { recursive: true, force: true }),
           );
-          const path = "workflow/tasks/Build/P1.task";
-          await mkdir(join(root, "workflow/tasks/Build"), { recursive: true });
-          await writeFile(join(root, "workflow/spec.index"), "");
+          const path = "wiki/tasks/Build/P1.task";
+          await mkdir(join(root, "wiki/tasks/Build"), { recursive: true });
           await writeFile(
-            join(root, "workflow/tasks/Build/epic.task"),
+            join(root, "wiki/tasks/Build/epic.task"),
             "epic Build\n    title Build\n    status active\n",
           );
           const indent = (depth: number) => " ".repeat(width * depth);
@@ -405,17 +388,16 @@ test("seeded phase/task ID path adversaries refuse before repository writes", as
     );
     const root = join(sandbox, "repository");
     const stateHome = join(sandbox, "state");
-    await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
+    await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
     await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
-    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
     await writeFile(
-      join(root, "workflow", "tasks", "Build", "epic.task"),
+      join(root, "wiki", "tasks", "Build", "epic.task"),
       "epic Build\n    title Build\n    status active\n",
       "utf8",
     );
     if (kind === "task") {
       await writeFile(
-        join(root, "workflow", "tasks", "Build", "P1.task"),
+        join(root, "wiki", "tasks", "Build", "P1.task"),
         "phase P1\n    title Foundation\n\n    tasks\n",
         "utf8",
       );

@@ -7,20 +7,21 @@
         "command": "list",
         "diagnostics": [
           {
-            "filePath": "workflow/spec.index",
-            "line": 1,
-            "code": "SPEC_INDEX_MISSING",
-            "message": "workflow/spec.index is missing; run {{cli}} index."
-          },
-          {
-            "filePath": "workflow/tasks/Demo/P1.task",
+            "filePath": "wiki/tasks/Demo/P1.task",
             "line": 8,
             "code": "UNRESOLVED_TASK_REFERENCE",
             "message": "Task reference @task.Missing.T9 does not resolve."
           }
         ]
       },
-      "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
+      "stdoutJsonAbsent": [
+        "tasks",
+        "epics",
+        "tree",
+        "task",
+        "phase",
+        "epic"
+      ],
       "stderr": "",
       "repositoryState": "unchanged"
     },
@@ -31,20 +32,21 @@
         "command": "show",
         "diagnostics": [
           {
-            "filePath": "workflow/spec.index",
-            "line": 1,
-            "code": "SPEC_INDEX_MISSING",
-            "message": "workflow/spec.index is missing; run {{cli}} index."
-          },
-          {
-            "filePath": "workflow/tasks/Demo/P1.task",
+            "filePath": "wiki/tasks/Demo/P1.task",
             "line": 8,
             "code": "UNRESOLVED_TASK_REFERENCE",
             "message": "Task reference @task.Missing.T9 does not resolve."
           }
         ]
       },
-      "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
+      "stdoutJsonAbsent": [
+        "tasks",
+        "epics",
+        "tree",
+        "task",
+        "phase",
+        "epic"
+      ],
       "stderr": "",
       "repositoryState": "unchanged"
     },
@@ -55,20 +57,21 @@
         "command": "next",
         "diagnostics": [
           {
-            "filePath": "workflow/spec.index",
-            "line": 1,
-            "code": "SPEC_INDEX_MISSING",
-            "message": "workflow/spec.index is missing; run {{cli}} index."
-          },
-          {
-            "filePath": "workflow/tasks/Demo/P1.task",
+            "filePath": "wiki/tasks/Demo/P1.task",
             "line": 8,
             "code": "UNRESOLVED_TASK_REFERENCE",
             "message": "Task reference @task.Missing.T9 does not resolve."
           }
         ]
       },
-      "stdoutJsonAbsent": ["tasks", "epics", "tree", "task", "phase", "epic"],
+      "stdoutJsonAbsent": [
+        "tasks",
+        "epics",
+        "tree",
+        "task",
+        "phase",
+        "epic"
+      ],
       "stderr": "",
       "repositoryState": "unchanged"
     }

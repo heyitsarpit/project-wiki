@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -59,9 +58,9 @@ test("lint reports every advisory finding from Plan parsing and Markdown tables"
   );
   const longRow = `| ${"x".repeat(100)} | data |`;
   const findings = lintWorkflowSources([
-    { path: "workflow/plans/Readable.plan", content: plan },
+    { path: "wiki/plans/Readable.plan", content: plan },
     {
-      path: "workflow/research/exploration.md",
+      path: "wiki/research/exploration.md",
       content: [
         "| Topic | Notes |",
         "| --- | --- |",
@@ -83,42 +82,42 @@ test("lint reports every advisory finding from Plan parsing and Markdown tables"
     [
       {
         code: "PLAN_SESSION_RESIDUE",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 4,
       },
       {
         code: "PLAN_SESSION_RESIDUE",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 5,
       },
       {
         code: "PLAN_SESSION_RESIDUE",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 6,
       },
       {
         code: "PLAN_SESSION_RESIDUE",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 7,
       },
       {
         code: "PLAN_SESSION_RESIDUE",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 8,
       },
       {
         code: "PLAN_OBJECT_ORDER",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 12,
       },
       {
         code: "PLAN_DECISION_WITHOUT_REASON",
-        file: "workflow/plans/Readable.plan",
+        file: "wiki/plans/Readable.plan",
         line: 14,
       },
       {
         code: "MARKDOWN_TABLE_LONG_CELL",
-        file: "workflow/research/exploration.md",
+        file: "wiki/research/exploration.md",
         line: 3,
       },
     ],
@@ -136,7 +135,7 @@ test("lint allows wide tables of short cells and ignores the delimiter row", () 
   assert.ok(header.length > 120);
   const findings = lintWorkflowSources([
     {
-      path: "workflow/research/wide.md",
+      path: "wiki/research/wide.md",
       content: [header, delimiter, row, ""].join("\n"),
     },
   ]);
@@ -146,7 +145,7 @@ test("lint allows wide tables of short cells and ignores the delimiter row", () 
 test("lint is advisory by default, strict on request, and leaves check unchanged", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-lint-cli-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  const planPath = "workflow/plans/Readable.plan";
+  const planPath = "wiki/plans/Readable.plan";
   const cleanPlan = formatPlan(
     planWithGoal("Keep durable project decisions."),
     planPath,
@@ -165,9 +164,8 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
     "```",
     "",
   ].join("\n");
-  await writeRepositoryFile(root, "workflow/spec.index", "");
   await writeRepositoryFile(root, planPath, cleanPlan);
-  await writeRepositoryFile(root, "workflow/research.md", markdown);
+  await writeRepositoryFile(root, "wiki/research.md", markdown);
 
   const checkBefore = invoke(["check", "--root", root, "--json"], root);
   assert.equal(checkBefore.status, 0, checkBefore.stderr);
@@ -183,10 +181,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
   });
 
   const beforePlan = await readFile(join(root, planPath), "utf8");
-  const beforeMarkdown = await readFile(
-    join(root, "workflow/research.md"),
-    "utf8",
-  );
+  const beforeMarkdown = await readFile(join(root, "wiki/research.md"), "utf8");
   const advisory = invoke(["lint", "--root", root, "--json"], root);
   assert.equal(advisory.status, 0, advisory.stderr);
   assert.equal(advisory.stderr, "");
@@ -204,7 +199,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
       { code: "PLAN_SESSION_RESIDUE", file: planPath },
       { code: "PLAN_OBJECT_ORDER", file: planPath },
       { code: "PLAN_DECISION_WITHOUT_REASON", file: planPath },
-      { code: "MARKDOWN_TABLE_LONG_CELL", file: "workflow/research.md" },
+      { code: "MARKDOWN_TABLE_LONG_CELL", file: "wiki/research.md" },
     ],
   );
 
@@ -217,7 +212,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
   );
   assert.equal(await readFile(join(root, planPath), "utf8"), beforePlan);
   assert.equal(
-    await readFile(join(root, "workflow/research.md"), "utf8"),
+    await readFile(join(root, "wiki/research.md"), "utf8"),
     beforeMarkdown,
   );
 });

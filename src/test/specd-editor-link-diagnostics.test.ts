@@ -10,13 +10,10 @@ import { WorkflowWorkspace } from "../workflow-workspace.js";
 test("editor diagnostics for prose, code and skill links sit on the link itself", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "specd-editor-links-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/plans"), { recursive: true });
+  await mkdir(join(root, "wiki/plans"), { recursive: true });
   await mkdir(join(root, "skills/to-spec"), { recursive: true });
   await mkdir(join(root, "src"), { recursive: true });
-  await writeFile(
-    join(root, "workflow/config.json"),
-    '{ "skills": ["skills"] }\n',
-  );
+  await writeFile(join(root, "wiki/config.json"), '{ "skills": ["skills"] }\n');
   await writeFile(
     join(root, "skills/to-spec/SKILL.md"),
     "# To spec\n\n## Rules\n",
@@ -34,12 +31,12 @@ test("editor diagnostics for prose, code and skill links sit on the link itself"
     "    O1  Outcome",
     "",
   ];
-  await writeFile(join(root, "workflow/plans/Roadmap.plan"), lines.join("\n"));
+  await writeFile(join(root, "wiki/plans/Roadmap.plan"), lines.join("\n"));
 
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
   const analysis = await new SpecdEditorSession(workspace).analyze(
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
   );
   const found = analysis.diagnostics
     .map(({ code, range }) => ({

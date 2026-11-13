@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { checkRepository } from "../repository-check.js";
 import { createWorkflowApplicationService } from "../workflow-application.js";
-import { writeFile } from "./helpers/index-file.js";
 
 const plan = [
   "plan Road",
@@ -54,8 +53,7 @@ async function repository(
   const root = await mkdtemp(join(tmpdir(), "workflow-prose-references-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   for (const [path, contents] of Object.entries({
-    "workflow/spec.index": "",
-    "workflow/plans/Road.plan": plan,
+    "wiki/plans/Road.plan": plan,
     ...files,
   })) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -66,7 +64,7 @@ async function repository(
 
 test("prose references that resolve, and non-references, pass check", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(
+    "wiki/tasks/V3/epic.task": epic(
       [
         "Goal: @plan.Road.O1, @plan.Road, @plan.Road.{O1}.",
         "Apply `skill:policy-testing`; mail a@b.com; ping @policy-testing.",
@@ -76,7 +74,7 @@ test("prose references that resolve, and non-references, pass check", async (t) 
         "```",
       ].join("\n"),
     ),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1 for @epic.V3."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1 for @epic.V3."),
   });
 
   const result = await checkRepository(root);
@@ -86,10 +84,8 @@ test("prose references that resolve, and non-references, pass check", async (t) 
 
 test("a dangling plan object in prose fails check", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(
-      "Tracks @plan.X.O99 and @plan.Road.O99.",
-    ),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+    "wiki/tasks/V3/epic.task": epic("Tracks @plan.X.O99 and @plan.Road.O99."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
   });
 
   const result = await checkRepository(root);
@@ -104,12 +100,12 @@ test("a dangling plan object in prose fails check", async (t) => {
     [
       {
         code: "UNRESOLVED_PROSE_REFERENCE",
-        filePath: "workflow/tasks/V3/epic.task",
+        filePath: "wiki/tasks/V3/epic.task",
         message: "Prose reference @plan.X.O99 does not resolve.",
       },
       {
         code: "UNRESOLVED_PROSE_REFERENCE",
-        filePath: "workflow/tasks/V3/epic.task",
+        filePath: "wiki/tasks/V3/epic.task",
         message: "Prose reference @plan.Road.O99 does not resolve.",
       },
     ],
@@ -118,7 +114,7 @@ test("a dangling plan object in prose fails check", async (t) => {
 
 test("a dangling reference in an Epic loop section fails check; in a note it does not", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": [
+    "wiki/tasks/V3/epic.task": [
       epic("Fine.").trimEnd(),
       "skill        to-loop@9b1dd09",
       "instructions",
@@ -127,7 +123,7 @@ test("a dangling reference in an Epic loop section fails check; in a note it doe
       "    Call for the user's read about @task.V3.T9.",
       "",
     ].join("\n"),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
   });
 
   const result = await checkRepository(root);
@@ -140,8 +136,8 @@ test("a dangling reference in an Epic loop section fails check; in a note it doe
 
 test("a dangling reference in a phase card or phase comment fails check", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic("Fine."),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1.").replace(
+    "wiki/tasks/V3/epic.task": epic("Fine."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1.").replace(
       "title First\n",
       "title First\ndescription\n    Gate: @plan.Road.D4.\ncomment 2026-11-09T03:15:00Z\n    After @T3.\n",
     ),
@@ -170,9 +166,8 @@ test("dangling and malformed prose references fail in Tasks, comments and Specs"
   ).replace(/^(\s+must\s+.*)$/m, "$1 See @R99 and @spec.Nowhere.");
   const root = await repository(t, {
     "specs/Actor.spec": spec,
-    "workflow/spec.index": "specs/Actor.spec\n",
-    "workflow/tasks/V3/epic.task": epic("Fine."),
-    "workflow/tasks/V3/P1.task": phase(
+    "wiki/tasks/V3/epic.task": epic("Fine."),
+    "wiki/tasks/V3/P1.task": phase(
       "Needs @T9, @task.V3.P1.T7, @epic.V4 and @task.Gone.T1.",
     ),
   });
@@ -189,10 +184,10 @@ test("dangling and malformed prose references fail in Tasks, comments and Specs"
     [
       "specs/Actor.spec UNRESOLVED_PROSE_REFERENCE Prose reference @R99 does not resolve.",
       "specs/Actor.spec UNRESOLVED_PROSE_REFERENCE Prose reference @spec.Nowhere does not resolve.",
-      "workflow/tasks/V3/P1.task MALFORMED_PROSE_REFERENCE Prose reference @task.V3.P1.T7 is not a valid reference.",
-      "workflow/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @T9 does not resolve.",
-      "workflow/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @epic.V4 does not resolve.",
-      "workflow/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @task.Gone.T1 does not resolve.",
+      "wiki/tasks/V3/P1.task MALFORMED_PROSE_REFERENCE Prose reference @task.V3.P1.T7 is not a valid reference.",
+      "wiki/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @T9 does not resolve.",
+      "wiki/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @epic.V4 does not resolve.",
+      "wiki/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @task.Gone.T1 does not resolve.",
     ],
   );
 });
@@ -207,13 +202,12 @@ test("a Plan's prose may link a Spec and a Task, and dangling ones still fail", 
   );
   const files = {
     "specs/Actor.spec": spec,
-    "workflow/spec.index": "specs/Actor.spec\n",
-    "workflow/tasks/V3/epic.task": epic("Fine."),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+    "wiki/tasks/V3/epic.task": epic("Fine."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
   };
   const root = await repository(t, {
     ...files,
-    "workflow/plans/Road.plan": plan.replace(
+    "wiki/plans/Road.plan": plan.replace(
       "Ship the road.",
       "Ship the road per @spec.ActorLeaseDisposal and @task.V3.T1.",
     ),
@@ -222,7 +216,7 @@ test("a Plan's prose may link a Spec and a Task, and dangling ones still fail", 
 
   const dangling = await repository(t, {
     ...files,
-    "workflow/plans/Road.plan": plan.replace(
+    "wiki/plans/Road.plan": plan.replace(
       "Ship the road.",
       "See @spec.Nowhere and @task.V3.T9.",
     ),
@@ -248,7 +242,7 @@ async function linkLines(root: string, target: string) {
 
 test("a link in multi-line prose is reported on the line it is written on, once per line", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(
+    "wiki/tasks/V3/epic.task": epic(
       [
         "Opening line without links.",
         "First cite @plan.Road.O1 here and again @plan.Road.O1 here.",
@@ -260,32 +254,32 @@ test("a link in multi-line prose is reported on the line it is written on, once 
         "Third cite @plan.Road.O1 closes.",
       ].join("\n"),
     ),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
   });
 
   assert.deepEqual(await linkLines(root, "@plan.Road.O1"), [
-    "workflow/plans/Road.plan:4 prose",
-    "workflow/tasks/V3/P1.task:9 prose",
-    "workflow/tasks/V3/epic.task:6 prose",
-    "workflow/tasks/V3/epic.task:12 prose",
+    "wiki/plans/Road.plan:4 prose",
+    "wiki/tasks/V3/P1.task:9 prose",
+    "wiki/tasks/V3/epic.task:6 prose",
+    "wiki/tasks/V3/epic.task:12 prose",
   ]);
   assert.deepEqual(await linkLines(root, "skill:build-a-loop"), [
-    "workflow/tasks/V3/epic.task:8 prose",
+    "wiki/tasks/V3/epic.task:8 prose",
   ]);
 });
 
 test("a dangling prose link is diagnosed at its written line", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(
+    "wiki/tasks/V3/epic.task": epic(
       ["One.", "Two.", "Three @plan.Road.O99 here."].join("\n"),
     ),
-    "workflow/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
+    "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
   });
 
   const result = await checkRepository(root);
 
   assert.deepEqual(
     result.diagnostics.map(({ filePath, line }) => [filePath, line]),
-    [["workflow/tasks/V3/epic.task", 7]],
+    [["wiki/tasks/V3/epic.task", 7]],
   );
 });

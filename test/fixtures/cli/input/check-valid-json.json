@@ -1,9 +1,13 @@
 {
-  "args": ["check", "--root", "$ROOT", "--json"],
+  "args": [
+    "check",
+    "--root",
+    "$ROOT",
+    "--json"
+  ],
   "files": {
     "specs/ActorLeaseDisposal.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
-    },
-    "workflow/spec.index": "specs/ActorLeaseDisposal.spec\n"
+    }
   }
 }

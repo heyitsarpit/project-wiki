@@ -8,7 +8,7 @@
           "id": "T1",
           "epicId": "Demo",
           "phaseId": "P2",
-          "filePath": "workflow/tasks/Demo/P2.task",
+          "filePath": "wiki/tasks/Demo/P2.task",
           "title": "Child inherits blocker",
           "status": "open",
           "priority": "medium",
@@ -79,7 +79,7 @@
           "id": "T9",
           "epicId": "Demo",
           "phaseId": "P1",
-          "filePath": "workflow/tasks/Demo/P1.task",
+          "filePath": "wiki/tasks/Demo/P1.task",
           "title": "Blocked parent",
           "status": "open",
           "priority": "high",
@@ -115,7 +115,7 @@
     },
     {
       "status": 0,
-      "stdout": "@task.Demo.T9 [open high] Blocked parent (P1)\n  File: workflow/tasks/Demo/P1.task\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
+      "stdout": "@task.Demo.T9 [open high] Blocked parent (P1)\n  File: wiki/tasks/Demo/P1.task\n  Blocked by: @task.Other.T9\n  Derived from: @plan.SourcePlan.O1\n  Satisfies: @plan.SourcePlan.O1\n",
       "stderr": ""
     },
     {

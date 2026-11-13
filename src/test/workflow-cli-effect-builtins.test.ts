@@ -123,7 +123,7 @@ test("workflow CLI JSON help preserves the application output contract", () => {
   assert.equal(help.status, 0);
   assert.equal(
     help.stdout,
-    '{"ok":true,"command":"help","commands":["init","check","lint","status","brief","format","list","next","show","edit","open","create","refs","link","unlink","index","cleanup","migrate","export","import"]}\n',
+    '{"ok":true,"command":"help","commands":["init","check","lint","status","brief","format","list","next","show","edit","open","create","refs","link","unlink","cleanup","migrate","export","import"]}\n',
   );
   assert.equal(help.stderr, "");
 });

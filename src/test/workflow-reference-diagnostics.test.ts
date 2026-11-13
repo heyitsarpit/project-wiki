@@ -15,7 +15,7 @@ function task(field: string, value: string) {
       `        ${field} ${value}`,
       "",
     ].join("\n"),
-    "workflow/tasks/Example/P1.task",
+    "wiki/tasks/Example/P1.task",
   );
 }
 

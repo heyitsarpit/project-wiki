@@ -13,16 +13,16 @@ const source =
 
 test("flat and nested Plan paths retain the filename identity", () => {
   for (const path of [
-    "workflow/plans/Example.plan",
-    "workflow/plans/project-1/deeper/Example.plan",
-    "workflow/plans/Project 1/release.v2/Example.plan",
+    "wiki/plans/Example.plan",
+    "wiki/plans/project-1/deeper/Example.plan",
+    "wiki/plans/Project 1/release.v2/Example.plan",
   ]) {
     const result = parsePlan(source, path);
     assert.deepEqual(result.diagnostics, [], path);
     assert.equal(result.model.id, "Example");
     assert.equal(result.model.filePath, path);
   }
-  const mismatch = parsePlan(source, "workflow/plans/project-1/Other.plan");
+  const mismatch = parsePlan(source, "wiki/plans/project-1/Other.plan");
   assert.deepEqual(
     mismatch.diagnostics.map(({ code }) => code),
     ["PLAN_ID_PATH_MISMATCH"],
@@ -31,21 +31,21 @@ test("flat and nested Plan paths retain the filename identity", () => {
 
 test("Plan paths reject noncanonical paths and undiscoverable folders", () => {
   for (const path of [
-    "/workflow/plans/Example.plan",
-    "C:/workflow/plans/Example.plan",
-    "workflow/plans/../Example.plan",
-    "workflow/plans/./Example.plan",
-    "workflow/plans//Example.plan",
-    "workflow/plans/project\\nested/Example.plan",
-    "workflow/plans/.git/Example.plan",
-    "workflow/plans/node_modules/Example.plan",
-    "workflow/plans/dist/Example.plan",
-    "workflow/plans/.agents/skills/Example.plan",
-    "workflow/plans/.claude/skills/Example.plan",
-    "workflow/plans/.cursor/skills/Example.plan",
-    "workflow/plans/.github/skills/Example.plan",
-    "workflow/plans/nested/123.plan",
-    "workflow/plans/nested/Example.plan/",
+    "/wiki/plans/Example.plan",
+    "C:/wiki/plans/Example.plan",
+    "wiki/plans/../Example.plan",
+    "wiki/plans/./Example.plan",
+    "wiki/plans//Example.plan",
+    "wiki/plans/project\\nested/Example.plan",
+    "wiki/plans/.git/Example.plan",
+    "wiki/plans/node_modules/Example.plan",
+    "wiki/plans/dist/Example.plan",
+    "wiki/plans/.agents/skills/Example.plan",
+    "wiki/plans/.claude/skills/Example.plan",
+    "wiki/plans/.cursor/skills/Example.plan",
+    "wiki/plans/.github/skills/Example.plan",
+    "wiki/plans/nested/123.plan",
+    "wiki/plans/nested/Example.plan/",
   ]) {
     assert.ok(
       parsePlan(source, path).diagnostics.some(
@@ -60,8 +60,8 @@ test("discovery finds nested Plans and enforces global IDs across folders", asyn
   const root = await mkdtemp(join(tmpdir(), "workflow-nested-plan-paths-"));
   try {
     const paths = [
-      "workflow/plans/Example.plan",
-      "workflow/plans/project-1/deeper/Example.plan",
+      "wiki/plans/Example.plan",
+      "wiki/plans/project-1/deeper/Example.plan",
     ];
     for (const path of paths) {
       await mkdir(dirname(join(root, path)), { recursive: true });

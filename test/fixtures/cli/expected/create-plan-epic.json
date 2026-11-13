@@ -3,42 +3,49 @@
     {
       "name": "plan-creates-one-parent",
       "status": 0,
-      "stdout": "Created plan @plan.FolderPlan at workflow/plans/FolderPlan.plan.\n",
+      "stdout": "Created plan @plan.FolderPlan at wiki/plans/FolderPlan.plan.\n",
       "stderr": "",
       "repositoryState": "created-files",
       "createdDirectories": [
-        "workflow/plans"
+        "wiki/plans"
       ],
       "createdFiles": {
-        "workflow/plans/FolderPlan.plan": "plan FolderPlan\ntitle   Folder plan\ngoal\n    Create one parent transactionally.\n"
+        "wiki/plans/FolderPlan.plan": "plan FolderPlan\ntitle   Folder plan\ngoal\n    Create one parent transactionally.\n"
       }
     },
     {
       "name": "plan-missing-workflow-parent",
-      "status": 1,
-      "stdout": "",
-      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_MISSING: workflow/spec.index is missing; run {{cli}} index.\n",
-      "repositoryState": "unchanged"
+      "status": 0,
+      "stdout": "Created plan @plan.NoWorkflow at wiki/plans/NoWorkflow.plan.\n",
+      "stderr": "",
+      "repositoryState": "created-files",
+      "createdDirectories": [
+        "wiki",
+        "wiki/plans"
+      ],
+      "createdFiles": {
+        "wiki/plans/NoWorkflow.plan": "plan NoWorkflow\ntitle   Missing workflow\ngoal\n    This cannot be written partially.\n"
+      }
     },
     {
       "name": "plan-missing-id",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  {{cli}} create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under workflow/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  {{cli}} create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --id\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  {{cli}} create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under wiki/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  {{cli}} create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-missing-title",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --set\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  {{cli}} create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under workflow/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  {{cli}} create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --set\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  {{cli}} create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under wiki/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  {{cli}} create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-missing-goal",
       "status": 2,
       "stdout": "",
-      "stderr": "\nERROR\n  Missing required flag: --file\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  {{cli}} create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under workflow/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  {{cli}} create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
+      "stderr": "\nERROR\n  Missing required flag: --file\nDESCRIPTION\n  Create a plan artifact.\n\nUSAGE\n  {{cli}} create plan [flags]\n\nFLAGS\n  --json                 Emit command results as JSON.\n  --root DIR             Use this repository root instead of the current directory.\n  --path PATH            Optional repository-relative Plan path under wiki/plans.\n  --id ID                Required stable identifier for the new plan.\n  --set FIELD=VALUE      Set plan fields; title is required.\n  --file FIELD=PATH|-    Read the required plan goal from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a plan from a goal file.\n  {{cli}} create plan --id Rebuild --set title=Rebuild --file goal=goal.md\n",
       "repositoryState": "unchanged"
     },
     {
@@ -65,62 +72,62 @@
     {
       "name": "plan-file-human",
       "status": 0,
-      "stdout": "Created plan @plan.Release_Plan-2026 at workflow/plans/Release_Plan-2026.plan.\n",
+      "stdout": "Created plan @plan.Release_Plan-2026 at wiki/plans/Release_Plan-2026.plan.\n",
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/plans/Release_Plan-2026.plan": "plan Release_Plan-2026\ntitle   Release plan\nstatus  planning\ngoal\n    Ship the supported workflow routes.\n\n    Keep repository writes atomic.\n"
+        "wiki/plans/Release_Plan-2026.plan": "plan Release_Plan-2026\ntitle   Release plan\nstatus  planning\ngoal\n    Ship the supported workflow routes.\n\n    Keep repository writes atomic.\n"
       }
     },
     {
       "name": "plan-stdin-json",
       "status": 0,
-      "stdout": "{\"ok\":true,\"command\":\"create plan\",\"id\":\"@plan.StdinPlan\",\"path\":\"workflow/plans/StdinPlan.plan\"}\n",
+      "stdout": "{\"ok\":true,\"command\":\"create plan\",\"id\":\"@plan.StdinPlan\",\"path\":\"wiki/plans/StdinPlan.plan\"}\n",
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/plans/StdinPlan.plan": "plan StdinPlan\ntitle   Stdin plan\ngoal\n    Read the input stream.\n\n    Preserve its paragraphs.\n"
+        "wiki/plans/StdinPlan.plan": "plan StdinPlan\ntitle   Stdin plan\ngoal\n    Read the input stream.\n\n    Preserve its paragraphs.\n"
       }
     },
     {
       "name": "epic-derived-json",
       "status": 0,
-      "stdout": "{\"ok\":true,\"command\":\"create epic\",\"id\":\"@epic.DerivedEpic\",\"path\":\"workflow/tasks/DerivedEpic/epic.task\"}\n",
+      "stdout": "{\"ok\":true,\"command\":\"create epic\",\"id\":\"@epic.DerivedEpic\",\"path\":\"wiki/tasks/DerivedEpic/epic.task\"}\n",
       "stderr": "",
       "repositoryState": "created-files",
       "createdFiles": {
-        "workflow/tasks/DerivedEpic/epic.task": "epic         DerivedEpic\ntitle        Derived epic\nstatus       active\ndescription\n    Coordinate the migration.\n\n    Preserve the source plan link.\nderives_from [@plan.SourcePlan.O1]\n"
+        "wiki/tasks/DerivedEpic/epic.task": "epic         DerivedEpic\ntitle        Derived epic\nstatus       active\ndescription\n    Coordinate the migration.\n\n    Preserve the source plan link.\nderives_from [@plan.SourcePlan.O1]\n"
       },
       "createdDirectories": [
-        "workflow/tasks/DerivedEpic"
+        "wiki/tasks/DerivedEpic"
       ]
     },
     {
       "name": "invalid-plan-id",
       "status": 2,
       "stdout": "",
-      "stderr": "Invalid plan ID \"bad id\".\nUsage: {{cli}} create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]\n",
+      "stderr": "Invalid plan ID \"bad id\".\nUsage: {{cli}} create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path wiki/plans/.../ID.plan]\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "plan-id-collision",
       "status": 1,
       "stdout": "",
-      "stderr": "Conflict: plan ID Alpha already exists at workflow/plans/Alpha.plan.\n",
+      "stderr": "Conflict: plan ID Alpha already exists at wiki/plans/Alpha.plan.\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "epic-path-collision",
       "status": 1,
       "stdout": "",
-      "stderr": "Conflict: Epic path already exists at workflow/tasks/Occupied.\n",
+      "stderr": "Conflict: Epic path already exists at wiki/tasks/Occupied.\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "epic-unresolved-derives-from",
       "status": 1,
       "stdout": "",
-      "stderr": "Repository check found 1 diagnostic:\nworkflow/tasks/UnresolvedEpic/epic.task:4: UNRESOLVED_PLAN_REFERENCE: Plan reference @plan.MissingPlan.O1 does not resolve.\n",
+      "stderr": "Repository check found 1 diagnostic:\nwiki/tasks/UnresolvedEpic/epic.task:4: UNRESOLVED_PLAN_REFERENCE: Plan reference @plan.MissingPlan.O1 does not resolve.\n",
       "repositoryState": "unchanged"
     },
     {

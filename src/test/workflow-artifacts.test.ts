@@ -30,7 +30,7 @@ const inputPlanPath = fileURLToPath(
     import.meta.url,
   ),
 );
-const planRepoPath = "workflow/plans/RebuildWorkflow.plan";
+const planRepoPath = "wiki/plans/RebuildWorkflow.plan";
 
 function workflowSemantics<T>(value: T): unknown {
   const presentationFields = new Set(["filePath", "line", "value"]);
@@ -84,7 +84,7 @@ test("a plan formatter canonicalizes indentation while preserving paragraph blan
 });
 
 test("Plan verification objects preserve titles, descriptions, and formatting", () => {
-  const path = "workflow/plans/Verification.plan";
+  const path = "wiki/plans/Verification.plan";
   const source = [
     "plan Verification",
     "title Verification strategy",
@@ -154,7 +154,7 @@ test("Plan verification objects preserve titles, descriptions, and formatting", 
 });
 
 test("Plan verification sections reject duplicate sections, IDs, and wrong prefixes", () => {
-  const path = "workflow/plans/Verification.plan";
+  const path = "wiki/plans/Verification.plan";
   const requiredFields = [
     "plan Verification",
     "title Verification strategy",
@@ -232,7 +232,7 @@ test("a plan formatter soft-wraps long block lines without changing authored bre
     "            A second authored line stays separate.\n" +
     "\n" +
     "            A second paragraph stays separate too.\n";
-  const path = "workflow/plans/WrapWidth.plan";
+  const path = "wiki/plans/WrapWidth.plan";
   const before = parsePlan(source, path);
   const analysis = analyzePlanArtifact(source, path);
   const formatted = formatPlan(source, path);
@@ -272,7 +272,7 @@ test("a plan formatter soft-wraps long block lines without changing authored bre
 });
 
 test("plan block wrapping preserves exact Unicode width boundaries", () => {
-  const path = "workflow/plans/BlockWidth.plan";
+  const path = "wiki/plans/BlockWidth.plan";
   const sourceFor = (count: number) =>
     [
       "plan BlockWidth",
@@ -327,7 +327,7 @@ test("plan block wrapping retains code-unit width for wide CJK text", () => {
     "",
   ].join("\n");
 
-  assert.equal(formatPlan(source, "workflow/plans/CjkWidth.plan"), expected);
+  assert.equal(formatPlan(source, "wiki/plans/CjkWidth.plan"), expected);
 });
 
 test("plan inline values wrap onto aligned lines without markers", () => {
@@ -342,7 +342,7 @@ test("plan inline values wrap onto aligned lines without markers", () => {
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const path = "workflow/plans/AlignedWrap.plan";
+  const path = "wiki/plans/AlignedWrap.plan";
   const before = parsePlan(source, path);
   const formatted = formatPlan(source, path, { indentationWidth: 2 });
   const after = parsePlan(formatted, path);
@@ -376,7 +376,7 @@ test("authored aligned continuations preserve hard breaks in Plan and Task field
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const planPath = "workflow/plans/AuthoredAligned.plan";
+  const planPath = "wiki/plans/AuthoredAligned.plan";
   const planBefore = parsePlan(planSource, planPath);
   const formattedPlan = formatPlan(planSource, planPath);
 
@@ -406,7 +406,7 @@ test("authored aligned continuations preserve hard breaks in Plan and Task field
     "          continues here",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/AuthoredAligned/P1.task";
+  const taskPath = "wiki/tasks/AuthoredAligned/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const formattedTask = formatPhaseTasks(taskSource, taskPath);
 
@@ -430,7 +430,7 @@ test("Epic and task continuations use each field's own value column", () => {
     "status active",
     "",
   ].join("\n");
-  const epicPath = "workflow/tasks/MixedIndent/epic.task";
+  const epicPath = "wiki/tasks/MixedIndent/epic.task";
   const epicBefore = parseEpicTask(epicSource, epicPath);
   const formattedEpic = formatEpicTask(epicSource, epicPath);
   const epicAfter = parseEpicTask(formattedEpic, epicPath);
@@ -456,7 +456,7 @@ test("Epic and task continuations use each field's own value column", () => {
     "                       second]",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/MixedIndent/P1.task";
+  const taskPath = "wiki/tasks/MixedIndent/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const formattedTask = formatPhaseTasks(taskSource, taskPath);
   const taskAfter = parsePhaseTasks(formattedTask, taskPath);
@@ -496,7 +496,7 @@ test("task inline values and arrays wrap without markers at both indentation wid
     `            title ${title}`,
     "",
   ].join("\n");
-  const path = "workflow/tasks/AlignedContinuation/P1.task";
+  const path = "wiki/tasks/AlignedContinuation/P1.task";
 
   for (const indentationWidth of [2, 4] as const) {
     const before = parsePhaseTasks(source, path);
@@ -571,7 +571,7 @@ test("ordinary inline wraps preserve a literal backslash before a word boundary"
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const planPath = "workflow/plans/InlineBackslash.plan";
+  const planPath = "wiki/plans/InlineBackslash.plan";
   const planBefore = parsePlan(planSource, planPath);
   const planFormatted = formatPlan(planSource, planPath);
   const planAfter = parsePlan(planFormatted, planPath);
@@ -594,7 +594,7 @@ test("ordinary inline wraps preserve a literal backslash before a word boundary"
     "            priority high",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/InlineBackslash/P1.task";
+  const taskPath = "wiki/tasks/InlineBackslash/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const taskFormatted = formatPhaseTasks(taskSource, taskPath);
   const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
@@ -622,7 +622,7 @@ test("inline wraps preserve literal backslashes", () => {
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const planPath = "workflow/plans/InlineBackslashWidth.plan";
+  const planPath = "wiki/plans/InlineBackslashWidth.plan";
   const planBefore = parsePlan(planSource, planPath);
   const planFormatted = formatPlan(planSource, planPath);
   const planAfter = parsePlan(planFormatted, planPath);
@@ -644,7 +644,7 @@ test("inline wraps preserve literal backslashes", () => {
     "            priority high",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/InlineBackslashWidth/P1.task";
+  const taskPath = "wiki/tasks/InlineBackslashWidth/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const taskFormatted = formatPhaseTasks(taskSource, taskPath);
   const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
@@ -672,7 +672,7 @@ test("hard-split scalar and object titles keep a literal trailing backslash", ()
     `    O1  ${objectTitle}`,
     "",
   ].join("\n");
-  const planPath = "workflow/plans/HardSplitBackslash.plan";
+  const planPath = "wiki/plans/HardSplitBackslash.plan";
   const planBefore = parsePlan(planSource, planPath);
   const planFormatted = formatPlan(planSource, planPath);
   const planAfter = parsePlan(planFormatted, planPath);
@@ -716,7 +716,7 @@ test("hard-split scalar and object titles keep a literal trailing backslash", ()
     "            priority high",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/HardSplitBackslash/P1.task";
+  const taskPath = "wiki/tasks/HardSplitBackslash/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const taskFormatted = formatPhaseTasks(taskSource, taskPath);
   const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
@@ -746,7 +746,7 @@ test("an exact-width O1 title does not absorb its aligned description", () => {
     `        ${description}`,
     "",
   ].join("\n");
-  const path = "workflow/plans/ExactWidthCompleteTitle.plan";
+  const path = "wiki/plans/ExactWidthCompleteTitle.plan";
   const before = parsePlan(source, path);
   const line = source
     .split("\n")
@@ -773,7 +773,7 @@ test("implicit O1 title continuations preserve uncued authored hard breaks", () 
     `        ${description}`,
     "",
   ].join("\n");
-  const path = "workflow/plans/OutcomeTitleHardBreak.plan";
+  const path = "wiki/plans/OutcomeTitleHardBreak.plan";
   const before = parsePlan(source, path);
   const formatted = formatPlan(source, path);
   const after = parsePlan(formatted, path);
@@ -805,7 +805,7 @@ test("authored hard breaks after exact-width alphanumeric and slash lines stay h
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const path = "workflow/plans/ExactWidthBlockBreak.plan";
+  const path = "wiki/plans/ExactWidthBlockBreak.plan";
   const before = parsePlan(source, path);
 
   assert.equal(source.split("\n")[4]?.length, 120);
@@ -830,7 +830,7 @@ test("legacy word-wrap markers migrate to whitespace cues without re-emission", 
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const path = "workflow/plans/LegacyWrapMarker.plan";
+  const path = "wiki/plans/LegacyWrapMarker.plan";
   const before = parsePlan(source, path);
   const formatted = formatPlan(source, path);
   const after = parsePlan(formatted, path);
@@ -867,7 +867,7 @@ test("phase analysis scans legacy wrap markers once per artifact", () => {
     return originalExec.call(this, source);
   };
   try {
-    const parsed = parsePhaseTasks(source, "workflow/tasks/Example/P1.task");
+    const parsed = parsePhaseTasks(source, "wiki/tasks/Example/P1.task");
 
     assert.deepEqual(parsed.diagnostics, []);
     assert.equal(
@@ -892,7 +892,7 @@ test("block token wraps use a distinct continuation indentation without markers"
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const path = "workflow/plans/BlockTokenWrap.plan";
+  const path = "wiki/plans/BlockTokenWrap.plan";
   const before = parsePlan(source, path);
   const formatted = formatPlan(source, path);
   const after = parsePlan(formatted, path);
@@ -922,7 +922,7 @@ test("implicit outcome wraps use the selected output indentation geometry", () =
     `        ${description}`,
     "",
   ].join("\n");
-  const path = "workflow/plans/OutputGeometry.plan";
+  const path = "wiki/plans/OutputGeometry.plan";
 
   for (const indentationWidth of [2, 4] as const) {
     const formatted = formatPlan(source, path, { indentationWidth });
@@ -964,7 +964,7 @@ test("an exact-width task heading does not absorb a same-indent sibling", () => 
     "        priority high",
     "",
   ].join("\n");
-  const path = "workflow/tasks/TaskHeadingBoundary/P1.task";
+  const path = "wiki/tasks/TaskHeadingBoundary/P1.task";
   const before = parsePhaseTasks(source, path);
 
   assert.equal(source.split("\n")[3]?.length, 120);
@@ -991,7 +991,7 @@ test("formatter task-ID splits use a distinct indentation and preserve siblings"
     "        priority high",
     "",
   ].join("\n");
-  const path = "workflow/tasks/TaskIdTokenWrap/P1.task";
+  const path = "wiki/tasks/TaskIdTokenWrap/P1.task";
   const formatted = formatPhaseTasks(source, path);
   const parsed = parsePhaseTasks(formatted, path);
   const lines = formatted.split("\n");
@@ -1019,7 +1019,7 @@ test("long inline wraps preserve repeated whitespace separators", () => {
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const planPath = "workflow/plans/InlineSpaces.plan";
+  const planPath = "wiki/plans/InlineSpaces.plan";
   const planBefore = parsePlan(planSource, planPath);
   const planFormatted = formatPlan(planSource, planPath);
   const planAfter = parsePlan(planFormatted, planPath);
@@ -1042,7 +1042,7 @@ test("long inline wraps preserve repeated whitespace separators", () => {
     "            priority high",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/InlineSpaces/P1.task";
+  const taskPath = "wiki/tasks/InlineSpaces/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const taskFormatted = formatPhaseTasks(taskSource, taskPath);
   const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
@@ -1069,7 +1069,7 @@ test("successive markerless inline wraps do not duplicate separators", () => {
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const planPath = "workflow/plans/SuccessiveWraps.plan";
+  const planPath = "wiki/plans/SuccessiveWraps.plan";
   const planBefore = parsePlan(planSource, planPath);
   const planFormatted = formatPlan(planSource, planPath);
   const planAfter = parsePlan(planFormatted, planPath);
@@ -1095,7 +1095,7 @@ test("successive markerless inline wraps do not duplicate separators", () => {
     "    priority high",
     "",
   ].join("\n");
-  const taskPath = "workflow/tasks/SuccessiveWraps/P1.task";
+  const taskPath = "wiki/tasks/SuccessiveWraps/P1.task";
   const taskBefore = parsePhaseTasks(taskSource, taskPath);
   const taskFormatted = formatPhaseTasks(taskSource, taskPath);
   const taskAfter = parsePhaseTasks(taskFormatted, taskPath);
@@ -1126,7 +1126,7 @@ test("scalar wrapping splits a long whitespace separator without exceeding 100 c
     "    O1  Outcome.",
     "",
   ].join("\n");
-  const path = "workflow/plans/LongSeparatorWrap.plan";
+  const path = "wiki/plans/LongSeparatorWrap.plan";
   const before = parsePlan(source, path);
   const formatted = formatPlan(source, path);
   const after = parsePlan(formatted, path);
@@ -1151,7 +1151,7 @@ test("implicit outcome title wrapping budgets astral characters by print columns
     "        Description stays separate.",
     "",
   ].join("\n");
-  const path = "workflow/plans/AstralOutcomeTitle.plan";
+  const path = "wiki/plans/AstralOutcomeTitle.plan";
   const before = parsePlan(source, path);
   const formatted = formatPlan(source, path);
   const after = parsePlan(formatted, path);
@@ -1182,7 +1182,7 @@ test("wrapped outcome titles stay distinct from their descriptions at each ID wi
     ),
     "utf8",
   );
-  const path = "workflow/plans/WrapWidth.plan";
+  const path = "wiki/plans/WrapWidth.plan";
   const before = parsePlan(input, path);
   const after = parsePlan(expected, path);
   const formattedInput = formatPlan(input, path);
@@ -1237,7 +1237,7 @@ test("hard-split O1 titles use a distinct token cue at both indentation widths",
     `        ${description}`,
     "",
   ].join("\n");
-  const path = "workflow/plans/ExactWidthTitle.plan";
+  const path = "wiki/plans/ExactWidthTitle.plan";
   for (const indentationWidth of [2, 4] as const) {
     const formatted = formatPlan(source, path, { indentationWidth });
     const parsed = parsePlan(formatted, path);
@@ -1307,14 +1307,14 @@ test("the Plan codec analyzes a paired artifact once and preserves multiline tex
 
 test("workflow codec diagnostics point to the source line in their artifact", () => {
   const source = "plan Broken\n  title\n";
-  const analysis = analyzePlanArtifact(source, "workflow/plans/Broken.plan");
+  const analysis = analyzePlanArtifact(source, "wiki/plans/Broken.plan");
 
   assert.ok(analysis.diagnostics.length > 0);
   for (const diagnostic of analysis.diagnostics) {
     const line = analysis.layout.lines.find(
       (candidate) => candidate.number === diagnostic.line,
     )!;
-    assert.equal(diagnostic.filePath, "workflow/plans/Broken.plan");
+    assert.equal(diagnostic.filePath, "wiki/plans/Broken.plan");
     assert.deepEqual(
       { start: diagnostic.start, end: diagnostic.end },
       line.span,
@@ -1346,7 +1346,7 @@ test("the Task codec analyzes paired Epic and phase artifacts once", async (t) =
     const decodedKinds: string[] = [];
     const analysis = analyzeEpicArtifact(
       source,
-      "workflow/tasks/RebuildWorkflow/epic.task",
+      "wiki/tasks/RebuildWorkflow/epic.task",
       {
         onLayoutParse: (kind) => {
           assert.equal(kind, "epic");
@@ -1386,7 +1386,7 @@ test("the Task codec analyzes paired Epic and phase artifacts once", async (t) =
     const decodedKinds: string[] = [];
     const analysis = analyzePhaseTasksArtifact(
       source,
-      "workflow/tasks/RebuildWorkflow/P1.task",
+      "wiki/tasks/RebuildWorkflow/P1.task",
       {
         onLayoutParse: (kind) => {
           assert.equal(kind, "phase-tasks");
@@ -1429,7 +1429,7 @@ test("a plan formatter preserves an authored trailing blank line", async () => {
   const sourceWithTrailingBlankLine = `${canonical}\n`;
   const rebuildExample = await readFile(
     new URL(
-      "../../test/fixtures/rebuild-workflow/workflow/plans/RebuildWorkflow.plan",
+      "../../test/fixtures/rebuild-workflow/wiki/plans/RebuildWorkflow.plan",
       import.meta.url,
     ),
     "utf8",
@@ -1449,20 +1449,20 @@ test("a plan formatter preserves an authored trailing blank line", async () => {
 test("stress repository workflow examples use canonical formatting", async () => {
   const examples = [
     {
-      path: "../../test/fixtures/stress-repository/workflow/plans/StressPlan.plan",
-      repositoryPath: "workflow/plans/StressPlan.plan",
+      path: "../../test/fixtures/stress-repository/wiki/plans/StressPlan.plan",
+      repositoryPath: "wiki/plans/StressPlan.plan",
       format: formatPlan,
       parse: parsePlan,
     },
     {
-      path: "../../test/fixtures/stress-repository/workflow/tasks/StressEpic/epic.task",
-      repositoryPath: "workflow/tasks/StressEpic/epic.task",
+      path: "../../test/fixtures/stress-repository/wiki/tasks/StressEpic/epic.task",
+      repositoryPath: "wiki/tasks/StressEpic/epic.task",
       format: formatEpicTask,
       parse: parseEpicTask,
     },
     {
-      path: "../../test/fixtures/stress-repository/workflow/tasks/StressEpic/P1.task",
-      repositoryPath: "workflow/tasks/StressEpic/P1.task",
+      path: "../../test/fixtures/stress-repository/wiki/tasks/StressEpic/P1.task",
+      repositoryPath: "wiki/tasks/StressEpic/P1.task",
       format: formatPhaseTasks,
       parse: parsePhaseTasks,
     },
@@ -1507,14 +1507,14 @@ test("stress repository workflow examples use canonical formatting", async () =>
 test("paired CLI Plan fixtures are canonical and retain their authored goal text", async (t) => {
   const fixtures = [
     {
-      path: "../../test/fixtures/cli/expected/repair-cleanup-repository/workflow/plans/Workflow.plan",
-      repositoryPath: "workflow/plans/Workflow.plan",
+      path: "../../test/fixtures/cli/expected/repair-cleanup-repository/wiki/plans/Workflow.plan",
+      repositoryPath: "wiki/plans/Workflow.plan",
       goal: "Keep referenced tombstones valid.",
       outcome: "Cleanup preserves live references.",
     },
     {
-      path: "../../test/fixtures/cli/expected/repair-migrate-repository/workflow/plans/Roadmap.plan",
-      repositoryPath: "workflow/plans/Roadmap.plan",
+      path: "../../test/fixtures/cli/expected/repair-migrate-repository/wiki/plans/Roadmap.plan",
+      repositoryPath: "wiki/plans/Roadmap.plan",
       goal: "Preserve the existing reference graph.",
       outcome: "Local migration remains valid.",
     },
@@ -1550,14 +1550,14 @@ test("wrapped Epic and task CLI fixtures preserve decoded artifact content", asy
       input: "../../test/fixtures/workflow/input/tasks/WrapWidth/epic.task",
       expected:
         "../../test/fixtures/workflow/expected/tasks/WrapWidth/epic.task",
-      path: "workflow/tasks/WrapWidth/epic.task",
+      path: "wiki/tasks/WrapWidth/epic.task",
       parse: parseEpicTask,
       format: formatEpicTask,
     },
     {
       input: "../../test/fixtures/workflow/input/tasks/WrapWidth/P1.task",
       expected: "../../test/fixtures/workflow/expected/tasks/WrapWidth/P1.task",
-      path: "workflow/tasks/WrapWidth/P1.task",
+      path: "wiki/tasks/WrapWidth/P1.task",
       parse: parsePhaseTasks,
       format: formatPhaseTasks,
     },
@@ -1613,18 +1613,18 @@ test("wrapped Epic and task CLI fixtures preserve decoded artifact content", asy
 test("accepted design workflow examples use canonical formatting", async () => {
   const examples = [
     {
-      path: "../../test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/epic.task",
-      repositoryPath: "workflow/tasks/RebuildWorkflow/epic.task",
+      path: "../../test/fixtures/rebuild-workflow/wiki/tasks/RebuildWorkflow/epic.task",
+      repositoryPath: "wiki/tasks/RebuildWorkflow/epic.task",
       format: formatEpicTask,
     },
     {
-      path: "../../test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/P1.task",
-      repositoryPath: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "../../test/fixtures/rebuild-workflow/wiki/tasks/RebuildWorkflow/P1.task",
+      repositoryPath: "wiki/tasks/RebuildWorkflow/P1.task",
       format: formatPhaseTasks,
     },
     {
-      path: "../../test/fixtures/rebuild-workflow/workflow/tasks/RebuildWorkflow/P2.task",
-      repositoryPath: "workflow/tasks/RebuildWorkflow/P2.task",
+      path: "../../test/fixtures/rebuild-workflow/wiki/tasks/RebuildWorkflow/P2.task",
+      repositoryPath: "wiki/tasks/RebuildWorkflow/P2.task",
       format: formatPhaseTasks,
     },
   ];
@@ -1648,7 +1648,7 @@ test("proposed Plan and Epic statuses preserve unlisted structurally valid value
       input: "../../test/fixtures/workflow/input/plans/PausedWorkflow.plan",
       expected:
         "../../test/fixtures/workflow/expected/plans/PausedWorkflow.plan",
-      path: "workflow/plans/PausedWorkflow.plan",
+      path: "wiki/plans/PausedWorkflow.plan",
       parse: parsePlan,
       format: formatPlan,
     },
@@ -1657,7 +1657,7 @@ test("proposed Plan and Epic statuses preserve unlisted structurally valid value
         "../../test/fixtures/workflow/input/tasks/PausedWorkflow/epic.task",
       expected:
         "../../test/fixtures/workflow/expected/tasks/PausedWorkflow/epic.task",
-      path: "workflow/tasks/PausedWorkflow/epic.task",
+      path: "wiki/tasks/PausedWorkflow/epic.task",
       parse: parseEpicTask,
       format: formatEpicTask,
     },
@@ -1704,7 +1704,7 @@ test("Plan and Epic status fields still reject empty values", async () => {
   assert.ok(
     parseEpicTask(
       epicSource,
-      "workflow/tasks/RebuildWorkflow/epic.task",
+      "wiki/tasks/RebuildWorkflow/epic.task",
     ).diagnostics.some(({ code }) => code === "EPIC_STATUS"),
   );
 });
@@ -1730,11 +1730,11 @@ test("Epic and phase identities come from workflow paths and typed references st
   );
   const epic = parseEpicTask(
     epicSource,
-    "workflow/tasks/RebuildWorkflow/epic.task",
+    "wiki/tasks/RebuildWorkflow/epic.task",
   );
   const phase = parsePhaseTasks(
     phaseSource,
-    "workflow/tasks/RebuildWorkflow/P1.task",
+    "wiki/tasks/RebuildWorkflow/P1.task",
   );
 
   assert.deepEqual(epic.diagnostics, []);
@@ -1763,12 +1763,12 @@ test("Epic and phase identities come from workflow paths and typed references st
   assert.equal(phase.model.tasks[2]?.blockedBy[0]?.epicId, "RebuildWorkflow");
   assert.equal(phase.model.tasks[2]?.blockedBy[0]?.taskId, "T1A");
   assert.deepEqual(
-    validateEpicTask(epicSource, "workflow/tasks/RebuildWorkflow/epic.task")
+    validateEpicTask(epicSource, "wiki/tasks/RebuildWorkflow/epic.task")
       .diagnostics,
     [],
   );
   assert.deepEqual(
-    validatePhaseTasks(phaseSource, "workflow/tasks/RebuildWorkflow/P1.task")
+    validatePhaseTasks(phaseSource, "wiki/tasks/RebuildWorkflow/P1.task")
       .diagnostics,
     [],
   );
@@ -1806,7 +1806,7 @@ test("phase references accept bare same-file tasks and format redundant local qu
     "            blocked_by [@task.Example.T1]",
     "",
   ].join("\n");
-  const path = "workflow/tasks/Example/P1.task";
+  const path = "wiki/tasks/Example/P1.task";
   const parsed = parsePhaseTasks(source, path);
 
   assert.deepEqual(parsed.diagnostics, []);
@@ -1817,7 +1817,7 @@ test("phase references accept bare same-file tasks and format redundant local qu
 });
 
 test("qualified groups expand across Epic and task relationships without changing order or kind", () => {
-  const epicPath = "workflow/tasks/Example/epic.task";
+  const epicPath = "wiki/tasks/Example/epic.task";
   const epicSource = [
     "epic Example",
     "    title Group references",
@@ -1841,7 +1841,7 @@ test("qualified groups expand across Epic and task relationships without changin
   assert.match(formattedEpic, /blocked_by\s+@task\.Blockers\.\{T2,T1\}/);
   assert.match(formattedEpic, /derives_from\s+@plan\.Roadmap\.\{O2,O1\}/);
 
-  const phasePath = "workflow/tasks/Example/P1.task";
+  const phasePath = "wiki/tasks/Example/P1.task";
   const phaseSource = [
     "phase P1",
     "    title Group references",
@@ -1945,7 +1945,7 @@ test("qualified groups expand across Epic and task relationships without changin
 });
 
 test("phase formatter preserves task addresses in title prose", () => {
-  const path = "workflow/tasks/Example/P1.task";
+  const path = "wiki/tasks/Example/P1.task";
   const source = [
     "phase P1",
     "    title Example phase",
@@ -1968,7 +1968,7 @@ test("phase formatter preserves task addresses in title prose", () => {
 });
 
 test("phase formatter shortens local members of cross-phase reference groups", () => {
-  const path = "workflow/tasks/Example/P1.task";
+  const path = "wiki/tasks/Example/P1.task";
   const source = [
     "phase P1",
     "    title First phase",
@@ -1992,7 +1992,7 @@ test("phase formatter shortens local members of cross-phase reference groups", (
 
 test("paired Epic and phase fixtures format to their canonical four-space files", async () => {
   for (const name of ["epic.task", "P1.task", "P2.task", "P1A.task"]) {
-    const path = `workflow/tasks/RebuildWorkflow/${name}`;
+    const path = `wiki/tasks/RebuildWorkflow/${name}`;
     const input = await readFile(
       fileURLToPath(
         new URL(
@@ -2028,8 +2028,8 @@ test("paired Epic and phase fixtures format to their canonical four-space files"
 });
 
 test("Epic and phase formatters flatten root metadata and align nested task fields", async () => {
-  const epicPath = "workflow/tasks/FormatLayout/epic.task";
-  const phasePath = "workflow/tasks/FormatLayout/P1.task";
+  const epicPath = "wiki/tasks/FormatLayout/epic.task";
+  const phasePath = "wiki/tasks/FormatLayout/P1.task";
   const [epicInput, epicExpected, phaseInput, phaseExpected] =
     await Promise.all([
       readFile(
@@ -2101,7 +2101,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   ].join("\n");
   const parsed = validatePhaseTasks(
     valid,
-    "workflow/tasks/RebuildWorkflow/P1A.task",
+    "wiki/tasks/RebuildWorkflow/P1A.task",
   );
   assert.ok(
     parsed.diagnostics.some(({ code }) => code === "TASK_PARENT_CARDINALITY"),
@@ -2132,7 +2132,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   assert.ok(
     validatePhaseTasks(
       missingReason,
-      "workflow/tasks/RebuildWorkflow/P1A.task",
+      "wiki/tasks/RebuildWorkflow/P1A.task",
     ).diagnostics.some(({ code }) => code === "TASK_TOMBSTONE_REASON"),
   );
   const invalidLabel = valid.replace(
@@ -2142,7 +2142,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   assert.ok(
     validatePhaseTasks(
       invalidLabel,
-      "workflow/tasks/RebuildWorkflow/P1A.task",
+      "wiki/tasks/RebuildWorkflow/P1A.task",
     ).diagnostics.some(({ code }) => code === "TASK_LABEL"),
   );
   const repeatedSingularLabels = valid.replace(
@@ -2152,7 +2152,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   assert.ok(
     validatePhaseTasks(
       repeatedSingularLabels,
-      "workflow/tasks/RebuildWorkflow/P1A.task",
+      "wiki/tasks/RebuildWorkflow/P1A.task",
     ).diagnostics.some(({ code }) => code === "DUPLICATE_TASK_FIELD"),
   );
 
@@ -2169,7 +2169,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
   ].join("\n");
   const oneLegacyLabelAnalysis = analyzePhaseTasksArtifact(
     oneLegacyLabel,
-    "workflow/tasks/RebuildWorkflow/P1A.task",
+    "wiki/tasks/RebuildWorkflow/P1A.task",
   );
   assert.ok(
     oneLegacyLabelAnalysis.sourceFields?.some(
@@ -2184,7 +2184,7 @@ test("task validators enforce required fields, typed arrays, local parent scope,
     ),
   );
   assert.match(
-    formatPhaseTasks(oneLegacyLabel, "workflow/tasks/RebuildWorkflow/P1A.task"),
+    formatPhaseTasks(oneLegacyLabel, "wiki/tasks/RebuildWorkflow/P1A.task"),
     /labels\s+\[cleanup\]/,
   );
 });
@@ -2202,7 +2202,7 @@ test("artifact paths bind logical identities and plans require unique addressabl
   );
   const mismatchedPhase = parsePhaseTasks(
     phaseSource,
-    "workflow/tasks/RebuildWorkflow/P2.task",
+    "wiki/tasks/RebuildWorkflow/P2.task",
   );
   assert.ok(
     mismatchedPhase.diagnostics.some(
@@ -2231,12 +2231,9 @@ test("tombstone fields, repeated labels, dated comments, and plan/task arrays pr
   const source = await readFile(file, "utf8");
   const analysis = analyzePhaseTasksArtifact(
     source,
-    "workflow/tasks/RebuildWorkflow/P1A.task",
+    "wiki/tasks/RebuildWorkflow/P1A.task",
   );
-  const result = parsePhaseTasks(
-    source,
-    "workflow/tasks/RebuildWorkflow/P1A.task",
-  );
+  const result = parsePhaseTasks(source, "wiki/tasks/RebuildWorkflow/P1A.task");
   const tombstone = result.model.tasks[0]!;
 
   assert.deepEqual(result.diagnostics, []);
@@ -2346,7 +2343,7 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
   );
   const multilineEpicAnalysis = analyzeEpicArtifact(
     multilineEpic,
-    "workflow/tasks/RebuildWorkflow/epic.task",
+    "wiki/tasks/RebuildWorkflow/epic.task",
   );
   const descriptionFields = multilineEpicAnalysis.sourceFields?.filter(
     ({ owner, ownerId, name }) =>
@@ -2368,7 +2365,7 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
   );
   const epicResult = validateEpicTask(
     inline,
-    "workflow/tasks/RebuildWorkflow/epic.task",
+    "wiki/tasks/RebuildWorkflow/epic.task",
   );
   assert.deepEqual(epicResult.diagnostics, []);
   assert.equal(epicResult.model.description, "A concise Epic description.");
@@ -2380,7 +2377,7 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
   assert.ok(
     validateEpicTask(
       mixedEpic,
-      "workflow/tasks/RebuildWorkflow/epic.task",
+      "wiki/tasks/RebuildWorkflow/epic.task",
     ).diagnostics.some(({ code }) => code === "EPIC_DESCRIPTION_BOTH"),
   );
 
@@ -2395,7 +2392,7 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
   );
   const taskResult = parsePhaseTasks(
     phaseSource,
-    "workflow/tasks/RebuildWorkflow/P2.task",
+    "wiki/tasks/RebuildWorkflow/P2.task",
   );
   assert.deepEqual(taskResult.diagnostics, []);
   assert.equal(
@@ -2410,13 +2407,13 @@ test("Epic and task descriptions accept concise values and reject mixed inline a
   assert.ok(
     validatePhaseTasks(
       mixedTask,
-      "workflow/tasks/RebuildWorkflow/P2.task",
+      "wiki/tasks/RebuildWorkflow/P2.task",
     ).diagnostics.some(({ code }) => code === "TASK_DESCRIPTION_BOTH"),
   );
 });
 
 test("lowercase workflow fields and priorities format through paired fixtures", async () => {
-  const path = "workflow/tasks/CanonicalWorkflow/epic.task";
+  const path = "wiki/tasks/CanonicalWorkflow/epic.task";
   const input = await readFile(
     fileURLToPath(
       new URL(
@@ -2445,7 +2442,7 @@ test("lowercase workflow fields and priorities format through paired fixtures", 
     ["@plan.RebuildWorkflow.O1"],
   );
 
-  const phasePath = "workflow/tasks/CanonicalWorkflow/P1A.task";
+  const phasePath = "wiki/tasks/CanonicalWorkflow/P1A.task";
   const phaseInput = await readFile(
     fileURLToPath(
       new URL(
@@ -2503,7 +2500,7 @@ test("workflow runtime rejects legacy field aliases and P0 through P4 priorities
     assert.ok(
       parsePhaseTasks(
         source,
-        "workflow/tasks/CanonicalWorkflow/P1A.task",
+        "wiki/tasks/CanonicalWorkflow/P1A.task",
       ).diagnostics.some(({ code }) => code === "UNKNOWN_TASK_FIELD"),
       `accepted legacy task field ${alias}`,
     );
@@ -2520,7 +2517,7 @@ test("workflow runtime rejects legacy field aliases and P0 through P4 priorities
   assert.ok(
     parseEpicTask(
       legacyEpic,
-      "workflow/tasks/CanonicalWorkflow/epic.task",
+      "wiki/tasks/CanonicalWorkflow/epic.task",
     ).diagnostics.some(({ code }) => code === "UNKNOWN_EPIC_FIELD"),
   );
 
@@ -2538,7 +2535,7 @@ test("workflow runtime rejects legacy field aliases and P0 through P4 priorities
     assert.ok(
       parsePhaseTasks(
         source,
-        "workflow/tasks/CanonicalWorkflow/P1A.task",
+        "wiki/tasks/CanonicalWorkflow/P1A.task",
       ).diagnostics.some(({ code }) => code === "TASK_PRIORITY"),
       `accepted legacy priority ${priority}`,
     );

@@ -1,29 +1,88 @@
 {
   "runs": [
-    ["next", "--json"],
-    ["show", "@task.Demo.T1", "--why", "--json"],
-    ["show", "@task.Demo.T9", "--tree"],
-    ["list", "task", "--blocked", "--json"],
-    ["show", "@epic.Demo", "--json"],
-    ["list", "epic", "--status", "active", "--text", "Demo", "--json"],
-    ["list", "task", "--text", "no match", "--json"],
-    ["show", "@task.Demo.T9", "--why", "--json"],
-    ["show", "@phase.Demo.P2", "--tree", "--json"],
-    ["next", "--epic", "Nowhere", "--json"],
-    ["list", "task", "--blocked"],
-    ["show", "@task.Demo.T9"],
-    ["show", "@epic.Demo"]
+    [
+      "next",
+      "--json"
+    ],
+    [
+      "show",
+      "@task.Demo.T1",
+      "--why",
+      "--json"
+    ],
+    [
+      "show",
+      "@task.Demo.T9",
+      "--tree"
+    ],
+    [
+      "list",
+      "task",
+      "--blocked",
+      "--json"
+    ],
+    [
+      "show",
+      "@epic.Demo",
+      "--json"
+    ],
+    [
+      "list",
+      "epic",
+      "--status",
+      "active",
+      "--text",
+      "Demo",
+      "--json"
+    ],
+    [
+      "list",
+      "task",
+      "--text",
+      "no match",
+      "--json"
+    ],
+    [
+      "show",
+      "@task.Demo.T9",
+      "--why",
+      "--json"
+    ],
+    [
+      "show",
+      "@phase.Demo.P2",
+      "--tree",
+      "--json"
+    ],
+    [
+      "next",
+      "--epic",
+      "Nowhere",
+      "--json"
+    ],
+    [
+      "list",
+      "task",
+      "--blocked"
+    ],
+    [
+      "show",
+      "@task.Demo.T9"
+    ],
+    [
+      "show",
+      "@epic.Demo"
+    ]
   ],
   "files": {
-    "workflow/spec.index": "",
-    "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Track query provenance.\n    outcomes\n        O1 Query exposes references.\n",
-    "workflow/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n    derives_from [@plan.SourcePlan.O1]\n",
-    "workflow/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T9\n            title Blocked parent\n            status open\n            priority high\n            blocked_by [@task.Other.T9]\n            derives_from [@plan.SourcePlan.O1]\n            satisfies [@plan.SourcePlan.O1]\n",
-    "workflow/tasks/Demo/P2.task": "phase P2\n    title Second phase\n    tasks\n        T1\n            title Child inherits blocker\n            status open\n            priority medium\n            parent [@task.Demo.T9]\n        T2\n            title Second child\n            status open\n            priority low\n            parent [@task.Demo.T9]\n",
-    "workflow/tasks/Demo/P3.task": "phase P3\n    title Third phase\n    tasks\n        T10\n            title Stable key competitor\n            status open\n            priority high\n",
-    "workflow/tasks/Aardvark/epic.task": "epic Aardvark\n    title Lower priority workflow\n    status active\n    blocked_by []\n",
-    "workflow/tasks/Aardvark/P1.task": "phase P1\n    title Lower priority task\n    tasks\n        T100\n            title Priority loses to P1\n            status open\n            priority medium\n        T10\n            title Stable task-key competitor\n            status open\n            priority high\n",
-    "workflow/tasks/Other/epic.task": "epic Other\n    title Other workflow\n    status active\n    blocked_by []\n",
-    "workflow/tasks/Other/P1.task": "phase P1\n    title Other tasks\n    tasks\n        T1\n            title Other ready task\n            status open\n            priority high\n        T9\n            title Open blocker\n            status in_progress\n            priority high\n"
+    "wiki/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Track query provenance.\n    outcomes\n        O1 Query exposes references.\n",
+    "wiki/tasks/Demo/epic.task": "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n    derives_from [@plan.SourcePlan.O1]\n",
+    "wiki/tasks/Demo/P1.task": "phase P1\n    title First phase\n    tasks\n        T9\n            title Blocked parent\n            status open\n            priority high\n            blocked_by [@task.Other.T9]\n            derives_from [@plan.SourcePlan.O1]\n            satisfies [@plan.SourcePlan.O1]\n",
+    "wiki/tasks/Demo/P2.task": "phase P2\n    title Second phase\n    tasks\n        T1\n            title Child inherits blocker\n            status open\n            priority medium\n            parent [@task.Demo.T9]\n        T2\n            title Second child\n            status open\n            priority low\n            parent [@task.Demo.T9]\n",
+    "wiki/tasks/Demo/P3.task": "phase P3\n    title Third phase\n    tasks\n        T10\n            title Stable key competitor\n            status open\n            priority high\n",
+    "wiki/tasks/Aardvark/epic.task": "epic Aardvark\n    title Lower priority workflow\n    status active\n    blocked_by []\n",
+    "wiki/tasks/Aardvark/P1.task": "phase P1\n    title Lower priority task\n    tasks\n        T100\n            title Priority loses to P1\n            status open\n            priority medium\n        T10\n            title Stable task-key competitor\n            status open\n            priority high\n",
+    "wiki/tasks/Other/epic.task": "epic Other\n    title Other workflow\n    status active\n    blocked_by []\n",
+    "wiki/tasks/Other/P1.task": "phase P1\n    title Other tasks\n    tasks\n        T1\n            title Other ready task\n            status open\n            priority high\n        T9\n            title Open blocker\n            status in_progress\n            priority high\n"
   }
 }

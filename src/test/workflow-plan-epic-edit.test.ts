@@ -12,8 +12,8 @@ import {
   proposePlanEditFromAnalysis,
 } from "../workflow-plan-epic-edit.js";
 
-const planPath = "workflow/plans/Roadmap.plan";
-const epicPath = "workflow/tasks/Roadmap/epic.task";
+const planPath = "wiki/plans/Roadmap.plan";
+const epicPath = "wiki/tasks/Roadmap/epic.task";
 
 test("Plan edit replaces scalar and multiline fields without reordering objects", () => {
   const source = [

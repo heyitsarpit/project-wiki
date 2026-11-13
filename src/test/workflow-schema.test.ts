@@ -117,15 +117,15 @@ test("runtime workflow schemas admit Plan, Epic, phase, task, comment, and typed
   );
   const plan = parsePlan(
     await files.readFile(planPath, "utf8"),
-    "workflow/plans/RebuildWorkflow.plan",
+    "wiki/plans/RebuildWorkflow.plan",
   ).model;
   const epic = parseEpicTask(
     await files.readFile(epicPath, "utf8"),
-    "workflow/tasks/RebuildWorkflow/epic.task",
+    "wiki/tasks/RebuildWorkflow/epic.task",
   ).model;
   const phase = parsePhaseTasks(
     await files.readFile(phasePath, "utf8"),
-    "workflow/tasks/RebuildWorkflow/P1A.task",
+    "wiki/tasks/RebuildWorkflow/P1A.task",
   ).model;
   const task = phase.tasks[0]!;
 
@@ -161,7 +161,7 @@ test("runtime workflow schemas admit Plan, Epic, phase, task, comment, and typed
       "status  active",
       "status",
     ),
-    "workflow/plans/RebuildWorkflow.plan",
+    "wiki/plans/RebuildWorkflow.plan",
   );
   assert.ok(
     invalidStatus.diagnostics.some(({ code }) => code === "PLAN_STATUS"),

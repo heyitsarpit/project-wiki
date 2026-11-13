@@ -15,21 +15,21 @@
   },
   {
     "reference": "@plan.RebuildWorkflow",
-    "path": "workflow/plans/RebuildWorkflow.plan",
+    "path": "wiki/plans/RebuildWorkflow.plan",
     "line": 1,
     "startCharacter": 5,
     "endCharacter": 20
   },
   {
     "reference": "@plan.RebuildWorkflow.O1",
-    "path": "workflow/plans/RebuildWorkflow.plan",
+    "path": "wiki/plans/RebuildWorkflow.plan",
     "line": 7,
     "startCharacter": 8,
     "endCharacter": 10
   },
   {
     "reference": "@task.RebuildWorkflow.T1A",
-    "path": "workflow/tasks/RebuildWorkflow/P1.task",
+    "path": "wiki/tasks/RebuildWorkflow/P1.task",
     "line": 4,
     "startCharacter": 8,
     "endCharacter": 11

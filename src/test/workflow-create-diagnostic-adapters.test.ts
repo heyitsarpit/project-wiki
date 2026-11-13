@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -19,9 +18,8 @@ const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
 async function createRoot(prefix: string): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), prefix));
   await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks"), { recursive: true });
   return root;
 }
 
@@ -84,11 +82,11 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
     {
       kind: "Plan",
       prefix: "workflow-create-plan-spans-",
-      path: "workflow/plans/New.plan",
+      path: "wiki/plans/New.plan",
       source: "plan New\n    title \n    goal\n        Goal\n",
       diagnostic: analyzePlanArtifact(
         "plan New\n    title \n    goal\n        Goal\n",
-        "workflow/plans/New.plan",
+        "wiki/plans/New.plan",
       ).diagnostics.find(
         ({ code, line }) => code === "PLAN_TITLE" && line === 2,
       )!,
@@ -110,11 +108,11 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
     {
       kind: "Epic",
       prefix: "workflow-create-epic-spans-",
-      path: "workflow/tasks/New/epic.task",
+      path: "wiki/tasks/New/epic.task",
       source: "epic New\n    title \n    status active\n",
       diagnostic: analyzeEpicArtifact(
         "epic New\n    title \n    status active\n",
-        "workflow/tasks/New/epic.task",
+        "wiki/tasks/New/epic.task",
       ).diagnostics.find(({ code }) => code === "EPIC_TITLE")!,
       line: 2,
       code: "EPIC_TITLE",
@@ -133,11 +131,11 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
     {
       kind: "Phase",
       prefix: "workflow-create-phase-spans-",
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       source: "phase P1\n    title \n\n    tasks\n",
       diagnostic: analyzePhaseTasksArtifact(
         "phase P1\n    title \n\n    tasks\n",
-        "workflow/tasks/Demo/P1.task",
+        "wiki/tasks/Demo/P1.task",
       ).diagnostics.find(({ code }) => code === "PHASE_TITLE")!,
       line: 2,
       code: "PHASE_TITLE",
@@ -156,12 +154,12 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
     {
       kind: "Task",
       prefix: "workflow-create-task-spans-",
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       source:
         "phase P1\n    title Phase\n\n    tasks\n        T1\n            title Task\n            status invalid\n            priority high\n",
       diagnostic: analyzePhaseTasksArtifact(
         "phase P1\n    title Phase\n\n    tasks\n        T1\n            title Task\n            status invalid\n            priority high\n",
-        "workflow/tasks/Demo/P1.task",
+        "wiki/tasks/Demo/P1.task",
       ).diagnostics.find(({ code }) => code === "TASK_STATUS")!,
       line: 7,
       code: "TASK_STATUS",
@@ -192,11 +190,11 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
         rm(root, { recursive: true, force: true }),
       );
       if (scenario.kind === "Phase" || scenario.kind === "Task") {
-        await mkdir(join(root, "workflow", "tasks", "Demo"), {
+        await mkdir(join(root, "wiki", "tasks", "Demo"), {
           recursive: true,
         });
         await writeFile(
-          join(root, "workflow", "tasks", "Demo", "epic.task"),
+          join(root, "wiki", "tasks", "Demo", "epic.task"),
           "epic Demo\n    title Demo\n    status active\n",
           "utf8",
         );

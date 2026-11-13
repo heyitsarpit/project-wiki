@@ -1,9 +1,10 @@
 {
-  "args": ["check"],
+  "args": [
+    "check"
+  ],
   "files": {
     "specs/ActorLeaseDisposal.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
-    },
-    "workflow/spec.index": "specs/ActorLeaseDisposal.spec\n"
+    }
   }
 }

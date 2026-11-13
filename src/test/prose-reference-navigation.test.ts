@@ -30,8 +30,8 @@ const source = [
 
 test("Plan prose admits navigable references but excludes inline code, fences and escapes", () => {
   const a = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/plans/Hosts.plan",
-    path: "workflow/plans/Hosts.plan",
+    uri: "file:///repo/wiki/plans/Hosts.plan",
+    path: "wiki/plans/Hosts.plan",
     version: 1,
     source,
   });
@@ -54,9 +54,8 @@ test("prose links resolve definition and hover without creating relationship edg
   const target =
     "plan Artifacts\ntitle Artifacts\ngoal\n    Preserve stored data.\noutcomes\n    O1 Preserve persistence.\n    O2 Preserve capture.\n";
   for (const [path, text] of [
-    ["workflow/plans/Hosts.plan", source],
-    ["workflow/plans/Artifacts.plan", target],
-    ["workflow/spec.index", ""],
+    ["wiki/plans/Hosts.plan", source],
+    ["wiki/plans/Artifacts.plan", target],
   ]) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
@@ -69,8 +68,8 @@ test("prose links resolve definition and hover without creating relationship edg
   );
   const service = new WorkflowDocumentAnalysisService();
   const origin = service.analyze({
-    uri: pathToFileURL(join(root, "workflow/plans/Hosts.plan")).toString(),
-    path: "workflow/plans/Hosts.plan",
+    uri: pathToFileURL(join(root, "wiki/plans/Hosts.plan")).toString(),
+    path: "wiki/plans/Hosts.plan",
     version: 1,
     source,
   });
@@ -85,7 +84,7 @@ test("prose links resolve definition and hover without creating relationship edg
     checked,
     service,
   );
-  assert.equal(definition?.path, "workflow/plans/Artifacts.plan");
+  assert.equal(definition?.path, "wiki/plans/Artifacts.plan");
   const hover = await resolveWorkflowHoverFromAnalysis(
     root,
     origin,

@@ -547,8 +547,8 @@ test("format --write derives an absolute target's canonical repository root", as
       const repository = join(sandbox, "target-repository");
       const repositoryAlias = join(sandbox, "repository-alias");
       const caller = join(sandbox, "caller");
-      const targetDirectory = join(repository, "workflow", "specs");
-      const target = join(repositoryAlias, "workflow", "specs", "Actor.spec");
+      const targetDirectory = join(repository, "wiki", "specs");
+      const target = join(repositoryAlias, "wiki", "specs", "Actor.spec");
       const stateHome = join(sandbox, "state");
       const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
       await mkdir(targetDirectory, { recursive: true });
@@ -604,8 +604,8 @@ test("format --write waits for the canonical target repository lock across direc
       subtest.after(async () => rm(sandbox, { recursive: true, force: true }));
       const repository = join(sandbox, "target-repository");
       const repositoryAlias = join(sandbox, "repository-alias");
-      const targetDirectory = join(repository, "workflow", "specs");
-      const target = join(repositoryAlias, "workflow", "specs", "Actor.spec");
+      const targetDirectory = join(repository, "wiki", "specs");
+      const target = join(repositoryAlias, "wiki", "specs", "Actor.spec");
       const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
       const expected = await readFile(
         fixture("actor-lifecycle", "expected"),

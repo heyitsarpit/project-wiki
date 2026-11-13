@@ -1,6 +1,0 @@
-plan Roadmap
-title   Migration roadmap
-goal
-    Preserve the existing reference graph.
-outcomes
-    O1  Local migration remains valid.

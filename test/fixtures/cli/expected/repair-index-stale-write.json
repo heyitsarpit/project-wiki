@@ -1,6 +1,0 @@
-{
-  "status": 0,
-  "stdoutJson": { "ok": true, "command": "index", "paths": ["specs/One.spec"], "written": true },
-  "finalFiles": { "workflow/spec.index": "specs/One.spec\n" },
-  "finalFileModes": { "workflow/spec.index": 416 }
-}

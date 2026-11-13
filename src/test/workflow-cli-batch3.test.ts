@@ -31,8 +31,8 @@ const phaseFile = [
 
 function phaseRepository(t: test.TestContext, epic = epicFile) {
   return repository(t, {
-    "workflow/tasks/V3/epic.task": epic,
-    "workflow/tasks/V3/P1.task": phaseFile,
+    "wiki/tasks/V3/epic.task": epic,
+    "wiki/tasks/V3/P1.task": phaseFile,
   });
 }
 
@@ -48,7 +48,7 @@ for (const [name, args] of [
     const result = await cli(["edit", "@task.V3.T1", ...args, "--root", root]);
     assert.equal(result.status, 0, result.stderr);
     assert.match(
-      await read(root, "workflow/tasks/V3/P1.task"),
+      await read(root, "wiki/tasks/V3/P1.task"),
       /labels\s+\[alpha, beta\]/,
     );
   });
@@ -74,7 +74,7 @@ for (const [name, args] of [
     ]);
     assert.equal(result.status, 0, result.stderr);
     assert.match(
-      await read(root, "workflow/tasks/V3/P1.task"),
+      await read(root, "wiki/tasks/V3/P1.task"),
       /labels\s+\[alpha, beta\]/,
     );
   });
@@ -115,7 +115,7 @@ test("create epic accepts a bracketed blocked_by list", async (t) => {
   ]);
   assert.equal(result.status, 0, result.stderr);
   assert.match(
-    await read(root, "workflow/tasks/Next/epic.task"),
+    await read(root, "wiki/tasks/Next/epic.task"),
     /blocked_by\s+\[@task\.V3\.T1, @task\.V3\.T2\]/,
   );
 });
@@ -133,7 +133,7 @@ test("edit appends an Epic note from --text stamped with --now", async (t) => {
     root,
   ]);
   assert.equal(result.status, 0, result.stderr);
-  const source = await read(root, "workflow/tasks/V3/log.task");
+  const source = await read(root, "wiki/tasks/V3/log.task");
   const stamp =
     /note (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\n {4}Paused for @task\.V3\.T1\.\n/.exec(
       source,
@@ -157,7 +157,7 @@ test("edit appends a Task comment and sets a description from --text", async (t)
     root,
   ]);
   assert.equal(result.status, 0, result.stderr);
-  const source = await read(root, "workflow/tasks/V3/P1.task");
+  const source = await read(root, "wiki/tasks/V3/P1.task");
   assert.match(source, /description\n {12}Line one\.\n {12}Line two\./);
   assert.match(source, /comment\s+2026-11-09T05:00:00Z\n {12}Started\./);
 });
@@ -201,7 +201,7 @@ test("a refused edit names the flag at fault and no line the file lacks", async 
   assert.equal(
     note.stderr,
     "Workflow edit was refused.\n" +
-      "workflow/tasks/V3/log.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
+      "wiki/tasks/V3/log.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
   );
   const relation = await cli([
     "edit",
@@ -276,15 +276,10 @@ test("status counts the decisions agents made, plain or bold, and there is no re
     ],
   );
 
-  const gone = await cli([
-    "read",
-    "workflow/tasks/V3/epic.task:5",
-    "--root",
-    root,
-  ]);
+  const gone = await cli(["read", "wiki/tasks/V3/epic.task:5", "--root", root]);
   assert.notEqual(gone.status, 0);
   assert.equal(
-    await read(root, "workflow/tasks/V3/epic.task"),
+    await read(root, "wiki/tasks/V3/epic.task"),
     decisionEpic,
     "an unknown command writes nothing",
   );
@@ -304,7 +299,7 @@ test("open turns a phase's draft Tasks open only when the Epic is active", async
   assert.equal(opened.status, 0, opened.stderr);
   assert.equal(opened.stdout, "Opened 1 draft Task in @phase.V3.P1: T2.\n");
   assert.equal(
-    await read(root, "workflow/tasks/V3/P1.task"),
+    await read(root, "wiki/tasks/V3/P1.task"),
     phaseFile.replace("status       draft", "status       open"),
   );
   const none = await cli(["open", "@phase.V3.P1", "--root", root]);
@@ -316,8 +311,8 @@ test("open turns a phase's draft Tasks open only when the Epic is active", async
 
 test("status shows each Epic's in-progress Task first", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epicFile,
-    "workflow/tasks/V3/P1.task": phaseFile.replace(
+    "wiki/tasks/V3/epic.task": epicFile,
+    "wiki/tasks/V3/P1.task": phaseFile.replace(
       "status       open",
       "status       in_progress",
     ),
@@ -340,15 +335,15 @@ test("an Epic pin to a library outside git is a warning, not silence", async (t)
   const suite = join(library, "suite");
   await mkdir(suite, { recursive: true });
   const root = await repository(t, {
-    "workflow/config.json": JSON.stringify({ skills: [suite] }),
-    "workflow/tasks/V3/epic.task": `${epicFile}skill        suite@abcdef1\n`,
+    "wiki/config.json": JSON.stringify({ skills: [suite] }),
+    "wiki/tasks/V3/epic.task": `${epicFile}skill        suite@abcdef1\n`,
   });
   const human = await cli(["check", "--root", root]);
   assert.equal(human.status, 0);
   assert.equal(human.stdout, "Repository is valid.\n");
   assert.match(
     human.stderr,
-    /^Warning: workflow\/tasks\/V3\/epic\.task:4: EPIC_SKILL_PIN_UNVERIFIED: Epic skill suite@abcdef1: .* is not in a git repository/,
+    /^Warning: wiki\/tasks\/V3\/epic\.task:4: EPIC_SKILL_PIN_UNVERIFIED: Epic skill suite@abcdef1: .* is not in a git repository/,
   );
   const json = JSON.parse(
     (await cli(["check", "--json", "--root", root])).stdout,
@@ -372,8 +367,8 @@ test("an Epic pin to a library outside git is a warning, not silence", async (t)
 
 test("a diagnostic the repository already had warns but does not block an edit", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": `${epicFile}description  See @task.V3.T77.\n`,
-    "workflow/tasks/V3/P1.task": phaseFile,
+    "wiki/tasks/V3/epic.task": `${epicFile}description  See @task.V3.T77.\n`,
+    "wiki/tasks/V3/P1.task": phaseFile,
   });
   const edit = await cli([
     "edit",
@@ -386,9 +381,9 @@ test("a diagnostic the repository already had warns but does not block an edit",
   assert.equal(edit.status, 0, edit.stderr);
   assert.match(
     edit.stderr,
-    /^Warning: the repository already had 1 check diagnostic this edit did not cause:\n {2}workflow\/tasks\/V3\/epic\.task:4: UNRESOLVED_PROSE_REFERENCE: Prose reference @task\.V3\.T77/,
+    /^Warning: the repository already had 1 check diagnostic this edit did not cause:\n {2}wiki\/tasks\/V3\/epic\.task:4: UNRESOLVED_PROSE_REFERENCE: Prose reference @task\.V3\.T77/,
   );
-  assert.match(await read(root, "workflow/tasks/V3/P1.task"), /priority\s+low/);
+  assert.match(await read(root, "wiki/tasks/V3/P1.task"), /priority\s+low/);
 
   const introduced = await cli([
     "edit",
@@ -404,7 +399,7 @@ test("a diagnostic the repository already had warns but does not block an edit",
   assert.equal(
     introduced.stderr,
     "Workflow edit was refused.\n" +
-      "workflow/tasks/V3/P1.task (--text description): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T88 does not resolve.\n",
+      "wiki/tasks/V3/P1.task (--text description): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T88 does not resolve.\n",
   );
   const json = await cli([
     "edit",
@@ -430,7 +425,7 @@ test("--now stamps the injected clock's time exactly", async (t) => {
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(
-    await read(root, "workflow/tasks/V3/log.task"),
+    await read(root, "wiki/tasks/V3/log.task"),
     /^log V3\nnote 2020-01-02T03:04:05Z\n {4}Stamped\.\n$/,
   );
 });
@@ -456,8 +451,8 @@ test("a note or comment more than 5 minutes ahead is refused", async (t) => {
 
 test("Task comments are append-only like notes", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epicFile,
-    "workflow/tasks/V3/P1.task": phaseFile.replace(
+    "wiki/tasks/V3/epic.task": epicFile,
+    "wiki/tasks/V3/P1.task": phaseFile.replace(
       "        priority     high\n",
       "        priority     high\n        comment      2026-11-09T05:00:00Z\n            Later.\n        comment      2026-11-09T04:00:00Z\n            Earlier.\n",
     ),
@@ -482,7 +477,7 @@ test("edit sets a Task's blockers with the list syntax and --clear removes them"
   ]);
   assert.equal(set.status, 0, set.stderr);
   assert.match(
-    await read(root, "workflow/tasks/V3/P1.task"),
+    await read(root, "wiki/tasks/V3/P1.task"),
     /blocked_by\s+\[@task\.V3\.T1\]/,
   );
   const cleared = await cli([
@@ -494,10 +489,7 @@ test("edit sets a Task's blockers with the list syntax and --clear removes them"
     root,
   ]);
   assert.equal(cleared.status, 0, cleared.stderr);
-  assert.doesNotMatch(
-    await read(root, "workflow/tasks/V3/P1.task"),
-    /blocked_by/,
-  );
+  assert.doesNotMatch(await read(root, "wiki/tasks/V3/P1.task"), /blocked_by/);
 });
 
 test("emptying a field needs --clear", async (t) => {
@@ -556,15 +548,15 @@ test("every skill heading anchor is checked, in check and in edit", async (t) =>
   const library = await mkdtemp(join(tmpdir(), "workflow-anchor-lib-"));
   t.after(async () => rm(library, { recursive: true, force: true }));
   await mkdir(join(library, "foo"), { recursive: true });
-  const { writeFile } = await import("./helpers/index-file.js");
+  const { writeFile } = await import("node:fs/promises");
   await writeFile(
     join(library, "foo", "SKILL.md"),
     "---\nname: foo\n---\n# Foo\n## Real heading\n",
     "utf8",
   );
   const root = await repository(t, {
-    "workflow/config.json": JSON.stringify({ skills: [library] }),
-    "workflow/tasks/V3/epic.task": `${epicFile}description  See skill:foo#real-heading, skill:foo#Real and skill:foo#x.\n`,
+    "wiki/config.json": JSON.stringify({ skills: [library] }),
+    "wiki/tasks/V3/epic.task": `${epicFile}description  See skill:foo#real-heading, skill:foo#Real and skill:foo#x.\n`,
   });
   const check = await cli(["check", "--root", root]);
   assert.equal(check.status, 1);
@@ -590,10 +582,10 @@ test("a pin check git cannot run is a git failure, not a missing commit", async 
   t.after(async () => rm(library, { recursive: true, force: true }));
   await mkdir(join(library, "suite"), { recursive: true });
   const root = await repository(t, {
-    "workflow/config.json": JSON.stringify({
+    "wiki/config.json": JSON.stringify({
       skills: [join(library, "suite")],
     }),
-    "workflow/tasks/V3/epic.task": `${epicFile}skill        suite@abcdef1\n`,
+    "wiki/tasks/V3/epic.task": `${epicFile}skill        suite@abcdef1\n`,
   });
   const path = process.env.PATH;
   process.env.PATH = join(library, "no-git-here");
@@ -616,11 +608,11 @@ test("status --decisions prints each agent decision in full, with its Why paragr
     [
       "Agent decisions: 2",
       "",
-      "workflow/tasks/V3/epic.task:5",
+      "wiki/tasks/V3/epic.task:5",
       "  Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
       "  Reverse: split it.",
       "",
-      "workflow/tasks/V3/epic.task:8",
+      "wiki/tasks/V3/epic.task:8",
       "  **Decision (agent, 2026-11-09):** one queue.",
       "  **Why:** order.",
       "",
@@ -640,8 +632,8 @@ test("show --notes prints all notes or the latest N", async (t) => {
 
 test("status lists each Epic's in-progress Tasks before its notes", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": `${epicFile}note 2026-11-09T01:00:00Z\n    Started.\n`,
-    "workflow/tasks/V3/P1.task": phaseFile
+    "wiki/tasks/V3/epic.task": `${epicFile}note 2026-11-09T01:00:00Z\n    Started.\n`,
+    "wiki/tasks/V3/P1.task": phaseFile
       .replace("status       open", "status       in_progress")
       .replace("status       draft", "status       in_progress"),
   });
@@ -662,8 +654,8 @@ test("next and list --ready say why nothing is ready", async (t) => {
   const list = await cli(["list", "task", "--ready", "--root", root]);
   assert.equal(list.stdout, next.stdout);
   const blocked = await repository(t, {
-    "workflow/tasks/V3/epic.task": epicFile,
-    "workflow/tasks/V3/P1.task": phaseFile.replace(
+    "wiki/tasks/V3/epic.task": epicFile,
+    "wiki/tasks/V3/P1.task": phaseFile.replace(
       "status       draft",
       "status       open\n        blocked_by   [@T1]",
     ),
@@ -687,8 +679,8 @@ test("next and list --ready say why nothing is ready", async (t) => {
 
 test("an Epic with phases is not an orphan; a code link past the file's end is dangling", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": `${epicFile}description  See code:workflow/a.md:2 and code:workflow/a.md:9.\n`,
-    "workflow/tasks/V3/P1.task": phaseFile,
+    "wiki/tasks/V3/epic.task": `${epicFile}description  See code:workflow/a.md:2 and code:workflow/a.md:9.\n`,
+    "wiki/tasks/V3/P1.task": phaseFile,
     "workflow/a.md": "one\ntwo\n",
   });
   const orphans = await cli(["refs", "--orphans", "--root", root]);

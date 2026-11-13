@@ -4,7 +4,7 @@
     ["format", "--check", "--root", "$ROOT", "--json"]
   ],
   "files": {
-    "workflow/plans/WrapWidth.plan": {
+    "wiki/plans/WrapWidth.plan": {
       "fixture": "../../workflow/input/plans/WrapWidth.plan"
     }
   }

@@ -1,12 +1,12 @@
 {
   "kind": "phase-tasks",
-  "filePath": "workflow/tasks/SchemaEpic/P3.task",
+  "filePath": "wiki/tasks/SchemaEpic/P3.task",
   "projection": {
     "kind": "phase-tasks",
     "epicId": "SchemaEpic",
     "id": "P3",
     "line": 20,
-    "filePath": "workflow/tasks/SchemaEpic/P3.task",
+    "filePath": "wiki/tasks/SchemaEpic/P3.task",
     "title": "Nested diagnostics",
     "tasks": [
       {

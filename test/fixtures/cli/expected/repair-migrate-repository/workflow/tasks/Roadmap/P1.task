@@ -1,7 +1,0 @@
-phase P1
-    title Migration task
-    tasks
-        T1A
-            title Referenced migration task
-            status done
-            priority medium

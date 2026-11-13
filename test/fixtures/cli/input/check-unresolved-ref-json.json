@@ -1,9 +1,11 @@
 {
-  "args": ["check", "--json"],
+  "args": [
+    "check",
+    "--json"
+  ],
   "files": {
     "specs/QualifiedReferences.spec": {
       "fixture": "../../expected/qualified-references.spec"
-    },
-    "workflow/spec.index": "specs/QualifiedReferences.spec\n"
+    }
   }
 }

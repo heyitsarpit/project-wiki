@@ -1,11 +1,18 @@
 {
-  "args": ["check", "--root", "$ROOT", "--json"],
-  "locales": ["en_US.UTF-8", "tr_TR.UTF-8"],
+  "args": [
+    "check",
+    "--root",
+    "$ROOT",
+    "--json"
+  ],
+  "locales": [
+    "en_US.UTF-8",
+    "tr_TR.UTF-8"
+  ],
   "files": {
-    "workflow/tasks/Alpha/epic.task": "epic Alpha\n    title Example\n    status active\n    blocked_by []\n",
-    "workflow/tasks/Alpha/P1.task": {
+    "wiki/tasks/Alpha/epic.task": "epic Alpha\n    title Example\n    status active\n    blocked_by []\n",
+    "wiki/tasks/Alpha/P1.task": {
       "fixture": "./cycles/AlphaP1.task"
-    },
-    "workflow/spec.index": ""
+    }
   }
 }

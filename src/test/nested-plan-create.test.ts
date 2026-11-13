@@ -22,31 +22,30 @@ const source =
 async function repository(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), "nested-plan-create-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/plans"), { recursive: true });
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "");
+  await mkdir(join(root, "wiki/plans"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
   return root;
 }
 
 test("nested Plan paths accept ordinary directory names and reject unsafe locations", () => {
   assert.equal(
-    validRepositoryPlanPath("workflow/plans/project 1/v1.0/Demo.plan", "Demo"),
+    validRepositoryPlanPath("wiki/plans/project 1/v1.0/Demo.plan", "Demo"),
     true,
   );
   for (const path of [
-    "/workflow/plans/Demo.plan",
-    "C:/workflow/plans/Demo.plan",
+    "/wiki/plans/Demo.plan",
+    "C:/wiki/plans/Demo.plan",
     "workflow\\plans\\Demo.plan",
-    "workflow/plans/../Demo.plan",
-    "workflow/plans/./Demo.plan",
-    "workflow/plans//Demo.plan",
-    "workflow/tasks/Demo.plan",
-    "workflow/plans/.git/Demo.plan",
-    "workflow/plans/node_modules/Demo.plan",
-    "workflow/plans/dist/Demo.plan",
-    "workflow/plans/Other.plan",
-    "workflow/plans/Demo.plan/",
-    "workflow/plans/a\0/Demo.plan",
+    "wiki/plans/../Demo.plan",
+    "wiki/plans/./Demo.plan",
+    "wiki/plans//Demo.plan",
+    "wiki/tasks/Demo.plan",
+    "wiki/plans/.git/Demo.plan",
+    "wiki/plans/node_modules/Demo.plan",
+    "wiki/plans/dist/Demo.plan",
+    "wiki/plans/Other.plan",
+    "wiki/plans/Demo.plan/",
+    "wiki/plans/a\0/Demo.plan",
   ]) {
     assert.equal(validRepositoryPlanPath(path, "Demo"), false, path);
   }
@@ -54,7 +53,7 @@ test("nested Plan paths accept ordinary directory names and reject unsafe locati
 
 test("typed create preserves nested path through protocol and creates multiple missing ancestors", async (t) => {
   const root = await repository(t);
-  const path = "workflow/plans/project 1/v1.0/Demo.plan";
+  const path = "wiki/plans/project 1/v1.0/Demo.plan";
   const outcome = await runWorkflowJsonProtocol(
     JSON.stringify({
       version: 1,
@@ -75,7 +74,7 @@ test("omitted path retains flat creation and global ID collision refuses nested 
   const root = await repository(t);
   assert.equal(
     (await createArtifact("plan", "Demo", source, root)).path,
-    "workflow/plans/Demo.plan",
+    "wiki/plans/Demo.plan",
   );
   await assert.rejects(
     createArtifact(
@@ -84,11 +83,11 @@ test("omitted path retains flat creation and global ID collision refuses nested 
       source,
       root,
       undefined,
-      "workflow/plans/project/Demo.plan",
+      "wiki/plans/project/Demo.plan",
     ),
     /already exists/,
   );
-  assert.deepEqual(await readdir(join(root, "workflow/plans")), ["Demo.plan"]);
+  assert.deepEqual(await readdir(join(root, "wiki/plans")), ["Demo.plan"]);
 });
 
 test("invalid identity, unsafe path, invalid source and existing target leave no new directories", async (t) => {
@@ -100,7 +99,7 @@ test("invalid identity, unsafe path, invalid source and existing target leave no
       source,
       root,
       undefined,
-      "workflow/plans/new/Other.plan",
+      "wiki/plans/new/Other.plan",
     ),
     /Invalid plan path/,
   );
@@ -111,7 +110,7 @@ test("invalid identity, unsafe path, invalid source and existing target leave no
       source,
       root,
       undefined,
-      "workflow/plans/../Demo.plan",
+      "wiki/plans/../Demo.plan",
     ),
     /Invalid plan path/,
   );
@@ -122,11 +121,11 @@ test("invalid identity, unsafe path, invalid source and existing target leave no
       "plan Demo\n",
       root,
       undefined,
-      "workflow/plans/new/deep/Demo.plan",
+      "wiki/plans/new/deep/Demo.plan",
     ),
   );
-  assert.deepEqual(await readdir(join(root, "workflow/plans")), []);
-  await mkdir(join(root, "workflow/plans/project/Demo.plan"), {
+  assert.deepEqual(await readdir(join(root, "wiki/plans")), []);
+  await mkdir(join(root, "wiki/plans/project/Demo.plan"), {
     recursive: true,
   });
   await assert.rejects(
@@ -136,7 +135,7 @@ test("invalid identity, unsafe path, invalid source and existing target leave no
       source,
       root,
       undefined,
-      "workflow/plans/project/Demo.plan",
+      "wiki/plans/project/Demo.plan",
     ),
     /already exists/,
   );
@@ -146,7 +145,7 @@ test("symlink ancestors cannot redirect Plan writes outside the repository", asy
   const root = await repository(t);
   const outside = await mkdtemp(join(tmpdir(), "nested-plan-outside-"));
   t.after(() => rm(outside, { recursive: true, force: true }));
-  await symlink(outside, join(root, "workflow/plans/project"));
+  await symlink(outside, join(root, "wiki/plans/project"));
   await assert.rejects(
     createArtifact(
       "plan",
@@ -154,7 +153,7 @@ test("symlink ancestors cannot redirect Plan writes outside the repository", asy
       source,
       root,
       undefined,
-      "workflow/plans/project/new/Demo.plan",
+      "wiki/plans/project/new/Demo.plan",
     ),
   );
   assert.deepEqual(await readdir(outside), []);
@@ -171,7 +170,7 @@ test("argv --path creates a nested Plan through the application service", async 
     "--id",
     "Demo",
     "--path",
-    "workflow/plans/argv/deep/Demo.plan",
+    "wiki/plans/argv/deep/Demo.plan",
     "--set",
     "title=Demo",
     "--file",
@@ -179,7 +178,7 @@ test("argv --path creates a nested Plan through the application service", async 
   ]);
   assert.equal(status, 0);
   assert.match(
-    await readFile(join(root, "workflow/plans/argv/deep/Demo.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/argv/deep/Demo.plan"), "utf8"),
     /Create from argv/,
   );
 });

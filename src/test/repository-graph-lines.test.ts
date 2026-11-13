@@ -46,25 +46,21 @@ test("duplicate plan, Epic, and phase IDs report their declaration line after le
       "",
     ].join("\n");
 
-    await writeRepositoryFile(root, "workflow/plans/AlphaPlan.plan", plan);
-    await writeRepositoryFile(
-      root,
-      "workflow/plans/copies/AlphaPlan.plan",
-      plan,
-    );
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/epic.task", epic);
-    await writeRepositoryFile(root, "workflow/tasks/Alpha/P1.task", phase);
+    await writeRepositoryFile(root, "wiki/plans/AlphaPlan.plan", plan);
+    await writeRepositoryFile(root, "wiki/plans/copies/AlphaPlan.plan", plan);
+    await writeRepositoryFile(root, "wiki/tasks/Alpha/epic.task", epic);
+    await writeRepositoryFile(root, "wiki/tasks/Alpha/P1.task", phase);
 
     const discovery = await discoverRepository(root);
     const duplicateSnapshot = {
       ...discovery,
       epics: [
         ...discovery.epics,
-        { ...discovery.epics[0]!, path: "workflow/tasks/Copy/epic.task" },
+        { ...discovery.epics[0]!, path: "wiki/tasks/Copy/epic.task" },
       ],
       phases: [
         ...discovery.phases,
-        { ...discovery.phases[0]!, path: "workflow/tasks/Alpha/P1-copy.task" },
+        { ...discovery.phases[0]!, path: "wiki/tasks/Alpha/P1-copy.task" },
       ],
     };
     const diagnostics = validateRepository(duplicateSnapshot);
@@ -75,15 +71,15 @@ test("duplicate plan, Epic, and phase IDs report their declaration line after le
       )?.line;
 
     assert.equal(
-      sourceLines("DUPLICATE_PLAN_ID", "workflow/plans/copies/AlphaPlan.plan"),
+      sourceLines("DUPLICATE_PLAN_ID", "wiki/plans/copies/AlphaPlan.plan"),
       3,
     );
     assert.equal(
-      sourceLines("DUPLICATE_EPIC_ID", "workflow/tasks/Copy/epic.task"),
+      sourceLines("DUPLICATE_EPIC_ID", "wiki/tasks/Copy/epic.task"),
       3,
     );
     assert.equal(
-      sourceLines("DUPLICATE_PHASE_ID", "workflow/tasks/Alpha/P1-copy.task"),
+      sourceLines("DUPLICATE_PHASE_ID", "wiki/tasks/Alpha/P1-copy.task"),
       3,
     );
   } finally {

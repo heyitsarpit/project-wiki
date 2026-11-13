@@ -1,21 +1,22 @@
 {
   "scenarios": [
     {
-      "name": "create-spec-human-and-index",
+      "name": "create-spec-human",
       "status": 0,
       "stdout": "Created spec @spec.NewSpec at specs/team/NewSpec.spec.\n",
       "stderr": "",
       "repositoryState": "changed-files",
       "changedFiles": {
-        "workflow/spec.index": "specs/team/NewSpec.spec\n",
         "specs/team/NewSpec.spec": "spec NewSpec\nstatus       proposed\nbasis        observed behavior\nlocation     src/new.ts\nrealized_by  src/new.ts\nprovides     newCapability\n"
       },
-      "createdDirectories": ["specs/team"]
+      "createdDirectories": [
+        "specs/team"
+      ]
     },
     {
       "name": "create-spec-help-documents-all-set-fields",
       "status": 0,
-      "stdout": "DESCRIPTION\n  Create one specification file and update workflow/spec.index atomically.\n\nUSAGE\n  {{cli}} create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  {{cli}} create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime\n",
+      "stdout": "DESCRIPTION\n  Create one specification file.\n\nUSAGE\n  {{cli}} create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  {{cli}} create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime\n",
       "stderr": "",
       "repositoryState": "unchanged"
     },
@@ -26,24 +27,11 @@
       "stderr": "",
       "repositoryState": "changed-files",
       "changedFiles": {
-        "workflow/spec.index": "docs/Feature.spec\nspecs/team/Feature.spec\n",
         "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nderives_from  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1  a test links both repository artifact kinds\n"
       },
-      "createdDirectories": ["specs/team"]
-    },
-    {
-      "name": "create-spec-refuses-missing-index",
-      "status": 1,
-      "stdout": "",
-      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_MISSING: workflow/spec.index is missing; run {{cli}} index.\n",
-      "repositoryState": "unchanged"
-    },
-    {
-      "name": "create-spec-refuses-stale-index",
-      "status": 1,
-      "stdout": "",
-      "stderr": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_STALE: workflow/spec.index does not match discovered .spec paths; run {{cli}} index.\n",
-      "repositoryState": "unchanged"
+      "createdDirectories": [
+        "specs/team"
+      ]
     },
     {
       "name": "create-spec-refuses-duplicate-id",
@@ -88,14 +76,14 @@
       "repositoryState": "unchanged"
     },
     {
-      "name": "create-spec-lock-failure-preserves-index",
+      "name": "create-spec-lock-failure-preserves-specs",
       "status": 1,
       "stdout": "",
       "stderr": "ENOTDIR: not a directory, mkdir '$TMP/state home/workflow/locks'\n",
       "repositoryState": "unchanged"
     },
     {
-      "name": "create-spec-transaction-rollback-preserves-index",
+      "name": "create-spec-transaction-rollback-preserves-specs",
       "status": 1,
       "stdout": "",
       "stderr": "Injected target-install failure.\n",

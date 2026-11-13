@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -39,7 +38,7 @@ function referenceDocument(reference: string): {
 } {
   if (reference.startsWith("@plan.")) {
     return {
-      path: "workflow/tasks/DefinitionSource/epic.task",
+      path: "wiki/tasks/DefinitionSource/epic.task",
       source: [
         "epic RebuildWorkflow",
         "    title Definition source",
@@ -51,7 +50,7 @@ function referenceDocument(reference: string): {
   }
   if (reference.startsWith("@task.")) {
     return {
-      path: "workflow/tasks/DefinitionSource/P9.task",
+      path: "wiki/tasks/DefinitionSource/P9.task",
       source: [
         "phase P9",
         "    title Definition source",
@@ -78,7 +77,7 @@ function referenceDocument(reference: string): {
   };
 }
 
-test("definition resolution follows workflow/spec.index paths and exact model declaration ranges", async (t) => {
+test("definition resolution follows Spec paths and exact model declaration ranges", async (t) => {
   const root = await fixtureRepository(t);
   const expected = JSON.parse(
     await readFile(expectedFile, "utf8"),
@@ -130,7 +129,7 @@ test("definition resolution follows workflow/spec.index paths and exact model de
   }
 });
 
-test("definition resolution rejects unknown, out-of-range, and unindexed references", async (t) => {
+test("definition resolution rejects unknown and out-of-range references", async (t) => {
   const root = await fixtureRepository(t);
   const service = new WorkflowDocumentAnalysisService();
   const checked = await checkRepositoryWithDiscovery(root);
@@ -160,30 +159,12 @@ test("definition resolution rejects unknown, out-of-range, and unindexed referen
     version: 2,
     source: known.source,
   });
-  const knownReference = knownAnalysis.references[0]!;
   assert.equal(
     await resolveWorkflowDefinitionFromAnalysis(
       root,
       knownAnalysis,
       { line: 5, character: 20 },
       checked,
-      service,
-    ),
-    undefined,
-  );
-
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/a/Shared.spec\n",
-    "utf8",
-  );
-  const staleIndex = await checkRepositoryWithDiscovery(root);
-  assert.equal(
-    await resolveWorkflowDefinitionFromAnalysis(
-      root,
-      knownAnalysis,
-      knownReference.range.start,
-      staleIndex,
       service,
     ),
     undefined,
@@ -268,7 +249,7 @@ test("CRLF target definitions keep the codec declaration range", async (t) => {
 
 test("bare references resolve only to declarations in the source analysis", async (t) => {
   const root = await fixtureRepository(t);
-  const taskPath = "workflow/tasks/RebuildWorkflow/P9.task";
+  const taskPath = "wiki/tasks/RebuildWorkflow/P9.task";
   const taskSource = [
     "phase P9",
     "    title Local navigation",
@@ -286,7 +267,7 @@ test("bare references resolve only to declarations in the source analysis", asyn
     "            derives_from [@plan.NavigationPlan.D2]",
     "",
   ].join("\n");
-  const planPath = "workflow/plans/NavigationPlan.plan";
+  const planPath = "wiki/plans/NavigationPlan.plan";
   const planSource = [
     "plan NavigationPlan",
     "    title Navigation target",
@@ -297,7 +278,7 @@ test("bare references resolve only to declarations in the source analysis", asyn
     "        D2  Retain exact target ranges",
     "",
   ].join("\n");
-  await mkdir(join(root, "workflow/tasks/RebuildWorkflow"), {
+  await mkdir(join(root, "wiki/tasks/RebuildWorkflow"), {
     recursive: true,
   });
   await writeFile(join(root, taskPath), taskSource, "utf8");
@@ -575,7 +556,7 @@ test("module invariant references navigate to the root declaration", async (t) =
 
 test("qualified Plan verification references navigate to their declaration", async (t) => {
   const root = await fixtureRepository(t);
-  const planPath = "workflow/plans/RebuildWorkflow.plan";
+  const planPath = "wiki/plans/RebuildWorkflow.plan";
   const planSource =
     (await readFile(join(root, planPath), "utf8")) +
     "    verification\n        V1  Retain exact verification ranges\n";

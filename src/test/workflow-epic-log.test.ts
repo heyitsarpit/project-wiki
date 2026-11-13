@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -10,7 +10,6 @@ import { analyzeEpicLogArtifact } from "../workflow-artifacts.js";
 import { createWorkflowApplicationService } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
 import { cleanupTombstones, renameLogicalId } from "../workflow-mutations.js";
-import { writeFile } from "./helpers/index-file.js";
 
 const service = createWorkflowApplicationService();
 
@@ -84,8 +83,7 @@ async function repository(
   const root = await mkdtemp(join(tmpdir(), "workflow-epic-log-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   for (const [path, contents] of Object.entries({
-    "workflow/spec.index": "",
-    "workflow/tasks/V3/P1.task": phase,
+    "wiki/tasks/V3/P1.task": phase,
     ...files,
   })) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -110,8 +108,8 @@ async function diagnostics(root: string) {
 
 test("an Epic's notes in log.task are its notes in show, status and decisions", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log(firstNotes),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log(firstNotes),
   });
   assert.deepEqual(await diagnostics(root), { errors: [], warnings: [] });
 
@@ -154,67 +152,66 @@ test("an Epic's notes in log.task are its notes in show, status and decisions", 
       filePath,
       line,
     })),
-    [{ filePath: "workflow/tasks/V3/log.task", line: 3 }],
+    [{ filePath: "wiki/tasks/V3/log.task", line: 3 }],
   );
   assert.equal(
-    analyzeEpicLogArtifact(log(firstNotes), "workflow/tasks/V3/log.task")
-      .formatted,
+    analyzeEpicLogArtifact(log(firstNotes), "wiki/tasks/V3/log.task").formatted,
     log(firstNotes),
   );
 });
 
 test("check rejects notes in both files, a mismatched header, non-note lines and a log without an Epic", async (t) => {
   const both = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(firstNotes.slice(0, 4)),
-    "workflow/tasks/V3/log.task": log(firstNotes.slice(4)),
+    "wiki/tasks/V3/epic.task": epic(firstNotes.slice(0, 4)),
+    "wiki/tasks/V3/log.task": log(firstNotes.slice(4)),
   });
   assert.deepEqual((await diagnostics(both)).errors, [
     {
       code: "EPIC_NOTES_IN_BOTH",
-      filePath: "workflow/tasks/V3/log.task",
+      filePath: "wiki/tasks/V3/log.task",
       line: 2,
     },
   ]);
 
   const mismatched = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log(firstNotes, "V4"),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log(firstNotes, "V4"),
   });
   assert.deepEqual((await diagnostics(mismatched)).errors, [
     {
       code: "EPIC_LOG_ID_PATH_MISMATCH",
-      filePath: "workflow/tasks/V3/log.task",
+      filePath: "wiki/tasks/V3/log.task",
       line: 1,
     },
   ]);
 
   const extra = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log(["title Not a note", ...firstNotes]),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log(["title Not a note", ...firstNotes]),
   });
   assert.deepEqual((await diagnostics(extra)).errors, [
     {
       code: "EPIC_LOG_FIELD",
-      filePath: "workflow/tasks/V3/log.task",
+      filePath: "wiki/tasks/V3/log.task",
       line: 2,
     },
   ]);
 
   const orphanLog = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V9/log.task": log(firstNotes, "V9"),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V9/log.task": log(firstNotes, "V9"),
   });
   assert.deepEqual((await diagnostics(orphanLog)).errors, [
     {
       code: "EPIC_LOG_WITHOUT_EPIC",
-      filePath: "workflow/tasks/V9/log.task",
+      filePath: "wiki/tasks/V9/log.task",
       line: 1,
     },
   ]);
 
   const unordered = analyzeEpicLogArtifact(
     log([...firstNotes.slice(4), ...firstNotes.slice(0, 4)]),
-    "workflow/tasks/V3/log.task",
+    "wiki/tasks/V3/log.task",
   );
   assert.deepEqual(
     unordered.diagnostics.map(({ code, line }) => ({ code, line })),
@@ -224,17 +221,17 @@ test("check rejects notes in both files, a mismatched header, non-note lines and
 
 test("a log.task outside an Epic folder is not discovered", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/epic.task": epic(),
     "docs/log.task": "anything at all\n",
-    "workflow/log.task": "anything at all\n",
+    "wiki/log.task": "anything at all\n",
   });
   assert.deepEqual(await diagnostics(root), { errors: [], warnings: [] });
 });
 
 test("edit appends a note to the log, creates one, or keeps a legacy Epic's notes in place", async (t) => {
   const existing = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log(firstNotes),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log(firstNotes),
   });
   const appended = await cli([
     "edit",
@@ -247,18 +244,18 @@ test("edit appends a note to the log, creates one, or keeps a legacy Epic's note
     existing,
   ]);
   assert.equal(appended.status, 0, appended.stderr);
-  assert.match(appended.stdout, /workflow\/tasks\/V3\/log\.task/);
+  assert.match(appended.stdout, /wiki\/tasks\/V3\/log\.task/);
   assert.equal(
-    await readFile(join(existing, "workflow/tasks/V3/log.task"), "utf8"),
+    await readFile(join(existing, "wiki/tasks/V3/log.task"), "utf8"),
     log([...firstNotes, "note 2026-11-09T05:00:00Z", "    Third note."]),
   );
   assert.equal(
-    await readFile(join(existing, "workflow/tasks/V3/epic.task"), "utf8"),
+    await readFile(join(existing, "wiki/tasks/V3/epic.task"), "utf8"),
     epic(),
   );
 
   const fresh = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/epic.task": epic(),
   });
   const created = await cli([
     "edit",
@@ -274,17 +271,17 @@ test("edit appends a note to the log, creates one, or keeps a legacy Epic's note
   ]);
   assert.equal(created.status, 0, created.stderr);
   assert.equal(
-    await readFile(join(fresh, "workflow/tasks/V3/log.task"), "utf8"),
+    await readFile(join(fresh, "wiki/tasks/V3/log.task"), "utf8"),
     log(["note 2026-11-09T05:00:00Z", "    First note."]),
   );
   assert.match(
-    await readFile(join(fresh, "workflow/tasks/V3/epic.task"), "utf8"),
+    await readFile(join(fresh, "wiki/tasks/V3/epic.task"), "utf8"),
     /^status {7}done$/m,
   );
   assert.deepEqual(await diagnostics(fresh), { errors: [], warnings: [] });
 
   const legacy = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(firstNotes),
+    "wiki/tasks/V3/epic.task": epic(firstNotes),
   });
   const kept = await cli([
     "edit",
@@ -298,10 +295,10 @@ test("edit appends a note to the log, creates one, or keeps a legacy Epic's note
   ]);
   assert.equal(kept.status, 0, kept.stderr);
   assert.equal(
-    await readFile(join(legacy, "workflow/tasks/V3/epic.task"), "utf8"),
+    await readFile(join(legacy, "wiki/tasks/V3/epic.task"), "utf8"),
     epic([...firstNotes, "note 2026-11-09T05:00:00Z", "    Legacy note."]),
   );
-  await assert.rejects(stat(join(legacy, "workflow/tasks/V3/log.task")));
+  await assert.rejects(stat(join(legacy, "wiki/tasks/V3/log.task")));
 
   const early = await cli([
     "edit",
@@ -319,8 +316,8 @@ test("edit appends a note to the log, creates one, or keeps a legacy Epic's note
 
 test("a dangling link in the log is a warning; in the Epic file it is an error", async (t) => {
   const inLog = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log([
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log([
       "note 2026-11-09T03:15:00Z",
       "    Retired @task.V3.T9 and code:src/gone.ts.",
     ]),
@@ -330,12 +327,12 @@ test("a dangling link in the log is a warning; in the Epic file it is an error",
     warnings: [
       {
         code: "UNRESOLVED_CODE_LINK",
-        filePath: "workflow/tasks/V3/log.task",
+        filePath: "wiki/tasks/V3/log.task",
         line: 3,
       },
       {
         code: "UNRESOLVED_PROSE_REFERENCE",
-        filePath: "workflow/tasks/V3/log.task",
+        filePath: "wiki/tasks/V3/log.task",
         line: 3,
       },
     ],
@@ -372,7 +369,7 @@ test("a dangling link in the log is a warning; in the Epic file it is an error",
   );
 
   const inEpic = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic([
+    "wiki/tasks/V3/epic.task": epic([
       "note 2026-11-09T03:15:00Z",
       "    Retired @task.V3.T9 and code:src/gone.ts.",
     ]).replace("Build @task.V3.T1.", "Build @task.V3.T1 and @task.V3.T8."),
@@ -383,19 +380,19 @@ test("a dangling link in the log is a warning; in the Epic file it is an error",
       errors: [
         {
           code: "UNRESOLVED_PROSE_REFERENCE",
-          filePath: "workflow/tasks/V3/epic.task",
+          filePath: "wiki/tasks/V3/epic.task",
           line: 5,
         },
       ],
       warnings: [
         {
           code: "UNRESOLVED_CODE_LINK",
-          filePath: "workflow/tasks/V3/epic.task",
+          filePath: "wiki/tasks/V3/epic.task",
           line: 7,
         },
         {
           code: "UNRESOLVED_PROSE_REFERENCE",
-          filePath: "workflow/tasks/V3/epic.task",
+          filePath: "wiki/tasks/V3/epic.task",
           line: 7,
         },
       ],
@@ -406,7 +403,7 @@ test("a dangling link in the log is a warning; in the Epic file it is an error",
 
 test("a legacy Epic note's link keeps a tombstone too", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic([
+    "wiki/tasks/V3/epic.task": epic([
       "note 2026-11-09T03:15:00Z",
       "    Tombstoned @task.V3.T2.",
     ]),
@@ -419,8 +416,8 @@ test("a legacy Epic note's link keeps a tombstone too", async (t) => {
 
 test("a header-only log beside a legacy Epic leaves new notes in the Epic file", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(firstNotes),
-    "workflow/tasks/V3/log.task": log([]),
+    "wiki/tasks/V3/epic.task": epic(firstNotes),
+    "wiki/tasks/V3/log.task": log([]),
   });
   const result = await cli([
     "edit",
@@ -434,11 +431,11 @@ test("a header-only log beside a legacy Epic leaves new notes in the Epic file",
   ]);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/V3/epic.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/V3/epic.task"), "utf8"),
     epic([...firstNotes, "note 2026-11-09T05:00:00Z", "    Still legacy."]),
   );
   assert.equal(
-    await readFile(join(root, "workflow/tasks/V3/log.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/V3/log.task"), "utf8"),
     log([]),
   );
   assert.deepEqual(await diagnostics(root), { errors: [], warnings: [] });
@@ -446,8 +443,8 @@ test("a header-only log beside a legacy Epic leaves new notes in the Epic file",
 
 test("a link from the log keeps its target from being an orphan and keeps a tombstone", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log([
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log([
       "note 2026-11-09T03:15:00Z",
       "    Tombstoned @task.V3.T2; kept for the record.",
     ]),
@@ -469,11 +466,8 @@ test("a link from the log keeps its target from being an orphan and keeps a tomb
   assert.equal(cleanup.removedTaskCount, 0);
 
   const unlinked = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log([
-      "note 2026-11-09T03:15:00Z",
-      "    Quiet.",
-    ]),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log(["note 2026-11-09T03:15:00Z", "    Quiet."]),
   });
   assert.equal(
     (await cleanupTombstones(unlinked, { dryRun: true })).removedTaskCount,
@@ -483,8 +477,8 @@ test("a link from the log keeps its target from being an orphan and keeps a tomb
 
 test("an Epic rename moves its log and renames its header", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/log.task": log(firstNotes),
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/log.task": log(firstNotes),
   });
   const result = await renameLogicalId(root, {
     kind: "epic",
@@ -494,7 +488,7 @@ test("an Epic rename moves its log and renames its header", async (t) => {
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.written, true);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/V4/log.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/V4/log.task"), "utf8"),
     log(firstNotes, "V4").replace("@task.V3.T1", "@task.V4.T1"),
   );
   assert.deepEqual(await diagnostics(root), { errors: [], warnings: [] });

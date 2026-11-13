@@ -28,7 +28,7 @@
   },
   {
     "source": "RebuildWorkflow.plan",
-    "artifactPath": "workflow/plans/RebuildWorkflow.plan",
+    "artifactPath": "wiki/plans/RebuildWorkflow.plan",
     "tokens": [
       {
         "line": 0,
@@ -48,7 +48,7 @@
   },
   {
     "source": "RebuildWorkflow/epic.task",
-    "artifactPath": "workflow/tasks/RebuildWorkflow/epic.task",
+    "artifactPath": "wiki/tasks/RebuildWorkflow/epic.task",
     "tokens": [
       {
         "line": 0,
@@ -61,7 +61,7 @@
   },
   {
     "source": "RebuildWorkflow/P1.task",
-    "artifactPath": "workflow/tasks/RebuildWorkflow/P1.task",
+    "artifactPath": "wiki/tasks/RebuildWorkflow/P1.task",
     "tokens": [
       {
         "line": 0,

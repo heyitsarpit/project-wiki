@@ -1,7 +1,7 @@
 # Concrete verification example: arpit.one
 
 This example targets the real [arpit.one application](https://github.com/heyitsarpit/arpit.one),
-revision `8fb087b`. It contains a [Plan](../workflow/plans/ArpitOneJourneys.plan) and five executable
+revision `8fb087b`. It contains a [Plan](../wiki/plans/ArpitOneJourneys.plan) and five executable
 [Playwright scenarios](verification.spec.mjs). The counts, URLs, text, and selectors come from that
 revision, rather than hypothetical app behavior.
 

@@ -1,11 +1,10 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type test from "node:test";
 
 import { createWorkflowApplicationService } from "../../workflow-application.js";
 import { runWorkflowCli } from "../../workflow-cli.js";
-import { writeFile } from "./index-file.js";
 
 const service = createWorkflowApplicationService();
 
@@ -41,7 +40,6 @@ export async function repository(
   const root = await mkdtemp(join(tmpdir(), "workflow-drive-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   for (const [path, contents] of Object.entries({
-    "workflow/spec.index": "",
     ...files,
   })) {
     await mkdir(dirname(join(root, path)), { recursive: true });

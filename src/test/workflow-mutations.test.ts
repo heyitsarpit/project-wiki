@@ -1,14 +1,11 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { chmod, lstat, mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before } from "node:test";
 
 import { checkRepository } from "../repository-check.js";
-import { listRepositoryFiles } from "../repository-discovery.js";
-import { compareRepositoryText } from "../repository-order.js";
 import { cleanupTombstones, renameLogicalId } from "../workflow-mutations.js";
 
 const previousStateHome = process.env.XDG_STATE_HOME;
@@ -36,16 +33,6 @@ async function writeFixture(
   const absolutePath = join(root, path);
   await mkdir(join(absolutePath, ".."), { recursive: true });
   await writeFile(absolutePath, source);
-  if (path !== "workflow/spec.index") {
-    const specPaths = (await listRepositoryFiles(root))
-      .map(({ path: candidate }) => candidate)
-      .filter((candidate) => candidate.endsWith(".spec"))
-      .sort(compareRepositoryText);
-    await writeFile(
-      join(root, "workflow/spec.index"),
-      specPaths.length ? `${specPaths.join("\n")}\n` : "",
-    );
-  }
 }
 
 test("logical-ID rename families and tombstone cleanup use the mutation lifecycle", async (t) => {
@@ -79,12 +66,12 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   const taskRoot = await createRoot("task-lifecycle");
   await writeFixture(
     taskRoot,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFixture(
     taskRoot,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n",
   );
   await assertStages(taskRoot, (onStage) =>
@@ -98,7 +85,7 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   const planRoot = await createRoot("plan-lifecycle");
   await writeFixture(
     planRoot,
-    "workflow/plans/OldPlan.plan",
+    "wiki/plans/OldPlan.plan",
     "plan OldPlan\n    title Plan\n    goal\n        Keep this plan.\n",
   );
   await assertStages(planRoot, (onStage) =>
@@ -112,7 +99,7 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   const planObjectRoot = await createRoot("plan-object-lifecycle");
   await writeFixture(
     planObjectRoot,
-    "workflow/plans/Plan.plan",
+    "wiki/plans/Plan.plan",
     "plan Plan\n    title Plan\n    goal\n        Keep this plan.\n    outcomes\n        O1 Stable outcome.\n",
   );
   await assertStages(planObjectRoot, (onStage) =>
@@ -132,12 +119,12 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   const epicRoot = await createRoot("epic-lifecycle");
   await writeFixture(
     epicRoot,
-    "workflow/tasks/OldEpic/epic.task",
+    "wiki/tasks/OldEpic/epic.task",
     "epic OldEpic\n    title Epic\n    status active\n",
   );
   await writeFixture(
     epicRoot,
-    "workflow/tasks/OldEpic/P1.task",
+    "wiki/tasks/OldEpic/P1.task",
     "phase P1\n    title Build\n    tasks\n",
   );
   await assertStages(epicRoot, (onStage) =>
@@ -151,12 +138,12 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   const phaseRoot = await createRoot("phase-lifecycle");
   await writeFixture(
     phaseRoot,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFixture(
     phaseRoot,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n",
   );
   await assertStages(phaseRoot, (onStage) =>
@@ -170,12 +157,12 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   const cleanupRoot = await createRoot("cleanup-lifecycle");
   await writeFixture(
     cleanupRoot,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFixture(
     cleanupRoot,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Cleanup\n    tasks\n" +
       "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n" +
       "            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n",
@@ -189,28 +176,28 @@ test("logical-ID rename families and tombstone cleanup use the mutation lifecycl
   });
 });
 
-test("rename refuses stale non-target, source inventory, and workflow/spec.index changes before writes", async (t) => {
+test("rename refuses stale non-target and source inventory changes before writes", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-t2f-drift-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const targetSource =
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
   const nonTargetSource = "phase P2\n    title Verify\n    tasks\n";
-  await writeFixture(root, "workflow/tasks/Demo/P1.task", targetSource);
-  await writeFixture(root, "workflow/tasks/Demo/P2.task", nonTargetSource);
+  await writeFixture(root, "wiki/tasks/Demo/P1.task", targetSource);
+  await writeFixture(root, "wiki/tasks/Demo/P2.task", nonTargetSource);
 
   const cases = [
     {
       name: "non-target source bytes",
       expectedError:
-        /Repository source changed after preflight: workflow\/tasks\/Demo\/P2\.task/,
+        /Repository source changed after preflight: wiki\/tasks\/Demo\/P2\.task/,
       interfere: () =>
         writeFileSync(
-          join(root, "workflow/tasks/Demo/P2.task"),
+          join(root, "wiki/tasks/Demo/P2.task"),
           nonTargetSource.replace("Verify", "Changed"),
         ),
     },
@@ -219,18 +206,8 @@ test("rename refuses stale non-target, source inventory, and workflow/spec.index
       expectedError: /Repository source inventory changed after preflight/,
       interfere: () =>
         writeFileSync(
-          join(root, "workflow/tasks/Demo/P9.task"),
+          join(root, "wiki/tasks/Demo/P9.task"),
           "phase P9\n    title Unexpected\n    tasks\n",
-        ),
-    },
-    {
-      name: "workflow/spec.index bytes",
-      expectedError:
-        /Repository source changed after preflight: workflow\/spec\.index/,
-      interfere: () =>
-        writeFileSync(
-          join(root, "workflow/spec.index"),
-          "specs/Unexpected.spec\n",
         ),
     },
   ] as const;
@@ -257,7 +234,7 @@ test("rename refuses stale non-target, source inventory, and workflow/spec.index
     );
     assert.equal(interfered, true);
     assert.equal(
-      await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+      await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
       targetSource,
     );
   }
@@ -277,7 +254,7 @@ test("mutation diagnostics retain source spans from admitted artifact analyses",
   const specSource = "spec Broken\r\nstatus proposed\r\n";
   const planSource = "not a plan\r\n";
   await writeFixture(root, "specs/Broken.spec", specSource);
-  await writeFixture(root, "workflow/plans/Broken.plan", planSource);
+  await writeFixture(root, "wiki/plans/Broken.plan", planSource);
 
   const result = await renameLogicalId(root, {
     kind: "plan",
@@ -287,7 +264,7 @@ test("mutation diagnostics retain source spans from admitted artifact analyses",
 
   for (const [code, filePath, source] of [
     ["METADATA_CARDINALITY", "specs/Broken.spec", specSource],
-    ["PLAN_HEADER", "workflow/plans/Broken.plan", planSource],
+    ["PLAN_HEADER", "wiki/plans/Broken.plan", planSource],
   ] as const) {
     const diagnostic = result.diagnostics.find(
       (candidate) => candidate.code === code,
@@ -339,17 +316,17 @@ test("task ID rename previews and atomically updates task and spec references", 
 
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority high\n            parent [@task.Demo.T1]\n",
   );
   await writeFixture(
     root,
-    "workflow/plans/RebuildWorkflow.plan",
+    "wiki/plans/RebuildWorkflow.plan",
     "plan RebuildWorkflow\n    title Rebuild\n    goal\n        Rebuild the workflow.\n    outcomes\n        O1 Keep provenance intact.\n",
   );
   await writeFixture(
@@ -361,7 +338,7 @@ test("task ID rename previews and atomically updates task and spec references", 
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@task.Demo.T1]\r\n```\r\n\r\nKeep this suffix.\r\n";
   await writeFixture(root, "notes/trace.md", markdownSource);
 
-  const phasePath = join(root, "workflow/tasks/Demo/P1.task");
+  const phasePath = join(root, "wiki/tasks/Demo/P1.task");
   const specPath = join(root, "specs/demo.spec");
   const markdownPath = join(root, "notes/trace.md");
   const beforePhase = await readFile(phasePath, "utf8");
@@ -379,7 +356,7 @@ test("task ID rename previews and atomically updates task and spec references", 
   assert.deepEqual(preview.diagnostics, []);
   assert.deepEqual(
     preview.preview.map(({ path }) => path),
-    ["notes/trace.md", "specs/demo.spec", "workflow/tasks/Demo/P1.task"],
+    ["notes/trace.md", "specs/demo.spec", "wiki/tasks/Demo/P1.task"],
   );
   assert.match(
     preview.preview.find(({ path }) => path === "notes/trace.md")?.after ?? "",
@@ -417,22 +394,22 @@ test("task rename admits each changed artifact through one observed codec analys
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority medium\n            parent [@task.Demo.T1]\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Demo/P2.task",
+    "wiki/tasks/Demo/P2.task",
     "phase P2\n    title Verify\n    tasks\n        T3\n            title Third\n            status open\n            priority low\n            blocked_by [@task.Demo.T1]\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Consumer/epic.task",
+    "wiki/tasks/Consumer/epic.task",
     "epic Consumer\n    title Consumer\n    status active\n    blocked_by [@task.Demo.T1]\n",
   );
   await writeFixture(
@@ -474,15 +451,15 @@ test("plan ID rename previews a path move and updates typed references without t
 
   const planSource =
     "plan OldPlan\n    title Old plan\n    goal\n        Keep IDs stable.\n    outcomes\n        O1 Preserve outcomes.\n    decisions\n        D1 Preserve decisions.\n    constraints\n        C1 Preserve constraints.\n    questions\n        Q1 Preserve questions.\n";
-  await writeFixture(root, "workflow/plans/OldPlan.plan", planSource);
+  await writeFixture(root, "wiki/plans/OldPlan.plan", planSource);
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan, @plan.OldPlan.O1]\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.D1]\n            satisfies [@plan.OldPlan.O1]\n",
   );
   await writeFixture(
@@ -525,10 +502,10 @@ test("plan ID rename previews a path move and updates typed references without t
     [
       ["notes/trace.md", "update"],
       ["specs/demo.spec", "update"],
-      ["workflow/plans/NewPlan.plan", "create"],
-      ["workflow/plans/OldPlan.plan", "delete"],
-      ["workflow/tasks/Demo/P1.task", "update"],
-      ["workflow/tasks/Demo/epic.task", "update"],
+      ["wiki/plans/NewPlan.plan", "create"],
+      ["wiki/plans/OldPlan.plan", "delete"],
+      ["wiki/tasks/Demo/P1.task", "update"],
+      ["wiki/tasks/Demo/epic.task", "update"],
     ],
   );
   assert.equal(
@@ -536,7 +513,7 @@ test("plan ID rename previews a path move and updates typed references without t
     markdownSource.replace("@plan.OldPlan.C1", "@plan.NewPlan.C1"),
   );
   assert.equal(
-    await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8"),
     planSource,
   );
   assert.equal(
@@ -552,25 +529,25 @@ test("plan ID rename previews a path move and updates typed references without t
 
   assert.equal(result.written, true);
   assert.equal(
-    await readFile(join(root, "workflow/plans/NewPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/NewPlan.plan"), "utf8"),
     planSource.replace("plan OldPlan", "plan NewPlan"),
   );
   await assert.rejects(
-    readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),
+    readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8"),
     {
       code: "ENOENT",
     },
   );
   assert.match(
-    await readFile(join(root, "workflow/tasks/Demo/epic.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/epic.task"), "utf8"),
     /derives_from \[@plan\.NewPlan, @plan\.NewPlan\.O1\]/,
   );
   assert.match(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     /@plan\.NewPlan\.D1/,
   );
   assert.match(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     /@plan\.NewPlan\.O1/,
   );
   assert.match(
@@ -591,15 +568,15 @@ test("plan object ID rename preserves object kinds and updates every typed refer
 
   const planSource =
     "plan OldPlan\n    title Old plan\n    goal\n        Keep stable object IDs.\n    outcomes\n        O1 Outcome.\n    decisions\n        D1 Decision.\n    constraints\n        C1 Constraint.\n    questions\n        Q1 Question.\n    verification\n        V1 Verification.\n";
-  await writeFixture(root, "workflow/plans/OldPlan.plan", planSource);
+  await writeFixture(root, "wiki/plans/OldPlan.plan", planSource);
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan.O1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\n            satisfies [@plan.OldPlan.O1]\n",
   );
   const specSource =
@@ -622,9 +599,9 @@ test("plan object ID rename preserves object kinds and updates every typed refer
     [
       "notes/trace.md",
       "specs/demo.spec",
-      "workflow/plans/OldPlan.plan",
-      "workflow/tasks/Demo/P1.task",
-      "workflow/tasks/Demo/epic.task",
+      "wiki/plans/OldPlan.plan",
+      "wiki/tasks/Demo/P1.task",
+      "wiki/tasks/Demo/epic.task",
     ],
   );
   assert.equal(
@@ -653,10 +630,7 @@ test("plan object ID rename preserves object kinds and updates every typed refer
     assert.deepEqual(result.diagnostics, []);
   }
 
-  const plan = await readFile(
-    join(root, "workflow/plans/OldPlan.plan"),
-    "utf8",
-  );
+  const plan = await readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8");
   assert.equal(
     plan,
     planSource
@@ -671,10 +645,7 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   assert.match(plan, /C9 Constraint\./);
   assert.match(plan, /Q9 Question\./);
   assert.match(plan, /V9 Verification\./);
-  const phase = await readFile(
-    join(root, "workflow/tasks/Demo/P1.task"),
-    "utf8",
-  );
+  const phase = await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8");
   assert.match(phase, /@plan\.OldPlan\.O9/);
   assert.match(phase, /@plan\.OldPlan\.D9/);
   assert.match(phase, /@plan\.OldPlan\.C9/);
@@ -703,18 +674,17 @@ test("plan object rename previews and rewrites one grouped member, arrays and pr
 
   await writeFixture(
     root,
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
     "plan Roadmap\n    title Roadmap\n    goal\n        Preserve grouped provenance.\n    decisions\n        D1 First decision.\n    constraints\n        C1 Stable constraint.\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const phaseSource =
     "phase P1\n    title Build\n    tasks\n        T1\n            title Mentions @plan.Roadmap.D1 as prose.\n            status open\n            priority high\n            derives_from @plan.Roadmap.{D1,C1}\n        T2\n            title Direct array reference\n            status open\n            priority medium\n            derives_from [@plan.Roadmap.D1, @plan.Roadmap.C1]\n";
-  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
-  await writeFixture(root, "workflow/spec.index", "");
+  await writeFixture(root, "wiki/tasks/Demo/P1.task", phaseSource);
   assert.equal((await checkRepository(root)).ok, true);
 
   const preview = await renameLogicalId(root, {
@@ -735,12 +705,12 @@ test("plan object rename previews and rewrites one grouped member, arrays and pr
   assert.deepEqual(preview.diagnostics, []);
   assert.equal(preview.written, false);
   assert.equal(
-    preview.preview.find(({ path }) => path === "workflow/tasks/Demo/P1.task")
+    preview.preview.find(({ path }) => path === "wiki/tasks/Demo/P1.task")
       ?.after,
     expectedPhase,
   );
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     phaseSource,
   );
 
@@ -754,7 +724,7 @@ test("plan object rename previews and rewrites one grouped member, arrays and pr
   assert.equal(result.written, true);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     expectedPhase,
   );
   assert.match(expectedPhase, /title Mentions @plan\.Roadmap\.D9 as prose\./);
@@ -767,13 +737,12 @@ test("task rename previews and rewrites one grouped blocker, arrays and prose li
 
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const phaseSource =
     "phase P1\n    title Build\n    tasks\n        T1\n            title First blocker\n            status open\n            priority high\n        T2\n            title Second blocker\n            status open\n            priority medium\n        T3\n            title Mentions @task.Demo.T1 as prose.\n            status open\n            priority high\n            blocked_by @task.Demo.{T1,T2}\n            description\n                Code keeps `@task.Demo.T1` and `@T1`; prose @T1 moves.\n                ```\n                @task.Demo.T1 in a fence stays.\n                ```\n        T4\n            title Direct array blocker\n            status open\n            priority low\n            blocked_by [@task.Demo.T1, @task.Demo.T2]\n";
-  await writeFixture(root, "workflow/tasks/Demo/P1.task", phaseSource);
-  await writeFixture(root, "workflow/spec.index", "");
+  await writeFixture(root, "wiki/tasks/Demo/P1.task", phaseSource);
   assert.equal((await checkRepository(root)).ok, true);
 
   const preview = await renameLogicalId(root, {
@@ -798,12 +767,12 @@ test("task rename previews and rewrites one grouped blocker, arrays and prose li
   assert.deepEqual(preview.diagnostics, []);
   assert.equal(preview.written, false);
   assert.equal(
-    preview.preview.find(({ path }) => path === "workflow/tasks/Demo/P1.task")
+    preview.preview.find(({ path }) => path === "wiki/tasks/Demo/P1.task")
       ?.after,
     expectedPhase,
   );
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     phaseSource,
   );
 
@@ -817,7 +786,7 @@ test("task rename previews and rewrites one grouped blocker, arrays and prose li
   assert.equal(result.written, true);
   assert.deepEqual(result.diagnostics, []);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     expectedPhase,
   );
   assert.match(expectedPhase, /title Mentions @task\.Demo\.T10 as prose\./);
@@ -829,7 +798,7 @@ test("Plan and object dry runs preview edits while preserving source bytes", asy
   t.after(async () => rm(root, { recursive: true, force: true }));
   const source =
     "plan OldPlan\r\n    title Old plan  \r\n    goal\r\n        Preserve every unedited byte.\r\n    outcomes\r\n        O1 Outcome.\r\n";
-  await writeFixture(root, "workflow/plans/OldPlan.plan", source);
+  await writeFixture(root, "wiki/plans/OldPlan.plan", source);
 
   const planPreview = await renameLogicalId(root, {
     kind: "plan",
@@ -842,16 +811,16 @@ test("Plan and object dry runs preview edits while preserving source bytes", asy
   assert.deepEqual(
     planPreview.preview.map(({ path, action }) => [path, action]),
     [
-      ["workflow/plans/NewPlan.plan", "create"],
-      ["workflow/plans/OldPlan.plan", "delete"],
+      ["wiki/plans/NewPlan.plan", "create"],
+      ["wiki/plans/OldPlan.plan", "delete"],
     ],
   );
   assert.equal(
-    await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8"),
     source,
   );
   await assert.rejects(
-    readFile(join(root, "workflow/plans/NewPlan.plan"), "utf8"),
+    readFile(join(root, "wiki/plans/NewPlan.plan"), "utf8"),
     {
       code: "ENOENT",
     },
@@ -871,7 +840,7 @@ test("Plan and object dry runs preview edits while preserving source bytes", asy
     source.replace("O1 Outcome.", "O9 Outcome."),
   );
   assert.equal(
-    await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8"),
     source,
   );
 });
@@ -883,8 +852,8 @@ test("plan and plan object ID collisions fail without previewing or writing", as
     "plan OldPlan\n    title Old plan\n    goal\n        Preserve IDs.\n    outcomes\n        O1 First outcome.\n        O2 Second outcome.\n";
   const newPlan =
     "plan NewPlan\n    title New plan\n    goal\n        Preserve IDs.\n    outcomes\n        O1 Other outcome.\n";
-  await writeFixture(root, "workflow/plans/OldPlan.plan", oldPlan);
-  await writeFixture(root, "workflow/plans/NewPlan.plan", newPlan);
+  await writeFixture(root, "wiki/plans/OldPlan.plan", oldPlan);
+  await writeFixture(root, "wiki/plans/NewPlan.plan", newPlan);
 
   const planCollision = await renameLogicalId(root, {
     kind: "plan",
@@ -908,11 +877,11 @@ test("plan and plan object ID collisions fail without previewing or writing", as
     "PLAN_OBJECT_RENAME_COLLISION",
   );
   assert.equal(
-    await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8"),
     oldPlan,
   );
   assert.equal(
-    await readFile(join(root, "workflow/plans/NewPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/NewPlan.plan"), "utf8"),
     newPlan,
   );
 });
@@ -922,7 +891,7 @@ test("case-only plan renames fail with a stable diagnostic and preserve the orig
   t.after(async () => rm(root, { recursive: true, force: true }));
   const original =
     "plan OldPlan\n    title Old plan\n    goal\n        Preserve case-sensitive identity.\n";
-  await writeFixture(root, "workflow/plans/OldPlan.plan", original);
+  await writeFixture(root, "wiki/plans/OldPlan.plan", original);
 
   const result = await renameLogicalId(root, {
     kind: "plan",
@@ -935,7 +904,7 @@ test("case-only plan renames fail with a stable diagnostic and preserve the orig
   assert.deepEqual(result.preview, []);
   assert.equal(result.diagnostics[0]?.code, "CASE_ONLY_PLAN_RENAME");
   assert.equal(
-    await readFile(join(root, "workflow/plans/OldPlan.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/OldPlan.plan"), "utf8"),
     original,
   );
 
@@ -947,12 +916,12 @@ test("case-only plan renames fail with a stable diagnostic and preserve the orig
   assert.equal(committedAttempt.written, false);
   assert.deepEqual(committedAttempt.preview, []);
   assert.equal(committedAttempt.diagnostics[0]?.code, "CASE_ONLY_PLAN_RENAME");
-  const originalPath = join(root, "workflow/plans/OldPlan.plan");
+  const originalPath = join(root, "wiki/plans/OldPlan.plan");
   assert.equal(await readFile(originalPath, "utf8"), original);
   const originalDetails = await lstat(originalPath);
   let lowercaseDetails;
   try {
-    lowercaseDetails = await lstat(join(root, "workflow/plans/oldplan.plan"));
+    lowercaseDetails = await lstat(join(root, "wiki/plans/oldplan.plan"));
   } catch (error) {
     assert.ok(
       error instanceof Error && "code" in error && error.code === "ENOENT",
@@ -969,10 +938,10 @@ test("Plan ID rename preserves the source file mode at its new path", async (t) 
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
-    "workflow/plans/OldPlan.plan",
+    "wiki/plans/OldPlan.plan",
     "plan OldPlan\n    title Old plan\n    goal\n        Preserve source permissions.\n    outcomes\n        O1 Keep the plan addressable.\n",
   );
-  const sourcePath = join(root, "workflow/plans/OldPlan.plan");
+  const sourcePath = join(root, "wiki/plans/OldPlan.plan");
   await chmod(sourcePath, 0o640);
 
   const result = await renameLogicalId(root, {
@@ -983,7 +952,7 @@ test("Plan ID rename preserves the source file mode at its new path", async (t) 
 
   assert.equal(result.written, true);
   assert.equal(
-    (await lstat(join(root, "workflow/plans/NewPlan.plan"))).mode & 0o777,
+    (await lstat(join(root, "wiki/plans/NewPlan.plan"))).mode & 0o777,
     0o640,
   );
 });
@@ -993,7 +962,7 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   t.after(async () => {
     for (const directory of ["OldEpic", "NewEpic"]) {
       try {
-        await chmod(join(root, "workflow/tasks", directory), 0o700);
+        await chmod(join(root, "wiki/tasks", directory), 0o700);
       } catch (error) {
         if (
           !(
@@ -1009,32 +978,32 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   });
   await writeFixture(
     root,
-    "workflow/tasks/OldEpic/epic.task",
+    "wiki/tasks/OldEpic/epic.task",
     "epic OldEpic\n    title Old Epic\n    status active\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/OldEpic/P1.task",
+    "wiki/tasks/OldEpic/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority high\n            parent [@task.OldEpic.T1]\n            blocked_by [@task.OldEpic.T1]\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/OldEpic/P2.task",
+    "wiki/tasks/OldEpic/P2.task",
     "phase P2\n    title Verify\n    tasks\n        T3\n            title Third\n            status open\n            priority medium\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Consumer/epic.task",
+    "wiki/tasks/Consumer/epic.task",
     "epic Consumer\n    title Consumer\n    status active\n    blocked_by [@task.OldEpic.T1]\n",
   );
   await writeFixture(
     root,
-    "workflow/tasks/Consumer/P1.task",
+    "wiki/tasks/Consumer/P1.task",
     "phase P1\n    title Consume\n    tasks\n        T9\n            title Consumer task\n            status open\n            priority medium\n            blocked_by [@task.OldEpic.T2]\n",
   );
   await writeFixture(
     root,
-    "workflow/plans/Workflow.plan",
+    "wiki/plans/Workflow.plan",
     "plan Workflow\n    title Workflow\n    goal\n        Preserve valid provenance.\n    outcomes\n        O1 Keep plan references stable.\n",
   );
   const specSource =
@@ -1043,13 +1012,11 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@task.OldEpic.T3]\r\n```\r\n\r\nKeep this suffix.\r\n";
   await writeFixture(root, "notes/trace.md", markdownSource);
-  const indexSource = "specs/distributed.spec\n";
-  await writeFixture(root, "workflow/spec.index", indexSource);
+  const oldEpicPath = join(root, "wiki/tasks/OldEpic/epic.task");
 
-  const oldEpicPath = join(root, "workflow/tasks/OldEpic/epic.task");
-  const oldEpicDirectory = join(root, "workflow/tasks/OldEpic");
-  const oldPhaseOnePath = join(root, "workflow/tasks/OldEpic/P1.task");
-  const oldPhaseTwoPath = join(root, "workflow/tasks/OldEpic/P2.task");
+  const oldEpicDirectory = join(root, "wiki/tasks/OldEpic");
+  const oldPhaseOnePath = join(root, "wiki/tasks/OldEpic/P1.task");
+  const oldPhaseTwoPath = join(root, "wiki/tasks/OldEpic/P2.task");
   const epicDirectoryMode = 0o555;
   await chmod(oldEpicDirectory, epicDirectoryMode);
   await chmod(oldEpicPath, 0o640);
@@ -1072,20 +1039,20 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   assert.equal(preview.written, false);
   assert.deepEqual(
     preview.preview
-      .filter(({ path }) => path.startsWith("workflow/tasks/"))
+      .filter(({ path }) => path.startsWith("wiki/tasks/"))
       .map(({ path, action }) => [path, action]),
     [
-      ["workflow/tasks/Consumer/P1.task", "update"],
-      ["workflow/tasks/Consumer/epic.task", "update"],
-      ["workflow/tasks/NewEpic/P1.task", "create"],
-      ["workflow/tasks/NewEpic/P2.task", "create"],
-      ["workflow/tasks/NewEpic/epic.task", "create"],
-      ["workflow/tasks/OldEpic/P1.task", "delete"],
-      ["workflow/tasks/OldEpic/P2.task", "delete"],
-      ["workflow/tasks/OldEpic/epic.task", "delete"],
+      ["wiki/tasks/Consumer/P1.task", "update"],
+      ["wiki/tasks/Consumer/epic.task", "update"],
+      ["wiki/tasks/NewEpic/P1.task", "create"],
+      ["wiki/tasks/NewEpic/P2.task", "create"],
+      ["wiki/tasks/NewEpic/epic.task", "create"],
+      ["wiki/tasks/OldEpic/P1.task", "delete"],
+      ["wiki/tasks/OldEpic/P2.task", "delete"],
+      ["wiki/tasks/OldEpic/epic.task", "delete"],
     ],
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
   assert.deepEqual(
@@ -1104,10 +1071,6 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     await readFile(join(root, "notes/trace.md"), "utf8"),
     markdownSource,
   );
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    indexSource,
-  );
 
   const result = await renameLogicalId(root, {
     kind: "epic",
@@ -1117,22 +1080,22 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
 
   assert.equal(result.written, true);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/NewEpic/epic.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/NewEpic/epic.task"), "utf8"),
     "epic NewEpic\n    title Old Epic\n    status active\n",
   );
   const movedPhaseOne = await readFile(
-    join(root, "workflow/tasks/NewEpic/P1.task"),
+    join(root, "wiki/tasks/NewEpic/P1.task"),
     "utf8",
   );
   assert.match(movedPhaseOne, /phase P1/);
   assert.match(movedPhaseOne, /parent \[@task\.NewEpic\.T1\]/);
   assert.match(movedPhaseOne, /blocked_by \[@task\.NewEpic\.T1\]/);
   assert.match(
-    await readFile(join(root, "workflow/tasks/Consumer/epic.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Consumer/epic.task"), "utf8"),
     /blocked_by \[@task\.NewEpic\.T1\]/,
   );
   assert.match(
-    await readFile(join(root, "workflow/tasks/Consumer/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Consumer/P1.task"), "utf8"),
     /blocked_by \[@task\.NewEpic\.T2\]/,
   );
   assert.equal(
@@ -1143,25 +1106,20 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     await readFile(join(root, "notes/trace.md"), "utf8"),
     markdownSource.replace("@task.OldEpic.T3", "@task.NewEpic.T3"),
   );
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    indexSource,
-  );
   assert.deepEqual(
     await Promise.all(
       ["epic.task", "P1.task", "P2.task"].map(
         async (name) =>
-          (await lstat(join(root, "workflow/tasks/NewEpic", name))).mode &
-          0o777,
+          (await lstat(join(root, "wiki/tasks/NewEpic", name))).mode & 0o777,
       ),
     ),
     [0o640, 0o604, 0o600],
   );
   assert.equal(
-    (await lstat(join(root, "workflow/tasks/NewEpic"))).mode & 0o777,
+    (await lstat(join(root, "wiki/tasks/NewEpic"))).mode & 0o777,
     epicDirectoryMode,
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/OldEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/OldEpic")), {
     code: "ENOENT",
   });
 });
@@ -1177,18 +1135,10 @@ test("Epic rename collision and invalid repository preflight leave every source 
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
   const newPhase =
     "phase P1\n    title Build\n    tasks\n        T9\n            title Other\n            status open\n            priority high\n";
-  await writeFixture(
-    collisionRoot,
-    "workflow/tasks/OldEpic/epic.task",
-    oldEpic,
-  );
-  await writeFixture(collisionRoot, "workflow/tasks/OldEpic/P1.task", oldPhase);
-  await writeFixture(
-    collisionRoot,
-    "workflow/tasks/NewEpic/epic.task",
-    newEpic,
-  );
-  await writeFixture(collisionRoot, "workflow/tasks/NewEpic/P1.task", newPhase);
+  await writeFixture(collisionRoot, "wiki/tasks/OldEpic/epic.task", oldEpic);
+  await writeFixture(collisionRoot, "wiki/tasks/OldEpic/P1.task", oldPhase);
+  await writeFixture(collisionRoot, "wiki/tasks/NewEpic/epic.task", newEpic);
+  await writeFixture(collisionRoot, "wiki/tasks/NewEpic/P1.task", newPhase);
 
   const collision = await renameLogicalId(collisionRoot, {
     kind: "epic",
@@ -1199,31 +1149,19 @@ test("Epic rename collision and invalid repository preflight leave every source 
   assert.deepEqual(collision.preview, []);
   assert.equal(collision.diagnostics[0]?.code, "EPIC_RENAME_COLLISION");
   assert.equal(
-    await readFile(
-      join(collisionRoot, "workflow/tasks/OldEpic/epic.task"),
-      "utf8",
-    ),
+    await readFile(join(collisionRoot, "wiki/tasks/OldEpic/epic.task"), "utf8"),
     oldEpic,
   );
   assert.equal(
-    await readFile(
-      join(collisionRoot, "workflow/tasks/OldEpic/P1.task"),
-      "utf8",
-    ),
+    await readFile(join(collisionRoot, "wiki/tasks/OldEpic/P1.task"), "utf8"),
     oldPhase,
   );
   assert.equal(
-    await readFile(
-      join(collisionRoot, "workflow/tasks/NewEpic/epic.task"),
-      "utf8",
-    ),
+    await readFile(join(collisionRoot, "wiki/tasks/NewEpic/epic.task"), "utf8"),
     newEpic,
   );
   assert.equal(
-    await readFile(
-      join(collisionRoot, "workflow/tasks/NewEpic/P1.task"),
-      "utf8",
-    ),
+    await readFile(join(collisionRoot, "wiki/tasks/NewEpic/P1.task"), "utf8"),
     newPhase,
   );
 
@@ -1231,13 +1169,13 @@ test("Epic rename collision and invalid repository preflight leave every source 
     join(tmpdir(), "workflow-t2b-epic-invalid-"),
   );
   t.after(async () => rm(invalidRoot, { recursive: true, force: true }));
-  await writeFixture(invalidRoot, "workflow/tasks/OldEpic/epic.task", oldEpic);
-  await writeFixture(invalidRoot, "workflow/tasks/OldEpic/P1.task", oldPhase);
+  await writeFixture(invalidRoot, "wiki/tasks/OldEpic/epic.task", oldEpic);
+  await writeFixture(invalidRoot, "wiki/tasks/OldEpic/P1.task", oldPhase);
   const invalidConsumer =
     "epic Consumer\n    title Consumer\n    status active\n    blocked_by [@task.OldEpic.T99]\n";
   await writeFixture(
     invalidRoot,
-    "workflow/tasks/Consumer/epic.task",
+    "wiki/tasks/Consumer/epic.task",
     invalidConsumer,
   );
 
@@ -1250,24 +1188,18 @@ test("Epic rename collision and invalid repository preflight leave every source 
   assert.deepEqual(invalid.preview, []);
   assert.ok(invalid.diagnostics.length > 0);
   assert.equal(
-    await readFile(
-      join(invalidRoot, "workflow/tasks/OldEpic/epic.task"),
-      "utf8",
-    ),
+    await readFile(join(invalidRoot, "wiki/tasks/OldEpic/epic.task"), "utf8"),
     oldEpic,
   );
   assert.equal(
-    await readFile(join(invalidRoot, "workflow/tasks/OldEpic/P1.task"), "utf8"),
+    await readFile(join(invalidRoot, "wiki/tasks/OldEpic/P1.task"), "utf8"),
     oldPhase,
   );
   assert.equal(
-    await readFile(
-      join(invalidRoot, "workflow/tasks/Consumer/epic.task"),
-      "utf8",
-    ),
+    await readFile(join(invalidRoot, "wiki/tasks/Consumer/epic.task"), "utf8"),
     invalidConsumer,
   );
-  await assert.rejects(lstat(join(invalidRoot, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(invalidRoot, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
 });
@@ -1277,18 +1209,18 @@ test("phase ID rename previews a path move and preserves its tasks, siblings, an
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const source =
     "phase P1\n    title Build\n    tasks\n        T1\n            title Preserve this task\n            status open\n            priority high\n            description Keep these authored bytes.\n";
   const sibling =
     "phase P2\n    title Verify\n    tasks\n        T2\n            title Keep this sibling stable\n            status open\n            priority medium\n";
-  await writeFixture(root, "workflow/tasks/Demo/P1.task", source);
-  await writeFixture(root, "workflow/tasks/Demo/P2.task", sibling);
-  const oldPath = join(root, "workflow/tasks/Demo/P1.task");
-  const newPath = join(root, "workflow/tasks/Demo/P1A.task");
-  const siblingPath = join(root, "workflow/tasks/Demo/P2.task");
+  await writeFixture(root, "wiki/tasks/Demo/P1.task", source);
+  await writeFixture(root, "wiki/tasks/Demo/P2.task", sibling);
+  const oldPath = join(root, "wiki/tasks/Demo/P1.task");
+  const newPath = join(root, "wiki/tasks/Demo/P1A.task");
+  const siblingPath = join(root, "wiki/tasks/Demo/P2.task");
   await chmod(oldPath, 0o640);
   const siblingMode = (await lstat(siblingPath)).mode & 0o777;
   const updated = source.replace("phase P1\n", "phase P1A\n");
@@ -1306,12 +1238,12 @@ test("phase ID rename previews a path move and preserves its tasks, siblings, an
   assert.deepEqual(
     preview.preview.map(({ path, action }) => [path, action]),
     [
-      ["workflow/tasks/Demo/P1.task", "delete"],
-      ["workflow/tasks/Demo/P1A.task", "create"],
+      ["wiki/tasks/Demo/P1.task", "delete"],
+      ["wiki/tasks/Demo/P1A.task", "create"],
     ],
   );
   assert.equal(
-    preview.preview.find(({ path }) => path === "workflow/tasks/Demo/P1A.task")
+    preview.preview.find(({ path }) => path === "wiki/tasks/Demo/P1A.task")
       ?.after,
     updated,
   );
@@ -1340,7 +1272,7 @@ test("phase rename rejects invalid, missing, same, colliding, and case-only IDs 
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const phases = new Map([
@@ -1349,7 +1281,7 @@ test("phase rename rejects invalid, missing, same, colliding, and case-only IDs 
     ["P1A", "phase P1A\n    title Case source\n    tasks\n"],
   ]);
   for (const [id, source] of phases) {
-    await writeFixture(root, `workflow/tasks/Demo/${id}.task`, source);
+    await writeFixture(root, `wiki/tasks/Demo/${id}.task`, source);
   }
 
   const attempts = [
@@ -1373,20 +1305,18 @@ test("phase rename rejects invalid, missing, same, colliding, and case-only IDs 
 
   for (const [id, source] of phases) {
     assert.equal(
-      await readFile(join(root, `workflow/tasks/Demo/${id}.task`), "utf8"),
+      await readFile(join(root, `wiki/tasks/Demo/${id}.task`), "utf8"),
       source,
     );
   }
-  await assert.rejects(lstat(join(root, "workflow/tasks/Demo/P3.task")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/Demo/P3.task")), {
     code: "ENOENT",
   });
-  const originalCasePath = join(root, "workflow/tasks/Demo/P1A.task");
+  const originalCasePath = join(root, "wiki/tasks/Demo/P1A.task");
   const originalCaseDetails = await lstat(originalCasePath);
   let lowercaseCaseDetails;
   try {
-    lowercaseCaseDetails = await lstat(
-      join(root, "workflow/tasks/Demo/P1a.task"),
-    );
+    lowercaseCaseDetails = await lstat(join(root, "wiki/tasks/Demo/P1a.task"));
   } catch (error) {
     assert.ok(
       error instanceof Error && "code" in error && error.code === "ENOENT",
@@ -1405,13 +1335,13 @@ test("phase rename validates the full repository before writing", async (t) => {
   t.after(async () => rm(root, { recursive: true, force: true }));
   await writeFixture(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const source = "phase P1\n    title First\n    tasks\n";
   const malformed = "phase P2\n    title Missing tasks section\n";
-  await writeFixture(root, "workflow/tasks/Demo/P1.task", source);
-  await writeFixture(root, "workflow/tasks/Demo/P2.task", malformed);
+  await writeFixture(root, "wiki/tasks/Demo/P1.task", source);
+  await writeFixture(root, "wiki/tasks/Demo/P2.task", malformed);
 
   const result = await renameLogicalId(root, {
     kind: "phase",
@@ -1424,14 +1354,14 @@ test("phase rename validates the full repository before writing", async (t) => {
   assert.deepEqual(result.preview, []);
   assert.ok(result.diagnostics.length > 0);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     source,
   );
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P2.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P2.task"), "utf8"),
     malformed,
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/Demo/P1A.task")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/Demo/P1A.task")), {
     code: "ENOENT",
   });
 });

@@ -8,12 +8,12 @@ test("source hover includes its declaration path and line with a safe language f
   const contents =
     "T1\n            ```ts\n            const value = 1;\n            ```";
   const markdown = formatDefinitionHover(
-    "workflow/tasks/Example/P1.task",
+    "wiki/tasks/Example/P1.task",
     5,
     contents,
   );
 
-  assert.ok(markdown.startsWith("**workflow/tasks/Example/P1.task:5**\n\n"));
+  assert.ok(markdown.startsWith("**wiki/tasks/Example/P1.task:5**\n\n"));
   assert.ok(markdown.includes("````code-spec\n"));
   assert.ok(markdown.includes(contents));
   assert.ok(markdown.endsWith("\n````"));

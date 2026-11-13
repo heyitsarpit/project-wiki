@@ -35,7 +35,7 @@ function successfulResult(request: WorkflowLinkRequest): WorkflowLinkResult {
       kind: request.input.kind,
       source: request.input.source,
       target: request.input.target,
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       written: true,
       cleanupWarnings: [],
     },

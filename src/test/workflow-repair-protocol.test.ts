@@ -1,18 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import { Result, Schema } from "effect";
 
-import {
-  createWorkflowApplicationService,
-  runWorkflowJsonProtocol,
-  WorkflowRequestSchema,
-  workflowApplicationService,
-} from "../workflow-application.js";
+import { runWorkflowJsonProtocol, WorkflowRequestSchema, workflowApplicationService } from "../workflow-application.js";
 import type {
   WorkflowApplicationService,
   WorkflowRequest,
@@ -216,159 +210,10 @@ test("repair.format argv invokes the same typed service request as stdin JSON", 
   });
 });
 
-test("repair.index JSON and argv share one typed dry-run result", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-index-protocol-"));
-  t.after(async () => rm(root, { recursive: true, force: true }));
-
-  const requests: WorkflowRequest[] = [];
-  const service: WorkflowApplicationService = {
-    async execute<Request extends WorkflowRequest>(request: Request) {
-      requests.push(request);
-      return workflowApplicationService.execute(request);
-    },
-  };
-  const protocolRequest = {
-    version: 1,
-    op: "repair.index",
-    root,
-    requestId: "index-one",
-    input: { dryRun: true },
-  } as const;
-  assert.ok(
-    Result.isSuccess(
-      Schema.decodeUnknownResult(WorkflowRequestSchema)(protocolRequest),
-    ),
-  );
-  const protocol = await runWorkflowJsonProtocol(
-    JSON.stringify(protocolRequest),
-    service,
-  );
-  assert.equal(protocol.exitCode, 0);
-  assert.deepEqual(protocol.response, {
-    version: 1,
-    op: "repair.index",
-    root,
-    requestId: "index-one",
-    ok: true,
-    data: {
-      paths: [],
-      diagnostics: [],
-      written: false,
-      preview: [
-        {
-          path: "workflow/spec.index",
-          action: "create",
-          before: null,
-          after: "",
-        },
-      ],
-      cleanupWarnings: [],
-    },
-  });
-
-  const argv = await captureArgv(
-    ["index", "--dry-run", "--json", "--root", root],
-    service,
-  );
-  assert.equal(argv.status, 0);
-  assert.equal(argv.stderr, "");
-  assert.deepEqual(requests, [
-    protocolRequest,
-    {
-      version: 1,
-      op: "repair.index",
-      root,
-      input: { dryRun: true },
-    },
-  ]);
-  assert.deepEqual(JSON.parse(argv.stdout), {
-    ok: true,
-    command: "index",
-    paths: [],
-    written: false,
-    preview: [
-      {
-        path: "workflow/spec.index",
-        action: "create",
-        before: null,
-        after: "",
-      },
-    ],
-  });
-  await assert.rejects(readFile(join(root, "workflow/spec.index")), {
-    code: "ENOENT",
-  });
-
-  const malformed = await runWorkflowJsonProtocol(
-    JSON.stringify({
-      ...protocolRequest,
-      requestId: "index-invalid",
-      input: { dryRun: "yes" },
-    }),
-    service,
-  );
-  assert.deepEqual(malformed, {
-    exitCode: 2,
-    response: {
-      version: 1,
-      op: "repair.index",
-      root,
-      requestId: "index-invalid",
-      ok: false,
-      error: {
-        code: "INVALID_REQUEST",
-        message: "Request does not match the repair.index operation schema.",
-      },
-    },
-  });
-  assert.equal(requests.length, 2);
-  await assert.rejects(readFile(join(root, "workflow/spec.index")), {
-    code: "ENOENT",
-  });
-});
-
-test("repair.index JSON service failures retain root and requestId", async (t) => {
-  const root = await mkdtemp(
-    join(tmpdir(), "workflow-index-failure-protocol-"),
-  );
-  t.after(async () => rm(root, { recursive: true, force: true }));
-
-  const service = createWorkflowApplicationService({
-    repairIndexSnapshot: async () => {
-      throw new Error("injected repair snapshot failure");
-    },
-  });
-  const outcome = await runWorkflowJsonProtocol(
-    JSON.stringify({
-      version: 1,
-      op: "repair.index",
-      root,
-      requestId: "index-failure-one",
-      input: { dryRun: true },
-    }),
-    service,
-  );
-
-  assert.deepEqual(outcome, {
-    exitCode: 1,
-    response: {
-      version: 1,
-      op: "repair.index",
-      root,
-      requestId: "index-failure-one",
-      ok: false,
-      error: {
-        code: "REPAIR_FAILED",
-        message: "injected repair snapshot failure",
-      },
-    },
-  });
-});
-
 test("repair.cleanup JSON and argv share one typed dry-run result", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-cleanup-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "workflow/spec.index"), "");
+  await mkdir(join(root, "wiki"));
 
   const requests: WorkflowRequest[] = [];
   const service: WorkflowApplicationService = {
@@ -457,13 +302,12 @@ test("repair.cleanup JSON and argv share one typed dry-run result", async (t) =>
     },
   });
   assert.equal(requests.length, 2);
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
 });
 
 test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-migrate-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "workflow/spec.index"), "");
+  await mkdir(join(root, "wiki"));
 
   const requests: WorkflowRequest[] = [];
   const service: WorkflowApplicationService = {
@@ -554,5 +398,4 @@ test("repair.migrate.spec-refs JSON and argv share one typed dry-run result", as
     },
   });
   assert.equal(requests.length, 2);
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
 });

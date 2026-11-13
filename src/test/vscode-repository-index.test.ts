@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -127,7 +126,7 @@ function referenceDocument(reference: string): {
 } {
   if (reference.startsWith("@plan.")) {
     return {
-      path: "workflow/tasks/DefinitionSource/epic.task",
+      path: "wiki/tasks/DefinitionSource/epic.task",
       source: [
         "epic RebuildWorkflow",
         "    title Definition source",
@@ -139,7 +138,7 @@ function referenceDocument(reference: string): {
   }
   if (reference.startsWith("@task.")) {
     return {
-      path: "workflow/tasks/DefinitionSource/P9.task",
+      path: "wiki/tasks/DefinitionSource/P9.task",
       source: [
         "phase P9",
         "    title Definition source",
@@ -228,6 +227,7 @@ test("checked cross-file discovery reuses the open document codec model", async 
   );
   const targetPath = join(root, "specs", "Shared.spec");
   await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki"));
   const source = [
     "spec Shared",
     "status proposed",
@@ -238,11 +238,6 @@ test("checked cross-file discovery reuses the open document codec model", async 
     "",
   ].join("\n");
   await writeFile(targetPath, source, "utf8");
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Shared.spec\n",
-    "utf8",
-  );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const targetUri = pathToFileURL(targetPath).toString();
   const { services, openDocuments } = testServices();
@@ -291,6 +286,7 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   const originPath = join(root, "specs", "Origin.spec");
   const targetPath = join(root, "specs", "Beta.spec");
   await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki"));
   const targetSource = [
     "spec Beta",
     "status proposed",
@@ -311,11 +307,6 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   const originVersionTwo = `\n${originVersionOne}`;
   await writeFile(originPath, originVersionOne, "utf8");
   await writeFile(targetPath, targetSource, "utf8");
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Beta.spec\nspecs/Origin.spec\n",
-    "utf8",
-  );
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const originUri = pathToFileURL(originPath).toString();
@@ -402,40 +393,9 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   );
 });
 
-test("unsaved workflow/spec.index additions can target saved unopened spec files", async (t) => {
-  const root = await fixtureRepository(t);
-  const newSpecPath = join(root, "specs/b/Added.spec");
-  await mkdir(join(root, "specs/b"), { recursive: true });
-  await writeFile(
-    newSpecPath,
-    "spec Added\nstatus proposed\nrequirements\n    R1 Added through the open index.\n",
-    "utf8",
-  );
-  const indexPath = join(root, "workflow/spec.index");
-  const { services } = testServices();
-  const index = new WorkflowRepositoryIndex(services);
-  index.updateOpenSpecIndexDocument(
-    pathToFileURL(indexPath).toString(),
-    "specs/a/Shared.spec\nspecs/b/Added.spec\nspecs/z/Shared.spec\n",
-  );
-  const reference = "@spec.Added.R1";
-  const target = await resolveDefinition(root, reference, index, services);
-
-  assert.ok(target);
-  assert.equal(target.path, "specs/b/Added.spec");
-  assert.equal(target.line, 4);
-
-  index.updateOpenSpecIndexDocument(pathToFileURL(indexPath).toString(), null);
-  assert.equal(
-    await resolveDefinition(root, reference, index, services),
-    undefined,
-    "closing the index discards the unsaved path and restores the saved file contents",
-  );
-});
-
 test("definition index caches once and each document or filesystem event invalidates it", async (t) => {
   const root = await fixtureRepository(t);
-  const targetPath = join(root, "workflow/tasks/RebuildWorkflow/P1.task");
+  const targetPath = join(root, "wiki/tasks/RebuildWorkflow/P1.task");
   const original = await readFile(targetPath, "utf8");
   const targetUri = pathToFileURL(targetPath).toString();
   const {
@@ -455,14 +415,9 @@ test("definition index caches once and each document or filesystem event invalid
       scans += 1;
       return captureRepositorySourceSnapshot(directory);
     },
-    check: async (directory, snapshot, specIndexContents) => {
+    check: async (directory, snapshot) => {
       checks += 1;
-      return checkRepositoryWithSourceSnapshot(
-        directory,
-        snapshot,
-        undefined,
-        specIndexContents === undefined ? {} : { specIndexContents },
-      );
+      return checkRepositoryWithSourceSnapshot(directory, snapshot);
     },
   });
   const reference = "@task.RebuildWorkflow.T1A";
@@ -568,7 +523,7 @@ test("definition index caches once and each document or filesystem event invalid
 
 test("in-flight definition retries when a document update invalidates its snapshot", async (t) => {
   const root = await fixtureRepository(t);
-  const targetPath = join(root, "workflow/tasks/RebuildWorkflow/P1.task");
+  const targetPath = join(root, "wiki/tasks/RebuildWorkflow/P1.task");
   const original = await readFile(targetPath, "utf8");
   const targetUri = pathToFileURL(targetPath).toString();
   const { services, openDocuments, documentChanged } = testServices();
@@ -581,13 +536,10 @@ test("in-flight definition retries when a document update invalidates its snapsh
       scans += 1;
       return captureRepositorySourceSnapshot(directory);
     },
-    check: async (directory, snapshot, specIndexContents) => {
+    check: async (directory, snapshot) => {
       const checked = await checkRepositoryWithSourceSnapshot(
         directory,
-        snapshot,
-        undefined,
-        specIndexContents === undefined ? {} : { specIndexContents },
-      );
+        snapshot);
       checks += 1;
       if (checks === 1) {
         discoveryStarted.resolve();
@@ -620,7 +572,7 @@ test("in-flight definition retries when a document update invalidates its snapsh
 
 test("in-flight definition retries if an invalidated snapshot load rejects", async (t) => {
   const root = await fixtureRepository(t);
-  const targetPath = join(root, "workflow/tasks/RebuildWorkflow/P1.task");
+  const targetPath = join(root, "wiki/tasks/RebuildWorkflow/P1.task");
   const original = await readFile(targetPath, "utf8");
   const targetUri = pathToFileURL(targetPath).toString();
   const { services, openDocuments, documentChanged } = testServices();
@@ -638,14 +590,9 @@ test("in-flight definition retries if an invalidated snapshot load rejects", asy
       }
       return captureRepositorySourceSnapshot(directory);
     },
-    check: async (directory, snapshot, specIndexContents) => {
+    check: async (directory, snapshot) => {
       checks += 1;
-      return checkRepositoryWithSourceSnapshot(
-        directory,
-        snapshot,
-        undefined,
-        specIndexContents === undefined ? {} : { specIndexContents },
-      );
+      return checkRepositoryWithSourceSnapshot(directory, snapshot);
     },
   });
   const reference = "@task.RebuildWorkflow.T1A";

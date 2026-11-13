@@ -180,7 +180,7 @@
       ],
       "stdin": "Coordinate the migration.\n\nPreserve the source plan link.\n",
       "files": {
-        "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Provide a resolvable outcome.\n    outcomes\n        O1 Complete the source plan.\n"
+        "wiki/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Provide a resolvable outcome.\n    outcomes\n        O1 Complete the source plan.\n"
       }
     },
     {
@@ -219,7 +219,7 @@
         "goal.md": "Must never be written.\n"
       },
       "files": {
-        "workflow/plans/Alpha.plan": "plan Alpha\n    title Existing plan\n    goal\n        Keep this plan.\n"
+        "wiki/plans/Alpha.plan": "plan Alpha\n    title Existing plan\n    goal\n        Keep this plan.\n"
       }
     },
     {
@@ -237,7 +237,7 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Occupied/keep.txt": "Preserve the existing path.\n"
+        "wiki/tasks/Occupied/keep.txt": "Preserve the existing path.\n"
       }
     },
     {

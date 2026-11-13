@@ -1,11 +1,11 @@
 {
   "kind": "plan",
-  "filePath": "workflow/plans/SchemaPlan.plan",
+  "filePath": "wiki/plans/SchemaPlan.plan",
   "projection": {
     "kind": "plan",
     "id": "SchemaPlan",
     "line": 1,
-    "filePath": "workflow/plans/SchemaPlan.plan",
+    "filePath": "wiki/plans/SchemaPlan.plan",
     "title": "Schema plan",
     "goal": "Keep nested model projections typed.",
     "verification": [],

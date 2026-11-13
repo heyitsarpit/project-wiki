@@ -1,14 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  readlink,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -17,7 +8,6 @@ import {
   checkRepository,
   checkRepositoryWithDiscovery,
 } from "../repository-check.js";
-import { cmd } from "../workflow-cli/program.js";
 
 const validSpecFixture = new URL(
   "../../test/fixtures/expected/actor-lifecycle.spec",
@@ -41,7 +31,7 @@ async function writeRepositoryFile(
 }
 
 async function writeInvalidTaskArtifacts(root: string): Promise<void> {
-  const taskDirectory = join(root, "workflow", "tasks", "Example");
+  const taskDirectory = join(root, "wiki", "tasks", "Example");
   await mkdir(taskDirectory, { recursive: true });
   await writeFile(
     join(taskDirectory, "epic.task"),
@@ -87,7 +77,7 @@ async function snapshotFiles(root: string): Promise<Record<string, string>> {
   return snapshot;
 }
 
-test("checkRepository aggregates missing-index, duplicate-ID, artifact, and graph diagnostics in stable order without writing", async (t) => {
+test("checkRepository aggregates duplicate-ID, artifact, and graph diagnostics in stable order without writing", async (t) => {
   const root = await temporaryRepository(t);
   const spec = await readFile(validSpecFixture, "utf8");
   await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
@@ -101,12 +91,6 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
     ok: false,
     diagnostics: [
       {
-        filePath: "workflow/spec.index",
-        line: 1,
-        code: "SPEC_INDEX_MISSING",
-        message: `workflow/spec.index is missing; run ${cmd("index")}.`,
-      },
-      {
         filePath: "specs/z/Shared.spec",
         line: 1,
         code: "DUPLICATE_SPEC_ID",
@@ -114,7 +98,7 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
           "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
       },
       {
-        filePath: "workflow/tasks/Example/P1.task",
+        filePath: "wiki/tasks/Example/P1.task",
         line: 8,
         code: "UNKNOWN_TASK_FIELD",
         message: "Unrecognized task field: UNKNOWN.",
@@ -122,7 +106,7 @@ test("checkRepository aggregates missing-index, duplicate-ID, artifact, and grap
         end: 156,
       },
       {
-        filePath: "workflow/tasks/Example/P1.task",
+        filePath: "wiki/tasks/Example/P1.task",
         line: 9,
         code: "UNRESOLVED_PLAN_REFERENCE",
         message: "Plan reference @plan.Missing.O1 does not resolve.",
@@ -145,20 +129,19 @@ test("repository check admits each artifact through one retained codec analysis"
   );
   await writeRepositoryFile(
     root,
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
     "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/epic.task",
+    "wiki/tasks/Build/epic.task",
     "epic Build\n    title Build\n    status active\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/P1.task",
+    "wiki/tasks/Build/P1.task",
     "phase P1\n    title Foundation\n    tasks\n",
   );
-  await writeRepositoryFile(root, "workflow/spec.index", "specs/Actor.spec\n");
 
   const layoutParses = new Map<string, number>();
   const schemaDecodes = new Map<string, number>();
@@ -205,13 +188,12 @@ test("repository check diagnostics retain Spec and workflow source spans", async
   ];
   const phaseSource = phaseLines.join("\n");
   await writeRepositoryFile(root, "specs/Actor.spec", specSource);
-  await writeRepositoryFile(root, "workflow/spec.index", "specs/Actor.spec\n");
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/epic.task",
+    "wiki/tasks/Build/epic.task",
     "epic Build\n    title Build\n    status active\n",
   );
-  await writeRepositoryFile(root, "workflow/tasks/Build/P1.task", phaseSource);
+  await writeRepositoryFile(root, "wiki/tasks/Build/P1.task", phaseSource);
 
   const result = await checkRepository(root);
   const specDiagnostic = result.diagnostics.find(
@@ -241,7 +223,7 @@ test("repository check diagnostics retain Spec and workflow source spans", async
 
   const phaseLine = "            UNKNOWN retained source range";
   const phaseStart = phaseSource.indexOf(phaseLine);
-  assert.equal(phaseDiagnostic.filePath, "workflow/tasks/Build/P1.task");
+  assert.equal(phaseDiagnostic.filePath, "wiki/tasks/Build/P1.task");
   assert.equal(
     phaseDiagnostic.line,
     phaseSource.slice(0, phaseStart).split("\n").length,
@@ -264,18 +246,18 @@ test("cross-artifact provenance resolves qualified Plan verification targets", a
   const root = await temporaryRepository(t);
   await writeRepositoryFile(
     root,
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
     "plan Roadmap\n    title Roadmap\n    goal\n        Keep evidence addressable.\n" +
       "    verification\n        V1 Confirm provenance references resolve.\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/epic.task",
+    "wiki/tasks/Build/epic.task",
     "epic Build\n    title Build\n    status active\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/P1.task",
+    "wiki/tasks/Build/P1.task",
     "phase P1\n    title Foundation\n    tasks\n        T1\n" +
       "            title Trace verification\n            status open\n" +
       "            priority high\n            derives_from [@plan.Roadmap.V1]\n",
@@ -286,7 +268,6 @@ test("cross-artifact provenance resolves qualified Plan verification targets", a
     "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n" +
       "derives_from [@plan.Roadmap.V1]\n",
   );
-  await writeRepositoryFile(root, "workflow/spec.index", "specs/Trace.spec\n");
 
   const result = await checkRepository(root);
 
@@ -297,23 +278,22 @@ test("repository validation rejects missing Plan verification targets", async (t
   const root = await temporaryRepository(t);
   await writeRepositoryFile(
     root,
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
     "plan Roadmap\n    title Roadmap\n    goal\n        Keep evidence addressable.\n" +
       "    verification\n        V1 Confirm provenance references resolve.\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/epic.task",
+    "wiki/tasks/Build/epic.task",
     "epic Build\n    title Build\n    status active\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/P1.task",
+    "wiki/tasks/Build/P1.task",
     "phase P1\n    title Foundation\n    tasks\n        T1\n" +
       "            title Trace verification\n            status open\n" +
       "            priority high\n            derives_from [@plan.Roadmap.V2]\n",
   );
-  await writeRepositoryFile(root, "workflow/spec.index", "");
 
   const result = await checkRepository(root);
 
@@ -327,7 +307,7 @@ test("repository validation rejects missing Plan verification targets", async (t
     [
       {
         code: "UNRESOLVED_PLAN_OBJECT_REFERENCE",
-        filePath: "workflow/tasks/Build/P1.task",
+        filePath: "wiki/tasks/Build/P1.task",
         line: 8,
         message: "Plan object reference @plan.Roadmap.V2 does not resolve.",
       },
@@ -339,18 +319,18 @@ test("satisfies rejects Plan verification targets", async (t) => {
   const root = await temporaryRepository(t);
   await writeRepositoryFile(
     root,
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
     "plan Roadmap\n    title Roadmap\n    goal\n        Keep evidence addressable.\n" +
       "    verification\n        V1 Confirm provenance references resolve.\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/epic.task",
+    "wiki/tasks/Build/epic.task",
     "epic Build\n    title Build\n    status active\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Build/P1.task",
+    "wiki/tasks/Build/P1.task",
     "phase P1\n    title Foundation\n    tasks\n        T1\n" +
       "            title Trace verification\n            status open\n" +
       "            priority high\n            satisfies [@plan.Roadmap.V1]\n",
@@ -362,84 +342,18 @@ test("satisfies rejects Plan verification targets", async (t) => {
     result.diagnostics.some(
       ({ code, filePath, line }) =>
         code === "INVALID_PLAN_REFERENCE" &&
-        filePath === "workflow/tasks/Build/P1.task" &&
+        filePath === "wiki/tasks/Build/P1.task" &&
         line === 8,
     ),
     JSON.stringify(result.diagnostics),
   );
 });
 
-test("checkRepository diagnoses a stale index from discovered file paths", async (t) => {
-  const root = await temporaryRepository(t);
-  const spec = await readFile(validSpecFixture, "utf8");
-  await writeRepositoryFile(root, "specs/Actor.spec", spec);
-  await writeRepositoryFile(root, "workflow/spec.index", "specs/Other.spec\n");
-
-  const result = await checkRepository(root);
-
-  assert.deepEqual(result, {
-    ok: false,
-    diagnostics: [
-      {
-        filePath: "workflow/spec.index",
-        line: 1,
-        code: "SPEC_INDEX_STALE",
-        message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
-      },
-    ],
-  });
-});
-
-test("checkRepository rejects a non-regular workflow/spec.index", async (t) => {
-  const root = await temporaryRepository(t);
-  await mkdir(join(root, "workflow/spec.index"), { recursive: true });
-
-  const result = await checkRepository(root);
-
-  assert.deepEqual(result, {
-    ok: false,
-    diagnostics: [
-      {
-        filePath: "workflow/spec.index",
-        line: 1,
-        code: "SPEC_INDEX_NOT_REGULAR",
-        message: "workflow/spec.index must be a regular file.",
-      },
-    ],
-  });
-});
-
-test("checkRepository rejects a symbolic-link workflow/spec.index", async (t) => {
-  const root = await temporaryRepository(t);
-  await writeRepositoryFile(root, "target.index", "\n");
-  await mkdir(join(root, "workflow"), { recursive: true });
-  await symlink(join(root, "target.index"), join(root, "workflow/spec.index"));
-
-  const result = await checkRepository(root);
-
-  assert.deepEqual(result, {
-    ok: false,
-    diagnostics: [
-      {
-        filePath: "workflow/spec.index",
-        line: 1,
-        code: "SPEC_INDEX_NOT_REGULAR",
-        message: "workflow/spec.index must be a regular file.",
-      },
-    ],
-  });
-});
-
-test("checkRepository reports only the duplicate identity when the index matches", async (t) => {
+test("checkRepository reports only the duplicate identity", async (t) => {
   const root = await temporaryRepository(t);
   const spec = await readFile(validSpecFixture, "utf8");
   await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
   await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
-  await writeRepositoryFile(
-    root,
-    "workflow/spec.index",
-    "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
-  );
 
   const result = await checkRepository(root);
 
@@ -460,7 +374,6 @@ test("checkRepository reports only the duplicate identity when the index matches
 test("checkRepository reports an unresolved artifact graph reference", async (t) => {
   const root = await temporaryRepository(t);
   await writeInvalidTaskArtifacts(root);
-  await writeRepositoryFile(root, "workflow/spec.index", "");
 
   const result = await checkRepository(root);
 
@@ -468,7 +381,7 @@ test("checkRepository reports an unresolved artifact graph reference", async (t)
     ok: false,
     diagnostics: [
       {
-        filePath: "workflow/tasks/Example/P1.task",
+        filePath: "wiki/tasks/Example/P1.task",
         line: 8,
         code: "UNKNOWN_TASK_FIELD",
         message: "Unrecognized task field: UNKNOWN.",
@@ -476,7 +389,7 @@ test("checkRepository reports an unresolved artifact graph reference", async (t)
         end: 156,
       },
       {
-        filePath: "workflow/tasks/Example/P1.task",
+        filePath: "wiki/tasks/Example/P1.task",
         line: 9,
         code: "UNRESOLVED_PLAN_REFERENCE",
         message: "Plan reference @plan.Missing.O1 does not resolve.",
@@ -487,9 +400,7 @@ test("checkRepository reports an unresolved artifact graph reference", async (t)
 
 test("repository check skips a nested directory that is its own repository", async (t) => {
   const root = await temporaryRepository(t);
-  await writeRepositoryFile(root, "workflow/spec.index", "");
   const nested = join(root, "examples", "inner");
-  await writeRepositoryFile(nested, "workflow/spec.index", "");
   await writeInvalidTaskArtifacts(nested);
 
   const outer = await checkRepository(root);
@@ -499,7 +410,7 @@ test("repository check skips a nested directory that is its own repository", asy
   assert.equal(inner.ok, false);
   assert.ok(
     inner.diagnostics.some(({ filePath }) =>
-      filePath.startsWith("workflow/tasks/Example/"),
+      filePath.startsWith("wiki/tasks/Example/"),
     ),
   );
 });

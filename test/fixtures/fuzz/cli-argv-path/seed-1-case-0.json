@@ -1,0 +1,17 @@
+{
+  "identity": {
+    "seed": 1,
+    "boundary": "cli-argv-path",
+    "caseIndex": 0
+  },
+  "replay": "nub run fuzz --seed=1 --boundary=cli-argv-path --case=0",
+  "input": "{\n  \"mode\": 1,\n  \"args\": [\n    \"check\",\n    \"--root\",\n    \"$INVALID_ROOT\",\n    \"--json\"\n  ],\n  \"rootAlias\": \"$ROOT/repo space Ω/not-created/../\",\n  \"invalidRoot\": \"$INVALID_ROOT\",\n  \"expectedExitCode\": 1\n}",
+  "minimizedInput": "{\n  \"mode\": 1,\n  \"args\": [\n    \"check\",\n    \"--root\",\n    \"$INVALID_ROOT\"\n  ],\n  \"rootAlias\": \"$ROOT/repo space Ω/not-created/../\",\n  \"invalidRoot\": \"$INVALID_ROOT\",\n  \"expectedExitCode\": 1\n}",
+  "verifiedShrinkCandidates": [
+    "{\n  \"mode\": 1,\n  \"args\": [\n    \"check\",\n    \"--root\",\n    \"$INVALID_ROOT\"\n  ],\n  \"rootAlias\": \"$ROOT/repo space Ω/not-created/../\",\n  \"invalidRoot\": \"$INVALID_ROOT\",\n  \"expectedExitCode\": 1\n}"
+  ],
+  "cause": {
+    "name": "AssertionError",
+    "message": "false == true"
+  }
+}

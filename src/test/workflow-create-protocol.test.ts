@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -26,22 +25,21 @@ interface TestRepository {
 
 async function makeRepository(prefix: string): Promise<TestRepository> {
   const root = await mkdtemp(join(tmpdir(), prefix));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks"), { recursive: true });
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks"), { recursive: true });
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
 async function addDemoPhase(root: string): Promise<void> {
-  await mkdir(join(root, "workflow", "tasks", "Demo"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "Demo"), { recursive: true });
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "epic.task"),
+    join(root, "wiki", "tasks", "Demo", "epic.task"),
     "epic Demo\n    title Demo\n    status active\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "P1.task"),
+    join(root, "wiki", "tasks", "Demo", "P1.task"),
     "phase P1\n    title First phase\n\n    tasks\n",
     "utf8",
   );
@@ -349,10 +347,10 @@ test("create source identity mismatches return structured refusals without write
         source:
           "plan ActualPlan\n    title Actual plan\n    goal\n        Preserve identity.\n",
       },
-      target: "workflow/plans/RequestedPlan.plan",
+      target: "wiki/plans/RequestedPlan.plan",
       diagnostic: {
         code: "CREATE_ID_MISMATCH",
-        filePath: "workflow/plans/RequestedPlan.plan",
+        filePath: "wiki/plans/RequestedPlan.plan",
         line: 1,
         message:
           "Source plan ID ActualPlan does not match request ID RequestedPlan.",
@@ -367,10 +365,10 @@ test("create source identity mismatches return structured refusals without write
         id: "RequestedEpic",
         source: "epic ActualEpic\n    title Actual epic\n    status active\n",
       },
-      target: "workflow/tasks/RequestedEpic/epic.task",
+      target: "wiki/tasks/RequestedEpic/epic.task",
       diagnostic: {
         code: "EPIC_ID_PATH_MISMATCH",
-        filePath: "workflow/tasks/RequestedEpic/epic.task",
+        filePath: "wiki/tasks/RequestedEpic/epic.task",
         line: 1,
         message:
           "Epic ID ActualEpic does not match its directory ID RequestedEpic.",
@@ -458,10 +456,6 @@ test("create source identity mismatches return structured refusals without write
           code: "ENOENT",
         },
       );
-      assert.equal(
-        await readFile(join(repository.root, "workflow/spec.index"), "utf8"),
-        "",
-      );
     });
   }
 });
@@ -470,9 +464,11 @@ test("create refusal preserves the repository without writing a partial artifact
   const repository = await mkdtemp(
     join(tmpdir(), "workflow-create-refusal-protocol-"),
   );
-  await mkdir(join(repository, "workflow", "plans"), { recursive: true });
-  await mkdir(join(repository, "workflow", "tasks"), { recursive: true });
+  await mkdir(join(repository, "wiki", "plans"), { recursive: true });
+  await mkdir(join(repository, "wiki", "tasks"), { recursive: true });
   await writeFile(join(repository, "keep.txt"), "keep this file\n", "utf8");
+  await mkdir(join(repository, "specs"), { recursive: true });
+  await writeFile(join(repository, "specs/Bad.spec"), "spec Bad\n", "utf8");
   t.after(async () => rm(repository, { recursive: true, force: true }));
 
   const outcome = await runWorkflowJsonProtocol(
@@ -508,6 +504,6 @@ test("create refusal preserves the repository without writing a partial artifact
     "keep this file\n",
   );
   await assert.rejects(
-    readFile(join(repository, "workflow/plans/RefusedPlan.plan"), "utf8"),
+    readFile(join(repository, "wiki/plans/RefusedPlan.plan"), "utf8"),
   );
 });

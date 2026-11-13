@@ -11,13 +11,13 @@
   ],
   "maxLineLength": 120,
   "finalFiles": {
-    "workflow/tasks/WrapWidth/epic.task": {
+    "wiki/tasks/WrapWidth/epic.task": {
       "fixture": "../../workflow/expected/tasks/WrapWidth/epic.task"
     },
-    "workflow/tasks/WrapWidth/P1.task": {
+    "wiki/tasks/WrapWidth/P1.task": {
       "fixture": "../../workflow/expected/tasks/WrapWidth/P1.task"
     },
-    "workflow/tasks/Other/P1.task": {
+    "wiki/tasks/Other/P1.task": {
       "fixture": "../../workflow/expected/tasks/Other/P1.task"
     }
   }

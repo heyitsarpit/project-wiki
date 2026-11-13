@@ -19,7 +19,7 @@ test("phase and task continuations progress without formatter metadata", () => {
   const moduleUrl = new URL("../workflow-artifacts.js", import.meta.url).href;
   const script = `
     import { parsePhaseTasks } from ${JSON.stringify(moduleUrl)};
-    const result = parsePhaseTasks(${JSON.stringify(source)}, "workflow/tasks/Build/P1.task");
+    const result = parsePhaseTasks(${JSON.stringify(source)}, "wiki/tasks/Build/P1.task");
     process.stdout.write(JSON.stringify(result));
   `;
   const parsed = spawnSync(

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -59,17 +58,12 @@ test("checked discovery preserves the full check result and supports batch readi
   await writeFileAt(root, "specs/CheckedSnapshot.spec", spec);
   await writeFileAt(
     root,
-    "workflow/spec.index",
-    "specs/CheckedSnapshot.spec\n",
-  );
-  await writeFileAt(
-    root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFileAt(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
   );
 
@@ -155,85 +149,16 @@ test("checked discovery preserves the full check result and supports batch readi
   );
 });
 
-test("checked snapshots retain the exact workflow/spec.index validation state", async (t) => {
-  const root = await withRepository(t);
-  const specPath = "specs/IndexState.spec";
-  const source = [
-    "spec IndexState",
-    "status proposed",
-    "basis verifies the checked index snapshot",
-    "location test/index-state",
-    "provides retained source and validation state",
-    "operations",
-    "    inspect() -> Unit",
-    "        ensures the index capture stays immutable",
-    "",
-  ].join("\n");
-  await writeFileAt(root, specPath, source);
-  const expectedContents = `${specPath}\n`;
-  await writeFileAt(root, "workflow/spec.index", expectedContents);
-
-  const valid = await checkRepositoryWithDiscovery(root);
-  const validData = readCheckedRepositorySnapshot(valid);
-  assert.ok(validData);
-  const validIndex = Reflect.get(validData, "specIndex") as {
-    readonly expectedPaths: readonly string[];
-  };
-  assert.deepEqual(validIndex, {
-    status: "valid",
-    entryType: "regular",
-    expectedPaths: [specPath],
-    expectedContents,
-    actualContents: expectedContents,
-  });
-  assert.ok(Object.isFrozen(validIndex));
-  assert.ok(Object.isFrozen(validIndex.expectedPaths));
-
-  await writeFileAt(root, "workflow/spec.index", "specs/Other.spec\n");
-  const stale = await checkRepositoryWithDiscovery(root);
-  const staleData = readCheckedRepositorySnapshot(stale);
-  assert.ok(staleData);
-  assert.deepEqual(Reflect.get(staleData, "specIndex"), {
-    status: "stale",
-    entryType: "regular",
-    expectedPaths: [specPath],
-    expectedContents,
-    actualContents: "specs/Other.spec\n",
-  });
-
-  await rm(join(root, "workflow/spec.index"));
-  const missing = await checkRepositoryWithDiscovery(root);
-  const missingData = readCheckedRepositorySnapshot(missing);
-  assert.ok(missingData);
-  assert.deepEqual(Reflect.get(missingData, "specIndex"), {
-    status: "missing",
-    entryType: "missing",
-    expectedPaths: [specPath],
-    expectedContents,
-  });
-
-  await mkdir(join(root, "workflow/spec.index"));
-  const nonRegular = await checkRepositoryWithDiscovery(root);
-  const nonRegularData = readCheckedRepositorySnapshot(nonRegular);
-  assert.ok(nonRegularData);
-  assert.deepEqual(Reflect.get(nonRegularData, "specIndex"), {
-    status: "not-regular",
-    entryType: "directory",
-    expectedPaths: [specPath],
-    expectedContents,
-  });
-});
-
-test("invalid checked discovery retains sorted index and graph diagnostics and fails closed", async (t) => {
+test("invalid checked discovery retains sorted graph diagnostics and fails closed", async (t) => {
   const root = await withRepository(t);
   await writeFileAt(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFileAt(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     [
       "phase P1",
       "    title First phase",
@@ -256,9 +181,8 @@ test("invalid checked discovery retains sorted index and graph diagnostics and f
       code,
     })),
     [
-      { filePath: "workflow/spec.index", code: "SPEC_INDEX_MISSING" },
       {
-        filePath: "workflow/tasks/Demo/P1.task",
+        filePath: "wiki/tasks/Demo/P1.task",
         code: "UNRESOLVED_TASK_REFERENCE",
       },
     ],
@@ -297,15 +221,14 @@ test("checked readiness and progress helpers share one query index per snapshot"
   const root = await withRepository(t);
   await writeFileAt(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeFileAt(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
   );
-  await writeFileAt(root, "workflow/spec.index", "");
   const checked = await checkRepositoryWithDiscovery(root);
   assert.equal(
     checked.result.ok,
@@ -406,11 +329,7 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       `    blocked_by [${blockers.map((reference) => `@task.${reference}`).join(", ")}]`,
       "",
     );
-    await writeFileAt(
-      root,
-      `workflow/tasks/${epicId}/epic.task`,
-      lines.join("\n"),
-    );
+    await writeFileAt(root, `wiki/tasks/${epicId}/epic.task`, lines.join("\n"));
   }
 
   for (let index = 1; index <= 512; index += 1) {
@@ -441,7 +360,7 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
     ];
     await writeFileAt(
       root,
-      `workflow/tasks/AChain/${task.phaseId}.task`,
+      `wiki/tasks/AChain/${task.phaseId}.task`,
       lines.join("\n"),
     );
     phaseCount += 1;
@@ -493,15 +412,10 @@ async function writeScaleFixture(root: string): Promise<ScaleFixture> {
       );
     }
     lines.push("");
-    await writeFileAt(
-      root,
-      `workflow/tasks/${epicId}/P1.task`,
-      lines.join("\n"),
-    );
+    await writeFileAt(root, `wiki/tasks/${epicId}/P1.task`, lines.join("\n"));
     phaseCount += 1;
   }
 
-  await writeFileAt(root, "workflow/spec.index", "");
   assert.equal(tasks.length, 1_024);
   return { tasks, epicIds, epicStatuses, epicBlockers, phaseCount };
 }
@@ -834,7 +748,7 @@ function expectedScaleSummaries(fixture: ScaleFixture, asOf: string) {
       return {
         epicId: task.epicId,
         phaseId: task.phaseId,
-        filePath: `workflow/tasks/${task.epicId}/${task.phaseId}.task`,
+        filePath: `wiki/tasks/${task.epicId}/${task.phaseId}.task`,
         taskId: task.id,
         ready: reasons.length === 0,
         blocked,
@@ -933,7 +847,7 @@ test("batch readiness returns deterministic 1,024-task results with one index an
       id: "T1",
       epicId: "E01",
       phaseId: "P1",
-      filePath: "workflow/tasks/E01/P1.task",
+      filePath: "wiki/tasks/E01/P1.task",
       title: "E01 T1",
       status: "open",
       priority: "high",

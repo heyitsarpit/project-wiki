@@ -3,17 +3,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { constants } from "node:fs";
 import { createInterface } from "node:readline";
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  open,
-  readFile,
-  readdir,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { lstat, mkdir, mkdtemp, open, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -21,7 +11,6 @@ import test from "node:test";
 
 import { flock } from "fs-ext";
 import { withRepositoryLock } from "../repository-lock.js";
-import { repairSpecIndex } from "../repository.js";
 import { migrateSpecReferences } from "../spec-reference-migration.js";
 import { cleanupTombstones, renameLogicalId } from "../workflow-mutations.js";
 
@@ -59,12 +48,12 @@ async function createLockSandbox(t: {
 async function makeTaskRepository(root: string): Promise<void> {
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   await writeRepositoryFile(
     root,
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n",
   );
 }
@@ -380,7 +369,7 @@ test("queued rename validates the repository only after acquiring the lock", asy
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  const phasePath = join(root, "workflow/tasks/Demo/P1.task");
+  const phasePath = join(root, "wiki/tasks/Demo/P1.task");
   const originalPhase = await readFile(phasePath, "utf8");
 
   let releaseLock!: () => void;
@@ -421,10 +410,7 @@ test("every public mutation acquires the repository lock before reading reposito
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  const before = await readFile(
-    join(root, "workflow/tasks/Demo/P1.task"),
-    "utf8",
-  );
+  const before = await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8");
 
   const blockedStateHome = join(sandbox, "state-is-a-file");
   await writeFile(blockedStateHome, "cannot create lock subdirectory");
@@ -440,53 +426,19 @@ test("every public mutation acquires the repository lock before reading reposito
     ...renames.map((request) => () => renameLogicalId(root, request)),
     () => cleanupTombstones(root),
     () => migrateSpecReferences(root),
-    () => repairSpecIndex(root),
   ];
 
   for (const mutate of publicMutations) {
     await assert.rejects(mutate(), /ENOTDIR|not a directory/i);
   }
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     before,
   );
-  assert.deepEqual(await readdir(join(root, "workflow/tasks/Demo")), [
+  assert.deepEqual(await readdir(join(root, "wiki/tasks/Demo")), [
     "P1.task",
     "epic.task",
   ]);
-});
-
-test("queued spec-index repair discovers new files after lock acquisition", async (t) => {
-  const { sandbox } = await createLockSandbox(t);
-  const root = join(sandbox, "repo");
-  await mkdir(root);
-
-  let releaseLock!: () => void;
-  let lockAcquired!: () => void;
-  const acquired = new Promise<void>((resolve) => (lockAcquired = resolve));
-  const release = new Promise<void>((resolve) => (releaseLock = resolve));
-  const holder = withRepositoryLock(root, async () => {
-    lockAcquired();
-    await release;
-  });
-  await acquired;
-
-  const repair = repairSpecIndex(root);
-  await new Promise((resolve) => setTimeout(resolve, 60));
-  await writeRepositoryFile(
-    root,
-    "specs/New.spec",
-    "spec New\nstatus proposed\nbasis inferred\nlocation tests\n",
-  );
-  releaseLock();
-  await holder;
-
-  const result = await repair;
-  assert.deepEqual(result.paths, ["specs/New.spec"]);
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    "specs/New.spec\n",
-  );
 });
 
 test("concurrent ID renames validate and commit in lock order", async (t) => {
@@ -494,7 +446,6 @@ test("concurrent ID renames validate and commit in lock order", async (t) => {
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  await writeRepositoryFile(root, "workflow/spec.index", "");
 
   const first = renameLogicalId(root, {
     kind: "task",
@@ -513,10 +464,7 @@ test("concurrent ID renames validate and commit in lock order", async (t) => {
   const [firstResult, secondResult] = await Promise.all([first, second]);
   assert.equal(firstResult.written, true);
   assert.equal(secondResult.written, true);
-  const phase = await readFile(
-    join(root, "workflow/tasks/Demo/P1.task"),
-    "utf8",
-  );
+  const phase = await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8");
   assert.match(phase, /\n        T1B\n/);
   assert.doesNotMatch(phase, /\n        T1A\n/);
 });
@@ -526,10 +474,7 @@ test("lock acquisition failure leaves each mutator's repository unchanged", asyn
   const root = join(sandbox, "repo");
   await mkdir(root);
   await makeTaskRepository(root);
-  const before = await readFile(
-    join(root, "workflow/tasks/Demo/P1.task"),
-    "utf8",
-  );
+  const before = await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8");
   const blockedStateHome = join(sandbox, "state-is-a-file");
   await writeFile(blockedStateHome, "cannot create lock subdirectory");
   process.env.XDG_STATE_HOME = blockedStateHome;
@@ -544,12 +489,8 @@ test("lock acquisition failure leaves each mutator's repository unchanged", asyn
   );
   await assert.rejects(cleanupTombstones(root));
   await assert.rejects(migrateSpecReferences(root));
-  await assert.rejects(repairSpecIndex(root));
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     before,
   );
-  await assert.rejects(readFile(join(root, "workflow/spec.index"), "utf8"), {
-    code: "ENOENT",
-  });
 });

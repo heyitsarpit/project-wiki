@@ -13,7 +13,7 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         }
       }
@@ -32,13 +32,13 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         },
-        "workflow/tasks/Build/P1A.task": {
+        "wiki/tasks/Build/P1A.task": {
           "fixture": "../input/create-phase-task/P1A.task"
         }
       }
@@ -58,13 +58,13 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         },
-        "workflow/tasks/Build/P2.task": {
+        "wiki/tasks/Build/P2.task": {
           "fixture": "../input/create-phase-task/P2.task"
         }
       }
@@ -84,7 +84,7 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         }
       }
@@ -104,10 +104,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }
@@ -171,13 +171,13 @@
       },
       "stdin": "The task remains valid after writing.\n\nThe validator resolves its local parent.\n",
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         },
-        "workflow/plans/Roadmap.plan": {
+        "wiki/plans/Roadmap.plan": {
           "fixture": "../input/create-phase-task/Roadmap.plan"
         }
       }
@@ -203,10 +203,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/ordered-P1.task"
         }
       }
@@ -232,10 +232,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/ordered-P1.task"
         }
       }
@@ -261,10 +261,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/nested-order-P1.task"
         }
       }
@@ -292,10 +292,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/nested-order-P1.task"
         }
       }
@@ -323,13 +323,13 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         },
-        "workflow/tasks/Build/P2.task": {
+        "wiki/tasks/Build/P2.task": {
           "fixture": "../input/create-phase-task/empty-P2.task"
         }
       }
@@ -355,10 +355,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }
@@ -384,10 +384,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }
@@ -413,10 +413,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }
@@ -444,13 +444,13 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         },
-        "workflow/tasks/Build/P2.task": {
+        "wiki/tasks/Build/P2.task": {
           "fixture": "../input/create-phase-task/empty-P2.task"
         }
       }
@@ -476,10 +476,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }
@@ -503,10 +503,10 @@
         "$ROOT"
       ],
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }
@@ -531,10 +531,10 @@
       ],
       "lockStateHome": "file",
       "files": {
-        "workflow/tasks/Build/epic.task": {
+        "wiki/tasks/Build/epic.task": {
           "fixture": "../input/create-phase-task/epic.task"
         },
-        "workflow/tasks/Build/P1.task": {
+        "wiki/tasks/Build/P1.task": {
           "fixture": "../input/create-phase-task/P1.task"
         }
       }

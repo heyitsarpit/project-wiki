@@ -1,15 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -23,8 +13,8 @@ interface InitResult {
   readonly command: string;
   readonly root: string;
   readonly createdDirectories: readonly string[];
-  readonly indexedSpecs: readonly string[];
-  readonly indexWritten: boolean;
+  readonly dir: string;
+  readonly configWritten: boolean;
 }
 
 function invoke(args: readonly string[], cwd: string, stateHome: string) {
@@ -64,13 +54,12 @@ test("workflow init prepares an explicit root and is idempotent", async (t) => {
     ok: true,
     command: "init",
     root: resolvedRoot,
-    createdDirectories: ["workflow", "workflow/plans", "workflow/tasks"],
-    indexedSpecs: [],
-    indexWritten: true,
+    dir: "wiki",
+    createdDirectories: ["wiki", "wiki/plans", "wiki/tasks"],
+    configWritten: false,
   });
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
-  assert.deepEqual(await readdir(join(root, "workflow", "plans")), []);
-  assert.deepEqual(await readdir(join(root, "workflow", "tasks")), []);
+  assert.deepEqual(await readdir(join(root, "wiki", "plans")), []);
+  assert.deepEqual(await readdir(join(root, "wiki", "tasks")), []);
 
   const second = successfulResult(
     invoke(["init", "--root", root, "--json"], sandbox, stateHome),
@@ -79,9 +68,9 @@ test("workflow init prepares an explicit root and is idempotent", async (t) => {
     ok: true,
     command: "init",
     root: resolvedRoot,
+    dir: "wiki",
     createdDirectories: [],
-    indexedSpecs: [],
-    indexWritten: false,
+    configWritten: false,
   });
 });
 
@@ -95,12 +84,11 @@ test("workflow init uses the current directory when root is omitted", async (t) 
 
   assert.equal(result.root, await realpath(root));
   assert.deepEqual(result.createdDirectories, [
-    "workflow",
-    "workflow/plans",
-    "workflow/tasks",
+    "wiki",
+    "wiki/plans",
+    "wiki/tasks",
   ]);
-  assert.equal(result.indexWritten, true);
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
+  assert.equal(result.configWritten, false);
 });
 
 test("workflow init refuses a file root without modifying it", async (t) => {
@@ -118,7 +106,7 @@ test("workflow init refuses a file root without modifying it", async (t) => {
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /Repository root must be a real directory/);
   assert.equal(await readFile(rootFile, "utf8"), original);
-  await assert.rejects(lstat(join(sandbox, "workflow")), { code: "ENOENT" });
+  await assert.rejects(lstat(join(sandbox, "wiki")), { code: "ENOENT" });
 });
 
 test("workflow init refuses symlinked roots and workflow directories safely", async (t) => {
@@ -157,7 +145,7 @@ test("workflow init refuses symlinked roots and workflow directories safely", as
     "workflow target stays unchanged\n",
     "utf8",
   );
-  await symlink(workflowTarget, join(repository, "workflow"), symlinkType);
+  await symlink(workflowTarget, join(repository, "wiki"), symlinkType);
 
   const workflowResult = invoke(
     ["init", "--root", repository, "--json"],
@@ -167,12 +155,9 @@ test("workflow init refuses symlinked roots and workflow directories safely", as
   assert.equal(workflowResult.status, 1);
   assert.match(
     workflowResult.stderr,
-    /Refusing to initialize through a non-directory path: workflow/,
+    /Refusing to initialize through a non-directory path: wiki/,
   );
-  assert.equal(
-    (await lstat(join(repository, "workflow"))).isSymbolicLink(),
-    true,
-  );
+  assert.equal((await lstat(join(repository, "wiki"))).isSymbolicLink(), true);
   assert.deepEqual(await readdir(workflowTarget), ["keep.txt"]);
   assert.equal(
     await readFile(workflowSentinel, "utf8"),
@@ -208,17 +193,44 @@ test("installed skill templates stay out of initialization and repository querie
   const initialized = successfulResult(
     invoke(["init", "--root", root, "--json"], sandbox, stateHome),
   );
-  assert.deepEqual(initialized.indexedSpecs, ["skills/Project.spec"]);
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    "skills/Project.spec\n",
-  );
+  assert.deepEqual(initialized.createdDirectories, [
+    "wiki",
+    "wiki/plans",
+    "wiki/tasks",
+  ]);
   for (const args of [["check"], ["list", "task", "--json"]]) {
     const result = invoke([...args, "--root", root], sandbox, stateHome);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stderr, "");
+    assert.doesNotMatch(result.stdout, /SkillExample/);
   }
   for (const path of installedPaths) {
     assert.equal(await readFile(join(root, path), "utf8"), template);
   }
+});
+
+test("create spec creates every missing parent directory", async (t) => {
+  const sandbox = await makeSandbox(t, "workflow-cli-create-nested-spec-");
+  const root = join(sandbox, "repository");
+  const stateHome = join(sandbox, "state");
+  await mkdir(root);
+  successfulResult(invoke(["init", "--root", root, "--json"], sandbox, stateHome));
+
+  const created = invoke(
+    [
+      "create", "spec", "--root", root,
+      "--id", "Nested", "--path", "specs/a/b/Nested.spec",
+      "--set", "status=proposed", "--set", "basis=test",
+      "--set", "location=src/nested.ts",
+    ],
+    sandbox,
+    stateHome,
+  );
+  assert.equal(created.status, 0, created.stderr);
+  assert.match(
+    await readFile(join(root, "specs/a/b/Nested.spec"), "utf8"),
+    /^spec Nested/m,
+  );
+  const checked = invoke(["check", "--root", root], sandbox, stateHome);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
 });

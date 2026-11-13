@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { link, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { link, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -53,7 +52,6 @@ test("data argv import dry-run leaves multiple missing ancestors absent", async 
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root);
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const nestedPath = "specs/Parent/Child/Imported.spec";
   const envelope = {
     format: "code-spec-workflow-data",
@@ -75,12 +73,6 @@ test("data argv import dry-run leaves multiple missing ancestors absent", async 
     diagnostics: [],
     preview: [
       {
-        path: "workflow/spec.index",
-        action: "update",
-        before: "",
-        after: `${nestedPath}\n`,
-      },
-      {
         path: nestedPath,
         action: "create",
         before: null,
@@ -91,8 +83,7 @@ test("data argv import dry-run leaves multiple missing ancestors absent", async 
     cleanupWarnings: [],
   });
 
-  assert.deepEqual(await readdir(root), ["workflow"]);
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
+  assert.deepEqual(await readdir(root), []);
   await assert.rejects(readFile(join(root, nestedPath), "utf8"), {
     code: "ENOENT",
   });
@@ -103,7 +94,6 @@ test("data argv import rejects malformed file entries before execution", async (
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root);
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const result = runCli(
     sandbox,
@@ -121,16 +111,14 @@ test("data argv import rejects malformed file entries before execution", async (
     result.stderr,
     "Expected a version 1 code-spec workflow data envelope.\n",
   );
-  assert.deepEqual(await readdir(root), ["workflow"]);
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
+  assert.deepEqual(await readdir(root), []);
 });
 
-test("data argv import uses the shared service, supports dry-run, and exports without workflow/spec.index", async (t) => {
+test("data argv import uses the shared service, supports dry-run, and exports", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-data-cli-"));
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root);
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const envelope = {
     format: "code-spec-workflow-data",
     version: 1,
@@ -155,9 +143,8 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
   assert.equal(dryRunResult.written, false);
   assert.deepEqual(
     dryRunResult.preview.map(({ path }) => path),
-    ["specs/Imported.spec", "workflow/spec.index"],
+    ["specs/Imported.spec"],
   );
-  assert.equal(await readFile(join(root, "workflow/spec.index"), "utf8"), "");
   await assert.rejects(readFile(join(root, "specs/Imported.spec"), "utf8"), {
     code: "ENOENT",
   });
@@ -185,12 +172,6 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
     diagnostics: [],
     preview: [
       {
-        path: "workflow/spec.index",
-        action: "update",
-        before: "",
-        after: "specs/Imported.spec\n",
-      },
-      {
         path: "specs/Imported.spec",
         action: "create",
         before: null,
@@ -202,15 +183,9 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
   });
 
   await writeFile(join(root, "specs/Other.spec"), otherContent, "utf8");
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Imported.spec\nspecs/Other.spec\n",
-    "utf8",
-  );
 
   const protocolRoot = join(sandbox, "protocol-repo");
   await mkdir(protocolRoot);
-  await writeFile(join(protocolRoot, "workflow/spec.index"), "", "utf8");
   const protocol = await runWorkflowJsonProtocol(
     JSON.stringify({
       version: 1,
@@ -231,10 +206,6 @@ test("data argv import uses the shared service, supports dry-run, and exports wi
       cleanupWarnings: importedResult.cleanupWarnings,
     });
   }
-  assert.equal(
-    await readFile(join(protocolRoot, "workflow/spec.index"), "utf8"),
-    "specs/Imported.spec\n",
-  );
 
   const noOp = runCli(
     sandbox,
@@ -328,11 +299,6 @@ test("top-level workflow --json stdin dispatch routes export and import", async 
   await mkdir(targetRoot);
   await writeFile(join(sourceRoot, "specs/Imported.spec"), importedContent);
   await writeFile(join(sourceRoot, "specs/Other.spec"), otherContent);
-  await writeFile(
-    join(sourceRoot, "workflow/spec.index"),
-    "specs/Imported.spec\nspecs/Other.spec\n",
-  );
-  await writeFile(join(targetRoot, "workflow/spec.index"), "");
 
   const exportRequest = {
     version: 1,
@@ -397,12 +363,8 @@ test("top-level workflow --json stdin dispatch routes export and import", async 
   assert.equal(importResponse.ok, true);
   assert.deepEqual(importResponse.data.diagnostics, []);
   assert.equal(importResponse.data.written, true);
-  assert.equal(importResponse.data.preview.length, 3);
+  assert.equal(importResponse.data.preview.length, 2);
   assert.deepEqual(importResponse.data.cleanupWarnings, []);
-  assert.equal(
-    await readFile(join(targetRoot, "workflow/spec.index"), "utf8"),
-    "specs/Imported.spec\nspecs/Other.spec\n",
-  );
   assert.equal(
     await readFile(join(targetRoot, "specs/Imported.spec"), "utf8"),
     importedContent,
@@ -427,7 +389,6 @@ test("top-level workflow --json import reports transaction failure after rollbac
   ].join("\n");
   await mkdir(join(root, "specs"), { recursive: true });
   await writeFile(join(root, "specs/existing.spec"), existingContent);
-  await writeFile(join(root, "workflow/spec.index"), "specs/existing.spec\n");
 
   let linkCalls = 0;
   const faultingService: WorkflowApplicationService = {
@@ -440,7 +401,7 @@ test("top-level workflow --json import reports transaction failure after rollbac
           transactionOptions: {
             linkFile: async (from, to) => {
               linkCalls += 1;
-              if (linkCalls === 2) {
+              if (linkCalls === 1) {
                 throw new Error("injected data install failure");
               }
               await link(from, to);
@@ -515,15 +476,11 @@ test("top-level workflow --json import reports transaction failure after rollbac
       message: "injected data install failure",
     },
   });
-  assert.equal(linkCalls, 3);
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    "specs/existing.spec\n",
-  );
+  assert.equal(linkCalls, 1);
   assert.equal(
     await readFile(join(root, "specs/existing.spec"), "utf8"),
     existingContent,
   );
-  assert.deepEqual(await readdir(root), ["specs", "workflow"]);
+  assert.deepEqual(await readdir(root), ["specs"]);
   assert.deepEqual(await readdir(join(root, "specs")), ["existing.spec"]);
 });

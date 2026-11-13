@@ -1,6 +1,0 @@
-{
-  "status": 1,
-  "stdout": "Repository check found 1 diagnostic:\nworkflow/spec.index:1: SPEC_INDEX_MISSING: workflow/spec.index is missing; run {{cli}} index.\n",
-  "stderr": "",
-  "repositoryState": "unchanged"
-}

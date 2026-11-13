@@ -13,7 +13,7 @@
             "id": "T1",
             "epicId": "Demo",
             "phaseId": "P1",
-            "filePath": "workflow/tasks/Demo/P1.task",
+            "filePath": "wiki/tasks/Demo/P1.task",
             "title": "Query the workflow",
             "status": "open",
             "priority": "high",

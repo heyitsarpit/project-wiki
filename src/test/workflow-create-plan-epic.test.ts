@@ -1,15 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  readlink,
-  realpath,
-  rm,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -92,14 +82,12 @@ test("workflow create plan/epic matches paired CLI and repository fixtures", asy
       await mkdir(root);
       await mkdir(values);
       if (!scenario.missingWorkflowDirectory) {
-        await mkdir(join(root, "workflow"));
+        await mkdir(join(root, "wiki"));
         if (!scenario.missingPlanDirectory)
-          await mkdir(join(root, "workflow", "plans"));
-        await mkdir(join(root, "workflow", "tasks"));
+          await mkdir(join(root, "wiki", "plans"));
+        await mkdir(join(root, "wiki", "tasks"));
       }
       await writeFile(join(root, "keep.txt"), "keep this file\n", "utf8");
-      if (!scenario.missingWorkflowDirectory)
-        await writeFile(join(root, "workflow/spec.index"), "", "utf8");
       await writeFiles(root, scenario.files, inputPath);
       await writeFiles(values, scenario.values, inputPath);
       if (scenario.lockStateHome === "file") {
@@ -180,9 +168,8 @@ test("workflow create reports transaction cleanup warnings in JSON", async (t) =
   const stateHome = join(sandbox, "state");
   const preload = join(sandbox, "fail-stage-cleanup.mjs");
   await mkdir(root);
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks"), { recursive: true });
   await writeFile(
     preload,
     [
@@ -252,10 +239,7 @@ test("workflow create reports transaction cleanup warnings in JSON", async (t) =
     /could not remove stage .*fixture refused stage cleanup/,
   );
   assert.equal(
-    await readFile(
-      join(root, "workflow", "plans", "CleanupWarning.plan"),
-      "utf8",
-    ),
+    await readFile(join(root, "wiki", "plans", "CleanupWarning.plan"), "utf8"),
     "plan CleanupWarning\ntitle   Cleanup warning\ngoal\n    Record cleanup status.\n",
   );
   const humanResult = spawnSync(
@@ -294,13 +278,13 @@ test("workflow create reports transaction cleanup warnings in JSON", async (t) =
   assert.equal(humanResult.status, 0, "committed creation remains successful");
   assert.equal(
     humanResult.stdout,
-    "Created plan @plan.CleanupWarningHuman at workflow/plans/CleanupWarningHuman.plan.\n",
+    "Created plan @plan.CleanupWarningHuman at wiki/plans/CleanupWarningHuman.plan.\n",
   );
   assert.match(
     humanResult.stderr,
     /^Warning: Committed file transaction, but could not remove stage .*fixture refused stage cleanup\n$/,
   );
-  const stageFiles = (await readdir(join(root, "workflow", "plans"))).filter(
+  const stageFiles = (await readdir(join(root, "wiki", "plans"))).filter(
     (name) => name.endsWith(".tmp"),
   );
   assert.equal(
@@ -317,10 +301,9 @@ test("seeded plan ID path adversaries exit before any repository write", async (
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
   await mkdir(root);
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks"), { recursive: true });
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks"), { recursive: true });
   await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   t.after(async () => rm(sandbox, { recursive: true, force: true }));
   const before = await snapshot(sandbox);
   const invalidIds = [

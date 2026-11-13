@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import {
-  link,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  unlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { link, mkdir, mkdtemp, readFile, readdir, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -38,7 +29,6 @@ test("repository mutation coordinates lock, snapshot, proposal, validation, tran
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
 
   const stages: string[] = [];
   let competingWriterContended = false;
@@ -94,7 +84,7 @@ test("source mutation guards allow only declared target transitions", async (t) 
   const changes = [
     { path: "existing.spec", expected: "captured\n", content: "proposed\n" },
     {
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       expected: null,
       content: "phase P1\n",
     },
@@ -102,12 +92,8 @@ test("source mutation guards allow only declared target transitions", async (t) 
 
   await assertRepositorySourceChanges(root, snapshot, changes);
   await writeFile(join(root, "existing.spec"), "proposed\n", "utf8");
-  await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
-  await writeFile(
-    join(root, "workflow/tasks/Demo/P1.task"),
-    "phase P1\n",
-    "utf8",
-  );
+  await mkdir(join(root, "wiki/tasks/Demo"), { recursive: true });
+  await writeFile(join(root, "wiki/tasks/Demo/P1.task"), "phase P1\n", "utf8");
   await assertRepositorySourceChanges(root, snapshot, changes);
   await writeFile(join(root, "unrelated.spec"), "unexpected\n", "utf8");
   await assert.rejects(
@@ -129,7 +115,6 @@ test("repository mutation rolls back transaction faults and releases its lock", 
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const stages: string[] = [];
   let linkCalls = 0;
   let postconditionCalled = false;
@@ -170,7 +155,7 @@ test("repository mutation rolls back transaction faults and releases its lock", 
     "proposal-built",
     "validated",
   ]);
-  assert.deepEqual(await readdir(root), ["workflow"]);
+  assert.deepEqual(await readdir(root), []);
   await withRepositoryLock(root, async () => undefined);
 });
 
@@ -187,7 +172,6 @@ test("repository mutation rejects invalid proposals before creating files", asyn
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const stages: string[] = [];
 
   await assert.rejects(
@@ -211,7 +195,7 @@ test("repository mutation rejects invalid proposals before creating files", asyn
     "checked-admitted",
     "proposal-built",
   ]);
-  assert.deepEqual(await readdir(root), ["workflow"]);
+  assert.deepEqual(await readdir(root), []);
   await withRepositoryLock(root, async () => undefined);
 });
 
@@ -228,7 +212,7 @@ test("repository mutation rechecks proposal read guards after transaction", asyn
     await rm(root, { recursive: true, force: true });
     await rm(stateHome, { recursive: true, force: true });
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await writeFile(join(root, "guarded.txt"), "", "utf8");
   const stages: string[] = [];
 
   await assert.rejects(
@@ -239,10 +223,8 @@ test("repository mutation rechecks proposal read guards after transaction", asyn
           { path: "mutation.marker", expected: null, content: "done\n" },
         ],
         assertReadSnapshot: async () => {
-          if (
-            (await readFile(join(root, "workflow/spec.index"), "utf8")) !== ""
-          ) {
-            throw new Error("workflow/spec.index changed during mutation");
+          if ((await readFile(join(root, "guarded.txt"), "utf8")) !== "") {
+            throw new Error("guarded.txt changed during mutation");
           }
         },
         validate: async () => undefined,
@@ -253,16 +235,13 @@ test("repository mutation rechecks proposal read guards after transaction", asyn
           onStage: (stage) => {
             stages.push(stage);
             if (stage === "transaction-applied") {
-              writeFileSync(
-                join(root, "workflow/spec.index"),
-                "external change\n",
-              );
+              writeFileSync(join(root, "guarded.txt"), "external change\n");
             }
           },
         },
       },
     ),
-    /workflow\/spec.index/,
+    /guarded\.txt/,
   );
 
   assert.deepEqual(stages, [
@@ -286,7 +265,6 @@ test("checked source admission accepts only captured snapshots and canonical sin
     await rm(root, { recursive: true, force: true });
     await rm(otherRoot, { recursive: true, force: true });
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const snapshot = await captureRepositorySourceSnapshot(root);
   assert.equal(Object.isFrozen(snapshot), true);
   assert.equal(Object.isFrozen(snapshot.files), true);
@@ -305,13 +283,13 @@ test("checked source admission accepts only captured snapshots and canonical sin
   const overlay = await overlayRepositorySourceSnapshot(
     root,
     snapshot,
-    "workflow/plans/Demo.plan",
+    "wiki/plans/Demo.plan",
     "plan Demo\n    title Example\n",
   );
   const checked = await checkRepositoryWithSourceSnapshot(root, overlay);
   assert.deepEqual(
     checked.discovery.plans.map(({ path }) => path),
-    ["workflow/plans/Demo.plan"],
+    ["wiki/plans/Demo.plan"],
   );
   await assert.rejects(
     checkRepositoryWithSourceSnapshot(root, {
@@ -334,22 +312,22 @@ test("checked source admission accepts only captured snapshots and canonical sin
 test("proposed checks reuse unchanged discovery and fully validate the candidate", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-proposed-reuse-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "Build"), {
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "Build"), {
     recursive: true,
   });
   await mkdir(join(root, "specs"), { recursive: true });
   await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
+    join(root, "wiki", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Build", "epic.task"),
+    join(root, "wiki", "tasks", "Build", "epic.task"),
     "epic Build\n    title Build\n    status active\n",
     "utf8",
   );
-  const deletedPhasePath = join(root, "workflow", "tasks", "Build", "P1.task");
+  const deletedPhasePath = join(root, "wiki", "tasks", "Build", "P1.task");
   await writeFile(
     deletedPhasePath,
     "phase P1\n    title Foundation\n    tasks\n",
@@ -364,11 +342,6 @@ test("proposed checks reuse unchanged discovery and fully validate the candidate
       ),
       "utf8",
     ),
-    "utf8",
-  );
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Actor.spec\n",
     "utf8",
   );
 
@@ -394,13 +367,13 @@ test("proposed checks reuse unchanged discovery and fully validate the candidate
   let candidate = await overlayRepositorySourceSnapshot(
     root,
     candidateBase,
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
     "plan Roadmap\n    title Updated Roadmap\n    goal\n        Rebuild workflow safely\n",
   );
   candidate = await overlayRepositorySourceSnapshot(
     root,
     candidate,
-    "workflow/plans/Addition.plan",
+    "wiki/plans/Addition.plan",
     "plan Addition\n    title Addition\n    goal\n        Add a proposal\n",
   );
 
@@ -419,7 +392,7 @@ test("proposed checks reuse unchanged discovery and fully validate the candidate
   assert.deepEqual(proposed.result, cold.result);
   assert.deepEqual(
     proposed.discovery.plans.map(({ path }) => path),
-    ["workflow/plans/Addition.plan", "workflow/plans/Roadmap.plan"],
+    ["wiki/plans/Addition.plan", "wiki/plans/Roadmap.plan"],
   );
   assert.equal(
     proposed.discovery.phases.some(({ path }) => path.endsWith("P1.task")),
@@ -460,11 +433,6 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
     "utf8",
   );
   await writeFile(join(root, "specs", "Actor.spec"), sourceText, "utf8");
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Actor.spec\n",
-    "utf8",
-  );
   const source = await captureRepositorySourceSnapshot(root);
   const checked = await checkRepositoryWithSourceSnapshot(root, source);
   assert.equal(
@@ -501,11 +469,6 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
 
   await mkdir(join(otherRoot, "specs"), { recursive: true });
   await writeFile(join(otherRoot, "specs", "Actor.spec"), sourceText, "utf8");
-  await writeFile(
-    join(otherRoot, "workflow/spec.index"),
-    "specs/Actor.spec\n",
-    "utf8",
-  );
   const otherSource = await captureRepositorySourceSnapshot(otherRoot);
   let otherRootParses = 0;
   const otherRootChecked = await checkProposedRepositoryWithSourceSnapshot(

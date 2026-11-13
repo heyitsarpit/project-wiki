@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -42,40 +41,6 @@ test("format writes through the checked repository mutation lifecycle", async (t
     "transaction-applied",
     "postcondition-verified",
   ]);
-});
-
-test("format refuses a workflow/spec.index change after checked admission", async (t) => {
-  const root = await mkdtemp(join(tmpdir(), "workflow-format-index-race-"));
-  t.after(async () => rm(root, { recursive: true, force: true }));
-  const source = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
-  const target = join(root, "specs/Actor.spec");
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, source, "utf8");
-
-  let injected = false;
-  const format = formatWorkflowRepository(root, {
-    path: "specs/Actor.spec",
-    write: true,
-    assertReadSnapshot: async () => {
-      if (injected) return;
-      injected = true;
-      await writeFile(
-        join(root, "workflow/spec.index"),
-        "specs/External.spec\n",
-      );
-    },
-  });
-
-  await assert.rejects(
-    format,
-    /File changed after preflight: workflow\/spec\.index/,
-  );
-  assert.equal(injected, true);
-  assert.equal(await readFile(target, "utf8"), source);
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    "specs/External.spec\n",
-  );
 });
 
 test("format repair surfaces injected backup cleanup warnings and retains the backup", async (t) => {
@@ -138,12 +103,11 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
   const files: Readonly<Record<string, string>> = {
     "specs/Actor.spec": spec,
     "specs/Actor.md": `# Context\n\n\`\`\`spec\n${spec.trimEnd()}\n\`\`\`\n\nKeep this prose.\n`,
-    "workflow/plans/Roadmap.plan":
+    "wiki/plans/Roadmap.plan":
       "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
-    "workflow/tasks/Build/epic.task":
+    "wiki/tasks/Build/epic.task":
       "epic Build\n    title Build\n    status active\n",
-    "workflow/tasks/Build/P1.task":
-      "phase P1\n    title Foundation\n    tasks\n",
+    "wiki/tasks/Build/P1.task": "phase P1\n    title Foundation\n    tasks\n",
   };
   for (const [path, source] of Object.entries(files)) {
     const target = join(root, path);
@@ -228,7 +192,7 @@ test("format repair diagnostics retain Spec and workflow source offsets", async 
   ].join("\n");
   for (const [path, source] of [
     ["specs/Actor.spec", specSource],
-    ["workflow/tasks/Build/P1.task", phaseSource],
+    ["wiki/tasks/Build/P1.task", phaseSource],
   ] as const) {
     const target = join(root, path);
     await mkdir(dirname(target), { recursive: true });
@@ -251,7 +215,7 @@ test("format repair diagnostics retain Spec and workflow source offsets", async 
       code: "UNKNOWN_TOP_LEVEL",
     },
     {
-      path: "workflow/tasks/Build/P1.task",
+      path: "wiki/tasks/Build/P1.task",
       source: phaseSource,
       line: phaseLine,
       code: "UNKNOWN_TASK_FIELD",
@@ -298,7 +262,7 @@ test("targeted format preserves diagnostics from unselected artifacts", async (t
   const files: Readonly<Record<string, string>> = {
     "specs/Target.spec": validSpec,
     "specs/Unselected.spec": `${validSpec.trimEnd()}\nunexpectedRoot retained diagnostic\n`,
-    "workflow/tasks/Build/P1.task": [
+    "wiki/tasks/Build/P1.task": [
       "phase P1",
       "    title Foundation",
       "    tasks",
@@ -337,9 +301,7 @@ test("targeted format preserves diagnostics from unselected artifacts", async (t
     targeted.some(({ filePath }) => filePath === "specs/Unselected.spec"),
   );
   assert.ok(
-    targeted.some(
-      ({ filePath }) => filePath === "workflow/tasks/Build/P1.task",
-    ),
+    targeted.some(({ filePath }) => filePath === "wiki/tasks/Build/P1.task"),
   );
 });
 
@@ -362,7 +324,7 @@ test("targeted format writes only the selected artifact", async (t) => {
     "",
   ].join("\n");
   const selectedPath = join(root, "specs/Target.spec");
-  const unselectedPath = join(root, "workflow/tasks/Build/P1.task");
+  const unselectedPath = join(root, "wiki/tasks/Build/P1.task");
   await mkdir(dirname(selectedPath), { recursive: true });
   await mkdir(dirname(unselectedPath), { recursive: true });
   await writeFile(selectedPath, selectedSpec, "utf8");
@@ -413,7 +375,7 @@ test("targeted format write reuses unselected workflow diagnostics with spans", 
     "",
   ].join("\n");
   const selectedPath = join(root, "specs/Target.spec");
-  const phasePath = join(root, "workflow/tasks/Build/P1.task");
+  const phasePath = join(root, "wiki/tasks/Build/P1.task");
   await mkdir(dirname(selectedPath), { recursive: true });
   await mkdir(dirname(phasePath), { recursive: true });
   await writeFile(selectedPath, selectedSpec, "utf8");
@@ -438,7 +400,7 @@ test("targeted format write reuses unselected workflow diagnostics with spans", 
   assert.deepEqual(failure.diagnostics, [
     {
       code: "UNKNOWN_TASK_FIELD",
-      filePath: "workflow/tasks/Build/P1.task",
+      filePath: "wiki/tasks/Build/P1.task",
       line: 8,
       message: "Unrecognized task field: UNKNOWN.",
       start,
@@ -468,7 +430,7 @@ test("targeted format keeps transaction source rechecks for unselected files", a
   ].join("\n");
   const changedPhase = `${phaseSource}    # changed after admission\n`;
   const selectedPath = join(root, "specs/Target.spec");
-  const phasePath = join(root, "workflow/tasks/Build/P1.task");
+  const phasePath = join(root, "wiki/tasks/Build/P1.task");
   await mkdir(dirname(selectedPath), { recursive: true });
   await mkdir(dirname(phasePath), { recursive: true });
   await writeFile(selectedPath, selectedSource, "utf8");
@@ -487,7 +449,7 @@ test("targeted format keeps transaction source rechecks for unselected files", a
 
   await assert.rejects(
     format,
-    /Repository source changed after preflight: workflow\/tasks\/Build\/P1\.task/,
+    /Repository source changed after preflight: wiki\/tasks\/Build\/P1\.task/,
   );
   assert.equal(injected, true);
   assert.equal(await readFile(selectedPath, "utf8"), selectedSource);
@@ -518,7 +480,7 @@ test("targeted format keeps exact diagnostics while rendering the selected Spec"
   ].join("\n");
   for (const [path, source] of [
     ["specs/Target.spec", selectedSpec],
-    ["workflow/tasks/Build/P1.task", phaseSource],
+    ["wiki/tasks/Build/P1.task", phaseSource],
   ] as const) {
     const target = join(root, path);
     await mkdir(dirname(target), { recursive: true });
@@ -545,7 +507,7 @@ test("targeted format keeps exact diagnostics while rendering the selected Spec"
   assert.deepEqual(error.diagnostics, [
     {
       code: "UNKNOWN_TASK_FIELD",
-      filePath: "workflow/tasks/Build/P1.task",
+      filePath: "wiki/tasks/Build/P1.task",
       line: 8,
       message: "Unrecognized task field: UNKNOWN.",
       start,

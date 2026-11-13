@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import { cli, repository } from "./helpers/cli-drive.js";
-import { writeFile } from "./helpers/index-file.js";
 
 const epicFile = [
   "epic         V3",
@@ -17,12 +16,12 @@ const epicFile = [
 
 test("edit refuses a note citing a missing code, skill or heading link", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epicFile,
+    "wiki/tasks/V3/epic.task": epicFile,
     "workflow/real.md": "# Real\n",
   });
   const noteFile = join(root, "note.md");
   await writeFile(noteFile, "See code:nope.ts and skill:ghost.\n", "utf8");
-  const before = await readFile(join(root, "workflow/tasks/V3/epic.task"));
+  const before = await readFile(join(root, "wiki/tasks/V3/epic.task"));
 
   const bad = await cli([
     "edit",
@@ -38,10 +37,10 @@ test("edit refuses a note citing a missing code, skill or heading link", async (
   assert.equal(bad.status, 1);
   assert.match(bad.stderr + bad.stdout, /UNRESOLVED_CODE_LINK/);
   assert.deepEqual(
-    await readFile(join(root, "workflow/tasks/V3/epic.task")),
+    await readFile(join(root, "wiki/tasks/V3/epic.task")),
     before,
   );
-  await assert.rejects(readFile(join(root, "workflow/tasks/V3/log.task")));
+  await assert.rejects(readFile(join(root, "wiki/tasks/V3/log.task")));
 
   await writeFile(noteFile, "See code:workflow/real.md.\n", "utf8");
   const good = await cli([
@@ -80,8 +79,8 @@ test("an Epic skill pin must resolve to a library and one of its commits", async
   const config = JSON.stringify({ skills: [join(library, "suite")] });
   const withSkill = (skill: string) =>
     repository(t, {
-      "workflow/config.json": config,
-      "workflow/tasks/V3/epic.task": `${epicFile}skill        ${skill}\n`,
+      "wiki/config.json": config,
+      "wiki/tasks/V3/epic.task": `${epicFile}skill        ${skill}\n`,
     });
 
   const codes = async (skill: string) =>
@@ -94,10 +93,10 @@ test("an Epic skill pin must resolve to a library and one of its commits", async
 
 test("show prints a Task, a Plan and an Epic readably; next and list report unknown or blocked state", async (t) => {
   const root = await repository(t, {
-    "workflow/plans/Road.plan":
+    "wiki/plans/Road.plan":
       "plan Road\ntitle  Road\ngoal\n    Ship the road.\n\noutcomes\n    O1  The road is open.\n",
-    "workflow/tasks/V3/epic.task": epicFile,
-    "workflow/tasks/V3/P1.task": [
+    "wiki/tasks/V3/epic.task": epicFile,
+    "wiki/tasks/V3/P1.task": [
       "phase P1",
       "title First",
       "tasks",

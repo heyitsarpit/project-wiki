@@ -1,6 +1,0 @@
-plan Workflow
-title   Cleanup references
-goal
-    Keep referenced tombstones valid.
-outcomes
-    O1  Cleanup preserves live references.

@@ -219,21 +219,21 @@ test("dry-run rechecks targets under explicitly requested missing parents", asyn
     join(tmpdir(), "workflow-file-dry-run-new-parent-"),
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
 
   let snapshotChecks = 0;
   const result = await applyFileTransaction(
     root,
     [
       {
-        path: "workflow/tasks/NewEpic/P1.task",
+        path: "wiki/tasks/NewEpic/P1.task",
         expected: null,
         content: "phase P1\n",
       },
     ],
     {
       dryRun: true,
-      createDirectories: ["workflow/tasks/NewEpic"],
+      createDirectories: ["wiki/tasks/NewEpic"],
       assertReadSnapshot: async () => {
         snapshotChecks += 1;
       },
@@ -246,7 +246,7 @@ test("dry-run rechecks targets under explicitly requested missing parents", asyn
     ["create"],
   );
   assert.equal(snapshotChecks, 1);
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
 });
@@ -256,22 +256,22 @@ test("dry-run rejects a requested parent created after preflight", async (t) => 
     join(tmpdir(), "workflow-file-dry-run-parent-race-"),
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
-  const requestedParent = join(root, "workflow/tasks/NewEpic");
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
+  const requestedParent = join(root, "wiki/tasks/NewEpic");
 
   await assert.rejects(
     applyFileTransaction(
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/P1.task",
+          path: "wiki/tasks/NewEpic/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
       {
         dryRun: true,
-        createDirectories: ["workflow/tasks/NewEpic"],
+        createDirectories: ["wiki/tasks/NewEpic"],
         assertReadSnapshot: async () => {
           await mkdir(requestedParent);
           await writeFile(
@@ -281,7 +281,7 @@ test("dry-run rejects a requested parent created after preflight", async (t) => 
         },
       },
     ),
-    /Transaction directory must be absent before creation: workflow\/tasks\/NewEpic/,
+    /Transaction directory must be absent before creation: wiki\/tasks\/NewEpic/,
   );
 
   assert.equal(
@@ -811,8 +811,8 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
     join(tmpdir(), "workflow-file-reference-snapshot-race-"),
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
-  const phaseOnePath = join(root, "workflow/tasks/Demo/P1.task");
-  const phaseTwoPath = join(root, "workflow/tasks/Demo/P2.task");
+  const phaseOnePath = join(root, "wiki/tasks/Demo/P1.task");
+  const phaseTwoPath = join(root, "wiki/tasks/Demo/P2.task");
   const specPath = join(root, "specs/ref.spec");
   const markdownPath = join(root, "notes/ref.md");
   const phaseOne =
@@ -824,7 +824,7 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
     "        T2\n            title Other task\n            status open\n            priority high\n";
   const spec = "spec Ref\nstatus proposed\nbasis inferred\nlocation tests\n";
   const markdown = "# Notes\n\nNo references yet.\n";
-  await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks/Demo"), { recursive: true });
   await mkdir(join(root, "specs"), { recursive: true });
   await mkdir(join(root, "notes"), { recursive: true });
   await writeFile(phaseOnePath, phaseOne);
@@ -841,12 +841,12 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
       root,
       [
         {
-          path: "workflow/tasks/Demo/P1.task",
+          path: "wiki/tasks/Demo/P1.task",
           expected: phaseOne,
           content: phaseOneAfterDelete,
         },
         {
-          path: "workflow/tasks/Demo/P2.task",
+          path: "wiki/tasks/Demo/P2.task",
           expected: phaseTwo,
           content: phaseTwo.replace("Other task", "Other task updated"),
         },
@@ -856,10 +856,7 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
           assertRepositorySourceSnapshot(
             root,
             snapshot,
-            new Set([
-              "workflow/tasks/Demo/P1.task",
-              "workflow/tasks/Demo/P2.task",
-            ]),
+            new Set(["wiki/tasks/Demo/P1.task", "wiki/tasks/Demo/P2.task"]),
           ),
         linkFile: async (from, to) => {
           await link(from, to);
@@ -889,8 +886,8 @@ test("rolls back task deletion when a new spec candidate appears during commit",
     join(tmpdir(), "workflow-file-reference-inventory-race-"),
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
-  const phaseOnePath = join(root, "workflow/tasks/Demo/P1.task");
-  const phaseTwoPath = join(root, "workflow/tasks/Demo/P2.task");
+  const phaseOnePath = join(root, "wiki/tasks/Demo/P1.task");
+  const phaseTwoPath = join(root, "wiki/tasks/Demo/P2.task");
   const newSpecPath = join(root, "specs/new-ref.spec");
   const phaseOne =
     "phase P1\n    title One\n    tasks\n" +
@@ -899,7 +896,7 @@ test("rolls back task deletion when a new spec candidate appears during commit",
   const phaseTwo =
     "phase P2\n    title Two\n    tasks\n" +
     "        T2\n            title Other task\n            status open\n            priority high\n";
-  await mkdir(join(root, "workflow/tasks/Demo"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks/Demo"), { recursive: true });
   await writeFile(phaseOnePath, phaseOne);
   await writeFile(phaseTwoPath, phaseTwo);
   const snapshot = await captureRepositorySourceSnapshot(root);
@@ -912,12 +909,12 @@ test("rolls back task deletion when a new spec candidate appears during commit",
       root,
       [
         {
-          path: "workflow/tasks/Demo/P1.task",
+          path: "wiki/tasks/Demo/P1.task",
           expected: phaseOne,
           content: phaseOneAfterDelete,
         },
         {
-          path: "workflow/tasks/Demo/P2.task",
+          path: "wiki/tasks/Demo/P2.task",
           expected: phaseTwo,
           content: phaseTwo.replace("Other task", "Other task updated"),
         },
@@ -927,10 +924,7 @@ test("rolls back task deletion when a new spec candidate appears during commit",
           assertRepositorySourceSnapshot(
             root,
             snapshot,
-            new Set([
-              "workflow/tasks/Demo/P1.task",
-              "workflow/tasks/Demo/P2.task",
-            ]),
+            new Set(["wiki/tasks/Demo/P1.task", "wiki/tasks/Demo/P2.task"]),
           ),
         linkFile: async (from, to) => {
           await link(from, to);
@@ -954,7 +948,7 @@ test("rolls back task deletion when a new spec candidate appears during commit",
 test("rechecks the full read-only source snapshot 2T + 2 times for 16 transaction targets", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-snapshot-scale-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  const taskDirectory = join(root, "workflow/tasks/Scale");
+  const taskDirectory = join(root, "wiki/tasks/Scale");
   await mkdir(taskDirectory, { recursive: true });
   await mkdir(join(root, "notes"), { recursive: true });
   await writeFile(
@@ -964,7 +958,7 @@ test("rechecks the full read-only source snapshot 2T + 2 times for 16 transactio
 
   const changes = Array.from({ length: 16 }, (_, index) => {
     const task = `T${String(index + 1).padStart(2, "0")}`;
-    const path = `workflow/tasks/Scale/${task}.task`;
+    const path = `wiki/tasks/Scale/${task}.task`;
     const expected = `task ${task}\nstatus open\n`;
     return { path, expected, content: `task ${task}\nstatus in-progress\n` };
   });
@@ -1195,10 +1189,10 @@ test("preserves an externally recreated deleted target and retains its backup du
 test("previews and creates explicitly requested repository-relative parent directories", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-new-parent-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
   const changes = [
     {
-      path: "workflow/tasks/NewEpic/P1.task",
+      path: "wiki/tasks/NewEpic/P1.task",
       expected: null,
       content: "phase P1\n",
     },
@@ -1206,7 +1200,7 @@ test("previews and creates explicitly requested repository-relative parent direc
 
   const preview = await applyFileTransaction(root, changes, {
     dryRun: true,
-    createDirectories: ["workflow/tasks/NewEpic"],
+    createDirectories: ["wiki/tasks/NewEpic"],
   });
 
   assert.equal(preview.written, false);
@@ -1214,16 +1208,16 @@ test("previews and creates explicitly requested repository-relative parent direc
     preview.preview.map(({ action }) => action),
     ["create"],
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
 
   const result = await applyFileTransaction(root, changes, {
-    createDirectories: ["workflow/tasks/NewEpic"],
+    createDirectories: ["wiki/tasks/NewEpic"],
   });
   assert.equal(result.written, true);
   assert.equal(
-    await readFile(join(root, "workflow/tasks/NewEpic/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/NewEpic/P1.task"), "utf8"),
     "phase P1\n",
   );
 });
@@ -1238,33 +1232,33 @@ test("creates explicitly listed missing ancestors parent-first", async (t) => {
     root,
     [
       {
-        path: "workflow/plans/Roadmap.plan",
+        path: "wiki/plans/Roadmap.plan",
         expected: null,
         content: "plan Roadmap\n",
       },
       {
-        path: "workflow/tasks/Build/epic.task",
+        path: "wiki/tasks/Build/epic.task",
         expected: null,
         content: "epic Build\n",
       },
     ],
     {
       createDirectories: [
-        "workflow/tasks/Build",
-        "workflow/plans",
-        "workflow",
-        "workflow/tasks",
+        "wiki/tasks/Build",
+        "wiki/plans",
+        "wiki",
+        "wiki/tasks",
       ],
     },
   );
 
   assert.equal(result.written, true);
   assert.equal(
-    await readFile(join(root, "workflow/plans/Roadmap.plan"), "utf8"),
+    await readFile(join(root, "wiki/plans/Roadmap.plan"), "utf8"),
     "plan Roadmap\n",
   );
   assert.equal(
-    await readFile(join(root, "workflow/tasks/Build/epic.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Build/epic.task"), "utf8"),
     "epic Build\n",
   );
 });
@@ -1274,20 +1268,20 @@ test("rejects symlinked ancestors when preflighting an opt-in directory", async 
   t.after(async () => rm(root, { recursive: true, force: true }));
   const externalDirectory = join(root, "external");
   await mkdir(externalDirectory);
-  await mkdir(join(root, "workflow"));
-  await symlink(externalDirectory, join(root, "workflow/tasks"));
+  await mkdir(join(root, "wiki"));
+  await symlink(externalDirectory, join(root, "wiki/tasks"));
 
   await assert.rejects(
     applyFileTransaction(
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/P1.task",
+          path: "wiki/tasks/NewEpic/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
-      { createDirectories: ["workflow/tasks/NewEpic"] },
+      { createDirectories: ["wiki/tasks/NewEpic"] },
     ),
     /Mutation parent must be a real directory/,
   );
@@ -1299,7 +1293,7 @@ test("rejects symlinked ancestors when preflighting an opt-in directory", async 
 test("preserves concurrent content and reports incomplete cleanup of a created parent", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-parent-rollback-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
   await writeFile(join(root, "z.txt"), "original z");
 
   let renameCalls = 0;
@@ -1308,20 +1302,20 @@ test("preserves concurrent content and reports incomplete cleanup of a created p
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/P1.task",
+          path: "wiki/tasks/NewEpic/P1.task",
           expected: null,
           content: "phase P1\n",
         },
         { path: "z.txt", expected: "original z", content: "changed z" },
       ],
       {
-        createDirectories: ["workflow/tasks/NewEpic"],
+        createDirectories: ["wiki/tasks/NewEpic"],
         renameFile: async (from, to) => {
           renameCalls += 1;
           await rename(from, to);
           if (renameCalls === 1) {
             await writeFile(
-              join(root, "workflow/tasks/NewEpic/external.txt"),
+              join(root, "wiki/tasks/NewEpic/external.txt"),
               "concurrent content",
             );
           }
@@ -1352,11 +1346,11 @@ test("preserves concurrent content and reports incomplete cleanup of a created p
 
   assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
   assert.equal(
-    await readFile(join(root, "workflow/tasks/NewEpic/external.txt"), "utf8"),
+    await readFile(join(root, "wiki/tasks/NewEpic/external.txt"), "utf8"),
     "concurrent content",
   );
   await assert.rejects(
-    readFile(join(root, "workflow/tasks/NewEpic/P1.task"), "utf8"),
+    readFile(join(root, "wiki/tasks/NewEpic/P1.task"), "utf8"),
     {
       code: "ENOENT",
     },
@@ -1368,7 +1362,7 @@ test("removes an empty transaction-created parent after a successful rollback", 
     join(tmpdir(), "workflow-file-parent-empty-rollback-"),
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
   await writeFile(join(root, "z.txt"), "original z");
 
   let linkCalls = 0;
@@ -1377,14 +1371,14 @@ test("removes an empty transaction-created parent after a successful rollback", 
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/P1.task",
+          path: "wiki/tasks/NewEpic/P1.task",
           expected: null,
           content: "phase P1\n",
         },
         { path: "z.txt", expected: "original z", content: "changed z" },
       ],
       {
-        createDirectories: ["workflow/tasks/NewEpic"],
+        createDirectories: ["wiki/tasks/NewEpic"],
         linkFile: async (from, to) => {
           linkCalls += 1;
           if (linkCalls === 2)
@@ -1397,7 +1391,7 @@ test("removes an empty transaction-created parent after a successful rollback", 
   );
 
   assert.equal(await readFile(join(root, "z.txt"), "utf8"), "original z");
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
 });
@@ -1433,21 +1427,21 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
     join(tmpdir(), "workflow-file-unrequested-parent-"),
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
 
   await assert.rejects(
     applyFileTransaction(
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/nested/P1.task",
+          path: "wiki/tasks/NewEpic/nested/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
       {
         dryRun: true,
-        createDirectories: ["workflow/tasks/NewEpic"],
+        createDirectories: ["wiki/tasks/NewEpic"],
       },
     ),
     (error: unknown) => {
@@ -1460,7 +1454,7 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
       return true;
     },
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
 
@@ -1469,12 +1463,12 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/nested/P1.task",
+          path: "wiki/tasks/NewEpic/nested/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
-      { createDirectories: ["workflow/tasks/NewEpic"] },
+      { createDirectories: ["wiki/tasks/NewEpic"] },
     ),
     (error: unknown) => {
       assert.ok(error instanceof FileTransactionPreflightError);
@@ -1482,40 +1476,34 @@ test("rejects unrequested nested parents below an opt-in directory", async (t) =
       return true;
     },
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic/nested")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic/nested")), {
     code: "ENOENT",
   });
-  await assert.rejects(
-    lstat(join(root, "workflow/tasks/NewEpic/nested/P1.task")),
-    {
-      code: "ENOENT",
-    },
-  );
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic/nested/P1.task")), {
+    code: "ENOENT",
+  });
 });
 
 test("rejects unused transaction-created directories with a coded preflight error", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-directory-scope-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
 
   await assert.rejects(
     applyFileTransaction(
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/P1.task",
+          path: "wiki/tasks/NewEpic/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
       {
-        createDirectories: [
-          "workflow/tasks/NewEpic",
-          "workflow/tasks/OtherEpic",
-        ],
+        createDirectories: ["wiki/tasks/NewEpic", "wiki/tasks/OtherEpic"],
       },
     ),
     (error: unknown) => {
@@ -1525,13 +1513,13 @@ test("rejects unused transaction-created directories with a coded preflight erro
     },
   );
 
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
-  await assert.rejects(lstat(join(root, "workflow/tasks/OtherEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/OtherEpic")), {
     code: "ENOENT",
   });
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic/P1.task")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic/P1.task")), {
     code: "ENOENT",
   });
 
@@ -1540,12 +1528,12 @@ test("rejects unused transaction-created directories with a coded preflight erro
       root,
       [
         {
-          path: "workflow/tasks/P1.task",
+          path: "wiki/tasks/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
-      { createDirectories: ["workflow/tasks/NewEpic"] },
+      { createDirectories: ["wiki/tasks/NewEpic"] },
     ),
     (error: unknown) => {
       assert.ok(error instanceof FileTransactionPreflightError);
@@ -1553,14 +1541,14 @@ test("rejects unused transaction-created directories with a coded preflight erro
       return true;
     },
   );
-  await assert.rejects(lstat(join(root, "workflow/tasks/NewEpic")), {
+  await assert.rejects(lstat(join(root, "wiki/tasks/NewEpic")), {
     code: "ENOENT",
   });
 });
 
 test("installs files before applying a restrictive created-directory mode", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-file-directory-mode-"));
-  const directory = join(root, "workflow/tasks/NewEpic");
+  const directory = join(root, "wiki/tasks/NewEpic");
   t.after(async () => {
     try {
       await chmod(directory, 0o700);
@@ -1572,19 +1560,19 @@ test("installs files before applying a restrictive created-directory mode", asyn
     }
     await rm(root, { recursive: true, force: true });
   });
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
 
   await applyFileTransaction(
     root,
     [
       {
-        path: "workflow/tasks/NewEpic/P1.task",
+        path: "wiki/tasks/NewEpic/P1.task",
         expected: null,
         content: "phase P1\n",
       },
     ],
     {
-      createDirectories: ["workflow/tasks/NewEpic"],
+      createDirectories: ["wiki/tasks/NewEpic"],
       createDirectoryMode: 0o555,
     },
   );
@@ -1600,7 +1588,7 @@ test("rolls back installed files if the final created-directory chmod fails", as
   const root = await mkdtemp(
     join(tmpdir(), "workflow-file-directory-mode-failure-"),
   );
-  const directory = join(root, "workflow/tasks/NewEpic");
+  const directory = join(root, "wiki/tasks/NewEpic");
   t.after(async () => {
     try {
       await chmod(directory, 0o700);
@@ -1612,20 +1600,20 @@ test("rolls back installed files if the final created-directory chmod fails", as
     }
     await rm(root, { recursive: true, force: true });
   });
-  await mkdir(join(root, "workflow/tasks"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks"), { recursive: true });
 
   await assert.rejects(
     applyFileTransaction(
       root,
       [
         {
-          path: "workflow/tasks/NewEpic/P1.task",
+          path: "wiki/tasks/NewEpic/P1.task",
           expected: null,
           content: "phase P1\n",
         },
       ],
       {
-        createDirectories: ["workflow/tasks/NewEpic"],
+        createDirectories: ["wiki/tasks/NewEpic"],
         createDirectoryMode: 0o555,
         chmodDirectory: async (path: string, mode: number) => {
           await chmod(path, mode);

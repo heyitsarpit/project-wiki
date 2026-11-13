@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
 import { connect as connectSocket, createServer } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
-import {
-  mkdtemp,
-  mkdir,
-  readFile,
-  realpath,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -47,10 +39,7 @@ test("daemon query projection reconciles invalidating edits and retains query er
   );
   const initialVersion = client.workspaceVersion!;
 
-  await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
-    planText("O2"),
-  );
+  await writeFile(join(root, "wiki", "plans", "Roadmap.plan"), planText("O2"));
   const fresh = await workflowApplicationService.execute(request);
   assert.equal(fresh.ok, false);
   const invalid = await client.query(request);
@@ -61,10 +50,7 @@ test("daemon query projection reconciles invalidating edits and retains query er
     server.workspace.snapshot.result,
   );
 
-  await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
-    planText("O1"),
-  );
+  await writeFile(join(root, "wiki", "plans", "Roadmap.plan"), planText("O1"));
   assert.deepEqual(
     await client.query(request),
     await workflowApplicationService.execute(request),
@@ -116,20 +102,16 @@ const originText = [
 async function createRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "specd-rpc-"));
   await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await writeFile(join(root, "specs", "Origin.spec"), originText);
-  await writeFile(join(root, "workflow/spec.index"), "specs/Origin.spec\n");
+  await writeFile(join(root, "wiki", "plans", "Roadmap.plan"), planText("O1"));
+  await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
   await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
-    planText("O1"),
-  );
-  await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
-  await writeFile(
-    join(root, "workflow", "tasks", "Build", "epic.task"),
+    join(root, "wiki", "tasks", "Build", "epic.task"),
     "epic Build\n    title Build workflow\n    status active\n    blocked_by []\n",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Build", "P1.task"),
+    join(root, "wiki", "tasks", "Build", "P1.task"),
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
   );
   return root;
@@ -310,7 +292,7 @@ test("specd serves workspace queries, file notifications, and full check parity"
       character: originText.split("\n")[4]!.indexOf("@plan.Roadmap.O1") + 2,
     },
   });
-  assert.equal(definition?.path, "workflow/plans/Roadmap.plan");
+  assert.equal(definition?.path, "wiki/plans/Roadmap.plan");
   assert.equal(definition?.line, 6);
   assert.equal(definition?.startCharacter, 8);
 
@@ -318,11 +300,8 @@ test("specd serves workspace queries, file notifications, and full check parity"
   await client.notifyFilesCreated(["README.md"]);
   assert.equal((await client.health()).workspaceVersion, 2);
 
-  await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
-    planText("O2"),
-  );
-  await client.notifyFilesChanged(["workflow/plans/Roadmap.plan"]);
+  await writeFile(join(root, "wiki", "plans", "Roadmap.plan"), planText("O2"));
+  await client.notifyFilesChanged(["wiki/plans/Roadmap.plan"]);
   assert.equal((await client.health()).workspaceVersion, 3);
   assert.ok((await client.check()).diagnostics.length > 0);
 
@@ -367,10 +346,6 @@ test("editor overlays are versioned per connection and never alter disk checks",
   ].join("\n");
   await writeFile(join(root, "specs", "Origin.spec"), origin);
   await writeFile(join(root, "specs", "Target.spec"), target);
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Origin.spec\nspecs/Target.spec\n",
-  );
 
   const server = await startSpecdServer(root, { startWatching: false });
   t.after(() => server.close());
@@ -380,44 +355,44 @@ test("editor overlays are versioned per connection and never alter disk checks",
   const diskBaseline = await first.check();
 
   await first.openEditorDocument({
-    path: "workflow/plans/Roadmap.plan",
+    path: "wiki/plans/Roadmap.plan",
     version: 10,
     text: "not a plan\n",
   });
   const unsavedAnalysis = await first.editorAnalysis({
-    path: "workflow/plans/Roadmap.plan",
+    path: "wiki/plans/Roadmap.plan",
     version: 10,
   });
   assert.equal(unsavedAnalysis.documentVersion, 10);
   assert.ok(unsavedAnalysis.diagnostics.length > 0);
   const isolatedAnalysis = await second.editorAnalysis({
-    path: "workflow/plans/Roadmap.plan",
+    path: "wiki/plans/Roadmap.plan",
   });
   assert.equal(isolatedAnalysis.documentVersion, null);
   assert.equal(isolatedAnalysis.diagnostics.length, 0);
   await first.changeEditorDocument({
-    path: "workflow/plans/Roadmap.plan",
+    path: "wiki/plans/Roadmap.plan",
     version: 11,
     text: planText("O2"),
   });
   assert.equal(
     (
       await first.editorAnalysis({
-        path: "workflow/plans/Roadmap.plan",
+        path: "wiki/plans/Roadmap.plan",
         version: 11,
       })
     ).diagnostics.length,
     0,
   );
   await assert.rejects(
-    first.editorAnalysis({ path: "workflow/plans/Roadmap.plan", version: 10 }),
+    first.editorAnalysis({ path: "wiki/plans/Roadmap.plan", version: 10 }),
     /stale document version/,
   );
 
   await first.openEditorDocument({
-    path: "workflow/spec.index",
+    path: "specs/Target.spec",
     version: 4,
-    text: "specs/Origin.spec\n",
+    text: target.replace("spec Target", "spec Renamed"),
   });
   const position = { line: 8, character: 27 };
   assert.equal(
@@ -426,7 +401,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
       position,
     }),
     undefined,
-    "the first connection resolves against its unsaved workflow/spec.index",
+    "the first connection resolves against its unsaved Target.spec",
   );
   assert.equal(
     (
@@ -436,7 +411,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
       })
     )?.target.path,
     "specs/Target.spec",
-    "the second connection still resolves against the disk workflow/spec.index",
+    "the second connection still resolves against the disk Target.spec",
   );
 
   await first.reconnect();
@@ -445,12 +420,12 @@ test("editor overlays are versioned per connection and never alter disk checks",
     undefined,
     "a reconnect replays this connection's unsaved overlays",
   );
-  await first.closeEditorDocument({ path: "workflow/spec.index", version: 4 });
+  await first.closeEditorDocument({ path: "specs/Target.spec", version: 4 });
   assert.equal(
     (await first.editorDefinition({ path: "specs/Origin.spec", position }))
       ?.target.path,
     "specs/Target.spec",
-    "closing the overlay restores the disk index",
+    "closing the overlay restores the disk Spec",
   );
 
   assert.equal(

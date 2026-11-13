@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -17,43 +16,38 @@ async function makeRepository(): Promise<{
   readonly cleanup: () => Promise<void>;
 }> {
   const root = await mkdtemp(join(tmpdir(), "workflow-link-application-"));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "Demo"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "Other"), { recursive: true });
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "Demo"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "Other"), { recursive: true });
   await mkdir(join(root, "specs"), { recursive: true });
   await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
+    join(root, "wiki", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Keep links checked.\n    outcomes\n        O1 Stable links\n    decisions\n        D1 Preserve rationale\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "epic.task"),
+    join(root, "wiki", "tasks", "Demo", "epic.task"),
     "epic Demo\n    title Demo\n    status active\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "P1.task"),
+    join(root, "wiki", "tasks", "Demo", "P1.task"),
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority medium\n        T3\n            title Third\n            status open\n            priority low\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Other", "epic.task"),
+    join(root, "wiki", "tasks", "Other", "epic.task"),
     "epic Other\n    title Other\n    status active\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Other", "P1.task"),
+    join(root, "wiki", "tasks", "Other", "P1.task"),
     "phase P1\n    title Other phase\n    tasks\n        T9\n            title Ninth\n            status open\n            priority medium\n",
     "utf8",
   );
   await writeFile(
     join(root, "specs", "Trace.spec"),
     "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n",
-    "utf8",
-  );
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Trace.spec\n",
     "utf8",
   );
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
@@ -111,7 +105,7 @@ test("write.link add commits one checked same-file task relationship", async (t)
   if (!result.ok) return;
   assert.equal(result.op, "write.link");
   assert.equal(result.requestId, "link-parent");
-  assert.equal(result.data.path, "workflow/tasks/Demo/P1.task");
+  assert.equal(result.data.path, "wiki/tasks/Demo/P1.task");
   assert.equal(result.data.written, true);
   assert.match(
     await readFile(join(repository.root, result.data.path), "utf8"),
@@ -158,25 +152,25 @@ test("write.link add and remove cover all five closed relationship kinds", async
       kind: "parent",
       source: { kind: "task", epicId: "Demo", taskId: "T2" },
       target: { kind: "task", epicId: "Demo", taskId: "T1" },
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
     },
     {
       kind: "blocked-by",
       source: { kind: "epic", epicId: "Demo" },
       target: { kind: "task", epicId: "Other", taskId: "T9" },
-      path: "workflow/tasks/Demo/epic.task",
+      path: "wiki/tasks/Demo/epic.task",
     },
     {
       kind: "derives-from",
       source: { kind: "task", epicId: "Demo", taskId: "T1" },
       target: { kind: "plan", planId: "Roadmap", objectId: "D1" },
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
     },
     {
       kind: "satisfies",
       source: { kind: "task", epicId: "Demo", taskId: "T2" },
       target: { kind: "plan", planId: "Roadmap", objectId: "O1" },
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
     },
     {
       kind: "spec-trace",
@@ -288,7 +282,7 @@ test("write.link refuses invalid direction, duplicate parents, and blocker cycle
 test("write.link removal purges an unreferenced tombstone in the same task file", async (t) => {
   const repository = await makeRepository();
   t.after(repository.cleanup);
-  const path = "workflow/tasks/Demo/P1.task";
+  const path = "wiki/tasks/Demo/P1.task";
   const source =
     "phase P1\n    title First phase\n    tasks\n" +
     "        T1\n            title Retired target\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n" +
@@ -332,7 +326,7 @@ test("write.link removal purges an unreferenced tombstone in the same task file"
 test("write.link removal retains a tombstone while another incoming task reference remains", async (t) => {
   const repository = await makeRepository();
   t.after(repository.cleanup);
-  const path = "workflow/tasks/Demo/P1.task";
+  const path = "wiki/tasks/Demo/P1.task";
   const source =
     "phase P1\n    title First phase\n    tasks\n" +
     "        T1\n            title Retired target\n            status tombstone\n            priority low\n            deletion_reason\n                No longer needed.\n            cleanup_when_unreferenced true\n" +
@@ -435,7 +429,7 @@ test("write.link add and remove edit a fenced Markdown Spec without changing sur
 test("write.link removal purges a tombstone whose last incoming reference is in a fenced Markdown Spec", async (t) => {
   const repository = await makeRepository();
   t.after(repository.cleanup);
-  const taskPath = "workflow/tasks/Other/P1.task";
+  const taskPath = "wiki/tasks/Other/P1.task";
   const markdownPath = "specs/Guideline.md";
   await writeFile(
     join(repository.root, taskPath),

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -45,8 +44,8 @@ const specStatusHelp = [
 async function repository(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), "workflow-vscode-hover-"));
   await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "RebuildWorkflow"), {
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "RebuildWorkflow"), {
     recursive: true,
   });
   t.after(async () => rm(root, { recursive: true, force: true }));
@@ -93,14 +92,10 @@ async function repository(t: test.TestContext) {
     "",
   ].join("\n");
   await Promise.all([
-    writeFile(
-      join(root, "workflow/spec.index"),
-      "specs/Origin.spec\nspecs/Target.spec\n",
-    ),
     writeFile(join(root, "specs", "Origin.spec"), origin),
     writeFile(join(root, "specs", "Target.spec"), target),
     writeFile(
-      join(root, "workflow", "plans", "RebuildWorkflow.plan"),
+      join(root, "wiki", "plans", "RebuildWorkflow.plan"),
       [
         "plan RebuildWorkflow",
         "    title Rebuild workflow",
@@ -114,7 +109,7 @@ async function repository(t: test.TestContext) {
       ].join("\n"),
     ),
     writeFile(
-      join(root, "workflow", "tasks", "RebuildWorkflow", "epic.task"),
+      join(root, "wiki", "tasks", "RebuildWorkflow", "epic.task"),
       [
         "epic RebuildWorkflow",
         "    title Rebuild workflow",
@@ -122,10 +117,7 @@ async function repository(t: test.TestContext) {
         "",
       ].join("\n"),
     ),
-    writeFile(
-      join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task"),
-      phase,
-    ),
+    writeFile(join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task"), phase),
   ]);
 
   const shared = inject(
@@ -202,18 +194,18 @@ test("Extension Host repository fixture exposes local and qualified references t
     "the local reference in the Extension Host fixture is admitted by DocumentAnalysis",
   );
 
-  const taskPath = "workflow/tasks/RebuildWorkflow/P1.task";
+  const taskPath = "wiki/tasks/RebuildWorkflow/P1.task";
   const taskSource = await readFile(
     fileURLToPath(
       new URL(
-        "../../test/fixtures/vscode/input/repository/workflow/tasks/RebuildWorkflow/P1.task",
+        "../../test/fixtures/vscode/input/repository/wiki/tasks/RebuildWorkflow/P1.task",
         import.meta.url,
       ),
     ),
     "utf8",
   );
   const taskAnalysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
+    uri: "file:///repo/wiki/tasks/RebuildWorkflow/P1.task",
     path: taskPath,
     version: 1,
     source: taskSource,
@@ -261,30 +253,30 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
       targetLine: 6,
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "wiki/tasks/RebuildWorkflow/P1.task",
       source: phase,
       reference: "@plan.RebuildWorkflow.O1",
       content: "O1 Stable plan target.",
       additional: "Preserve the full plan target content.",
-      targetPath: "workflow/plans/RebuildWorkflow.plan",
+      targetPath: "wiki/plans/RebuildWorkflow.plan",
       targetLine: 7,
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "wiki/tasks/RebuildWorkflow/P1.task",
       source: phase,
       reference: "@T2",
       content: "title Task hover target.",
       additional: "Preserve the full task target content",
-      targetPath: "workflow/tasks/RebuildWorkflow/P1.task",
+      targetPath: "wiki/tasks/RebuildWorkflow/P1.task",
       targetLine: 11,
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "wiki/tasks/RebuildWorkflow/P1.task",
       source: phase,
       reference: "@task.RebuildWorkflow.T2",
       content: "title Task hover target.",
       additional: "Preserve the full task target content",
-      targetPath: "workflow/tasks/RebuildWorkflow/P1.task",
+      targetPath: "wiki/tasks/RebuildWorkflow/P1.task",
       targetLine: 11,
     },
   ];
@@ -339,13 +331,13 @@ test("enum hovers expose exact approved status and urgency help at value ranges"
       expected: specStatusHelp,
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "wiki/tasks/RebuildWorkflow/P1.task",
       source: phase,
       value: "open",
       expected: taskStatusHelp,
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "wiki/tasks/RebuildWorkflow/P1.task",
       source: phase,
       value: "medium",
       expected: taskPriorityHelp,
@@ -363,7 +355,7 @@ test("free-form plan and epic statuses explain their open-ended values", async (
   const { root, shared, services } = await repository(t);
   const cases = [
     {
-      path: "workflow/plans/RebuildWorkflow.plan",
+      path: "wiki/plans/RebuildWorkflow.plan",
       source: [
         "plan RebuildWorkflow",
         "    title Rebuild workflow",
@@ -375,7 +367,7 @@ test("free-form plan and epic statuses explain their open-ended values", async (
       label: "Plan",
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      path: "wiki/tasks/RebuildWorkflow/epic.task",
       source: [
         "epic RebuildWorkflow",
         "    title Rebuild workflow",

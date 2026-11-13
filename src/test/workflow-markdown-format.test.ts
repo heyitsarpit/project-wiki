@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,24 +61,23 @@ test("format check and write align workflow Markdown tables transactionally", as
     "```",
     "",
   ].join("\n");
-  await writeRepositoryFile(root, "workflow/spec.index", "");
-  await writeRepositoryFile(root, "workflow/exploration.md", tableSource);
-  await writeRepositoryFile(root, "workflow/existing-spec.md", fencedMarkdown);
+  await writeRepositoryFile(root, "wiki/exploration.md", tableSource);
+  await writeRepositoryFile(root, "wiki/existing-spec.md", fencedMarkdown);
   await writeRepositoryFile(root, "notes.md", tableSource);
 
   const check = await formatWorkflowRepository(root, { write: false });
-  assert.deepEqual(check.files, ["workflow/exploration.md"]);
+  assert.deepEqual(check.files, ["wiki/exploration.md"]);
   assert.equal(check.written, false);
   assert.equal(
-    await readFile(join(root, "workflow/exploration.md"), "utf8"),
+    await readFile(join(root, "wiki/exploration.md"), "utf8"),
     tableSource,
   );
 
   const write = await formatWorkflowRepository(root, { write: true });
-  assert.deepEqual(write.files, ["workflow/exploration.md"]);
+  assert.deepEqual(write.files, ["wiki/exploration.md"]);
   assert.equal(write.written, true);
   assert.equal(
-    await readFile(join(root, "workflow/exploration.md"), "utf8"),
+    await readFile(join(root, "wiki/exploration.md"), "utf8"),
     [
       "# Exploration",
       "",
@@ -96,7 +94,7 @@ test("format check and write align workflow Markdown tables transactionally", as
     ].join("\n"),
   );
   assert.equal(
-    await readFile(join(root, "workflow/existing-spec.md"), "utf8"),
+    await readFile(join(root, "wiki/existing-spec.md"), "utf8"),
     fencedMarkdown,
   );
   assert.equal(await readFile(join(root, "notes.md"), "utf8"), tableSource);

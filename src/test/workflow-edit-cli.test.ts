@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,9 +37,8 @@ const phaseSource =
 test("write edit rejects multiple stdin fields and accepts stdin with a named file", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-edit-stdin-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const taskDirectory = join(root, "workflow", "tasks", "RebuildWorkflow");
+  const taskDirectory = join(root, "wiki", "tasks", "RebuildWorkflow");
   await mkdir(taskDirectory, { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(join(taskDirectory, "epic.task"), epicSource, "utf8");
   const taskPath = join(taskDirectory, "P1.task");
   await writeFile(taskPath, phaseSource, "utf8");
@@ -101,28 +99,15 @@ test("write edit rejects multiple stdin fields and accepts stdin with a named fi
 test("write edit reads multiline files and preserves ordered set values", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-edit-cli-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "RebuildWorkflow"), {
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "RebuildWorkflow"), {
     recursive: true,
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const original = await readFile(planFixture, "utf8");
-  const path = join(root, "workflow", "plans", "RebuildWorkflow.plan");
+  const path = join(root, "wiki", "plans", "RebuildWorkflow.plan");
   await writeFile(path, original, "utf8");
-  const epicPath = join(
-    root,
-    "workflow",
-    "tasks",
-    "RebuildWorkflow",
-    "epic.task",
-  );
-  const taskPath = join(
-    root,
-    "workflow",
-    "tasks",
-    "RebuildWorkflow",
-    "P1.task",
-  );
+  const epicPath = join(root, "wiki", "tasks", "RebuildWorkflow", "epic.task");
+  const taskPath = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
   await writeFile(epicPath, epicSource, "utf8");
   await writeFile(taskPath, phaseSource, "utf8");
   const goalPath = join(root, "new-goal.md");

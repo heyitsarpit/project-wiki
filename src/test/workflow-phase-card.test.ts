@@ -5,7 +5,7 @@ import { formatPhaseTasks, parsePhaseTasks } from "../workflow-artifacts.js";
 import { analyzeWorkflowDocumentArtifact } from "../workflow-codec-analysis.js";
 import { proposePhaseEdit } from "../workflow-edit-proposals.js";
 
-const path = "workflow/tasks/V3/P1.task";
+const path = "wiki/tasks/V3/P1.task";
 
 const phase = [
   "phase P1",

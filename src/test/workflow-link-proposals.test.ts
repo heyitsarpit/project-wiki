@@ -20,31 +20,31 @@ function fixtureContext(
 ): WorkflowLinkProposalContext {
   const sources = new Map<string, string>([
     [
-      "workflow/plans/Roadmap.plan",
+      "wiki/plans/Roadmap.plan",
       "plan Roadmap\n    title Roadmap\n    goal\n        Deliver the workflow.\n    outcomes\n        O1 Stable links\n    decisions\n        D1 Keep IDs stable\n    verification\n        V1 Verify provenance links\n",
     ],
     [
-      "workflow/plans/OtherPlan.plan",
+      "wiki/plans/OtherPlan.plan",
       "plan OtherPlan\n    title Other plan\n    goal\n        Retain a second reference target.\n    outcomes\n        O2 Retain evidence\n    decisions\n        D2 Keep order\n",
     ],
     [
-      "workflow/tasks/Demo/epic.task",
+      "wiki/tasks/Demo/epic.task",
       "epic Demo\n    title Demo\n    status active\n",
     ],
     [
-      "workflow/tasks/Other/epic.task",
+      "wiki/tasks/Other/epic.task",
       "epic Other\n    title Other\n    status active\n",
     ],
     [
-      "workflow/tasks/Demo/P1.task",
+      "wiki/tasks/Demo/P1.task",
       "phase P1\n    title First phase\n    tasks\n        T1\n            title First\n            status open\n            priority high\n        T2\n            title Second\n            status open\n            priority medium\n",
     ],
     [
-      "workflow/tasks/Demo/P2.task",
+      "wiki/tasks/Demo/P2.task",
       "phase P2\n    title Second phase\n    tasks\n        T3\n            title Third\n            status open\n            priority low\n",
     ],
     [
-      "workflow/tasks/Other/P1.task",
+      "wiki/tasks/Other/P1.task",
       "phase P1\n    title Other phase\n    tasks\n        T9\n            title Other task\n            status open\n            priority medium\n",
     ],
     [
@@ -71,7 +71,7 @@ function fixtureContext(
   const phases = [...sources]
     .filter(
       ([path]) =>
-        path.startsWith("workflow/tasks/") && !path.endsWith("/epic.task"),
+        path.startsWith("wiki/tasks/") && !path.endsWith("/epic.task"),
     )
     .map(([path, source]) => {
       const analysis = analyzePhaseTasksArtifact(source, path);
@@ -194,10 +194,10 @@ test("link add and remove proposals cover all five closed kinds", () => {
     );
     assert.ok(change.content?.includes("@"), `${item.kind} stores a reference`);
     const expectedPaths: Record<WorkflowLinkProposalRequest["kind"], string> = {
-      parent: "workflow/tasks/Demo/P1.task",
-      "blocked-by": "workflow/tasks/Demo/epic.task",
-      "derives-from": "workflow/tasks/Demo/P1.task",
-      satisfies: "workflow/tasks/Demo/P1.task",
+      parent: "wiki/tasks/Demo/P1.task",
+      "blocked-by": "wiki/tasks/Demo/epic.task",
+      "derives-from": "wiki/tasks/Demo/P1.task",
+      satisfies: "wiki/tasks/Demo/P1.task",
       "spec-trace": "specs/Trace.spec",
     };
     assert.equal(change.path, expectedPaths[item.kind]);
@@ -223,10 +223,10 @@ test("parent accepts cross-phase same-Epic links and rejects self, cross-Epic, c
       { kind: "task", epicId: "Demo", taskId: "T1" },
     ),
   );
-  assert.equal(change.path, "workflow/tasks/Demo/P2.task");
+  assert.equal(change.path, "wiki/tasks/Demo/P2.task");
 
   const baseline = fixtureContext();
-  const phasePath = "workflow/tasks/Demo/P1.task";
+  const phasePath = "wiki/tasks/Demo/P1.task";
   const siblingAlreadyLinked = fixtureContext(
     new Map(baseline.sources).set(
       phasePath,
@@ -316,7 +316,7 @@ test("same-file same-Epic parent proposals use a local task reference", () => {
 });
 
 test("editing a task relationship preserves an existing local reference", () => {
-  const path = "workflow/tasks/Demo/P1.task";
+  const path = "wiki/tasks/Demo/P1.task";
   const base = fixtureContext();
   const original = base.sources
     .get(path)!
@@ -339,7 +339,7 @@ test("editing a task relationship preserves an existing local reference", () => 
 });
 
 test("editing a task relationship preserves trailing field whitespace", () => {
-  const path = "workflow/tasks/Demo/P1.task";
+  const path = "wiki/tasks/Demo/P1.task";
   const base = fixtureContext();
   const original = base.sources
     .get(path)!
@@ -371,7 +371,7 @@ test("blocker links reject direct, transitive, and inherited Epic cycles", () =>
     "TASK_BLOCKER_CYCLE",
   );
   const baseline = fixtureContext();
-  const phasePath = "workflow/tasks/Demo/P1.task";
+  const phasePath = "wiki/tasks/Demo/P1.task";
   const withForwardBlocker = fixtureContext(
     new Map(baseline.sources).set(
       phasePath,
@@ -521,7 +521,7 @@ test("derives-from and spec-trace can target Plan verification objects", () => {
       { kind: "plan", planId: "Roadmap", objectId: "V1" },
     ),
   );
-  assert.equal(taskLink.path, "workflow/tasks/Demo/P1.task");
+  assert.equal(taskLink.path, "wiki/tasks/Demo/P1.task");
   assert.match(taskLink.content!, /@plan\.Roadmap\.V1/);
 
   const specLink = proposed(
@@ -621,7 +621,7 @@ test("task blockers and Epic derives-from support both documented source kinds",
 });
 
 test("edits preserve CRLF and every untouched source byte", () => {
-  const phasePath = "workflow/tasks/Demo/P1.task";
+  const phasePath = "wiki/tasks/Demo/P1.task";
   const source = fixtureContext().sources.get(phasePath)!;
   const original = source
     .replace("            title First\n", "            title     First  \n")
@@ -652,8 +652,8 @@ test("edits preserve CRLF and every untouched source byte", () => {
 });
 
 test("add and remove preserve all members of a workflow brace group byte-for-byte", () => {
-  const taskPath = "workflow/tasks/Demo/P1.task";
-  const otherPath = "workflow/tasks/Other/P1.task";
+  const taskPath = "wiki/tasks/Demo/P1.task";
+  const otherPath = "wiki/tasks/Other/P1.task";
   const base = fixtureContext();
   const taskSource = base.sources
     .get(taskPath)!
@@ -693,8 +693,8 @@ test("add and remove preserve all members of a workflow brace group byte-for-byt
 });
 
 test("link edits keep brace groups nested in reference arrays", () => {
-  const taskPath = "workflow/tasks/Demo/P1.task";
-  const otherPath = "workflow/tasks/Other/P1.task";
+  const taskPath = "wiki/tasks/Demo/P1.task";
+  const otherPath = "wiki/tasks/Other/P1.task";
   const base = fixtureContext();
   const taskSource = base.sources
     .get(taskPath)!
@@ -741,8 +741,8 @@ test("link edits keep brace groups nested in reference arrays", () => {
 });
 
 test("new grouped references follow later authored references of the same kind", () => {
-  const taskPath = "workflow/tasks/Demo/P1.task";
-  const otherPath = "workflow/tasks/Other/P1.task";
+  const taskPath = "wiki/tasks/Demo/P1.task";
+  const otherPath = "wiki/tasks/Other/P1.task";
   const base = fixtureContext();
   const taskSource = base.sources
     .get(taskPath)!

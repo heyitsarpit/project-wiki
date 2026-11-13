@@ -1,10 +1,16 @@
 {
   "runs": [
-    ["show", "@spec.Alpha", "--json"],
-    ["show", "@spec.Alpha"]
+    [
+      "show",
+      "@spec.Alpha",
+      "--json"
+    ],
+    [
+      "show",
+      "@spec.Alpha"
+    ]
   ],
   "files": {
-    "workflow/spec.index": "specs/Alpha.spec\n",
     "specs/Alpha.spec": "spec Alpha\nstatus accepted\nbasis contract\nlocation src/alpha.ts\n\noperations\n    inspect()\n        argument Caller provides the value.\n        ensures Returns the inspected value.\n\ncomposition\n    flow\n        caller -> inspect\n    uses\n        inspect\n            kind capability\n            role Inspect values.\n            reuse reuse-as-is\n    boundaries\n        caller -> inspect\n            protocol inspect() -> value\n            facts Caller owns the value.\n            hides Inspection internals.\n"
   }
 }

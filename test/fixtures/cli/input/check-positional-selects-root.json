@@ -1,12 +1,13 @@
 {
-  "args": ["check", "$SELECTED_ROOT", "--json"],
-  "files": {
-    "workflow/spec.index": "cwd-only-index-entry.spec\n"
-  },
+  "args": [
+    "check",
+    "$SELECTED_ROOT",
+    "--json"
+  ],
+  "files": {},
   "selectedFiles": {
     "specs/ActorLeaseDisposal.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
-    },
-    "workflow/spec.index": "specs/ActorLeaseDisposal.spec\n"
+    }
   }
 }

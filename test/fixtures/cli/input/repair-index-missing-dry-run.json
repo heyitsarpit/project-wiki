@@ -1,6 +1,0 @@
-{
-  "args": ["index", "--dry-run", "--json"],
-  "files": {
-    "specs/Remote/Reference.spec": "spec RemoteReference\nstatus proposed\nbasis inferred\nlocation remote\nderives_from [@plan.MissingPlan.O1, @task.MissingEpic.T3]\n"
-  }
-}

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -26,25 +25,25 @@ const root = "/tmp/workflow-write-protocol-repository";
 async function makeRepository(t: test.TestContext): Promise<string> {
   const repository = await mkdtemp(join(tmpdir(), "workflow-write-protocol-"));
   t.after(() => rm(repository, { recursive: true, force: true }));
-  await mkdir(join(repository, "workflow", "plans"), { recursive: true });
-  await mkdir(join(repository, "workflow", "tasks", "Demo"), {
+  await mkdir(join(repository, "wiki", "plans"), { recursive: true });
+  await mkdir(join(repository, "wiki", "tasks", "Demo"), {
     recursive: true,
   });
   await mkdir(join(repository, "specs"), { recursive: true });
   await writeFile(
-    join(repository, "workflow", "plans", "Roadmap.plan"),
+    join(repository, "wiki", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Shared routes.\n" +
       "    outcomes\n        O1 A checked outcome\n" +
       "    decisions\n        D1 A checked decision\n",
     "utf8",
   );
   await writeFile(
-    join(repository, "workflow", "tasks", "Demo", "epic.task"),
+    join(repository, "wiki", "tasks", "Demo", "epic.task"),
     "epic Demo\n    title Demo epic\n    status active\n",
     "utf8",
   );
   await writeFile(
-    join(repository, "workflow", "tasks", "Demo", "P1.task"),
+    join(repository, "wiki", "tasks", "Demo", "P1.task"),
     "phase P1\n    title First phase\n    tasks\n" +
       "        T1\n            title First task\n" +
       "            status open\n            priority high\n",
@@ -53,11 +52,6 @@ async function makeRepository(t: test.TestContext): Promise<string> {
   await writeFile(
     join(repository, "specs", "Design.spec"),
     "spec Design\nstatus proposed\nbasis Protocol fixture\nlocation tests\n",
-    "utf8",
-  );
-  await writeFile(
-    join(repository, "workflow/spec.index"),
-    "specs/Design.spec\n",
     "utf8",
   );
   return repository;
@@ -179,7 +173,7 @@ test("edit and link results are admitted by the inferred result union", () => {
     root,
     ok: true,
     data: {
-      path: "workflow/tasks/Demo/P1.task",
+      path: "wiki/tasks/Demo/P1.task",
       written: true,
       cleanupWarnings: [],
     },
@@ -218,7 +212,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       verify: async (repository: string) => {
         assert.match(
           await readFile(
-            join(repository, "workflow", "plans", "Roadmap.plan"),
+            join(repository, "wiki", "plans", "Roadmap.plan"),
             "utf8",
           ),
           /Updated roadmap/,
@@ -242,7 +236,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       verify: async (repository: string) => {
         assert.match(
           await readFile(
-            join(repository, "workflow", "tasks", "Demo", "epic.task"),
+            join(repository, "wiki", "tasks", "Demo", "epic.task"),
             "utf8",
           ),
           /Updated epic/,
@@ -270,7 +264,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       verify: async (repository: string) => {
         assert.match(
           await readFile(
-            join(repository, "workflow", "tasks", "Demo", "P1.task"),
+            join(repository, "wiki", "tasks", "Demo", "P1.task"),
             "utf8",
           ),
           /Updated phase/,
@@ -300,7 +294,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       verify: async (repository: string) => {
         assert.match(
           await readFile(
-            join(repository, "workflow", "tasks", "Demo", "P1.task"),
+            join(repository, "wiki", "tasks", "Demo", "P1.task"),
             "utf8",
           ),
           /Updated task/,
@@ -351,7 +345,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       verify: async (repository: string) => {
         assert.match(
           await readFile(
-            join(repository, "workflow", "tasks", "Demo", "P1.task"),
+            join(repository, "wiki", "tasks", "Demo", "P1.task"),
             "utf8",
           ),
           /@plan\.Roadmap\.D1/,
@@ -445,10 +439,7 @@ test("JSON Plan creation preserves V verification objects addressable by refs", 
   assert.equal(created.exitCode, 0, JSON.stringify(created.response));
   assert.equal(created.response.ok, true);
   assert.match(
-    await readFile(
-      join(repository, "workflow", "plans", "Verify.plan"),
-      "utf8",
-    ),
+    await readFile(join(repository, "wiki", "plans", "Verify.plan"), "utf8"),
     /verification\n    V1  Check the resulting Plan\./,
   );
 

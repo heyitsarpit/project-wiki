@@ -1,15 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readlink,
-  readdir,
-  realpath,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -225,10 +215,10 @@ test("workflow format supports two- and four-space indentation in check and writ
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /--indent-width choice/);
   assert.match(help.stdout, /choices: 2, 4/);
-  const planPath = join(context.root, "workflow/plans/Workflow.plan");
+  const planPath = join(context.root, "wiki/plans/Workflow.plan");
   const specPath = join(context.root, "specs/cleanup.spec");
   const markdownPath = join(context.root, "notes.md");
-  const phasePath = join(context.root, "workflow/tasks/Demo/P1.task");
+  const phasePath = join(context.root, "wiki/tasks/Demo/P1.task");
   const fence = String.fromCharCode(96).repeat(3);
   const formattingFixture = await readFile(
     new URL(
@@ -350,7 +340,7 @@ test("workflow format supports two- and four-space indentation in check and writ
 test("targeted format write preserves exact CLI refusal for an unselected malformed Phase Task", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
   const selectedPath = join(context.root, "specs/cleanup.spec");
-  const phasePath = join(context.root, "workflow/tasks/Demo/P1.task");
+  const phasePath = join(context.root, "wiki/tasks/Demo/P1.task");
   const selectedSource = `${(await readFile(selectedPath, "utf8")).trimEnd()}\n\n`;
   const phaseLine = "            UNKNOWN retained workflow diagnostic";
   const phaseSource = [
@@ -381,7 +371,7 @@ test("targeted format write preserves exact CLI refusal for an unselected malfor
     status: 1,
     stdout: "",
     stderr:
-      "workflow/tasks/Demo/P1.task:8: UNKNOWN_TASK_FIELD: Unrecognized task field: UNKNOWN.\n",
+      "wiki/tasks/Demo/P1.task:8: UNKNOWN_TASK_FIELD: Unrecognized task field: UNKNOWN.\n",
   });
   assert.deepEqual(await snapshotFiles(context.root), before);
 });
@@ -454,12 +444,12 @@ test("workflow cleanup --dry-run previews removals and leaves the repository unc
   assert.equal(oracle.written, false);
   assert.deepEqual(
     oracle.preview.map(({ path, action }) => [path, action]),
-    [["workflow/tasks/Demo/P1.task", "update"]],
+    [["wiki/tasks/Demo/P1.task", "update"]],
   );
   assert.equal(
     oracle.preview[0]?.after,
     await readFile(
-      fixture("expected/repair-cleanup-repository/workflow/tasks/Demo/P1.task"),
+      fixture("expected/repair-cleanup-repository/wiki/tasks/Demo/P1.task"),
       "utf8",
     ),
   );
@@ -484,7 +474,7 @@ test("workflow cleanup --dry-run previews removals and leaves the repository unc
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow cleanup removes only unreferenced marked tombstones and keeps workflow/spec.index valid", async (t) => {
+test("workflow cleanup removes only unreferenced marked tombstones", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
   const oracle = await cleanupOracle(context, "repair-cleanup-repository");
 
@@ -496,7 +486,7 @@ test("workflow cleanup removes only unreferenced marked tombstones and keeps wor
   assert.equal(oracle.written, true);
   assert.deepEqual(
     oracle.preview.map(({ path, action }) => [path, action]),
-    [["workflow/tasks/Demo/P1.task", "update"]],
+    [["wiki/tasks/Demo/P1.task", "update"]],
   );
 
   const actual = runCli(context, ["cleanup", "--root", "$ROOT", "--json"]);
@@ -509,10 +499,6 @@ test("workflow cleanup removes only unreferenced marked tombstones and keeps wor
     await snapshotFiles(context.root),
     await snapshotFiles(fixture("expected/repair-cleanup-repository")),
     "only T1 is removed; referenced, unmarked, and non-tombstone records remain",
-  );
-  assert.equal(
-    await readFile(join(context.root, "workflow/spec.index"), "utf8"),
-    "specs/cleanup.spec\n",
   );
 
   const check = runCli(context, ["check", "--root", "$ROOT", "--json"]);
@@ -627,7 +613,7 @@ test("workflow cleanup retains a tombstone referenced from a fenced Markdown spe
     "the Markdown reference keeps T1 in place",
   );
   assert.match(
-    await readFile(join(context.root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(context.root, "wiki/tasks/Demo/P1.task"), "utf8"),
     /^        T1$/m,
   );
   await assertInvocationCwdUnchanged(context);
@@ -679,7 +665,7 @@ test("workflow migrate spec-refs --dry-run previews every file and leaves the re
   await assertInvocationCwdUnchanged(context);
 });
 
-test("workflow migrate spec-refs migrates multiple files and keeps workflow/spec.index valid", async (t) => {
+test("workflow migrate spec-refs migrates multiple files", async (t) => {
   const context = await createContext(t, "repair-migrate-repository");
   const oracle = await migrationOracle(context, "repair-migrate-repository");
 
@@ -706,10 +692,6 @@ test("workflow migrate spec-refs migrates multiple files and keeps workflow/spec
     await snapshotFiles(context.root),
     await snapshotFiles(fixture("expected/repair-migrate-repository")),
     "both the .spec file and fenced Markdown spec are migrated",
-  );
-  assert.equal(
-    await readFile(join(context.root, "workflow/spec.index"), "utf8"),
-    "specs/MigrationSlice.spec\n",
   );
 
   const check = runCli(context, ["check", "--root", "$ROOT", "--json"]);
@@ -815,7 +797,7 @@ test("cleanup and migration report transaction preflight failures without changi
     {
       name: "cleanup",
       repositoryFixture: "repair-cleanup-repository",
-      relativePath: "workflow/tasks/Demo/P1.task",
+      relativePath: "wiki/tasks/Demo/P1.task",
       args: ["cleanup", "--root", "$ROOT", "--json"],
     },
     {

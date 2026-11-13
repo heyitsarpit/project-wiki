@@ -21,7 +21,7 @@ test("source-codec shrinker preserves an artifact-specific malformed array", () 
     prose:
       "First generated paragraph.\n\nUnicode café λ 🧭 and escaped \\\\ path.",
     arrayMembers: ["alpha", "", "beta"],
-    filePath: "workflow/tasks/FuzzEpic/P1.task",
+    filePath: "wiki/tasks/FuzzEpic/P1.task",
     source: [
       "phase P1",
       "    title Fuzz phase",

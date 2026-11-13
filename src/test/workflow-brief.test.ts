@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -8,7 +8,6 @@ import { checkRepository } from "../repository-check.js";
 import { constraintBullets, constraintScope } from "../workflow-brief.js";
 import { createWorkflowApplicationService } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
-import { writeFile } from "./helpers/index-file.js";
 
 const service = createWorkflowApplicationService();
 
@@ -313,15 +312,13 @@ async function repository(
   const root = await mkdtemp(join(tmpdir(), "workflow-brief-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   for (const [path, contents] of Object.entries({
-    "workflow/spec.index":
-      "workflow/specs/Compile.spec\nworkflow/specs/Turn.spec\n",
-    "workflow/plans/Road.plan": plan,
-    "workflow/tasks/V3/epic.task": epic,
-    "workflow/tasks/V3/log.task": log,
-    "workflow/tasks/V3/P3.task": p3,
-    "workflow/tasks/V3/P4.task": p4(description),
-    "workflow/specs/Turn.spec": turn,
-    "workflow/specs/Compile.spec": compile,
+    "wiki/plans/Road.plan": plan,
+    "wiki/tasks/V3/epic.task": epic,
+    "wiki/tasks/V3/log.task": log,
+    "wiki/tasks/V3/P3.task": p3,
+    "wiki/tasks/V3/P4.task": p4(description),
+    "wiki/specs/Turn.spec": turn,
+    "wiki/specs/Compile.spec": compile,
   })) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), contents);
@@ -355,7 +352,7 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
   assert.equal(brief.valid, true);
   assert.deepEqual(
     [brief.task.id, brief.task.filePath, brief.task.line],
-    ["T16", "workflow/tasks/V3/P4.task", 12],
+    ["T16", "wiki/tasks/V3/P4.task", 12],
   );
   assert.equal(brief.phase.id, "P4");
   assert.match(brief.phase.description, /\*\*Exit criteria:\*\*/);
@@ -370,25 +367,25 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
       {
         id: "@plan.Road.O1",
         via: "derives_from",
-        filePath: "workflow/plans/Road.plan",
+        filePath: "wiki/plans/Road.plan",
         line: 7,
       },
       {
         id: "@spec.Turn.R2",
         via: "prose",
-        filePath: "workflow/specs/Turn.spec",
+        filePath: "wiki/specs/Turn.spec",
         line: 9,
       },
       {
         id: "@spec.Turn.R1",
         via: "prose",
-        filePath: "workflow/specs/Turn.spec",
+        filePath: "wiki/specs/Turn.spec",
         line: 6,
       },
       {
         id: "@spec.Compile",
         via: "spec-trace",
-        filePath: "workflow/specs/Compile.spec",
+        filePath: "wiki/specs/Compile.spec",
         line: 1,
       },
     ],
@@ -425,17 +422,17 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
     [
       {
         timestamp: "2026-11-09T13:50:00Z",
-        filePath: "workflow/tasks/V3/log.task",
+        filePath: "wiki/tasks/V3/log.task",
         line: 4,
       },
       {
         timestamp: "2026-11-09T13:51:00Z",
-        filePath: "workflow/tasks/V3/log.task",
+        filePath: "wiki/tasks/V3/log.task",
         line: 10,
       },
       {
         timestamp: "2026-11-09T13:53:00Z",
-        filePath: "workflow/tasks/V3/log.task",
+        filePath: "wiki/tasks/V3/log.task",
         line: 14,
       },
     ],
@@ -456,15 +453,15 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
   ]);
   assert.match(
     human.stdout,
-    /^@task\.V3\.T16 \[open high\] The Pay path end to end on production \(P4\)\n {2}File: workflow\/tasks\/V3\/P4\.task:12$/m,
+    /^@task\.V3\.T16 \[open high\] The Pay path end to end on production \(P4\)\n {2}File: wiki\/tasks\/V3\/P4\.task:12$/m,
   );
   assert.match(
     human.stdout,
-    /^@spec\.Compile workflow\/specs\/Compile\.spec:1 \(spec-trace\)$/m,
+    /^@spec\.Compile wiki\/specs\/Compile\.spec:1 \(spec-trace\)$/m,
   );
   assert.match(
     human.stdout,
-    /^workflow\/tasks\/V3\/epic\.task:21 \(scope not read; included\)$/m,
+    /^wiki\/tasks\/V3\/epic\.task:21 \(scope not read; included\)$/m,
   );
   assert.doesNotMatch(
     human.stdout,
@@ -472,7 +469,7 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
   );
   assert.match(
     human.stdout,
-    /^2026-11-09T13:51:00Z workflow\/tasks\/V3\/log\.task:10$/m,
+    /^2026-11-09T13:51:00Z wiki\/tasks\/V3\/log\.task:10$/m,
   );
 });
 

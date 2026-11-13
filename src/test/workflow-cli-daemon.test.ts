@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -19,13 +18,12 @@ test("CLI query service reuses a reconciled daemon and returns invalid repositor
     await mkdtemp(join(tmpdir(), "workflow-query-daemon-")),
   );
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "");
+  await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
   await writeFile(
-    join(root, "workflow", "tasks", "Build", "epic.task"),
+    join(root, "wiki", "tasks", "Build", "epic.task"),
     "epic Build\n    title Build\n    status active\n",
   );
-  const phasePath = join(root, "workflow", "tasks", "Build", "P1.task");
+  const phasePath = join(root, "wiki", "tasks", "Build", "P1.task");
   const phase =
     "phase P1\n    title Foundation\n    tasks\n        T1\n            title First\n            status open\n            priority high\n";
   await writeFile(phasePath, phase);
@@ -142,7 +140,6 @@ test("workflow check runs one-shot even beside a compatible specd", async (t) =>
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root, { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const canonicalRoot = await realpath(root);
   const endpoint = await specdEndpointForRoot(root);
   const oneShotQuery = await invoke(
@@ -152,7 +149,7 @@ test("workflow check runs one-shot even beside a compatible specd", async (t) =>
   );
   const methods: string[] = [];
   const diagnostic = {
-    filePath: "workflow/spec.index",
+    filePath: "specs/Sentinel.spec",
     line: 41,
     code: "SPEC_DAEMON_SENTINEL",
     message: "Returned by the connected daemon.",
@@ -289,9 +286,8 @@ test(
       await mkdtemp(join(tmpdir(), "workflow-query-cli-parity-")),
     );
     t.after(() => rm(root, { recursive: true, force: true }));
-    const directory = join(root, "workflow", "tasks", "Build");
+    const directory = join(root, "wiki", "tasks", "Build");
     await mkdir(directory, { recursive: true });
-    await writeFile(join(root, "workflow/spec.index"), "");
     await writeFile(
       join(directory, "epic.task"),
       "epic Build\n    title Build project\n    status active\n",
@@ -430,10 +426,6 @@ test("workflow check falls back for a running daemon without a watcher", async (
     ),
     "utf8",
   );
-  await writeFile(
-    root + "/workflow/spec.index",
-    "specs/ActorLeaseDisposal.spec\n",
-  );
 
   const runCheck = () =>
     invoke(["check", "--root", root, "--json"], root, join(sandbox, "state"));
@@ -445,58 +437,19 @@ test("workflow check falls back for a running daemon without a watcher", async (
   const server = await startSpecdServer(root, { startWatching: false });
   t.after(() => server.close());
   await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Missing.spec\n",
+    join(specs, "Duplicate.spec"),
+    await readFile(join(specs, "ActorLeaseDisposal.spec"), "utf8"),
     "utf8",
   );
 
   const oneShotAfterEdit = await runCheck();
   assert.equal(oneShotAfterEdit.status, 1, oneShotAfterEdit.stderr);
-  assert.match(oneShotAfterEdit.stdout, /SPEC_INDEX_STALE/);
+  assert.match(oneShotAfterEdit.stdout, /DUPLICATE_SPEC_ID/);
 
   const withNoWatchDaemon = await runCheck();
   assert.equal(withNoWatchDaemon.status, oneShotAfterEdit.status);
   assert.equal(withNoWatchDaemon.stdout, oneShotAfterEdit.stdout);
   assert.equal(withNoWatchDaemon.stderr, oneShotAfterEdit.stderr);
-});
-
-test("workflow check beside a daemon sees an immediate workflow/spec.index edit", async (t) => {
-  const sandbox = await mkdtemp(
-    join(tmpdir(), "workflow-cli-specd-index-refresh-"),
-  );
-  t.after(() => rm(sandbox, { recursive: true, force: true }));
-  const root = join(sandbox, "repo");
-  await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
-  const server = await startSpecdServer(root, {
-    startWatching: true,
-    workspaceOptions: { watchDebounceMs: 60_000 },
-  });
-  t.after(() => server.close());
-  assert.ok(server.workspace.activeWatcherCount > 0);
-
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Missing.spec\n",
-    "utf8",
-  );
-  const daemon = await invoke(
-    ["check", "--root", root, "--json"],
-    root,
-    join(sandbox, "state"),
-  );
-  assert.equal(daemon.status, 1, daemon.stderr);
-  assert.match(daemon.stdout, /SPEC_INDEX_STALE/);
-
-  await server.close();
-  const oneShot = await invoke(
-    ["check", "--root", root, "--json"],
-    root,
-    join(sandbox, "state"),
-  );
-  assert.equal(daemon.status, oneShot.status);
-  assert.equal(daemon.stdout, oneShot.stdout);
-  assert.equal(daemon.stderr, oneShot.stderr);
 });
 
 test("workflow check beside a daemon sees an immediate external spec edit", async (t) => {
@@ -517,10 +470,6 @@ test("workflow check beside a daemon sees an immediate external spec edit", asyn
       "utf8",
     ),
     "utf8",
-  );
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/ActorLeaseDisposal.spec\n",
   );
   const server = await startSpecdServer(root, {
     startWatching: true,
@@ -554,7 +503,6 @@ test("workflow check falls back after incompatible or failed daemon transport", 
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
   await mkdir(root, { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   const canonicalRoot = await realpath(root);
   const runCheck = () =>
     invoke(["check", "--root", root, "--json"], root, join(sandbox, "state"));
@@ -622,15 +570,14 @@ test("workflow check beside a fresh daemon prints the same warnings as one-shot"
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-specd-warn-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
-  await mkdir(join(root, "workflow/tasks/V3"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await mkdir(join(root, "wiki/tasks/V3"), { recursive: true });
   await writeFile(
-    join(root, "workflow/tasks/V3/epic.task"),
+    join(root, "wiki/tasks/V3/epic.task"),
     "epic         V3\ntitle        Flow\nstatus       active\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow/tasks/V3/log.task"),
+    join(root, "wiki/tasks/V3/log.task"),
     "log V3\nnote 2026-11-09T03:15:00Z\n    Retired @task.V3.T9.\n",
     "utf8",
   );

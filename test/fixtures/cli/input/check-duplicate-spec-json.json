@@ -1,12 +1,14 @@
 {
-  "args": ["check", "--json"],
+  "args": [
+    "check",
+    "--json"
+  ],
   "files": {
     "specs/first.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
     },
     "specs/second.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
-    },
-    "workflow/spec.index": "specs/first.spec\nspecs/second.spec\n"
+    }
   }
 }

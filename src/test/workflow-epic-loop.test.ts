@@ -4,7 +4,7 @@ import test from "node:test";
 import { formatEpicTask, parseEpicTask } from "../workflow-artifacts.js";
 import { proposeEpicEdit } from "../workflow-plan-epic-edit.js";
 
-const path = "workflow/tasks/V3/epic.task";
+const path = "wiki/tasks/V3/epic.task";
 
 const loopEpic = [
   "epic         V3",

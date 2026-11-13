@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -189,25 +188,32 @@ function batchResults(value: unknown): readonly unknown[] | undefined {
 
 async function queryRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-query-protocol-"));
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
-  await mkdir(join(root, "workflow", "tasks", "Demo"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "Demo"), { recursive: true });
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "epic.task"),
+    join(root, "wiki", "tasks", "Demo", "epic.task"),
     "epic Demo\n    title Demo workflow\n    status active\n    blocked_by []\n",
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "P1.task"),
+    join(root, "wiki", "tasks", "Demo", "P1.task"),
     "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n",
     "utf8",
   );
   return root;
 }
 
+/** Make the repository invalid with a dangling Task reference. */
+async function breakRepository(root: string): Promise<void> {
+  await writeFile(
+    join(root, "wiki", "tasks", "Demo", "P1.task"),
+    "phase P1\n    title First phase\n    tasks\n        T1\n            title First task\n            status open\n            priority high\n            blocked_by [@task.Missing.T9]\n",
+    "utf8",
+  );
+}
+
 async function unorderedTaskQueryRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-query-order-"));
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
-  const directory = join(root, "workflow", "tasks", "Demo");
+  const directory = join(root, "wiki", "tasks", "Demo");
   await mkdir(directory, { recursive: true });
   await writeFile(
     join(directory, "epic.task"),
@@ -270,7 +276,7 @@ test("stdin query.list returns tasks from the shared checked view", async (t) =>
           id: "T1",
           epicId: "Demo",
           phaseId: "P1",
-          filePath: "workflow/tasks/Demo/P1.task",
+          filePath: "wiki/tasks/Demo/P1.task",
           title: "First task",
           status: "open",
           priority: "high",
@@ -370,7 +376,7 @@ test("task list and show sort only matching records while preserving natural ord
 test("task queries reject duplicate task IDs before returning partial results", async (t) => {
   const root = await queryRepository();
   await writeFile(
-    join(root, "workflow", "tasks", "Demo", "P2.task"),
+    join(root, "wiki", "tasks", "Demo", "P2.task"),
     "phase P2\n    title Second phase\n    tasks\n        T1\n            title Duplicate task\n            status open\n            priority high\n",
     "utf8",
   );
@@ -493,7 +499,7 @@ test("query.batch matches standalone query results and checks one repository sna
 
 test("query.batch returns each query's invalid-repository diagnostics", async (t) => {
   const root = await queryRepository();
-  await rm(join(root, "workflow/spec.index"));
+  await breakRepository(root);
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const requests = [
@@ -532,7 +538,7 @@ test("query.batch returns each query's invalid-repository diagnostics", async (t
 
 test("query.batch with no items returns an empty success without repository reads", async (t) => {
   const root = await queryRepository();
-  await rm(join(root, "workflow/spec.index"));
+  await breakRepository(root);
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const layoutParses: Record<string, number> = {};
@@ -645,7 +651,7 @@ test("stdin list, show, and next share outcomes with legacy argv JSON", async (t
 
 test("invalid repositories return diagnostics without partial query rows", async (t) => {
   const root = await queryRepository();
-  await rm(join(root, "workflow/spec.index"));
+  await breakRepository(root);
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const requests = [
@@ -682,7 +688,7 @@ test("invalid repositories return diagnostics without partial query rows", async
     if ("data" in outcome.response) {
       assert.equal(
         outcome.response.data.diagnostics[0]?.code,
-        "SPEC_INDEX_MISSING",
+        "UNRESOLVED_TASK_REFERENCE",
       );
       for (const key of ["tasks", "epics", "tree", "task", "phase", "epic"]) {
         assert.equal(

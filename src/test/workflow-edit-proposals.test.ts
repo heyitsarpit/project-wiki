@@ -7,7 +7,7 @@ import {
   proposeTaskEdit,
 } from "../workflow-edit-proposals.js";
 
-const phasePath = "workflow/tasks/Build/P1.task";
+const phasePath = "wiki/tasks/Build/P1.task";
 
 function analyze(source: string) {
   return analyzeWorkflowDocumentArtifact(phasePath, source);

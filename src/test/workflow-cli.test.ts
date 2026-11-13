@@ -1,18 +1,6 @@
 import assert from "node:assert/strict";
-import {
-  chmod,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  readlink,
-  realpath,
-  rm,
-  symlink,
-} from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { readExpectedFixture } from "./helpers/cli-expected.js";
-import { writeFile } from "./helpers/index-file.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -52,7 +40,6 @@ const scenarioNames = [
   "repair-missing-command",
   "repair-unknown-command",
   "repair-format-missing-flags",
-  "repair-index-extra-arg",
   "check-invalid-argv",
   "duplicate-json",
   "root-missing-value",
@@ -66,9 +53,6 @@ const scenarioNames = [
   "check-unicode-diagnostic-order",
   "check-positional-selects-root",
   "check-root-selects-root",
-  "check-missing-index-human",
-  "check-missing-index-json",
-  "check-stale-index-json",
   "check-duplicate-spec-json",
   "check-unresolved-ref-json",
   "check-mixed-derives-json",
@@ -79,13 +63,6 @@ const scenarioNames = [
   "repair-format-target-scope",
   "repair-format-refuse-no-partial",
   "repair-format-refuse-symlink",
-  "repair-index-missing-dry-run",
-  "repair-index-missing-write-idempotent",
-  "repair-index-stale-dry-run",
-  "repair-index-stale-write",
-  "repair-index-write-sorted-idempotent",
-  "repair-index-duplicate-no-partial",
-  "repair-index-refuse-symlink",
 ] as const;
 
 for (const name of scenarioNames) {
@@ -382,8 +359,6 @@ async function assertFinalRepositoryState(
 ): Promise<void> {
   const after = await snapshotFiles(root);
   const changedPaths = new Set(Object.keys(expected.finalFiles ?? {}));
-  if (changedPaths.has("workflow/spec.index") && !before.workflow)
-    changedPaths.add("workflow");
   for (const [relativePath, value] of Object.entries(
     expected.finalFiles ?? {},
   )) {
@@ -639,70 +614,3 @@ test("format CLI reports committed backup cleanup warnings without hiding recove
   );
 });
 
-test("index dry run refuses a target race and preserves the competing index bytes", async (t) => {
-  const stateHome = await mkdtemp(
-    join(tmpdir(), "workflow-cli-index-race-state-"),
-  );
-  const previousStateHome = process.env.XDG_STATE_HOME;
-  process.env.XDG_STATE_HOME = stateHome;
-  const root = await mkdtemp(join(tmpdir(), "workflow-cli-index-race-"));
-  t.after(async () => {
-    if (previousStateHome === undefined) delete process.env.XDG_STATE_HOME;
-    else process.env.XDG_STATE_HOME = previousStateHome;
-    await rm(stateHome, { recursive: true, force: true });
-    await rm(root, { recursive: true, force: true });
-  });
-
-  const spec = await readFile(
-    new URL(
-      "../../test/fixtures/expected/qualified-references.spec",
-      import.meta.url,
-    ),
-    "utf8",
-  );
-  await mkdir(join(root, "src"));
-  await writeFile(join(root, "src/Existing.spec"), spec, "utf8");
-  const indexPath = join(root, "workflow/spec.index");
-  await writeFile(indexPath, "specs/Removed.spec\n", "utf8");
-  const competingIndex = "concurrent writer's index\n";
-
-  let stdout = "";
-  let stderr = "";
-  const originalStdoutWrite = process.stdout.write.bind(process.stdout);
-  const originalStderrWrite = process.stderr.write.bind(process.stderr);
-  process.stdout.write = ((chunk: string | Uint8Array) => {
-    stdout +=
-      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-    return true;
-  }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: string | Uint8Array) => {
-    stderr +=
-      typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
-    return true;
-  }) as typeof process.stderr.write;
-  let status: number;
-  try {
-    status = await runWorkflowCli(
-      ["index", "--dry-run", "--json", "--root", root],
-      {
-        repairIndexSnapshot: async () =>
-          writeFile(indexPath, competingIndex, "utf8"),
-      },
-    );
-  } finally {
-    process.stdout.write = originalStdoutWrite;
-    process.stderr.write = originalStderrWrite;
-  }
-
-  assert.equal(status, 1);
-  assert.equal(stdout, "", "a stale preview is never printed");
-  assert.equal(stderr, "File changed after preflight: workflow/spec.index\n");
-  assert.equal(await readFile(indexPath, "utf8"), competingIndex);
-  assert.equal(await readFile(join(root, "src/Existing.spec"), "utf8"), spec);
-  assert.deepEqual(
-    (await readdir(root)).filter(
-      (path) => path.endsWith(".tmp") || path.endsWith(".bak"),
-    ),
-    [],
-  );
-});

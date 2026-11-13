@@ -4,7 +4,5 @@
     "task",
     "--unknown-filter"
   ],
-  "files": {
-    "workflow/spec.index": ""
-  }
+  "files": {}
 }

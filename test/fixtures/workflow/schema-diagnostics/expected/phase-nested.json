@@ -1,13 +1,13 @@
 [
   {
     "code": "WORKFLOW_MODEL_SCHEMA",
-    "filePath": "workflow/tasks/SchemaEpic/P3.task",
+    "filePath": "wiki/tasks/SchemaEpic/P3.task",
     "line": 28,
     "path": "model.tasks[0].blockedBy[0].taskId"
   },
   {
     "code": "WORKFLOW_MODEL_SCHEMA",
-    "filePath": "workflow/tasks/SchemaEpic/P3.task",
+    "filePath": "wiki/tasks/SchemaEpic/P3.task",
     "line": 27,
     "path": "model.tasks[0].comments[0].text"
   }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -7,7 +7,6 @@ import test from "node:test";
 import { checkRepository } from "../repository-check.js";
 import { createWorkflowApplicationService } from "../workflow-application.js";
 import { runWorkflowCli } from "../workflow-cli.js";
-import { writeFile } from "./helpers/index-file.js";
 import { CLI_NAME } from "../workflow-cli/program.js";
 
 const service = createWorkflowApplicationService();
@@ -127,11 +126,10 @@ async function repository(
   const root = await mkdtemp(join(tmpdir(), "workflow-wiki-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   for (const [path, contents] of Object.entries({
-    "workflow/spec.index": "",
-    "workflow/config.json": '{"skills": ["skills-a", "skills-b"]}\n',
-    "workflow/plans/Road.plan": plan,
-    "workflow/tasks/V3/epic.task": epic(),
-    "workflow/tasks/V3/P1.task": phase,
+    "wiki/config.json": '{"skills": ["skills-a", "skills-b"]}\n',
+    "wiki/plans/Road.plan": plan,
+    "wiki/tasks/V3/epic.task": epic(),
+    "wiki/tasks/V3/P1.task": phase,
     "src/turn.ts": "export function admit() {}\n",
     "skills-a/policy-testing/SKILL.md": skill(
       "policy-testing",
@@ -165,10 +163,7 @@ test("refs lists every link to an id, a file and a skill, with file and line", a
     (await linksTo(root, "@plan.Road.O1")).map(
       ({ filePath, line, via }) => `${filePath}:${line} ${via}`,
     ),
-    [
-      "workflow/tasks/V3/P1.task:8 satisfies",
-      "workflow/tasks/V3/epic.task:5 prose",
-    ],
+    ["wiki/tasks/V3/P1.task:8 satisfies", "wiki/tasks/V3/epic.task:5 prose"],
   );
   assert.deepEqual(
     (await linksTo(root, "@task.V3.T1")).map(({ written }) => written),
@@ -193,7 +188,7 @@ test("refs lists every link to an id, a file and a skill, with file and line", a
 
 test("a dangling code, skill, heading or applies link is listed; outside a note it fails check", async (t) => {
   const root = await repository(t, {
-    "workflow/tasks/V3/epic.task": epic([
+    "wiki/tasks/V3/epic.task": epic([
       "note 2026-11-09T05:00:00Z",
       "    See code:src/turn.ts#gone, code:src/nope.ts, code:../outside.ts,",
       "    skill:policy-testing#no-such-heading and skill:policy-missing.",
@@ -233,14 +228,14 @@ test("the first skills root that has a skill wins, and no roots means no skills"
   });
   assert.deepEqual((await checkRepository(first)).diagnostics, []);
 
-  const none = await repository(t, { "workflow/config.json": "{}\n" });
+  const none = await repository(t, { "wiki/config.json": "{}\n" });
   assert.deepEqual(
     (await checkRepository(none)).diagnostics.map(({ code }) => code),
     ["UNRESOLVED_SKILL_LINK"],
   );
 
   const invalid = await repository(t, {
-    "workflow/config.json": '{"skills": "skills-a"}\n',
+    "wiki/config.json": '{"skills": "skills-a"}\n',
   });
   assert.ok(
     (await checkRepository(invalid)).diagnostics.some(
@@ -249,7 +244,7 @@ test("the first skills root that has a skill wins, and no roots means no skills"
   );
 
   const old = await repository(t, {
-    "workflow/config.json": '{"skills": {"roots": ["skills-a"]}}\n',
+    "wiki/config.json": '{"skills": {"roots": ["skills-a"]}}\n',
   });
   assert.ok(
     (await checkRepository(old)).diagnostics.some(
@@ -258,8 +253,7 @@ test("the first skills root that has a skill wins, and no roots means no skills"
   );
 
   const missing = await repository(t, {
-    "workflow/config.json":
-      '{"skills": ["skills-a", "skills-b", "skills-gone"]}\n',
+    "wiki/config.json": '{"skills": ["skills-a", "skills-b", "skills-gone"]}\n',
   });
   const missingDiagnostics = (await checkRepository(missing)).diagnostics;
   assert.deepEqual(
@@ -310,7 +304,7 @@ test("workflow refs prints links, exits 1 on dangling links and on an unknown id
   assert.equal(linked.status, 0);
   assert.equal(
     linked.stdout,
-    "@plan.Road.O1 is linked from:\nworkflow/tasks/V3/P1.task:8 satisfies @plan.Road.O1\nworkflow/tasks/V3/epic.task:5 prose @plan.Road.O1\n",
+    "@plan.Road.O1 is linked from:\nwiki/tasks/V3/P1.task:8 satisfies @plan.Road.O1\nwiki/tasks/V3/epic.task:5 prose @plan.Road.O1\n",
   );
 
   const unknown = await cli(["refs", "@plan.Road.O9", "--root", clean]);
@@ -321,13 +315,13 @@ test("workflow refs prints links, exits 1 on dangling links and on an unknown id
   assert.deepEqual([none.status, none.stdout], [0, "No dangling links.\n"]);
 
   const broken = await repository(t, {
-    "workflow/tasks/V3/P1.task": phase.replace("#admit", "#gone"),
+    "wiki/tasks/V3/P1.task": phase.replace("#admit", "#gone"),
   });
   const dangling = await cli(["refs", "--dangling", "--root", broken]);
   assert.equal(dangling.status, 1);
   assert.equal(
     dangling.stdout,
-    "1 dangling link:\nworkflow/tasks/V3/P1.task:10 prose code:src/turn.ts#gone\n",
+    "1 dangling link:\nwiki/tasks/V3/P1.task:10 prose code:src/turn.ts#gone\n",
   );
 
   const orphans = await cli(["refs", "--orphans", "--json", "--root", clean]);
@@ -358,12 +352,12 @@ test("workflow status prints the home view and surfaces config errors", async (t
   );
   assert.match(shown.stdout, /Ready: 1\n  @task\.V3\.T1 Admit records\n/);
 
-  const broken = await repository(t, { "workflow/config.json": "{not json\n" });
+  const broken = await repository(t, { "wiki/config.json": "{not json\n" });
   const status = await cli(["status", "--root", broken]);
   assert.equal(status.status, 0);
   assert.match(
     status.stdout,
-    /WORKFLOW_CONFIG: workflow\/config\.json is not valid JSON/,
+    /WORKFLOW_CONFIG: wiki\/config\.json is not valid JSON/,
   );
   const refs = await cli(["refs", "--dangling", "--root", broken]);
   assert.match(refs.stderr, /WORKFLOW_CONFIG/);

@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -23,10 +22,7 @@ test("definition, hover, semantic tokens, and diagnostics consume shared analysi
   const specPath = join(root, "specs", "Alpha.spec");
   const targetPath = join(root, "specs", "Beta.spec");
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Alpha.spec\nspecs/Beta.spec\n",
-  );
+  await mkdir(join(root, "wiki"), { recursive: true });
   t.after(async () => rm(root, { recursive: true, force: true }));
 
   const source = [
@@ -137,7 +133,7 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
   await cp(fixtureRoot, root, { recursive: true });
   t.after(async () => rm(temporaryRoot, { recursive: true, force: true }));
 
-  const path = "workflow/tasks/WorkflowSystem/P2.task";
+  const path = "wiki/tasks/WorkflowSystem/P2.task";
   const taskPath = join(root, path);
   const fixtureSource = await readFile(taskPath, "utf8");
   const t3cStart = fixtureSource.indexOf("    T3C\n");
@@ -354,14 +350,14 @@ test("multiline T3C references keep their ranges and LSP hover/definition behavi
       "@task.WorkflowSystem.T2B",
       t3cField,
       "T2B",
-      "workflow/tasks/WorkflowSystem/P1.task",
+      "wiki/tasks/WorkflowSystem/P1.task",
       "T2B",
     ],
     [
       "@task.WorkflowSystem.T2C",
       t3cField,
       "T2C",
-      "workflow/tasks/WorkflowSystem/P1.task",
+      "wiki/tasks/WorkflowSystem/P1.task",
       "T2C",
     ],
     ["@T3", t4Field, "@T3", path, "T3"],

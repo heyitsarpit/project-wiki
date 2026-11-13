@@ -1,7 +1,7 @@
 {
   "scenarios": [
     {
-      "name": "create-spec-human-and-index",
+      "name": "create-spec-human",
       "args": [
         "create",
         "spec",
@@ -60,52 +60,9 @@
       "stdin": "tests\n    T1 a test links both repository artifact kinds\n",
       "files": {
         "docs/Feature.spec": "spec ExistingSpec\nstatus proposed\nbasis test\nlocation docs\n",
-        "workflow/spec.index": "docs/Feature.spec\n",
-        "workflow/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Resolve a mixed spec reference.\n    outcomes\n        O1 Keep a stable source outcome.\n",
-        "workflow/tasks/SourceEpic/epic.task": "epic SourceEpic\n    title Source epic\n    status active\n",
-        "workflow/tasks/SourceEpic/P1.task": "phase P1\n    title Source phase\n\n    tasks\n        T1\n            title Source task\n            status open\n            priority medium\n"
-      }
-    },
-    {
-      "name": "create-spec-refuses-missing-index",
-      "args": [
-        "create",
-        "spec",
-        "--id",
-        "MissingIndex",
-        "--path",
-        "specs/MissingIndex.spec",
-        "--set",
-        "status=proposed",
-        "--set",
-        "basis=test",
-        "--set",
-        "location=src/test.ts",
-        "--root",
-        "$ROOT"
-      ],
-      "missingIndex": true
-    },
-    {
-      "name": "create-spec-refuses-stale-index",
-      "args": [
-        "create",
-        "spec",
-        "--id",
-        "StaleIndex",
-        "--path",
-        "specs/StaleIndex.spec",
-        "--set",
-        "status=proposed",
-        "--set",
-        "basis=test",
-        "--set",
-        "location=src/test.ts",
-        "--root",
-        "$ROOT"
-      ],
-      "files": {
-        "workflow/spec.index": "ghost.spec\n"
+        "wiki/plans/SourcePlan.plan": "plan SourcePlan\n    title Source plan\n    goal\n        Resolve a mixed spec reference.\n    outcomes\n        O1 Keep a stable source outcome.\n",
+        "wiki/tasks/SourceEpic/epic.task": "epic SourceEpic\n    title Source epic\n    status active\n",
+        "wiki/tasks/SourceEpic/P1.task": "phase P1\n    title Source phase\n\n    tasks\n        T1\n            title Source task\n            status open\n            priority medium\n"
       }
     },
     {
@@ -127,8 +84,7 @@
         "$ROOT"
       ],
       "files": {
-        "specs/old/Existing.spec": "spec Collision\nstatus proposed\nbasis test\nlocation old\n",
-        "workflow/spec.index": "specs/old/Existing.spec\n"
+        "specs/old/Existing.spec": "spec Collision\nstatus proposed\nbasis test\nlocation old\n"
       }
     },
     {
@@ -150,8 +106,7 @@
         "$ROOT"
       ],
       "files": {
-        "specs/occupied.spec": "spec Existing\nstatus proposed\nbasis test\nlocation old\n",
-        "workflow/spec.index": "specs/occupied.spec\n"
+        "specs/occupied.spec": "spec Existing\nstatus proposed\nbasis test\nlocation old\n"
       }
     },
     {
@@ -234,7 +189,7 @@
       "symlinkParent": true
     },
     {
-      "name": "create-spec-lock-failure-preserves-index",
+      "name": "create-spec-lock-failure-preserves-specs",
       "args": [
         "create",
         "spec",
@@ -254,7 +209,7 @@
       "lockStateHome": "file"
     },
     {
-      "name": "create-spec-transaction-rollback-preserves-index",
+      "name": "create-spec-transaction-rollback-preserves-specs",
       "args": [
         "create",
         "spec",

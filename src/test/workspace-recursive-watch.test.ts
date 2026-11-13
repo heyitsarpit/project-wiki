@@ -15,13 +15,12 @@ test(
     t.after(() => rm(root, { recursive: true, force: true }));
     for (let i = 0; i < 30; i++)
       await mkdir(join(root, `source/package-${i}/src`), { recursive: true });
-    await mkdir(join(root, "workflow"));
-    await writeFile(join(root, "workflow/spec.index"), "");
+    await mkdir(join(root, "wiki"));
     const workspace = await WorkflowWorkspace.open(root);
     t.after(() => workspace.close());
     await workspace.startWatching();
     assert.equal(workspace.activeWatcherCount, 1);
-    const path = "workflow/plans/new/deep/Example.plan";
+    const path = "wiki/plans/new/deep/Example.plan";
     const changed = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
         unsubscribe();

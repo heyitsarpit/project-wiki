@@ -66,7 +66,7 @@ test("standard directory exclusions match whole segments at any depth", () => {
       directory,
     );
     assert.equal(
-      validRepositoryPlanPath(`workflow/plans/${directory}/Ignored.plan`),
+      validRepositoryPlanPath(`wiki/plans/${directory}/Ignored.plan`),
       false,
       directory,
     );
@@ -86,7 +86,7 @@ test("standard directory exclusions match whole segments at any depth", () => {
   for (const directory of [
     "src",
     "specs",
-    "workflow",
+    "wiki",
     "codebases",
     "packages",
     ".yarn/plugins",
@@ -110,7 +110,7 @@ test("snapshot capture omits ignored trees while retaining project source folder
   const visible = [
     "codebases/Source.spec",
     "specs/build-tools/Build.spec",
-    "workflow/plans/project/Example.plan",
+    "wiki/plans/project/Example.plan",
   ];
   for (const path of visible) {
     await mkdir(dirname(join(root, path)), { recursive: true });
@@ -125,14 +125,14 @@ test("ignored task directories are refused before creating artifacts", async (t)
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = "epic build\ntitle Build\nstatus active\n";
   assert.ok(
-    parseEpicTask(source, "workflow/tasks/build/epic.task").diagnostics.some(
+    parseEpicTask(source, "wiki/tasks/build/epic.task").diagnostics.some(
       ({ code }) => code === "EPIC_PATH",
     ),
   );
   assert.ok(
     parsePhaseTasks(
       "phase P1\ntitle Phase\n",
-      "workflow/tasks/build/P1.task",
+      "wiki/tasks/build/P1.task",
     ).diagnostics.some(({ code }) => code === "PHASE_PATH"),
   );
   await assert.rejects(

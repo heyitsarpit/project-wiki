@@ -159,7 +159,7 @@ test("JSON create help preserves its existing output shape", async () => {
   const helpCases = [
     [
       "plan",
-      cmd("create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]"),
+      cmd("create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path wiki/plans/.../ID.plan]"),
     ],
     [
       "epic",

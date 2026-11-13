@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,23 +113,22 @@ test("edit protocol schemas admit the five addressed operations", () => {
 async function createRepository(t: test.TestContext): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "workflow-edit-repository-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "RebuildWorkflow"), {
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "RebuildWorkflow"), {
     recursive: true,
   });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(
-    join(root, "workflow", "plans", "RebuildWorkflow.plan"),
+    join(root, "wiki", "plans", "RebuildWorkflow.plan"),
     await readFile(planFixture, "utf8"),
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "RebuildWorkflow", "epic.task"),
+    join(root, "wiki", "tasks", "RebuildWorkflow", "epic.task"),
     epicSource,
     "utf8",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task"),
+    join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task"),
     phaseSource,
     "utf8",
   );
@@ -140,10 +138,9 @@ async function createRepository(t: test.TestContext): Promise<string> {
 test("plan edit changes only requested source bytes through the mutation coordinator", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-edit-plan-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
   const original = await readFile(planFixture, "utf8");
-  const path = join(root, "workflow", "plans", "RebuildWorkflow.plan");
+  const path = join(root, "wiki", "plans", "RebuildWorkflow.plan");
   await writeFile(path, original, "utf8");
 
   const result = await executeWorkflowEditRequest({
@@ -159,7 +156,7 @@ test("plan edit changes only requested source bytes through the mutation coordin
   assert.equal(result.op, "write.edit.plan");
   assert.equal(result.ok, true);
   if (!result.ok) return;
-  assert.equal(result.data.path, "workflow/plans/RebuildWorkflow.plan");
+  assert.equal(result.data.path, "wiki/plans/RebuildWorkflow.plan");
   assert.equal(result.data.written, true);
   assert.equal(
     await readFile(path, "utf8"),
@@ -172,7 +169,7 @@ test("plan edit changes only requested source bytes through the mutation coordin
 
 test("Epic edit changes its requested source span through the mutation coordinator", async (t) => {
   const root = await createRepository(t);
-  const path = join(root, "workflow", "tasks", "RebuildWorkflow", "epic.task");
+  const path = join(root, "wiki", "tasks", "RebuildWorkflow", "epic.task");
 
   const result = await executeWorkflowEditRequest({
     version: 1,
@@ -194,7 +191,7 @@ test("Epic edit changes its requested source span through the mutation coordinat
 
 test("Epic edit refuses unresolved proposed references without writing", async (t) => {
   const root = await createRepository(t);
-  const path = join(root, "workflow", "tasks", "RebuildWorkflow", "epic.task");
+  const path = join(root, "wiki", "tasks", "RebuildWorkflow", "epic.task");
 
   const result = await executeWorkflowEditRequest({
     version: 1,
@@ -219,7 +216,7 @@ test("Epic edit refuses unresolved proposed references without writing", async (
 
 test("Phase edit changes only the phase title and preserves its task bytes", async (t) => {
   const root = await createRepository(t);
-  const path = join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task");
+  const path = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
 
   const result = await executeWorkflowEditRequest({
     version: 1,
@@ -242,7 +239,7 @@ test("Phase edit changes only the phase title and preserves its task bytes", asy
 
 test("Task edit maps snake_case fields and appends an authored dated comment", async (t) => {
   const root = await createRepository(t);
-  const path = join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task");
+  const path = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
 
   const result = await executeWorkflowEditRequest({
     version: 1,
@@ -310,7 +307,7 @@ const taskFieldInjectionCases = [
 for (const { name, fields } of taskFieldInjectionCases) {
   test(`Task edit refuses newline injection through ${name} without writing`, async (t) => {
     const root = await createRepository(t);
-    const path = join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task");
+    const path = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
 
     const result = await executeWorkflowEditRequest({
       version: 1,
@@ -328,7 +325,7 @@ for (const { name, fields } of taskFieldInjectionCases) {
 
 test("Task edit refuses a value that does not round-trip through the task model", async (t) => {
   const root = await createRepository(t);
-  const path = join(root, "workflow", "tasks", "RebuildWorkflow", "P1.task");
+  const path = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
 
   const result = await executeWorkflowEditRequest({
     version: 1,
@@ -358,11 +355,6 @@ test("Spec edit changes top-level metadata while preserving declaration bytes", 
   await mkdir(join(root, "specs"));
   const original = await readFile(specFixture, "utf8");
   await writeFile(specPath, original, "utf8");
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/WorkflowFormatting.spec\n",
-    "utf8",
-  );
 
   const result = await executeWorkflowEditRequest({
     version: 1,
@@ -395,29 +387,17 @@ function eligibleTombstonePhase(children = ""): string {
 
 test("Epic edit purges a tombstone after removing its last blocked_by and derives_from references", async (t) => {
   const root = await createRepository(t);
-  const phasePath = join(
-    root,
-    "workflow",
-    "tasks",
-    "RetiredWorkflow",
-    "P1.task",
-  );
-  const epicPath = join(
-    root,
-    "workflow",
-    "tasks",
-    "RebuildWorkflow",
-    "epic.task",
-  );
+  const phasePath = join(root, "wiki", "tasks", "RetiredWorkflow", "P1.task");
+  const epicPath = join(root, "wiki", "tasks", "RebuildWorkflow", "epic.task");
   const epicWithTaskReferences =
     "epic RebuildWorkflow\n    title Original Epic\n    status active\n" +
     "    blocked_by [@task.RetiredWorkflow.T1]\n" +
     "    derives_from [@plan.RebuildWorkflow.O1]\n";
-  await mkdir(join(root, "workflow", "tasks", "RetiredWorkflow"), {
+  await mkdir(join(root, "wiki", "tasks", "RetiredWorkflow"), {
     recursive: true,
   });
   await writeFile(
-    join(root, "workflow", "tasks", "RetiredWorkflow", "epic.task"),
+    join(root, "wiki", "tasks", "RetiredWorkflow", "epic.task"),
     "epic RetiredWorkflow\n    title Retired Epic\n    status active\n",
     "utf8",
   );
@@ -458,24 +438,13 @@ test("Epic edit purges a tombstone after removing its last blocked_by and derive
 
 test("Spec edit purges a tombstone after removing its last derives_from reference", async (t) => {
   const root = await createRepository(t);
-  const phasePath = join(
-    root,
-    "workflow",
-    "tasks",
-    "RebuildWorkflow",
-    "P1.task",
-  );
+  const phasePath = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
   const specPath = join(root, "specs", "CleanupSpec.spec");
   await writeFile(phasePath, eligibleTombstonePhase(), "utf8");
   await mkdir(join(root, "specs"), { recursive: true });
   await writeFile(
     specPath,
     "spec CleanupSpec\nstatus proposed\nbasis fixture\nlocation tests\nderives_from [@task.RebuildWorkflow.T1]\n",
-    "utf8",
-  );
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/CleanupSpec.spec\n",
     "utf8",
   );
   const stages: string[] = [];
@@ -512,13 +481,7 @@ test("Spec edit purges a tombstone after removing its last derives_from referenc
 
 test("Task edit removes a newly cleanup-marked tombstone in the same phase proposal", async (t) => {
   const root = await createRepository(t);
-  const phasePath = join(
-    root,
-    "workflow",
-    "tasks",
-    "RebuildWorkflow",
-    "P1.task",
-  );
+  const phasePath = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
   const source =
     "phase P1\n    title Initial phase\n\n    tasks\n" +
     "        T1\n            title Retired task\n            status open\n            priority low\n" +

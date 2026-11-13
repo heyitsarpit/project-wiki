@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, symlink } from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -19,28 +18,24 @@ const specSource = `spec Workspace\nstatus proposed\nbasis inferred\nlocation te
 async function workspaceRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "spec-workspace-index-"));
   await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "workflow", "plans"), { recursive: true });
-  await mkdir(join(root, "workflow", "tasks", "Build"), { recursive: true });
+  await mkdir(join(root, "wiki", "plans"), { recursive: true });
+  await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
   await writeFile(join(root, "specs", "Workspace.spec"), specSource);
   await writeFile(
     join(root, "specs", "Unrelated.spec"),
     "spec Unrelated\nstatus proposed\nbasis inferred\nlocation tests\n",
   );
   await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
+    join(root, "wiki", "plans", "Roadmap.plan"),
     planSource("O1"),
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Build", "epic.task"),
+    join(root, "wiki", "tasks", "Build", "epic.task"),
     "epic Build\n    title Build\n    status active\n",
   );
   await writeFile(
-    join(root, "workflow", "tasks", "Build", "P1.task"),
+    join(root, "wiki", "tasks", "Build", "P1.task"),
     "phase P1\n    title Foundation\n\n    tasks\n        T1\n            title Parent\n            status open\n            priority medium\n            blocked_by [@task.Build.T2]\n        T2\n            title Child\n            status open\n            priority low\n",
-  );
-  await writeFile(
-    join(root, "workflow/spec.index"),
-    "specs/Unrelated.spec\nspecs/Workspace.spec\n",
   );
   return root;
 }
@@ -53,10 +48,10 @@ test("checked workspace queries reject semantic errors after an invalidating upd
   assert.equal(workspace.getCheckedRepositorySnapshot().result.ok, true);
 
   await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
+    join(root, "wiki", "plans", "Roadmap.plan"),
     planSource("O2"),
   );
-  await workspace.updateFiles(["workflow/plans/Roadmap.plan"]);
+  await workspace.updateFiles(["wiki/plans/Roadmap.plan"]);
   const fresh = await checkRepositoryWithDiscovery(root);
   assert.equal(fresh.result.ok, false);
   assert.deepEqual(
@@ -95,23 +90,23 @@ test("workspace indexes references and updates changed artifacts plus dependents
 
   const beforeUpdateParses = layoutParses;
   await writeFile(
-    join(root, "workflow", "plans", "Roadmap.plan"),
+    join(root, "wiki", "plans", "Roadmap.plan"),
     planSource("O2"),
   );
-  const update = await workspace.updateFiles(["workflow/plans/Roadmap.plan"]);
+  const update = await workspace.updateFiles(["wiki/plans/Roadmap.plan"]);
   assert.ok(update);
   assert.equal(layoutParses - beforeUpdateParses, 1);
-  assert.deepEqual(update.changedPaths, ["workflow/plans/Roadmap.plan"]);
+  assert.deepEqual(update.changedPaths, ["wiki/plans/Roadmap.plan"]);
   assert.ok(update.affectedPaths.includes("specs/Workspace.spec"));
   assert.deepEqual(update.recomputed.artifactPaths, [
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
   ]);
   assert.deepEqual(update.recomputed.referencePaths, [
     "specs/Workspace.spec",
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
   ]);
   assert.deepEqual(update.recomputed.identityPaths, [
-    "workflow/plans/Roadmap.plan",
+    "wiki/plans/Roadmap.plan",
   ]);
   assert.deepEqual(update.recomputed.cyclePaths, []);
   assert.deepEqual(
@@ -148,14 +143,14 @@ test("workspace applies deletes, publishes changes, and rebuilds from disk after
   const unsubscribe = workspace.subscribe((event) => events.push(event));
   t.after(unsubscribe);
 
-  await rm(join(root, "workflow", "plans", "Roadmap.plan"));
-  const deletion = await workspace.updateFiles(["workflow/plans/Roadmap.plan"]);
+  await rm(join(root, "wiki", "plans", "Roadmap.plan"));
+  const deletion = await workspace.updateFiles(["wiki/plans/Roadmap.plan"]);
   assert.ok(deletion);
-  assert.deepEqual(deletion.deletedPaths, ["workflow/plans/Roadmap.plan"]);
+  assert.deepEqual(deletion.deletedPaths, ["wiki/plans/Roadmap.plan"]);
   assert.ok(deletion.affectedPaths.includes("specs/Workspace.spec"));
   assert.ok(
     events.some(({ changedPaths }) =>
-      changedPaths.includes("workflow/plans/Roadmap.plan"),
+      changedPaths.includes("wiki/plans/Roadmap.plan"),
     ),
   );
 
@@ -179,7 +174,7 @@ test("workspace recomputes duplicate identity groups without changing checker di
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
 
-  const duplicatePath = "workflow/plans/Copy.plan";
+  const duplicatePath = "wiki/plans/Copy.plan";
   const duplicateSource = planSource("O2");
   await writeFile(join(root, ...duplicatePath.split("/")), duplicateSource);
   const created = await workspace.updateFiles([duplicatePath]);
@@ -187,8 +182,7 @@ test("workspace recomputes duplicate identity groups without changing checker di
   assert.ok(
     workspace.snapshot.diagnostics.some(
       ({ code, filePath }) =>
-        code === "DUPLICATE_PLAN_ID" &&
-        filePath === "workflow/plans/Roadmap.plan",
+        code === "DUPLICATE_PLAN_ID" && filePath === "wiki/plans/Roadmap.plan",
     ),
   );
   assert.deepEqual(
@@ -246,8 +240,8 @@ test("incremental identity validation skips empty parsed spec IDs", async (t) =>
 test("incremental identity validation skips empty parsed plan IDs", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const firstPath = "workflow/plans/_A.plan";
-  const secondPath = "workflow/plans/_B.plan";
+  const firstPath = "wiki/plans/_A.plan";
+  const secondPath = "wiki/plans/_B.plan";
   await writeFile(join(root, firstPath), "plan\n");
   await writeFile(join(root, secondPath), "plan Before\n");
   const workspace = await WorkflowWorkspace.open(root);
@@ -272,11 +266,11 @@ test("incremental identity validation skips empty parsed plan IDs", async (t) =>
 test("incremental identity validation skips empty parsed Epic IDs but retains their ownership", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const firstEpicPath = "workflow/tasks/_A/epic.task";
-  const secondEpicPath = "workflow/tasks/_B/epic.task";
-  const emptyPhasePath = "workflow/tasks/_A/P1.task";
-  await mkdir(join(root, "workflow/tasks/_A"), { recursive: true });
-  await mkdir(join(root, "workflow/tasks/_B"), { recursive: true });
+  const firstEpicPath = "wiki/tasks/_A/epic.task";
+  const secondEpicPath = "wiki/tasks/_B/epic.task";
+  const emptyPhasePath = "wiki/tasks/_A/P1.task";
+  await mkdir(join(root, "wiki/tasks/_A"), { recursive: true });
+  await mkdir(join(root, "wiki/tasks/_B"), { recursive: true });
   await writeFile(join(root, firstEpicPath), "epic\n");
   await writeFile(join(root, secondEpicPath), "epic Before\n");
   await writeFile(join(root, emptyPhasePath), "phase\n");
@@ -325,7 +319,7 @@ test("incremental identity validation skips empty parsed Epic IDs but retains th
 test("workspace rechecks only a changed task graph component and matches full cycle diagnostics", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const path = "workflow/tasks/Build/P1.task";
+  const path = "wiki/tasks/Build/P1.task";
   await writeFile(
     join(root, path),
     `${await readFile(join(root, path), "utf8")}        T3\n            title Other parent\n            status open\n            priority medium\n            blocked_by [@task.Build.T4]\n        T4\n            title Other child\n            status open\n            priority low\n            blocked_by [@task.Build.T3]\n`,
@@ -348,7 +342,7 @@ test("workspace rechecks only a changed task graph component and matches full cy
   ]);
   assert.deepEqual(update.recomputed.cyclePaths, [
     path,
-    "workflow/tasks/Build/epic.task",
+    "wiki/tasks/Build/epic.task",
   ]);
   assert.equal(
     workspace.snapshot.diagnostics.filter(
@@ -443,7 +437,7 @@ test("workspace removes an artifact replaced by a directory", async (t) => {
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
-  const path = "workflow/plans/Roadmap.plan";
+  const path = "wiki/plans/Roadmap.plan";
 
   await rm(join(root, path));
   await mkdir(join(root, path));
@@ -463,7 +457,7 @@ test("workspace watcher removes an artifact replaced by a directory", async (t) 
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
-  const path = "workflow/plans/Roadmap.plan";
+  const path = "wiki/plans/Roadmap.plan";
   await workspace.startWatching();
   const update = new Promise<WorkflowWorkspaceChange>((resolve, reject) => {
     const timer = setTimeout(
@@ -495,7 +489,7 @@ test("workspace removes an artifact replaced by a symlink to a directory", async
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
-  const path = "workflow/plans/Roadmap.plan";
+  const path = "wiki/plans/Roadmap.plan";
   const linkPath = join(root, path);
   const targetPath = join(root, "plan-target-directory");
   await mkdir(targetPath);
@@ -560,9 +554,9 @@ test("workspace update does not traverse a symlinked parent directory", async (t
 test("incremental duplicate diagnostics use repository path ordering", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  await rm(join(root, "workflow/plans/Roadmap.plan"));
-  await writeFile(join(root, "workflow/plans/A.plan"), planSource("O1"));
-  const copyPath = "workflow/plans/_copy.plan";
+  await rm(join(root, "wiki/plans/Roadmap.plan"));
+  await writeFile(join(root, "wiki/plans/A.plan"), planSource("O1"));
+  const copyPath = "wiki/plans/_copy.plan";
   const copySource = planSource("O2").replace("plan Roadmap", "plan Copy");
   await writeFile(join(root, copyPath), copySource);
   const workspace = await WorkflowWorkspace.open(root);
@@ -587,8 +581,7 @@ test("incremental duplicate diagnostics use repository path ordering", async (t)
         code: "DUPLICATE_PLAN_ID",
         filePath: copyPath,
         line: 1,
-        message:
-          "Plan ID Roadmap is already declared in workflow/plans/A.plan.",
+        message: "Plan ID Roadmap is already declared in wiki/plans/A.plan.",
       },
     ],
   );
@@ -618,67 +611,13 @@ test("workspace refreshes a plan target bucket after its final reference moves",
   );
 });
 
-test("workspace publishes workflow/spec.index diagnostics when spec membership changes", async (t) => {
-  const root = await workspaceRoot();
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const workspace = await WorkflowWorkspace.open(root);
-  t.after(() => workspace.close());
-  const path = "specs/Created.spec";
-  const indexPath = join(root, "workflow/spec.index");
-  const specPath = join(root, path);
-  const stale = (change: WorkflowWorkspaceChange | undefined) =>
-    change?.view.diagnosticsByPath
-      .get("workflow/spec.index")
-      ?.some(({ code }) => code === "SPEC_INDEX_STALE") ?? false;
-
-  await writeFile(
-    specPath,
-    "spec Created\nstatus proposed\nbasis inferred\nlocation tests\n",
-  );
-  const created = await workspace.updateFiles([path]);
-  assert.ok(created?.affectedPaths.includes("workflow/spec.index"));
-  assert.equal(stale(created), true);
-  assert.deepEqual(
-    workspace.snapshot.result,
-    (await checkRepositoryWithDiscovery(root)).result,
-  );
-
-  await writeFile(
-    indexPath,
-    "specs/Created.spec\nspecs/Unrelated.spec\nspecs/Workspace.spec\n",
-  );
-  const repaired = await workspace.updateFiles(["workflow/spec.index"]);
-  assert.equal(stale(repaired), false);
-  assert.deepEqual(
-    workspace.snapshot.result,
-    (await checkRepositoryWithDiscovery(root)).result,
-  );
-
-  await rm(specPath);
-  const deleted = await workspace.updateFiles([path]);
-  assert.ok(deleted?.affectedPaths.includes("workflow/spec.index"));
-  assert.equal(stale(deleted), true);
-  assert.deepEqual(
-    workspace.snapshot.result,
-    (await checkRepositoryWithDiscovery(root)).result,
-  );
-
-  await writeFile(indexPath, "specs/Unrelated.spec\nspecs/Workspace.spec\n");
-  const repairedAgain = await workspace.updateFiles(["workflow/spec.index"]);
-  assert.equal(stale(repairedAgain), false);
-  assert.deepEqual(
-    workspace.snapshot.result,
-    (await checkRepositoryWithDiscovery(root)).result,
-  );
-});
-
 test("workspace change views cannot mutate maintained indexes", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
   const specPath = "specs/Workspace.spec";
-  const taskPath = "workflow/tasks/Build/P1.task";
+  const taskPath = "wiki/tasks/Build/P1.task";
   const taskFile = join(root, taskPath);
   await writeFile(
     taskFile,
@@ -783,9 +722,9 @@ test("workspace snapshots sort indexes independently of update order", async (t)
   const second = await WorkflowWorkspace.open(root);
   t.after(() => first.close());
   t.after(() => second.close());
-  const planPath = "workflow/plans/Roadmap.plan";
+  const planPath = "wiki/plans/Roadmap.plan";
   const specPath = "specs/Workspace.spec";
-  const taskPath = "workflow/tasks/Build/P1.task";
+  const taskPath = "wiki/tasks/Build/P1.task";
   const taskFile = join(root, taskPath);
   await writeFile(join(root, planPath), planSource("O2"));
   await writeFile(
@@ -843,7 +782,7 @@ test("workspace close cancels watcher scans and queued updates", async (t) => {
   });
   const starting = workspace.startWatching();
   await scanStarted;
-  const queued = workspace.updateFiles(["workflow/plans/Roadmap.plan"]);
+  const queued = workspace.updateFiles(["wiki/plans/Roadmap.plan"]);
   workspace.close();
   releaseScan([root]);
   await assert.rejects(starting, /Workflow workspace is closed/);
@@ -857,7 +796,7 @@ test("workspace compacts delta indexes after bounded update generations", async 
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
-  const path = "workflow/plans/Roadmap.plan";
+  const path = "wiki/plans/Roadmap.plan";
   const absolute = join(root, path);
   let compactions = 0;
   let compactedEntries = 0;

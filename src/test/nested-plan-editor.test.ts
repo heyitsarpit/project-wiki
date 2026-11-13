@@ -15,7 +15,7 @@ import {
 test("editor resolves Verification definitions and hover in a nested Plan", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "nested-plan-editor-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const planPath = "workflow/plans/project-1/phase two/Roadmap.plan";
+  const planPath = "wiki/plans/project-1/phase two/Roadmap.plan";
   const planSource = [
     "plan Roadmap",
     "title Nested roadmap",
@@ -25,7 +25,7 @@ test("editor resolves Verification definitions and hover in a nested Plan", asyn
     "    V1 Navigate to the nested Plan's Verification target.",
     "",
   ].join("\n");
-  const epicPath = "workflow/tasks/Build/epic.task";
+  const epicPath = "wiki/tasks/Build/epic.task";
   const epicSource = [
     "epic Build",
     "title Build",
@@ -36,7 +36,6 @@ test("editor resolves Verification definitions and hover in a nested Plan", asyn
   for (const [path, source] of [
     [planPath, planSource],
     [epicPath, epicSource],
-    ["workflow/spec.index", ""],
   ]) {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), source);

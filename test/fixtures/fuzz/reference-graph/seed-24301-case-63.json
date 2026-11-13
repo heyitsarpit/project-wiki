@@ -15,6 +15,6 @@
   ],
   "cause": {
     "name": "AssertionError",
-    "message": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   {\n+     code: 'REFERENCE_ARRAY',\n+     filePath: 'workflow/tasks/FuzzEpic/P1.task',\n+     line: 8,\n+     message: 'Relationship values must use a bracketed reference array.',\n+     severity: 'error'\n+   }\n+ ]\n- []\n"
+    "message": "Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   {\n+     code: 'REFERENCE_ARRAY',\n+     filePath: 'wiki/tasks/FuzzEpic/P1.task',\n+     line: 8,\n+     message: 'Relationship values must use a bracketed reference array.',\n+     severity: 'error'\n+   }\n+ ]\n- []\n"
   }
 }

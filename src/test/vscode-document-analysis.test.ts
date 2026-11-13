@@ -151,8 +151,8 @@ test("version-only changes reuse the exact-source codec projection with a new wr
 
 test("declaration ranges stay on the identifier when artifact text repeats its ID", () => {
   const analysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/plans/R1.plan",
-    path: "workflow/plans/R1.plan",
+    uri: "file:///repo/wiki/plans/R1.plan",
+    path: "wiki/plans/R1.plan",
     version: 1,
     source: [
       "plan R1",
@@ -181,14 +181,14 @@ test("diagnostic ranges preserve exact LF and CRLF source positions", () => {
   const service = new WorkflowDocumentAnalysisService();
   const source = "plan Broken\n  title\n";
   const lf = service.analyze({
-    uri: "file:///repo/workflow/plans/Broken.plan",
-    path: "workflow/plans/Broken.plan",
+    uri: "file:///repo/wiki/plans/Broken.plan",
+    path: "wiki/plans/Broken.plan",
     version: 1,
     source,
   });
   const crlf = service.analyze({
-    uri: "file:///repo/workflow/plans/Broken-crlf.plan",
-    path: "workflow/plans/Broken.plan",
+    uri: "file:///repo/wiki/plans/Broken-crlf.plan",
+    path: "wiki/plans/Broken.plan",
     version: 1,
     source: source.replaceAll("\n", "\r\n"),
   });
@@ -262,8 +262,8 @@ test("Plan verification objects use declaration, hover, and token ranges", () =>
     "",
   ].join("\n");
   const analysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/plans/Verification.plan",
-    path: "workflow/plans/Verification.plan",
+    uri: "file:///repo/wiki/plans/Verification.plan",
+    path: "wiki/plans/Verification.plan",
     version: 1,
     source,
   });
@@ -328,8 +328,8 @@ test("qualified Plan verification groups retain V-member reference ranges", () =
     "",
   ].join("\n");
   const analysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
-    path: "workflow/tasks/RebuildWorkflow/P1.task",
+    uri: "file:///repo/wiki/tasks/RebuildWorkflow/P1.task",
+    path: "wiki/tasks/RebuildWorkflow/P1.task",
     version: 1,
     source,
   });
@@ -533,8 +533,8 @@ test("workflow brace groups keep member targets and source ranges distinct", () 
   const line = source.split("\n")[12]!;
   const groupStart = line.indexOf(group);
   const analysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
-    path: "workflow/tasks/RebuildWorkflow/P1.task",
+    uri: "file:///repo/wiki/tasks/RebuildWorkflow/P1.task",
+    path: "wiki/tasks/RebuildWorkflow/P1.task",
     version: 1,
     source,
   });
@@ -588,8 +588,8 @@ test("Plan derives_from brace groups retain decision and constraint member range
   const line = source.split("\n")[7]!;
   const groupStart = line.indexOf(group);
   const analysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/workflow/tasks/RebuildWorkflow/P1.task",
-    path: "workflow/tasks/RebuildWorkflow/P1.task",
+    uri: "file:///repo/wiki/tasks/RebuildWorkflow/P1.task",
+    path: "wiki/tasks/RebuildWorkflow/P1.task",
     version: 1,
     source,
   });
@@ -644,17 +644,17 @@ test("all artifact codecs parse and decode once per document version", async () 
       kind: "spec",
     },
     {
-      path: "workflow/plans/RebuildWorkflow.plan",
+      path: "wiki/plans/RebuildWorkflow.plan",
       sourcePath: "RebuildWorkflow.plan",
       kind: "plan",
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/epic.task",
+      path: "wiki/tasks/RebuildWorkflow/epic.task",
       sourcePath: "RebuildWorkflow/epic.task",
       kind: "epic",
     },
     {
-      path: "workflow/tasks/RebuildWorkflow/P1.task",
+      path: "wiki/tasks/RebuildWorkflow/P1.task",
       sourcePath: "RebuildWorkflow/P1.task",
       kind: "phase-tasks",
     },

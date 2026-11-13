@@ -322,8 +322,8 @@ test("graph oracle and public query order equal-priority tasks by natural ID, no
   }
 
   const sourceOrder = [...NATURAL_TASK_IDS].reverse();
-  const epicPath = "workflow/tasks/Order/epic.task";
-  const phasePath = "workflow/tasks/Order/P1.task";
+  const epicPath = "wiki/tasks/Order/epic.task";
+  const phasePath = "wiki/tasks/Order/P1.task";
   const epic = parseEpicTask(
     ["epic Order", "    title Order tasks", "    status active", ""].join("\n"),
     epicPath,

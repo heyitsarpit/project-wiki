@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { writeFile } from "./helpers/index-file.js";
 import { checkRepository } from "../repository-check.js";
 import { renameLogicalId } from "../workflow-mutations.js";
 import { executeWorkflowEditRequest } from "../workflow-edit-application.js";
 import { executeWorkflowLinkRequest } from "../workflow-link-application.js";
 import { exportWorkflowData, importWorkflowData } from "../workflow-data.js";
 
-const path = "workflow/plans/releases/mobile/OldPlan.plan";
+const path = "wiki/plans/releases/mobile/OldPlan.plan";
 const plan =
   "plan OldPlan\r\n    title Old plan  \r\n    goal\r\n        Preserve nested paths.\r\n    outcomes\r\n        O1 Outcome.\r\n    verification\r\n        V1 Verification.\r\n";
 async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
@@ -22,22 +21,21 @@ async function fixture(t: { after: (fn: () => Promise<void>) => void }) {
     await writeFile(join(root, file), source);
   };
   await write(path, plan);
-  await write("workflow/spec.index", "");
   return { root, write };
 }
 
 test("nested Plan rename preserves its directory and updates Verification references", async (t) => {
   const { root, write } = await fixture(t);
-  const epicPath = "workflow/tasks/Demo/epic.task";
+  const epicPath = "wiki/tasks/Demo/epic.task";
   await write(
     epicPath,
     "epic Demo\n    title Demo\n    status active\n    derives_from [@plan.OldPlan.V1]\n",
   );
   await write(
-    "workflow/tasks/Demo/P1.task",
+    "wiki/tasks/Demo/P1.task",
     "phase P1\n    title Build\n    tasks\n        T1\n            title First\n            status open\n            priority high\n            derives_from [@plan.OldPlan.V1]\n            satisfies [@plan.OldPlan.O1]\n",
   );
-  const nextPath = "workflow/plans/releases/mobile/NewPlan.plan";
+  const nextPath = "wiki/plans/releases/mobile/NewPlan.plan";
   const preview = await renameLogicalId(root, {
     kind: "plan",
     oldId: "OldPlan",
@@ -59,7 +57,7 @@ test("nested Plan rename preserves its directory and updates Verification refere
   assert.deepEqual(result.diagnostics, []);
   assert.equal(result.written, true);
   await assert.rejects(readFile(join(root, path)), { code: "ENOENT" });
-  await assert.rejects(readFile(join(root, "workflow/plans/NewPlan.plan")), {
+  await assert.rejects(readFile(join(root, "wiki/plans/NewPlan.plan")), {
     code: "ENOENT",
   });
   assert.equal(
@@ -71,7 +69,7 @@ test("nested Plan rename preserves its directory and updates Verification refere
     /@plan\.NewPlan\.V1/,
   );
   assert.match(
-    await readFile(join(root, "workflow/tasks/Demo/P1.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/P1.task"), "utf8"),
     /@plan\.NewPlan\.V1/,
   );
   assert.equal((await checkRepository(root)).ok, true);
@@ -80,7 +78,7 @@ test("nested Plan rename preserves its directory and updates Verification refere
 test("nested Plans use globally unique IDs when renaming", async (t) => {
   const { root, write } = await fixture(t);
   await write(
-    "workflow/plans/other/NewPlan.plan",
+    "wiki/plans/other/NewPlan.plan",
     plan.replaceAll("OldPlan", "NewPlan"),
   );
   const result = await renameLogicalId(root, {
@@ -105,7 +103,7 @@ test("normal Plan edits, links, and object renames retain the discovered nested 
   assert.equal(edit.ok, true);
   assert.match(await readFile(join(root, path), "utf8"), /title Updated title/);
   await write(
-    "workflow/tasks/Demo/epic.task",
+    "wiki/tasks/Demo/epic.task",
     "epic Demo\n    title Demo\n    status active\n",
   );
   const link = await executeWorkflowLinkRequest({
@@ -130,10 +128,10 @@ test("normal Plan edits, links, and object renames retain the discovered nested 
   assert.deepEqual(rename.diagnostics, []);
   assert.match(await readFile(join(root, path), "utf8"), /V9 Verification/);
   assert.match(
-    await readFile(join(root, "workflow/tasks/Demo/epic.task"), "utf8"),
+    await readFile(join(root, "wiki/tasks/Demo/epic.task"), "utf8"),
     /@plan\.OldPlan\.V9/,
   );
-  await assert.rejects(readFile(join(root, "workflow/plans/OldPlan.plan")), {
+  await assert.rejects(readFile(join(root, "wiki/plans/OldPlan.plan")), {
     code: "ENOENT",
   });
 });
@@ -169,7 +167,7 @@ test("nested Plan rename refuses source drift before moving either file", async 
   );
   assert.equal(await readFile(join(root, path), "utf8"), changed);
   await assert.rejects(
-    readFile(join(root, "workflow/plans/releases/mobile/NewPlan.plan")),
+    readFile(join(root, "wiki/plans/releases/mobile/NewPlan.plan")),
     { code: "ENOENT" },
   );
 });

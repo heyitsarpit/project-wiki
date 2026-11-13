@@ -1,16 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  lstat,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  readlink,
-  realpath,
-  rm,
-  symlink,
-} from "node:fs/promises";
-import { writeFile } from "./helpers/index-file.js";
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -33,7 +22,6 @@ interface Scenario {
   readonly args: readonly string[];
   readonly stdin?: string;
   readonly files?: Readonly<Record<string, string>>;
-  readonly missingIndex?: boolean;
   readonly symlinkParent?: boolean;
   readonly lockStateHome?: "file";
   readonly transactionFailure?: boolean;
@@ -79,11 +67,9 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
       const preload = join(sandbox, "fail-target-install.mjs");
       await mkdir(root);
       await mkdir(join(root, "specs"));
-      await mkdir(join(root, "workflow", "plans"), { recursive: true });
-      await mkdir(join(root, "workflow", "tasks"), { recursive: true });
+      await mkdir(join(root, "wiki", "plans"), { recursive: true });
+      await mkdir(join(root, "wiki", "tasks"), { recursive: true });
       await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
-      if (!scenario.missingIndex)
-        await writeFile(join(root, "workflow/spec.index"), "", "utf8");
       for (const [path, content] of Object.entries(scenario.files ?? {})) {
         const target = join(root, ...path.split("/"));
         await mkdir(join(target, ".."), { recursive: true });
@@ -198,7 +184,7 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
         assert.deepEqual(
           after,
           expectedAfter,
-          "only listed spec/index paths and parent directories change",
+          "only listed spec paths and parent directories change",
         );
       }
       if (externalSentinel)
@@ -218,7 +204,6 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
   const stateHome = join(sandbox, "state");
   const preload = join(sandbox, "fail-stage-cleanup.mjs");
   await mkdir(join(root, "specs"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
   await writeFile(
     preload,
     [
@@ -283,15 +268,11 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
     readonly warnings?: readonly string[];
   };
   assert.equal(output.ok, true);
-  assert.equal(output.warnings?.length, 2);
+  assert.equal(output.warnings?.length, 1);
   assert.ok(
     output.warnings?.every((warning) =>
       warning.includes("fixture refused stage cleanup"),
     ),
-  );
-  assert.equal(
-    await readFile(join(root, "workflow/spec.index"), "utf8"),
-    "specs/CleanupWarning.spec\n",
   );
   assert.equal(
     await readFile(join(root, "specs", "CleanupWarning.spec"), "utf8"),

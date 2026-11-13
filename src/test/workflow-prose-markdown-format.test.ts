@@ -8,8 +8,8 @@ import {
   parsePlan,
 } from "../workflow-artifacts.js";
 
-const phasePath = "workflow/tasks/MD/P1.task";
-const planPath = "workflow/plans/Markdown.plan";
+const phasePath = "wiki/tasks/MD/P1.task";
+const planPath = "wiki/plans/Markdown.plan";
 
 const words = (from: number, to: number) =>
   Array.from(
