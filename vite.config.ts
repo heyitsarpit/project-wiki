@@ -11,6 +11,7 @@ export default defineConfig({
     format: "esm",
     outDir: "dist/workflow-cli",
     sourcemap: false,
+    treeshake: { propertyReadSideEffects: false },
   },
   fmt: {
     printWidth: 80,
