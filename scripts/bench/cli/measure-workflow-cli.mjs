@@ -1248,7 +1248,7 @@ async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
   );
   if (result.exitCode !== 0) {
     throw new SetupError(
-      "Could not prepare data import input with `workflow export`.",
+      "Could not prepare data import input with `wk export`.",
       { exitCode: result.exitCode, stderr: result.stderr, error: result.error },
     );
   }
@@ -1256,7 +1256,7 @@ async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
   try {
     parsed = JSON.parse(result.stdout);
   } catch {
-    throw new SetupError("`workflow export` did not return a JSON envelope.");
+    throw new SetupError("`wk export` did not return a JSON envelope.");
   }
   if (
     !isRecord(parsed) ||
@@ -1264,7 +1264,7 @@ async function exportEnvelope(cliPath, root, timeoutMs, stateHome) {
     parsed.version !== 1 ||
     !Array.isArray(parsed.files)
   ) {
-    throw new SetupError("`workflow export` returned an invalid envelope.");
+    throw new SetupError("`wk export` returned an invalid envelope.");
   }
   return parsed;
 }
@@ -1399,7 +1399,7 @@ async function validateSetup(options) {
     "package metadata",
   );
   const declaredBin = isRecord(packageMetadata.bin)
-    ? packageMetadata.bin.workflow
+    ? (packageMetadata.bin.wk ?? packageMetadata.bin.workflow)
     : undefined;
   const packageBinPath =
     typeof declaredBin === "string"
@@ -1424,7 +1424,7 @@ async function validateSetup(options) {
       stateHome,
     );
     if (check.exitCode !== 0) {
-      throw new SetupError("Generated fixture failed the untimed workflow check.", {
+      throw new SetupError("Generated fixture failed the untimed wk check.", {
         exitCode: check.exitCode,
         stdout: check.stdout,
         stderr: check.stderr,

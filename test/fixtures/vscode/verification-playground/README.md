@@ -39,11 +39,11 @@ Browser journeys have not been executed; task statuses remain open.
 Run these from this folder:
 
 ```sh
-workflow check
-workflow format --check
-workflow refs @spec.VisitorJourneys
-workflow list task --ready
-workflow show @task.ArpitOneJourneys.T2 --why
+wk check
+wk format --check
+wk refs @spec.VisitorJourneys
+wk list task --ready
+wk show @task.ArpitOneJourneys.T2 --why
 ```
 
 Expected: valid repository, canonical formatting, outgoing V1–V5 references, only T1 ready,

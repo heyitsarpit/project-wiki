@@ -19,7 +19,7 @@ outcomes
     O4  Repository writes preserve checked state through commit.
         One repository-scoped writer lock, fresh snapshot, proposed post-state validation, guarded transaction, 
         rollback reporting, and postcondition check protect every mutation route.
-    O5  The workflow CLI exposes one typed application contract.
+    O5  The wk CLI exposes one typed application contract.
         Check, write, query, repair, and data commands use the shared application service; argv and explicit JSON 
         transport adapters share typed requests and validated result envelopes.
     O6  Editor features reuse artifact analysis and respect active themes.

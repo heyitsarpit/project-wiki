@@ -83,7 +83,7 @@ and subsequent requests are serialized per connection, so a later read observes
 earlier file notifications. The client API has matching
 `notifyFilesCreated`, `notifyFilesChanged`, and `notifyFilesDeleted` methods.
 
-`workflow check` always runs the full one-shot check: the daemon's incremental
+`wk check` always runs the full one-shot check: the daemon's incremental
 validation resolves no prose, code or skill links and reports no warnings, so
 reusing it would answer differently from a fresh check. The `check` method stays
 for editor clients. A daemon started with `--no-watch` is for clients that own

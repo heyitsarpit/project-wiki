@@ -14,7 +14,7 @@ navigation, hovers, formatting and diagnostics. It needs VS Code 1.91 or newer.
   field's indent is the base: deeper lines are prose, never indented code.
 - **Links:** `@` record links, `code:PATH`, `code:PATH:LINE`, `code:PATH#TEXT`, `skill:NAME` and `skill:NAME#heading`
   have their own scopes, follow the CLI's token boundaries, and are never read inside code.
-- **Diagnostics:** the same check as `workflow check`, at the line and on the link they are about, including
+- **Diagnostics:** the same check as `wk check`, at the line and on the link they are about, including
   unresolved prose, code and skill links.
 
 ## Build

@@ -196,9 +196,11 @@ async function packageWorkflowEntry(root) {
     await readFile(join(root, "package.json"), "utf8"),
   );
   const packageBin =
-    typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.workflow;
+    typeof manifest.bin === "string"
+      ? manifest.bin
+      : (manifest.bin?.wk ?? manifest.bin?.workflow);
   if (typeof packageBin !== "string" || packageBin.length === 0) {
-    throw new Error(`${root}/package.json does not define bin.workflow.`);
+    throw new Error(`${root}/package.json does not define bin.wk.`);
   }
   return resolve(root, packageBin);
 }
@@ -207,10 +209,12 @@ function packageWorkflowEntryAtRevision(root, revision) {
   const manifestText = runGit(root, ["show", `${revision}:package.json`]);
   const manifest = JSON.parse(manifestText);
   const packageBin =
-    typeof manifest.bin === "string" ? manifest.bin : manifest.bin?.workflow;
+    typeof manifest.bin === "string"
+      ? manifest.bin
+      : (manifest.bin?.wk ?? manifest.bin?.workflow);
   if (typeof packageBin !== "string" || packageBin.length === 0) {
     throw new Error(
-      `${revision}:package.json in ${root} does not define bin.workflow.`,
+      `${revision}:package.json in ${root} does not define bin.wk.`,
     );
   }
   return resolve(root, packageBin);
@@ -541,7 +545,7 @@ export function findingsMarkdown(result) {
     `Measured ${result.parameters.samples} fresh-process samples per case and revision, with ${result.parameters.warmups} warmup per case and revision. Runtime: Node ${result.runtime.node} on ${result.runtime.platform}/${result.runtime.architecture}${result.runtime.cpuModel ? ` (${result.runtime.cpuModel})` : ""}. Shared cwd: \`${result.parameters.cwd}\`.`,
     "",
     `Before: \`${result.revisions.before.packedEntryRevision}\` using entry \`${result.revisions.before.entry}\` (SHA-256 \`${result.revisions.before.entrySha256}\`). After: \`${result.revisions.after.packedEntryRevision}\` using entry \`${result.revisions.after.entry}\` (SHA-256 \`${result.revisions.after.entrySha256}\`).`,
-    `The JSON records each checkout revision, tracked changes, entry path, and SHA-256. Each default entry comes from that checkout's \`package.json\` \`bin.workflow\`. Revision-pinned artifact hash and formatter-marker checks run only when the selected entry matches both the checkout's package bin and the expected revision's package bin; custom entry overrides remain supported.`,
+    `The JSON records each checkout revision, tracked changes, entry path, and SHA-256. Each default entry comes from that checkout's \`package.json\` \`bin.wk\`. Revision-pinned artifact hash and formatter-marker checks run only when the selected entry matches both the checkout's package bin and the expected revision's package bin; custom entry overrides remain supported.`,
     "",
     "Each sample launched a new Node process; the Node executable, cwd, environment, stdio mode, warmup count, and case order were held constant. Before/after order alternated within each case by sample index. This measures process-cold startup with filesystem page cache warm after initial samples, not an OS cache-cold launch. P95 uses nearest-rank (sample 29 of 30). Values show median / p95 wall time.",
     "",

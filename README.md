@@ -1,9 +1,9 @@
 # spec-lang
 
-The `workflow` CLI and VS Code extension for Plan, Task and Spec files: check, query, create and format them in a
+The `wk` CLI and VS Code extension for Plan, Task and Spec files: check, query, create and format them in a
 repository.
 
-`workflow` validates `.plan`, `.task` and `.spec` artifacts, their references and the derived `workflow/spec.index`.
+`wk` validates `.plan`, `.task` and `.spec` artifacts, their references and the derived `workflow/spec.index`.
 Mutating commands validate the proposed repository before writing. The [glossary](CONTEXT.md) defines the records.
 
 ## Contents
@@ -30,27 +30,27 @@ node dist/workflow-cli/workflow-cli-bootstrap.mjs --help
 node dist/workflow-cli/workflow-cli-bootstrap.mjs --version
 ```
 
-The package's `bin` is `workflow`, pointing at that bootstrap file. Examples below use `workflow`; from a checkout, run
+The package's `bin` is `wk`, pointing at that bootstrap file. Examples below use `wk`; from a checkout, run
 the bootstrap file with `node` instead, or link it onto your `PATH`.
 
 ## Choose a repository
 
-Repository commands use the current directory. Pass `--root DIR` to work on another checkout; `workflow check` also
+Repository commands use the current directory. Pass `--root DIR` to work on another checkout; `wk check` also
 accepts the path as its positional argument.
 
 ```sh
 cd /path/to/your/repository
-workflow init                                # create the directories, rebuild workflow/spec.index
-workflow check                               # validate; reports problems without changing files
-workflow check --root ../another-repository
+wk init                                # create the directories, rebuild workflow/spec.index
+wk check                               # validate; reports problems without changing files
+wk check --root ../another-repository
 ```
 
-`workflow init` creates the workflow directories and rebuilds `workflow/spec.index` without creating any Plans, Tasks
+`wk init` creates the workflow directories and rebuilds `workflow/spec.index` without creating any Plans, Tasks
 or Specs. The canonical index is `workflow/spec.index`; its entries are relative to the project root, for example
-`specs/Account.spec`. `workflow init` or `workflow index` migrates a legacy root `spec.index` in one transaction, and
+`specs/Account.spec`. `wk init` or `wk index` migrates a legacy root `spec.index` in one transaction, and
 refuses symlink indexes or a symlink `workflow/` directory.
 
-`workflow check` validates Plans, Tasks, Specs, references, graph rules, formatting and the index.
+`wk check` validates Plans, Tasks, Specs, references, graph rules, formatting and the index.
 
 ## Quick start
 
@@ -58,9 +58,9 @@ Create a Spec, read it back, edit it and check the repository. The create comman
 `workflow/spec.index` as one validated mutation.
 
 ```sh
-workflow init
+wk init
 mkdir -p specs
-workflow create spec \
+wk create spec \
   --id CliGuide \
   --path specs/CliGuide.spec \
   --set status=proposed \
@@ -79,23 +79,23 @@ tests
     T1 Installs the package in a clean consumer.
 SPEC
 
-workflow show @spec.CliGuide
-workflow refs @spec.CliGuide
-workflow edit @spec.CliGuide --set status=accepted
-workflow check
+wk show @spec.CliGuide
+wk refs @spec.CliGuide
+wk edit @spec.CliGuide --set status=accepted
+wk check
 ```
 
 Plans default to `workflow/plans/ID.plan`. To nest them, pass a path whose filename matches the Plan ID; missing
 parent directories are created transactionally. Logical references stay `@plan.ID`.
 
 ```sh
-workflow create plan --id ID --path workflow/plans/project-1/ID.plan --set title=Title --file goal=goal.md
+wk create plan --id ID --path workflow/plans/project-1/ID.plan --set title=Title --file goal=goal.md
 ```
 
 ## Commands
 
 Add `--root DIR` to any repository command and `--json` for structured output. Every query validates the repository
-before returning results. Run `workflow COMMAND --help` for options and examples.
+before returning results. Run `wk COMMAND --help` for options and examples.
 
 | Group            | Commands                                                                                                                            |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -107,13 +107,13 @@ before returning results. Run `workflow COMMAND --help` for options and examples
 | Transfer data    | `export`, `import`                                                                                                                  |
 
 ```sh
-workflow list spec
-workflow show @spec.CliGuide
-workflow refs @spec.CliGuide        # every link to the Spec
-workflow refs --dangling            # links to nothing; exits 1 if any
-workflow refs --orphans             # objects nothing links to
-workflow status                     # Epics, agent decisions, ready work, dangling links and orphans
-workflow brief @task.V3.T16         # what a lead needs for one Task
+wk list spec
+wk show @spec.CliGuide
+wk refs @spec.CliGuide        # every link to the Spec
+wk refs --dangling            # links to nothing; exits 1 if any
+wk refs --orphans             # objects nothing links to
+wk status                     # Epics, agent decisions, ready work, dangling links and orphans
+wk brief @task.V3.T16         # what a lead needs for one Task
 ```
 
 `status` summarizes Epics (in-progress Tasks, loop, latest notes), agent decisions, ready work, dangling links and
@@ -127,10 +127,10 @@ Formatting supports `.plan`, `.task`, `.spec`, Markdown files with one fenced `s
 Markdown files under `workflow/`.
 
 ```sh
-workflow format specs/CliGuide.spec --check    # check one artifact without changing it
-workflow format specs/CliGuide.spec --write    # apply the formatter
-workflow format --check                        # all discovered artifacts
-workflow format --write
+wk format specs/CliGuide.spec --check    # check one artifact without changing it
+wk format specs/CliGuide.spec --write    # apply the formatter
+wk format --check                        # all discovered artifacts
+wk format --write
 ```
 
 The formatter preserves Markdown outside a fenced Spec block, except for GFM tables in ordinary Markdown under

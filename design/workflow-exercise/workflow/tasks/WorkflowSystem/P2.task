@@ -13,8 +13,8 @@ tasks
             Imported from task.md (deleted; in git at 140b5b8). Original source ID: T3. Source checkbox was [x]; native status is done. The source 
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
-            - **Scope:** Implement `workflow check [path]`, `workflow repair format [path] [--check|--write]`, and 
-            `workflow repair index [--dry-run]`. Check the repository, format supported files, and preflight discovery 
+            - **Scope:** Implement `wk check [path]`, `wk repair format [path] [--check|--write]`, and 
+            `wk repair index [--dry-run]`. Check the repository, format supported files, and preflight discovery 
             before atomically rebuilding the path-only index. Human-readable output is default. `--json` writes one 
             machine-readable result to stdout, including check diagnostics; usage and operational errors go to stderr.
             - **Revisable defaults:** Current directory is the repository root; `--root <dir>` selects another root; 
@@ -58,8 +58,8 @@ tasks
             - **Artifact codec target:** T2D owns human-readable artifact parse/project/decode/encode/format. T3D 
             routes through that codec and keeps `.spec`, `.plan`, and `.task` as canonical text. T3C's one-time JSON 
             data import/export envelope remains distinct from this CLI command protocol.
-            - **Protocol contract:** `workflow --json` explicitly selects one versioned JSON request from stdin; piped 
-            stdin alone never switches modes. argv commands such as `workflow check --json` stay on the argv adapter 
+            - **Protocol contract:** `wk --json` explicitly selects one versioned JSON request from stdin; piped 
+            stdin alone never switches modes. argv commands such as `wk check --json` stay on the argv adapter 
             and preserve their existing output shape. Both adapters invoke the same typed application service; stdin 
             JSON uses the versioned result envelope. Requests use a flat `op` discriminator (for example, 
             `query.list`), common `root`, and command-specific `input`; optional `requestId` is echoed only when 
@@ -202,7 +202,7 @@ tasks
             argv, versioned stdin protocol, and service parity.
             - **Verification receipt:** Core commit `e8adcb3`, CLI/protocol commit `eeb3c50`, and dispatch regression 
             commit `d77d9b5` integrate cross-repository export/import, explicit nested-parent transaction support, and 
-            top-level `workflow --json` stdin dispatch. Red evidence caught the wrong repository index assertion; the 
+            top-level `wk --json` stdin dispatch. Red evidence caught the wrong repository index assertion; the 
             repair verifies the imported `protocolRoot` index and tests top-level import/export plus adapter rollback. 
             A public CLI dry-run case now checks three missing parent levels, the exact preview and stderr, no created 
             path/file, and unchanged `workflow/spec.index`; the focused data CLI suite passed 4/4. Full `nub run test` 
@@ -218,7 +218,7 @@ tasks
             design/grammar-and-cli-proposal.md “Compact workflow CLI”.
 
     T4
-        title       Package the `workflow` CLI with Vite+ after the core and all CLI routes are stable.
+        title       Package the `wk` CLI with Vite+ after the core and all CLI routes are stable.
         status      done
         priority    medium
         blocked_by  [@T3, @T3A, @T3B, @T3C, @T3D]
@@ -228,26 +228,26 @@ tasks
             did not assign urgency, so medium is a required neutral format default, not inferred priority.
 
             - **Scope:** Configure Vite+ `pack.entry` for `src/workflow-cli.ts`, which self-runs `runWorkflowCli` and 
-            owns the five-family `workflow` CLI; `src/cli.ts` is the legacy `code-spec` CLI and is not this package 
-            entry. Produce an ESM Node package whose `workflow` bin targets the packed workflow entry, with a Node 
+            owns the five-family `wk` CLI; `src/cli.ts` is the legacy `code-spec` CLI and is not this package 
+            entry. Produce an ESM Node package whose `wk` bin targets the packed workflow entry, with a Node 
             shebang added to and preserved from that entry. Derive the runtime dependency set from the reachable 
             imports (`effect`, `fs-ext`, and `langium`); keep these external as runtime dependencies. In particular, do 
             not bundle `fs-ext`'s native `.node` addon: its package loads `build/Release/fs_ext.node` and builds it 
             during installation. Run Langium generation before `vp pack`. Add an explicit `files` allowlist for runtime 
             output and required package metadata. Verify the manifest with `nub pack --dry-run --json 
             --ignore-scripts`, create an inspectable tarball with `nub pack --pack-destination /private/tmp`, install 
-            it into a scratch consumer, and invoke the installed `workflow` bin. Keep `private: true`; do not publish 
+            it into a scratch consumer, and invoke the installed `wk` bin. Keep `private: true`; do not publish 
             or write to a registry. Package-name and license metadata may be finalized for release and are not blockers 
             for local tarball verification.
             - **TDD/verification cases:** Confirm dry-run and tarball contents match the allowlist, the packed ESM 
             entry resolves `effect` and `langium`, and the scratch-consumer install builds and loads the external 
             `fs-ext` native addon on the target Node/platform. Verify the packed workflow entry retains its Node 
-            shebang and the `workflow` bin mapping works; run representative workflow help/check commands from outside 
+            shebang and the `wk` bin mapping works; run representative wk help/check commands from outside 
             the repository. Ensure Langium generation precedes packing.
             - **Verification receipt:** `nub run prepack` ran Langium generation before Vite+ pack. `nub pack --dry-run 
             --json --ignore-scripts` listed only README, `package.json`, and `dist/workflow-cli/workflow-cli.mjs`; the 
             inspectable tarball contains the same files. A scratch consumer installed the tarball with `fs-ext` build 
-            approval; the native addon exists in the install store. From outside the repo, the installed `workflow 
+            approval; the native addon exists in the install store. From outside the repo, the installed `wk 
             --help`, `repair index`, `check`, and `query list task` commands passed. Package and install checks were 
             repeated after route integration.
             - **Depends/reference:** T3, T3A, T3B, T3C, and T3D. `/Users/arpit/Developer/flow-state/package.json` and 

@@ -32,7 +32,7 @@ A reference to an object, a file or a skill, stored once where it is written: in
 `skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `workflow/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
 
 **Decision (prose)**:
-A paragraph led by `Decision (user|agent, date):`, followed by `Why:` and `Reverse:`. A writing convention, never checked; `workflow status` counts the ones agents made and `--decisions` prints each at the line of its lead. Nothing tracks whether the user has read one.
+A paragraph led by `Decision (user|agent, date):`, followed by `Why:` and `Reverse:`. A writing convention, never checked; `wk status` counts the ones agents made and `--decisions` prints each at the line of its lead. Nothing tracks whether the user has read one.
 
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.
@@ -47,13 +47,13 @@ An append-only, timestamped plain-text entry at the end of an Epic, recording a 
 An Epic's `log.task`, beside its `epic.task` and headed `log <ID>`, holding only that Epic's notes. When it holds notes the Epic file holds none, and new notes are appended to it. A dangling link in any Epic note is a warning, since a note records what was true when it was written.
 
 **Brief**:
-What a lead needs for one Task, derived by `workflow brief`: the Task, its phase card, the Spec and Plan items it links in full, the Epic's constraints whose scope covers its phase, and the notes that link any of them (its Notes section). Never stored.
+What a lead needs for one Task, derived by `wk brief`: the Task, its phase card, the Spec and Plan items it links in full, the Epic's constraints whose scope covers its phase, and the notes that link any of them (its Notes section). Never stored.
 
 **Phase**:
 An ordered grouping of tasks within an Epic; it is not a task hierarchy level. Its optional description is the phase card (purpose, class, gates, budget), and dated comments record what happened to the phase as a whole.
 
 **Task**:
-An addressable work item that belongs to one Epic and one phase. It starts `draft`; `workflow open` turns a phase's draft Tasks `open` once the Epic is `active`.
+An addressable work item that belongs to one Epic and one phase. It starts `draft`; `wk open` turns a phase's draft Tasks `open` once the Epic is `active`.
 
 **Priority**:
 Task urgency ordered from lowest to highest: low, medium, high, max.

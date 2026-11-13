@@ -146,7 +146,7 @@ goal
 
     ```sh
     nub run test # checks @V1 and code:src/queue.ts
-    workflow refs --dangling
+    wk refs --dangling
     ```
 
     ```json

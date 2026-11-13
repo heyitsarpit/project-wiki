@@ -61,7 +61,7 @@ description
     ```
 
     ```sh
-    workflow show @epic.KS   # inert: @T1
+    wk show @epic.KS   # inert: @T1
     ```
 
     ---
@@ -70,7 +70,7 @@ derives_from [@plan.KitchenSink.O1, @plan.KitchenSink.O2]
 skill        workflow@60e63c2
 run
     1. Read this file, then @plan.KitchenSink and @spec.KitchenSink.
-    2. Run `workflow next` and take the ready Task.
+    2. Run `wk next` and take the ready Task.
     3. Follow skill:to-spec#steps when a Task changes the Spec, and skill:to-epic#return when you report.
     4. Run `nub run check` before you finish; see code:src/queue.ts.
 instructions
