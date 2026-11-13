@@ -1,4 +1,5 @@
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { RECORDS_DIR } from "../records-dir.js";
+import {isAbsolute, relative, resolve, sep} from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { SimpleCache, URI } from "langium";
@@ -29,7 +30,6 @@ export interface WorkflowRepositoryIndexOptions {
   readonly check?: (
     root: string,
     source: RepositorySourceSnapshot,
-    specIndexContents?: string,
   ) => Promise<CheckedRepositorySnapshot>;
   readonly artifactObserver?: RepositoryArtifactCodecObserver;
 }
@@ -58,11 +58,9 @@ export class WorkflowRepositoryIndex {
   private readonly check: (
     root: string,
     source: RepositorySourceSnapshot,
-    specIndexContents?: string,
   ) => Promise<CheckedRepositorySnapshot>;
   private readonly generations = new Map<string, number>();
   private readonly roots = new Set<string>();
-  private readonly openSpecIndexContents = new Map<string, string>();
   private readonly documentVersions = new WeakMap<
     object,
     ReadonlyMap<string, number | undefined>
@@ -107,14 +105,11 @@ export class WorkflowRepositoryIndex {
       options.captureSnapshot ?? captureRepositorySourceSnapshot;
     this.check =
       options.check ??
-      ((root, source, specIndexContents) =>
+      ((root, source) =>
         checkRepositoryWithSourceSnapshot(
           root,
           source,
           options.artifactObserver,
-          {
-            ...(specIndexContents === undefined ? {} : { specIndexContents }),
-          },
         ));
   }
 
@@ -146,14 +141,6 @@ export class WorkflowRepositoryIndex {
         return this.get(root);
       throw error;
     }
-  }
-
-  updateOpenSpecIndexDocument(uri: string, text: string | null): void {
-    const path = resolve(pathFromUri(uri));
-    if (!path.endsWith(`${sep}workflow${sep}spec.index`)) return;
-    if (text === null) this.openSpecIndexContents.delete(path);
-    else this.openSpecIndexContents.set(path, text);
-    this.invalidateUris([uri]);
   }
 
   documentVersion(
@@ -194,9 +181,9 @@ export class WorkflowRepositoryIndex {
         );
         if (
           file.path.endsWith(".spec") ||
-          (file.path.startsWith("workflow/plans/") &&
+          (file.path.startsWith(`${RECORDS_DIR}/plans/`) &&
             file.path.endsWith(".plan")) ||
-          (file.path.startsWith("workflow/tasks/") &&
+          (file.path.startsWith(`${RECORDS_DIR}/tasks/`) &&
             file.path.endsWith(".task"))
         ) {
           workflowDocumentAnalysisService(this.services.shared).analyze({
@@ -209,9 +196,7 @@ export class WorkflowRepositoryIndex {
       }
     }
 
-    const indexPath = join(root, "workflow/spec.index");
-    const openIndex = this.openSpecIndexContents.get(resolve(indexPath));
-    const checked = await this.check(root, captured, openIndex);
+    const checked = await this.check(root, captured);
     if (!readCheckedRepositorySnapshot(checked)) {
       throw new Error(
         "Repository index received an unchecked repository view.",

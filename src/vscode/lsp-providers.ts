@@ -33,10 +33,6 @@ import {
   openEndedStatusHoverFieldAt,
 } from "./hover-values.js";
 import { WorkflowRepositoryIndex } from "./repository-index.js";
-import {
-  workflowSpecIndexDocumentNotification,
-  type WorkflowSpecIndexDocumentUpdate,
-} from "./spec-index-notification.js";
 import { repositoryDocumentContext } from "./workspace-path.js";
 
 type SemanticCancellationToken = NonNullable<
@@ -53,12 +49,6 @@ function workflowRepositoryIndexFor(
   if (!index) {
     index = new WorkflowRepositoryIndex(services);
     repositoryIndexes.set(owner, index);
-    services.shared.lsp.Connection?.onNotification(
-      workflowSpecIndexDocumentNotification,
-      ({ uri, text }: WorkflowSpecIndexDocumentUpdate) => {
-        index!.updateOpenSpecIndexDocument(uri, text);
-      },
-    );
   }
   return index;
 }

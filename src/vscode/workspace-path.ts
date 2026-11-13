@@ -1,4 +1,4 @@
-import { lstat } from "node:fs/promises";
+import { RECORDS_DIR, configureRecordsDir, hasRecordsFolder } from "../records-dir.js";
 import { dirname, isAbsolute, relative, sep } from "node:path";
 
 import { URI } from "langium";
@@ -22,17 +22,6 @@ function isWithin(parent: string, child: string): boolean {
   );
 }
 
-async function hasRegularSpecIndex(directory: string): Promise<boolean> {
-  try {
-    const parent = await lstat(`${directory}/workflow`);
-    if (parent.isSymbolicLink() || !parent.isDirectory()) return false;
-    const details = await lstat(`${directory}/workflow/spec.index`);
-    return details.isFile() && !details.isSymbolicLink();
-  } catch {
-    return false;
-  }
-}
-
 /** Find the repository root from the open document and Langium workspace folders. */
 export async function repositoryDocumentContext(
   services: LangiumServices,
@@ -42,9 +31,10 @@ export async function repositoryDocumentContext(
 
   let indexedDirectory = dirname(documentPath);
   while (true) {
-    if (await hasRegularSpecIndex(indexedDirectory)) {
+    if (hasRecordsFolder(indexedDirectory)) {
       const path = relative(indexedDirectory, documentPath);
       if (path && path !== ".." && !path.startsWith(`..${sep}`)) {
+        configureRecordsDir(indexedDirectory);
         return { root: indexedDirectory, path: path.split(sep).join("/") };
       }
     }
@@ -56,8 +46,8 @@ export async function repositoryDocumentContext(
   const pathSegments = documentPath.split(sep);
   const workflowIndex = pathSegments.findIndex(
     (segment, index) =>
-      segment === "workflow" &&
-      ["plans", "tasks", "spec.index"].includes(pathSegments[index + 1] ?? ""),
+      segment === RECORDS_DIR &&
+      ["plans", "tasks"].includes(pathSegments[index + 1] ?? ""),
   );
   if (workflowIndex > 0) {
     const root = pathSegments.slice(0, workflowIndex).join(sep) || sep;

@@ -54,10 +54,9 @@ function referenceAt(analysis: DocumentAnalysis, position: DocumentPosition) {
 function targetCandidate(
   reference: QualifiedReference,
   discovery: RepositoryDiscovery,
-  specIndexIsCurrent: boolean,
 ): DeclarationCandidate | undefined {
   if (reference.artifactKind === "spec") {
-    if (!specIndexIsCurrent || !reference.objectId || !reference.specObjectKind)
+    if (!reference.objectId || !reference.specObjectKind)
       return undefined;
     const spec = unique(
       discovery.specs.filter(
@@ -199,7 +198,6 @@ export async function resolveWorkflowDefinitionFromAnalysis(
         : targetCandidate(
             sourceReference.target,
             checkedData.discovery,
-            checkedData.specIndex.status === "valid",
           );
     if (!candidate) return undefined;
 

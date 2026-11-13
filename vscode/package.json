@@ -64,23 +64,6 @@
           "dark": "./icons/task-dark.svg"
         },
         "configuration": "./language-configuration.json"
-      },
-      {
-        "id": "workflow-index",
-        "aliases": [
-          "Spec Lang Index",
-          "Workflow Index"
-        ],
-        "extensions": [
-          ".index"
-        ],
-        "filenames": [
-          "spec.index"
-        ],
-        "icon": {
-          "light": "./icons/index-dark.svg",
-          "dark": "./icons/index-dark.svg"
-        }
       }
     ],
     "configurationDefaults": {
@@ -287,8 +270,7 @@
   "activationEvents": [
     "onLanguage:code-plan",
     "onLanguage:code-spec",
-    "onLanguage:code-task",
-    "onLanguage:workflow-index"
+    "onLanguage:code-task"
   ],
   "extensionKind": [
     "workspace"

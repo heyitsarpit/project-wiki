@@ -1,13 +1,6 @@
-import { lstat, realpath } from "node:fs/promises";
-import {
-  basename,
-  dirname,
-  extname,
-  isAbsolute,
-  relative,
-  resolve,
-  sep,
-} from "node:path";
+import {RECORDS_DIR, configureRecordsDir, hasRecordsFolder} from "../records-dir.js";
+import {realpath} from "node:fs/promises";
+import {dirname, extname, isAbsolute, relative, resolve, sep} from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 
 import * as vscode from "vscode";
@@ -106,20 +99,10 @@ function isArtifactPath(path: string): boolean {
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     return false;
-  if (path === "workflow/spec.index" || path.endsWith(".spec")) return true;
-  if (path.startsWith("workflow/plans/") && path.endsWith(".plan")) return true;
-  return path.startsWith("workflow/tasks/") && path.endsWith(".task");
-}
-
-async function hasRegularIndex(directory: string): Promise<boolean> {
-  try {
-    const parent = await lstat(`${directory}/workflow`);
-    if (parent.isSymbolicLink() || !parent.isDirectory()) return false;
-    const stat = await lstat(resolve(directory, "workflow/spec.index"));
-    return stat.isFile() && !stat.isSymbolicLink();
-  } catch {
-    return false;
-  }
+  if (path.endsWith(".spec")) return true;
+  if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
+    return true;
+  return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
 }
 
 async function contextForDocument(
@@ -128,22 +111,13 @@ async function contextForDocument(
   if (document.uri.scheme !== "file") return undefined;
   const documentPath = resolve(document.uri.fsPath);
   const extension = extname(documentPath).toLowerCase();
-  const isIndex = basename(documentPath) === "spec.index";
-  if (!isIndex && ![".spec", ".plan", ".task"].includes(extension))
+  if (![".spec", ".plan", ".task"].includes(extension))
     return undefined;
 
   let directory = dirname(documentPath);
-  if (isIndex) {
-    if (basename(directory) !== "workflow") return undefined;
-    directory = dirname(directory);
-    return {
-      root: await realpath(directory).catch(() => directory),
-      path: "workflow/spec.index",
-    };
-  }
-
   while (true) {
-    if (await hasRegularIndex(directory)) {
+    if (hasRecordsFolder(directory)) {
+      configureRecordsDir(directory);
       const path = relative(directory, documentPath).split(sep).join("/");
       if (isArtifactPath(path))
         return {
@@ -159,7 +133,7 @@ async function contextForDocument(
   const parts = documentPath.split(sep);
   const workflowIndex = parts.findIndex(
     (part, index) =>
-      part === "workflow" &&
+      part === RECORDS_DIR &&
       ["plans", "tasks"].includes(parts[index + 1] ?? ""),
   );
   if (workflowIndex > 0) {
@@ -569,8 +543,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       await this.withDocumentSession(
         document,
         async (currentContext, session) => {
-          if (currentContext.path !== "workflow/spec.index")
-            await this.publishDiagnostics(session, currentContext, document);
+          await this.publishDiagnostics(session, currentContext, document);
         },
         opening ? "open-event" : "change-event",
         opening,

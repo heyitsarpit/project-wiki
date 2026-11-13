@@ -551,7 +551,7 @@ suite("Workflow fenced code grammar integration", () => {
           tokenizeWorkflow(
             formatPhaseTasks(
               mixedIndentTaskSource,
-              "workflow/tasks/MixedIndent/P1.task",
+              "wiki/tasks/MixedIndent/P1.task",
             ),
           ),
         ],
@@ -560,7 +560,7 @@ suite("Workflow fenced code grammar integration", () => {
           tokenizeWorkflow(
             formatPhaseTasks(
               mixedIndentWithSibling,
-              "workflow/tasks/MixedIndent/P1.task",
+              "wiki/tasks/MixedIndent/P1.task",
             ),
           ),
         ],
@@ -915,7 +915,7 @@ suite("Workflow fenced code grammar integration", () => {
       const planInput = await readFile(
         path.join(
           repositoryRoot,
-          "test/fixtures/cli/input/repair-cleanup-repository/workflow/plans/Workflow.plan",
+          "test/fixtures/cli/input/repair-cleanup-repository/wiki/plans/Workflow.plan",
         ),
         "utf8",
       );
@@ -935,7 +935,7 @@ suite("Workflow fenced code grammar integration", () => {
       for (const indentationWidth of [2, 4]) {
         const parsedPlanOutput = formatPlan(
           longPlanInput,
-          "workflow/plans/Workflow.plan",
+          "wiki/plans/Workflow.plan",
           { indentationWidth },
         );
         const parsedPlanTokens = tokenizeWorkflow(parsedPlanOutput);
@@ -1019,7 +1019,7 @@ suite("Workflow fenced code grammar integration", () => {
         );
         const wrappedObjectsOutput = formatPlan(
           planWithWrappedObjects,
-          "workflow/plans/Workflow.plan",
+          "wiki/plans/Workflow.plan",
           { indentationWidth },
         );
         const wrappedObjectsTokens = tokenizeWorkflow(wrappedObjectsOutput);
@@ -1183,7 +1183,7 @@ suite("Workflow fenced code grammar integration", () => {
       for (const indentationWidth of [2, 4]) {
         const hardSplitPlanOutput = formatPlan(
           planWithHardSplitTitle,
-          "workflow/plans/Workflow.plan",
+          "wiki/plans/Workflow.plan",
           { indentationWidth },
         );
         const hardSplitPlanTokens = tokenizeWorkflow(hardSplitPlanOutput);
@@ -1216,7 +1216,7 @@ suite("Workflow fenced code grammar integration", () => {
       const taskInput = await readFile(
         path.join(
           repositoryRoot,
-          "test/fixtures/cli/input/repair-cleanup-repository/workflow/tasks/Demo/P1.task",
+          "test/fixtures/cli/input/repair-cleanup-repository/wiki/tasks/Demo/P1.task",
         ),
         "utf8",
       );
@@ -1251,7 +1251,7 @@ suite("Workflow fenced code grammar integration", () => {
       for (const indentationWidth of [2, 4]) {
         const parsedTaskOutput = formatPhaseTasks(
           longTaskInput,
-          "workflow/tasks/Demo/P1.task",
+          "wiki/tasks/Demo/P1.task",
           { indentationWidth },
         );
         const parsedTaskTokens = tokenizeWorkflow(parsedTaskOutput);
@@ -1317,7 +1317,7 @@ suite("Workflow fenced code grammar integration", () => {
 
         const tokenSplitTaskOutput = formatPhaseTasks(
           tokenSplitTaskInput,
-          "workflow/tasks/Demo/P1.task",
+          "wiki/tasks/Demo/P1.task",
           { indentationWidth },
         );
         const tokenSplitTaskTokens = tokenizeWorkflow(tokenSplitTaskOutput);

@@ -1,3 +1,4 @@
+import { RECORDS_DIR } from "../records-dir.js";
 import path from "node:path";
 
 import type { LangiumDocument } from "langium";
@@ -54,13 +55,13 @@ class WorkflowFormatter implements Formatter {
 
       if (
         extension === ".plan" &&
-        segments[0] === "workflow" &&
+        segments[0] === RECORDS_DIR &&
         segments[1] === "plans"
       ) {
         formatted = formatPlan(source, context.path, formattingOptions);
       } else if (
         extension === ".task" &&
-        segments[0] === "workflow" &&
+        segments[0] === RECORDS_DIR &&
         segments[1] === "tasks"
       ) {
         formatted =

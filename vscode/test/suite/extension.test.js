@@ -19,9 +19,6 @@ import { SpecdClient } from "../../../dist/specd-client.js";
 import { specdEndpointForRoot } from "../../../dist/specd-endpoint.js";
 
 async function writeFile(filePath, ...args) {
-  if (typeof filePath === "string" && /[\\/]workflow[\\/]spec\.index$/.test(filePath)) {
-    await mkdir(path.dirname(filePath), { recursive: true });
-  }
   return writeFileRaw(filePath, ...args);
 }
 
@@ -169,20 +166,20 @@ suite("Workflow language support", () => {
         expectedPath: "test/fixtures/expected/workflow-formatting.spec",
       },
       {
-        relativePath: `workflow/plans/${probe}.plan`,
+        relativePath: `wiki/plans/${probe}.plan`,
         languageId: "code-plan",
         inputPath: "test/fixtures/workflow/input/plans/WrapWidth.plan",
         expectedPath: "test/fixtures/workflow/expected/plans/WrapWidth.plan",
         replaceWorkflowId: true,
       },
       {
-        relativePath: `workflow/tasks/${probe}/P1.task`,
+        relativePath: `wiki/tasks/${probe}/P1.task`,
         languageId: "code-task",
         inputPath: "test/fixtures/workflow/input/tasks/WrapWidth/P1.task",
         expectedPath: "test/fixtures/workflow/expected/tasks/WrapWidth/P1.task",
       },
       {
-        relativePath: `workflow/tasks/${probe}/epic.task`,
+        relativePath: `wiki/tasks/${probe}/epic.task`,
         languageId: "code-task",
         inputPath: "test/fixtures/workflow/input/tasks/WrapWidth/epic.task",
         expectedPath:
@@ -267,40 +264,6 @@ suite("Workflow language support", () => {
             ),
           ]),
       );
-    }
-  });
-
-  test("does not treat another .index file as the repository workflow/spec.index", async () => {
-    const extension = vscode.extensions.getExtension(
-      "workflow-spec.workflow-language-support",
-    );
-    assert.ok(extension);
-    await extension.activate();
-    const workspace = vscode.workspace.workspaceFolders?.[0];
-    assert.ok(workspace);
-    const source = await vscode.workspace.openTextDocument(
-      vscode.Uri.joinPath(workspace.uri, "specs/z/Shared.spec"),
-    );
-    const probe = vscode.Uri.joinPath(
-      workspace.uri,
-      `SpecdIndexProbe${Date.now()}.index`,
-    );
-
-    try {
-      assert.equal(
-        (await definitionAt(source, "@spec.AlphaSpec.R1")).path,
-        vscode.Uri.joinPath(workspace.uri, "specs/a/Shared.spec").fsPath,
-      );
-      await vscode.workspace.fs.writeFile(probe, new Uint8Array());
-      const indexLikeDocument = await vscode.workspace.openTextDocument(probe);
-      assert.equal(indexLikeDocument.languageId, "workflow-index");
-      assert.equal(
-        (await definitionAt(source, "@spec.AlphaSpec.R1")).path,
-        vscode.Uri.joinPath(workspace.uri, "specs/a/Shared.spec").fsPath,
-        "a noncanonical .index filename must not replace the repository index",
-      );
-    } finally {
-      await rm(probe.fsPath, { force: true });
     }
   });
 
@@ -395,11 +358,6 @@ suite("Workflow language support", () => {
       { id: "code-spec", extension: ".spec", icon: "spec-dark.svg" },
       { id: "code-plan", extension: ".plan", icon: "plan-dark.svg" },
       { id: "code-task", extension: ".task", icon: "task-dark.svg" },
-      {
-        id: "workflow-index",
-        extension: ".index",
-        icon: "index-dark.svg",
-      },
     ];
     for (const expected of expectedLanguages) {
       const language = contributions.find(({ id }) => id === expected.id);
@@ -430,7 +388,6 @@ suite("Workflow language support", () => {
       [`SpecLangIconProbe${Date.now()}.spec`, "code-spec"],
       [`SpecLangIconProbe${Date.now()}.plan`, "code-plan"],
       [`SpecLangIconProbe${Date.now()}.task`, "code-task"],
-      [`SpecLangIconProbe${Date.now()}.index`, "workflow-index"],
     ].map(([filename, languageId]) => ({
       uri: vscode.Uri.joinPath(workspace.uri, filename),
       languageId,
@@ -460,7 +417,7 @@ suite("Workflow language support", () => {
     const task = await vscode.workspace.openTextDocument(
       vscode.Uri.joinPath(
         workspace.uri,
-        "workflow/tasks/RebuildWorkflow/P1.task",
+        "wiki/tasks/RebuildWorkflow/P1.task",
       ),
     );
     await vscode.window.showTextDocument(task);
@@ -507,7 +464,7 @@ suite("Workflow language support", () => {
     const group = "@task.RebuildWorkflow.{T1A,T1B}";
     const taskPath = path.join(
       workspace.uri.fsPath,
-      "workflow/tasks/RebuildWorkflow/P1.task",
+      "wiki/tasks/RebuildWorkflow/P1.task",
     );
     for (const [member, content] of [
       ["T1A", "Define stable task identity"],
@@ -534,7 +491,7 @@ suite("Workflow language support", () => {
     const planGroup = "@plan.RebuildWorkflow.{D1,C1}";
     const planPath = path.join(
       workspace.uri.fsPath,
-      "workflow/plans/RebuildWorkflow.plan",
+      "wiki/plans/RebuildWorkflow.plan",
     );
     const plan = await vscode.workspace.openTextDocument(planPath);
     for (const [member, content] of [
@@ -614,11 +571,11 @@ suite("Workflow language support", () => {
 
     const p1Path = path.join(
       temporaryRoot,
-      "workflow/tasks/WorkflowSystem/P1.task",
+      "wiki/tasks/WorkflowSystem/P1.task",
     );
     const p2Path = path.join(
       temporaryRoot,
-      "workflow/tasks/WorkflowSystem/P2.task",
+      "wiki/tasks/WorkflowSystem/P2.task",
     );
 
     try {
@@ -784,7 +741,7 @@ suite("Workflow language support", () => {
     }
   });
 
-  test("activates and navigates an indexed @spec reference to its declaration", async () => {
+  test("activates and navigates a discovered @spec reference to its declaration", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
     );
@@ -833,85 +790,6 @@ suite("Workflow language support", () => {
     assert.equal(targetRange.end.character, 6);
   });
 
-  test("sends unsaved workflow/spec.index edits to the server without parsing the index as an artifact", async () => {
-    const extension = vscode.extensions.getExtension(
-      "workflow-spec.workflow-language-support",
-    );
-    assert.ok(
-      extension,
-      "extension is installed in the Extension Development Host",
-    );
-    const extensionApi = await extension.activate();
-
-    const workspace = vscode.workspace.workspaceFolders?.[0];
-    assert.ok(workspace, "fixture repository is the active workspace");
-    const indexUri = vscode.Uri.joinPath(workspace.uri, "workflow/spec.index");
-
-    const source = await vscode.workspace.openTextDocument(
-      vscode.Uri.joinPath(workspace.uri, "specs/z/Shared.spec"),
-    );
-    await vscode.window.showTextDocument(source);
-    const reference = "@spec.AlphaSpec.R1";
-    const referenceLine = source.lineAt(
-      source
-        .getText()
-        .split(/\r?\n/)
-        .findIndex((line) => line.includes(reference)),
-    );
-    const position = new vscode.Position(
-      referenceLine.lineNumber,
-      referenceLine.text.indexOf(reference) + 10,
-    );
-    const initialDefinitions = await vscode.commands.executeCommand(
-      "vscode.executeDefinitionProvider",
-      source.uri,
-      position,
-    );
-    assert.ok(
-      Array.isArray(initialDefinitions) && initialDefinitions.length === 1,
-    );
-
-    const indexDocument = await vscode.workspace.openTextDocument(indexUri);
-    assert.equal(indexDocument.languageId, "workflow-index");
-    const edit = new vscode.WorkspaceEdit();
-    edit.delete(
-      indexUri,
-      new vscode.Range(new vscode.Position(0, 0), new vscode.Position(1, 0)),
-    );
-    assert.equal(await vscode.workspace.applyEdit(edit), true);
-
-    let definitions;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      definitions = await vscode.commands.executeCommand(
-        "vscode.executeDefinitionProvider",
-        source.uri,
-        position,
-      );
-      if (!definitions || definitions.length === 0) break;
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-
-    assert.ok(!definitions || definitions.length === 0);
-    assert.equal(
-      new TextDecoder().decode(await vscode.workspace.fs.readFile(indexUri)),
-      "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
-      "the server resolves from the unsaved index buffer",
-    );
-
-    const reconnectSpecd = extensionApi?.reconnectSpecdForTesting;
-    assert.equal(typeof reconnectSpecd, "function");
-    await reconnectSpecd(source);
-    const definitionsAfterRestart = await vscode.commands.executeCommand(
-      "vscode.executeDefinitionProvider",
-      source.uri,
-      position,
-    );
-    assert.ok(
-      !definitionsAfterRestart || definitionsAfterRestart.length === 0,
-      "the new specd connection receives the still-open unsaved index",
-    );
-  });
-
   test("restarts an exited owned daemon, resyncs buffers, and serves another session", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",
@@ -925,7 +803,6 @@ suite("Workflow language support", () => {
       path.join(repositoryRoot, "test/fixtures/scratch-session-recovery-"),
     );
     let secondSession;
-    const indexUri = vscode.Uri.file(path.join(scratchRoot, "workflow/spec.index"));
     const sourceUri = vscode.Uri.file(
       path.join(scratchRoot, "specs/z/Shared.spec"),
     );
@@ -949,14 +826,9 @@ suite("Workflow language support", () => {
           ),
           path.join(scratchRoot, "specs/z/Shared.spec"),
         ),
-        writeFile(
-          indexUri.fsPath,
-          "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
-        ),
       ]);
 
       const source = await vscode.workspace.openTextDocument(sourceUri);
-      const index = await vscode.workspace.openTextDocument(indexUri);
       await vscode.window.showTextDocument(source);
       const referenceLineNumber = source
         .getText()
@@ -983,19 +855,6 @@ suite("Workflow language support", () => {
       const originalHealth = await secondSession.health();
       assert.notEqual(originalHealth.pid, process.pid);
 
-      const indexEdit = new vscode.WorkspaceEdit();
-      indexEdit.replace(
-        indexUri,
-        new vscode.Range(
-          index.positionAt(0),
-          index.positionAt(index.getText().length),
-        ),
-        "specs/z/Shared.spec\n",
-      );
-      assert.equal(await vscode.workspace.applyEdit(indexEdit), true);
-      const overlayDefinitions = await queryDefinition();
-      assert.ok(!overlayDefinitions || overlayDefinitions.length === 0);
-
       const restartStarted = Date.now();
       process.kill(originalHealth.pid, "SIGTERM");
       await waitForProcessExit(originalHealth.pid);
@@ -1018,10 +877,10 @@ suite("Workflow language support", () => {
         ownerRecovered,
         "the owning adapter reconnects after the child exits",
       );
-      const recoveredDefinitions = await queryDefinition();
-      assert.ok(
-        !recoveredDefinitions || recoveredDefinitions.length === 0,
-        "the adapter's unsaved index overlay survives the restart",
+      assert.equal(
+        (await queryDefinition())?.length ?? 0,
+        initialDefinitions.length,
+        "definitions survive the restart",
       );
       const replacementHealth = await secondSession.health();
       assert.equal(
@@ -1041,7 +900,7 @@ suite("Workflow language support", () => {
       assert.equal(
         secondDefinition?.target.path,
         "specs/a/Shared.spec",
-        "the second session retains disk-index semantics after restart",
+        "the second session resolves the same target after restart",
       );
     } finally {
       await secondSession?.close();
@@ -1060,7 +919,6 @@ suite("Workflow language support", () => {
     const scratchRoot = await mkdtemp(
       path.join(repositoryRoot, "test/fixtures/scratch-provider-sync-scope-"),
     );
-    const indexUri = vscode.Uri.file(path.join(scratchRoot, "workflow/spec.index"));
     const sourceUri = vscode.Uri.file(
       path.join(scratchRoot, "specs/z/Shared.spec"),
     );
@@ -1086,15 +944,10 @@ suite("Workflow language support", () => {
           ),
           sourceUri.fsPath,
         ),
-        writeFile(
-          indexUri.fsPath,
-          "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
-        ),
       ]);
       const [source, other] = await Promise.all([
         vscode.workspace.openTextDocument(sourceUri),
         vscode.workspace.openTextDocument(otherUri),
-        vscode.workspace.openTextDocument(indexUri),
       ]);
       await vscode.window.showTextDocument(source);
 
@@ -1288,10 +1141,6 @@ suite("Workflow language support", () => {
         ),
         path.join(scratchRoot, "specs/z/Shared.spec"),
       ),
-      writeFile(
-        path.join(scratchRoot, "workflow/spec.index"),
-        "specs/a/Shared.spec\nspecs/z/Shared.spec\n",
-      ),
     ]);
     await new Promise((resolve, reject) => {
       legacy.once("error", reject);
@@ -1375,18 +1224,14 @@ suite("Workflow language support", () => {
     const root = workspace.uri;
     const taskUri = vscode.Uri.joinPath(
       root,
-      "workflow/tasks/RebuildWorkflow/P9.task",
+      "wiki/tasks/RebuildWorkflow/P9.task",
     );
     const planUri = vscode.Uri.joinPath(
       root,
-      "workflow/plans/NavigationPlan.plan",
+      "wiki/plans/NavigationPlan.plan",
     );
     const specUri = vscode.Uri.joinPath(root, "specs/m/LocalNavigation.spec");
     const specDirectoryUri = vscode.Uri.joinPath(root, "specs/m");
-    const indexUri = vscode.Uri.joinPath(root, "workflow/spec.index");
-    const originalIndex = await vscode.workspace.fs.readFile(indexUri);
-    const indexDocument = await vscode.workspace.openTextDocument(indexUri);
-    const originalIndexBuffer = indexDocument.getText();
     const taskSource = [
       "phase P9",
       "    title Local navigation",
@@ -1452,30 +1297,6 @@ suite("Workflow language support", () => {
         specUri,
         new TextEncoder().encode(specSource),
       );
-      const indexedPaths = [
-        ...new TextDecoder()
-          .decode(originalIndex)
-          .split(/\r?\n/)
-          .filter(Boolean),
-        "specs/m/LocalNavigation.spec",
-      ].sort();
-      const updatedIndex = `${indexedPaths.join("\n")}\n`;
-      await vscode.workspace.fs.writeFile(
-        indexUri,
-        new TextEncoder().encode(updatedIndex),
-      );
-      const indexEdit = new vscode.WorkspaceEdit();
-      indexEdit.replace(
-        indexUri,
-        new vscode.Range(
-          new vscode.Position(0, 0),
-          indexDocument.lineAt(indexDocument.lineCount - 1)
-            .rangeIncludingLineBreak.end,
-        ),
-        updatedIndex,
-      );
-      assert.equal(await vscode.workspace.applyEdit(indexEdit), true);
-
       const taskDocument = await vscode.workspace.openTextDocument(taskUri);
       const specDocument = await vscode.workspace.openTextDocument(specUri);
       await vscode.window.showTextDocument(taskDocument);
@@ -1609,18 +1430,6 @@ suite("Workflow language support", () => {
         vscode.workspace.fs.delete(planUri, { useTrash: false }),
         vscode.workspace.fs.delete(specUri, { useTrash: false }),
       ]);
-      await vscode.workspace.fs.writeFile(indexUri, originalIndex);
-      const restoreIndexEdit = new vscode.WorkspaceEdit();
-      restoreIndexEdit.replace(
-        indexUri,
-        new vscode.Range(
-          new vscode.Position(0, 0),
-          indexDocument.lineAt(indexDocument.lineCount - 1)
-            .rangeIncludingLineBreak.end,
-        ),
-        originalIndexBuffer,
-      );
-      await vscode.workspace.applyEdit(restoreIndexEdit);
       await vscode.workspace.fs.delete(specDirectoryUri, {
         recursive: true,
         useTrash: false,
@@ -1670,7 +1479,7 @@ suite("Workflow language support", () => {
       assert.equal(
         specDefinition.path,
         await realpath(
-          path.join(repositoryRoot, "workflow/plans/WorkflowSystem.plan"),
+          path.join(repositoryRoot, "wiki/plans/WorkflowSystem.plan"),
         ),
       );
       const plan = await vscode.workspace.openTextDocument(specDefinition.path);
@@ -1686,20 +1495,20 @@ suite("Workflow language support", () => {
       );
 
       const task = await vscode.workspace.openTextDocument(
-        path.join(repositoryRoot, "workflow/tasks/WorkflowSystem/P3.task"),
+        path.join(repositoryRoot, "wiki/tasks/WorkflowSystem/P3.task"),
       );
       await vscode.window.showTextDocument(task);
       const taskReference = "@task.WorkflowSystem.T2";
       const taskHover = await hoverAt(task, taskReference);
       assert.ok(
-        taskHover.includes("Add repository discovery and workflow/spec.index repair."),
+        taskHover.includes("Add repository discovery and repair."),
         "a Task reference hovers the authored cross-phase task",
       );
       const taskDefinition = await definitionAt(task, taskReference);
       assert.equal(
         taskDefinition.path,
         await realpath(
-          path.join(repositoryRoot, "workflow/tasks/WorkflowSystem/P1.task"),
+          path.join(repositoryRoot, "wiki/tasks/WorkflowSystem/P1.task"),
         ),
       );
       const targetTask = await vscode.workspace.openTextDocument(
@@ -2051,11 +1860,6 @@ suite("Workflow language support", () => {
       ),
       sourcePath,
     );
-    await writeFile(
-      path.join(scratchRoot, "workflow/spec.index"),
-      "specs/z/Shared.spec\n",
-    );
-
     try {
       const source = await vscode.workspace.openTextDocument(
         vscode.Uri.file(sourcePath),
@@ -2176,11 +1980,6 @@ suite("Workflow language support", () => {
       ),
       sourcePath,
     );
-    await writeFile(
-      path.join(scratchRoot, "workflow/spec.index"),
-      "specs/z/Shared.spec\n",
-    );
-
     try {
       const source = await vscode.workspace.openTextDocument(
         vscode.Uri.file(sourcePath),

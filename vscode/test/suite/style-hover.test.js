@@ -132,7 +132,7 @@ suite("Workflow semantic token theme support", () => {
     assert.ok(workspace, "fixture repository is the active workspace");
     const taskUri = vscode.Uri.joinPath(
       workspace.uri,
-      "workflow/tasks/RebuildWorkflow/P1.task",
+      "wiki/tasks/RebuildWorkflow/P1.task",
     );
     const document = await vscode.workspace.openTextDocument(taskUri);
     await vscode.window.showTextDocument(document);

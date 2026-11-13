@@ -18,10 +18,9 @@ suite("Workflow prose navigation through the running extension", () => {
           recursive: true,
         });
       }
-      await mkdir(path.join(root, "workflow/plans"), { recursive: true });
-      await writeFile(path.join(root, "workflow/spec.index"), "");
-      const originPath = path.join(root, "workflow/plans/Hosts.plan");
-      const targetPath = path.join(root, "workflow/plans/Artifacts.plan");
+      await mkdir(path.join(root, "wiki/plans"), { recursive: true });
+      const originPath = path.join(root, "wiki/plans/Hosts.plan");
+      const targetPath = path.join(root, "wiki/plans/Artifacts.plan");
       await writeFile(
         originPath,
         "plan Hosts\ntitle Hosts\ngoal\n    Persistence belongs to @plan.Artifacts.O1.\n",
