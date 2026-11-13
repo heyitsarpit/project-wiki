@@ -169,6 +169,21 @@ function isSourceCandidate(path: string): boolean {
   return isRecordSourcePath(path);
 }
 
+/** Cheap change detector for one source candidate; undefined when it is missing or not a file. */
+async function candidateSignature(
+  root: string,
+  path: string,
+): Promise<string | undefined> {
+  try {
+    const details = await stat(resolve(root, ...path.split("/")));
+    if (!details.isFile()) return undefined;
+    return `${details.size}:${details.mtimeMs}:${details.ino}`;
+  } catch (error) {
+    if (isMissingPathError(error)) return undefined;
+    throw error;
+  }
+}
+
 function isCandidatePath(path: string): boolean {
   return (
     path.length > 0 &&
@@ -989,6 +1004,8 @@ export class WorkflowWorkspace {
   private serial: Promise<void> = Promise.resolve();
   private closed = false;
   private latestWatcherError: WorkflowWorkspaceWatcherError | undefined;
+  /** Stat signature per captured source path, taken before each read; absent when the path is missing. */
+  private readonly signatures = new Map<string, string>();
 
   private constructor(
     private readonly root: string,
@@ -1001,6 +1018,12 @@ export class WorkflowWorkspace {
   ): Promise<WorkflowWorkspace> {
     const root = resolve(rootDirectory);
     const workspace = new WorkflowWorkspace(root, options);
+    // Signatures are taken before the capture reads, so a write racing the capture is re-read later.
+    for (const { path } of await listRepositoryFiles(root)) {
+      if (!isSourceCandidate(path)) continue;
+      const signature = await candidateSignature(root, path);
+      if (signature !== undefined) workspace.signatures.set(path, signature);
+    }
     workspace.sourceSnapshot = await captureRepositorySourceSnapshot(root);
     workspace.checked = await checkRepositoryWithSourceSnapshot(
       root,
@@ -1150,12 +1173,15 @@ export class WorkflowWorkspace {
     const updatedPaths: string[] = [];
     const deletedPaths: string[] = [];
 
+    const pendingSignatures = new Map<string, string | undefined>();
     for (const path of uniquePaths) {
       this.assertOpen();
       if (!isCandidatePath(path)) continue;
       const previous = candidate.contents.get(path);
+      const signature = await candidateSignature(this.root, path);
       const contents = await readCandidateFile(this.root, path);
       this.assertOpen();
+      pendingSignatures.set(path, signature);
       if (contents === previous) continue;
       if (contents === undefined) {
         candidate = await removeRepositorySourceSnapshot(
@@ -1179,7 +1205,10 @@ export class WorkflowWorkspace {
       changedPaths.push(path);
     }
 
-    if (changedPaths.length === 0) return undefined;
+    if (changedPaths.length === 0) {
+      this.commitSignatures(pendingSignatures);
+      return undefined;
+    }
     this.assertOpen();
     let nextIndexes: WorkspaceIndexes | undefined;
     let impact: WorkspaceImpact | undefined;
@@ -1277,6 +1306,7 @@ export class WorkflowWorkspace {
       },
     };
     this.sourceSnapshot = candidate;
+    this.commitSignatures(pendingSignatures);
     this.checked = nextChecked;
     this.indexes = completedIndexes;
     this.validator = validationUpdate.validator;
@@ -1413,15 +1443,32 @@ export class WorkflowWorkspace {
     if (changed.size) await this.updateFilesNow([...changed]);
   }
 
+  /** Record signatures only after the snapshot that they describe has been admitted. */
+  private commitSignatures(pending: ReadonlyMap<string, string | undefined>): void {
+    for (const [path, signature] of pending) {
+      if (signature === undefined) this.signatures.delete(path);
+      else this.signatures.set(path, signature);
+    }
+  }
+
+  /** Read only source candidates whose stat signature moved, plus candidates that disappeared. */
   private async reconcileSnapshotContents(): Promise<void> {
     if (this.closed) return;
-    const current = await captureRepositorySourceSnapshot(this.root);
+    const listed = (await listRepositoryFiles(this.root))
+      .map(({ path }) => path)
+      .filter((path) => isSourceCandidate(path));
     if (this.closed) return;
-    const oldContents = this.sourceSnapshot.contents;
-    const paths = new Set([...oldContents.keys(), ...current.contents.keys()]);
-    const changed = [...paths].filter(
-      (path) => oldContents.get(path) !== current.contents.get(path),
-    );
+    const present = new Set(listed);
+    const changed: string[] = [];
+    for (const path of listed) {
+      const signature = await candidateSignature(this.root, path);
+      if (signature === undefined || signature !== this.signatures.get(path))
+        changed.push(path);
+    }
+    for (const path of this.signatures.keys()) {
+      if (!present.has(path)) changed.push(path);
+    }
+    if (this.closed) return;
     if (changed.length) await this.updateFilesNow(changed);
   }
 }
