@@ -569,7 +569,6 @@ export async function updateRepositoryWithSourceSnapshot(
     result,
     sourceSnapshot,
     level.links,
-    !options.oneShot,
   );
 }
 
