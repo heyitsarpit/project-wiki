@@ -165,7 +165,7 @@ test("dangling and malformed prose references fail in Tasks, comments and Specs"
     )
   ).replace(/^(\s+must\s+.*)$/m, "$1 See @R99 and @spec.Nowhere.");
   const root = await repository(t, {
-    "specs/Actor.spec": spec,
+    "wiki/specs/Actor.spec": spec,
     "wiki/tasks/V3/epic.task": epic("Fine."),
     "wiki/tasks/V3/P1.task": phase(
       "Needs @T9, @task.V3.P1.T7, @epic.V4 and @task.Gone.T1.",
@@ -182,8 +182,8 @@ test("dangling and malformed prose references fail in Tasks, comments and Specs"
       ({ code, filePath, message }) => `${filePath} ${code} ${message}`,
     ),
     [
-      "specs/Actor.spec UNRESOLVED_PROSE_REFERENCE Prose reference @R99 does not resolve.",
-      "specs/Actor.spec UNRESOLVED_PROSE_REFERENCE Prose reference @spec.Nowhere does not resolve.",
+      "wiki/specs/Actor.spec UNRESOLVED_PROSE_REFERENCE Prose reference @R99 does not resolve.",
+      "wiki/specs/Actor.spec UNRESOLVED_PROSE_REFERENCE Prose reference @spec.Nowhere does not resolve.",
       "wiki/tasks/V3/P1.task MALFORMED_PROSE_REFERENCE Prose reference @task.V3.P1.T7 is not a valid reference.",
       "wiki/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @T9 does not resolve.",
       "wiki/tasks/V3/P1.task UNRESOLVED_PROSE_REFERENCE Prose reference @epic.V4 does not resolve.",
@@ -201,7 +201,7 @@ test("a Plan's prose may link a Spec and a Task, and dangling ones still fail", 
     "utf8",
   );
   const files = {
-    "specs/Actor.spec": spec,
+    "wiki/specs/Actor.spec": spec,
     "wiki/tasks/V3/epic.task": epic("Fine."),
     "wiki/tasks/V3/P1.task": phase("Builds @plan.Road.O1."),
   };

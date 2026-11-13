@@ -79,7 +79,7 @@ test("versioned Spec list, show, and references preserve argv and stdin dispatch
 test("Spec queries refuse duplicate IDs and cross-Spec links before returning any partial results", async (t) => {
   const root = await specQueryRepository();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const path = join(root, "specs/z/Shared.spec");
+  const path = join(root, "wiki/specs/z/Shared.spec");
   const source = await readFile(path, "utf8");
   for (const [invalid, code] of [
     [source.replace("spec AlphaBeta", "spec Alpha"), "DUPLICATE_SPEC_ID"],

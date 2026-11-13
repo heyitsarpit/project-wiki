@@ -66,8 +66,8 @@ test("JSON check transports agree on invalid repositories and handled failures",
   const root = await mkdtemp(join(tmpdir(), "workflow-check-protocol-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const missingRoot = join(root, "missing");
-  await mkdir(join(root, "specs"));
-  await writeFile(join(root, "specs", "Bad.spec"), "spec Bad\n", "utf8");
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
+  await writeFile(join(root, "wiki", "specs", "Bad.spec"), "spec Bad\n", "utf8");
 
   for (const checkRoot of [root, missingRoot]) {
     const argv = spawnSync(

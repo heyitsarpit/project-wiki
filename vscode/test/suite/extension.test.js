@@ -160,7 +160,7 @@ suite("Workflow language support", () => {
     const probe = `FormatProvider${Date.now()}`;
     const fixtures = [
       {
-        relativePath: `specs/${probe}.spec`,
+        relativePath: `wiki/specs/${probe}.spec`,
         languageId: "code-spec",
         inputPath: "test/fixtures/input/workflow-formatting.spec",
         expectedPath: "test/fixtures/expected/workflow-formatting.spec",
@@ -277,7 +277,7 @@ suite("Workflow language support", () => {
     assert.ok(workspace);
     const uri = vscode.Uri.joinPath(
       workspace.uri,
-      `specs/DiagnosticProbe${Date.now()}.spec`,
+      `wiki/specs/DiagnosticProbe${Date.now()}.spec`,
     );
     const invalid = [
       "spec DiagnosticProbe",
@@ -433,7 +433,7 @@ suite("Workflow language support", () => {
     assert.match(task.getText(), /priority high/);
 
     const spec = await vscode.workspace.openTextDocument(
-      vscode.Uri.joinPath(workspace.uri, "specs/z/Shared.spec"),
+      vscode.Uri.joinPath(workspace.uri, "wiki/specs/z/Shared.spec"),
     );
     await vscode.window.showTextDocument(spec);
     assert.ok(
@@ -753,7 +753,7 @@ suite("Workflow language support", () => {
 
     const workspace = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspace, "fixture repository is the active workspace");
-    const documentPath = path.join(workspace.uri.fsPath, "specs/z/Shared.spec");
+    const documentPath = path.join(workspace.uri.fsPath, "wiki/specs/z/Shared.spec");
     const document = await vscode.workspace.openTextDocument(documentPath);
     assert.equal(document.languageId, "code-spec");
     await vscode.window.showTextDocument(document);
@@ -782,7 +782,7 @@ suite("Workflow language support", () => {
     assert.equal(
       targetUri,
       vscode.Uri.file(
-        path.join(workspace.uri.fsPath, "specs/a/Shared.spec"),
+        path.join(workspace.uri.fsPath, "wiki/specs/a/Shared.spec"),
       ).toString(),
     );
     assert.equal(targetRange.start.line, 17);
@@ -804,27 +804,27 @@ suite("Workflow language support", () => {
     );
     let secondSession;
     const sourceUri = vscode.Uri.file(
-      path.join(scratchRoot, "specs/z/Shared.spec"),
+      path.join(scratchRoot, "wiki/specs/z/Shared.spec"),
     );
     const reference = "@spec.AlphaSpec.R1";
 
     try {
-      await mkdir(path.join(scratchRoot, "specs/a"), { recursive: true });
-      await mkdir(path.join(scratchRoot, "specs/z"), { recursive: true });
+      await mkdir(path.join(scratchRoot, "wiki/specs/a"), { recursive: true });
+      await mkdir(path.join(scratchRoot, "wiki/specs/z"), { recursive: true });
       await Promise.all([
         cp(
           path.join(
             repositoryRoot,
-            "test/fixtures/vscode/input/repository/specs/a/Shared.spec",
+            "test/fixtures/vscode/input/repository/wiki/specs/a/Shared.spec",
           ),
-          path.join(scratchRoot, "specs/a/Shared.spec"),
+          path.join(scratchRoot, "wiki/specs/a/Shared.spec"),
         ),
         cp(
           path.join(
             repositoryRoot,
-            "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+            "test/fixtures/vscode/input/repository/wiki/specs/z/Shared.spec",
           ),
-          path.join(scratchRoot, "specs/z/Shared.spec"),
+          path.join(scratchRoot, "wiki/specs/z/Shared.spec"),
         ),
       ]);
 
@@ -894,12 +894,12 @@ suite("Workflow language support", () => {
         "the adapter started a replacement daemon after the owned child exited",
       );
       const secondDefinition = await secondSession.editorDefinition({
-        path: "specs/z/Shared.spec",
+        path: "wiki/specs/z/Shared.spec",
         position: { line: referenceLineNumber, character: position.character },
       });
       assert.equal(
         secondDefinition?.target.path,
-        "specs/a/Shared.spec",
+        "wiki/specs/a/Shared.spec",
         "the second session resolves the same target after restart",
       );
     } finally {
@@ -920,10 +920,10 @@ suite("Workflow language support", () => {
       path.join(repositoryRoot, "test/fixtures/scratch-provider-sync-scope-"),
     );
     const sourceUri = vscode.Uri.file(
-      path.join(scratchRoot, "specs/z/Shared.spec"),
+      path.join(scratchRoot, "wiki/specs/z/Shared.spec"),
     );
     const otherUri = vscode.Uri.file(
-      path.join(scratchRoot, "specs/a/Shared.spec"),
+      path.join(scratchRoot, "wiki/specs/a/Shared.spec"),
     );
 
     try {
@@ -933,14 +933,14 @@ suite("Workflow language support", () => {
         cp(
           path.join(
             repositoryRoot,
-            "test/fixtures/vscode/input/repository/specs/a/Shared.spec",
+            "test/fixtures/vscode/input/repository/wiki/specs/a/Shared.spec",
           ),
           otherUri.fsPath,
         ),
         cp(
           path.join(
             repositoryRoot,
-            "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+            "test/fixtures/vscode/input/repository/wiki/specs/z/Shared.spec",
           ),
           sourceUri.fsPath,
         ),
@@ -977,7 +977,7 @@ suite("Workflow language support", () => {
         [
           {
             kind: "attempt",
-            path: "specs/z/Shared.spec",
+            path: "wiki/specs/z/Shared.spec",
             reason: "provider",
           },
         ],
@@ -992,7 +992,7 @@ suite("Workflow language support", () => {
       );
 
       const openingUri = vscode.Uri.file(
-        path.join(scratchRoot, "specs/c/Shared.spec"),
+        path.join(scratchRoot, "wiki/specs/c/Shared.spec"),
       );
       await mkdir(path.dirname(openingUri.fsPath), { recursive: true });
       await cp(otherUri.fsPath, openingUri.fsPath);
@@ -1009,10 +1009,10 @@ suite("Workflow language support", () => {
           ...(method === undefined ? {} : { method }),
         }));
       assert.deepEqual(openTrace, [
-        { kind: "attempt", path: "specs/c/Shared.spec", reason: "open-event" },
+        { kind: "attempt", path: "wiki/specs/c/Shared.spec", reason: "open-event" },
         {
           kind: "rpc",
-          path: "specs/c/Shared.spec",
+          path: "wiki/specs/c/Shared.spec",
           reason: "open-event",
           method: "editor/open",
         },
@@ -1031,13 +1031,13 @@ suite("Workflow language support", () => {
       );
       const changeRpcs = changeTrace.filter(({ kind }) => kind === "rpc");
       assert.equal(changeRpcs.length, 1);
-      assert.equal(changeRpcs[0].path, "specs/a/Shared.spec");
+      assert.equal(changeRpcs[0].path, "wiki/specs/a/Shared.spec");
       assert.equal(changeRpcs[0].reason, "change-event");
       assert.equal(changeRpcs[0].method, "editor/change");
       assert.equal(changeRpcs[0].version, other.version);
       assert.deepEqual(
         [...new Set(changeTrace.map(({ path }) => path))],
-        ["specs/a/Shared.spec"],
+        ["wiki/specs/a/Shared.spec"],
         "a changed document event does not sync other open buffers",
       );
       assert.ok(changeAttempts.length > 0);
@@ -1124,22 +1124,22 @@ suite("Workflow language support", () => {
       });
     });
 
-    await mkdir(path.join(scratchRoot, "specs/a"), { recursive: true });
-    await mkdir(path.join(scratchRoot, "specs/z"), { recursive: true });
+    await mkdir(path.join(scratchRoot, "wiki/specs/a"), { recursive: true });
+    await mkdir(path.join(scratchRoot, "wiki/specs/z"), { recursive: true });
     await Promise.all([
       cp(
         path.join(
           repositoryRoot,
-          "test/fixtures/vscode/input/repository/specs/a/Shared.spec",
+          "test/fixtures/vscode/input/repository/wiki/specs/a/Shared.spec",
         ),
-        path.join(scratchRoot, "specs/a/Shared.spec"),
+        path.join(scratchRoot, "wiki/specs/a/Shared.spec"),
       ),
       cp(
         path.join(
           repositoryRoot,
-          "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+          "test/fixtures/vscode/input/repository/wiki/specs/z/Shared.spec",
         ),
-        path.join(scratchRoot, "specs/z/Shared.spec"),
+        path.join(scratchRoot, "wiki/specs/z/Shared.spec"),
       ),
     ]);
     await new Promise((resolve, reject) => {
@@ -1149,7 +1149,7 @@ suite("Workflow language support", () => {
 
     try {
       const source = await vscode.workspace.openTextDocument(
-        vscode.Uri.file(path.join(scratchRoot, "specs/z/Shared.spec")),
+        vscode.Uri.file(path.join(scratchRoot, "wiki/specs/z/Shared.spec")),
       );
       let compatibilityError;
       try {
@@ -1197,7 +1197,7 @@ suite("Workflow language support", () => {
       const definition = await definitionAt(source, "@spec.AlphaSpec.R1");
       assert.equal(
         definition?.path,
-        path.join(scratchRoot, "specs/a/Shared.spec"),
+        path.join(scratchRoot, "wiki/specs/a/Shared.spec"),
         "the next request starts a compatible daemon after the legacy one closes",
       );
     } finally {
@@ -1230,8 +1230,8 @@ suite("Workflow language support", () => {
       root,
       "wiki/plans/NavigationPlan.plan",
     );
-    const specUri = vscode.Uri.joinPath(root, "specs/m/LocalNavigation.spec");
-    const specDirectoryUri = vscode.Uri.joinPath(root, "specs/m");
+    const specUri = vscode.Uri.joinPath(root, "wiki/specs/m/LocalNavigation.spec");
+    const specDirectoryUri = vscode.Uri.joinPath(root, "wiki/specs/m");
     const taskSource = [
       "phase P9",
       "    title Local navigation",
@@ -1457,7 +1457,7 @@ suite("Workflow language support", () => {
 
     try {
       const spec = await vscode.workspace.openTextDocument(
-        path.join(repositoryRoot, "specs/CheckedRepositorySnapshot.spec"),
+        path.join(repositoryRoot, "wiki/specs/CheckedRepositorySnapshot.spec"),
       );
       await vscode.window.showTextDocument(spec);
       const specReference = "@plan.WorkflowSystem.O3";
@@ -1834,7 +1834,7 @@ suite("Workflow language support", () => {
     const scratchRoot = await mkdtemp(
       path.join(repositoryRoot, "test/fixtures/scratch-owned-exit-"),
     );
-    const sourcePath = path.join(scratchRoot, "specs/z/Shared.spec");
+    const sourcePath = path.join(scratchRoot, "wiki/specs/z/Shared.spec");
     const isAlive = (pid) => {
       try {
         process.kill(pid, 0);
@@ -1856,7 +1856,7 @@ suite("Workflow language support", () => {
     await cp(
       path.join(
         repositoryRoot,
-        "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+        "test/fixtures/vscode/input/repository/wiki/specs/z/Shared.spec",
       ),
       sourcePath,
     );
@@ -1951,7 +1951,7 @@ suite("Workflow language support", () => {
     const scratchRoot = await mkdtemp(
       path.join(repositoryRoot, "test/fixtures/scratch-owned-recovery-"),
     );
-    const sourcePath = path.join(scratchRoot, "specs/z/Shared.spec");
+    const sourcePath = path.join(scratchRoot, "wiki/specs/z/Shared.spec");
     let daemonPid;
     let recoveryPromise;
     let stopPromise;
@@ -1976,7 +1976,7 @@ suite("Workflow language support", () => {
     await cp(
       path.join(
         repositoryRoot,
-        "test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+        "test/fixtures/vscode/input/repository/wiki/specs/z/Shared.spec",
       ),
       sourcePath,
     );

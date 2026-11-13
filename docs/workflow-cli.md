@@ -72,15 +72,13 @@ standard input.
 refuses symlink and non-directory paths, and does not create Plans, Tasks, or
 Specs or overwrite authored artifact files.
 
-Specs are discovered by scanning for `*.spec` files; there is no index file.
+Specs live under the records folder, in `wiki/specs/` by default (`wiki/specs/**.spec`, and fenced
+Markdown Specs in `wiki/specs/**.md`). Nothing outside the records folder is read, and there is no
+index file.
 
-Repository scans exclude installed skills under `.agents/skills`, `.claude/skills`,
-`.cursor/skills`, and `.github/skills`, including nested projects. Bundled examples are
-not project artifacts.
-
-A nested directory that contains its own records folder is a separate repository: the
-outer repository's scans skip it entirely (artifacts and Specs), while running the CLI inside it
-works as usual.
+Because only the records folder is read, large unrelated trees (vendored code, installed skills,
+nested projects) cost nothing and cannot contribute Specs. A nested project is simply a directory
+that is never visited.
 
 For most commands, `--json` selects JSON result output. `export` without
 `--output` is an exception: it prints the raw JSON data envelope to stdout even
@@ -454,7 +452,7 @@ Create a Spec with its body supplied on standard input, then inspect it:
 ```sh
 wk init
 mkdir -p specs
-wk create spec --id CliGuide --path specs/CliGuide.spec \
+wk create spec --id CliGuide --path wiki/specs/CliGuide.spec \
   --set status=proposed --set basis=contract --set location=docs/cli.md \
   --file body=- <<'SPEC'
 requirements

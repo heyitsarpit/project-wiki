@@ -1,6 +1,6 @@
 {
   "status": 1,
   "stderrNonEmpty": true,
-  "stderrContains": ["specs/ZInvalid.spec"],
+  "stderrContains": ["wiki/specs/ZInvalid.spec"],
   "repositoryState": "unchanged"
 }

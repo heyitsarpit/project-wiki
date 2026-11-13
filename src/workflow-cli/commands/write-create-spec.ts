@@ -468,7 +468,7 @@ export function makeCreateSpecCommand(
     Command.withExamples([
       {
         command: cmd(
-          "create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime",
+          "create spec --id Runtime --path wiki/specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime",
         ),
         description: "Create a specification with its required header fields.",
       },

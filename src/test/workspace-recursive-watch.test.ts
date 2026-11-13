@@ -6,7 +6,7 @@ import test from "node:test";
 import { WorkflowWorkspace } from "../workflow-workspace.js";
 
 test(
-  "native recursive watching uses one handle and observes newly nested Plans",
+  "native recursive watching uses two handles and observes newly nested Plans",
   {
     skip: process.platform !== "darwin" && process.platform !== "win32",
   },
@@ -19,7 +19,9 @@ test(
     const workspace = await WorkflowWorkspace.open(root);
     t.after(() => workspace.close());
     await workspace.startWatching();
-    assert.equal(workspace.activeWatcherCount, 1);
+    // Two handles, independent of the 30 source packages: the repository root (shallow) and the
+    // records folder (recursive). Source directories never get their own handle.
+    assert.equal(workspace.activeWatcherCount, 2);
     const path = "wiki/plans/new/deep/Example.plan";
     const changed = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {

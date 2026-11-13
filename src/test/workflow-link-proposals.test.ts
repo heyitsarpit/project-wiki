@@ -48,7 +48,7 @@ function fixtureContext(
       "phase P1\n    title Other phase\n    tasks\n        T9\n            title Other task\n            status open\n            priority medium\n",
     ],
     [
-      "specs/Trace.spec",
+      "wiki/specs/Trace.spec",
       "spec Trace\nstatus proposed\nbasis test fixture\nlocation tests\nderives_from [@plan.Roadmap.O1, @task.Demo.T1, @plan.OtherPlan.O2]\n",
     ],
   ]);
@@ -198,7 +198,7 @@ test("link add and remove proposals cover all five closed kinds", () => {
       "blocked-by": "wiki/tasks/Demo/epic.task",
       "derives-from": "wiki/tasks/Demo/P1.task",
       satisfies: "wiki/tasks/Demo/P1.task",
-      "spec-trace": "specs/Trace.spec",
+      "spec-trace": "wiki/specs/Trace.spec",
     };
     assert.equal(change.path, expectedPaths[item.kind]);
 
@@ -532,7 +532,7 @@ test("derives-from and spec-trace can target Plan verification objects", () => {
       { kind: "plan", planId: "Roadmap", objectId: "V1" },
     ),
   );
-  assert.equal(specLink.path, "specs/Trace.spec");
+  assert.equal(specLink.path, "wiki/specs/Trace.spec");
   assert.match(specLink.content!, /@plan\.Roadmap\.V1/);
 });
 
@@ -781,7 +781,7 @@ test("new grouped references follow later authored references of the same kind",
 });
 
 test("spec trace edits a fenced Markdown Spec through document analysis", () => {
-  const path = "specs/Guideline.md";
+  const path = "wiki/specs/Guideline.md";
   const original = [
     "# User guide",
     "",

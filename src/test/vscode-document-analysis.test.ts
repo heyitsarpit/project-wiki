@@ -34,7 +34,7 @@ test("document features reuse one versioned codec analysis and source ranges", (
   const uri = "file:///repo/specs/a/Shared.spec";
   const first = analyses.analyze({
     uri,
-    path: "specs/a/Shared.spec",
+    path: "wiki/specs/a/Shared.spec",
     version: 1,
     source: alphaSource,
   });
@@ -42,7 +42,7 @@ test("document features reuse one versioned codec analysis and source ranges", (
   assert.strictEqual(
     analyses.analyze({
       uri,
-      path: "specs/a/Shared.spec",
+      path: "wiki/specs/a/Shared.spec",
       version: 1,
       source: alphaSource,
     }),
@@ -88,7 +88,7 @@ test("document features reuse one versioned codec analysis and source ranges", (
 
   const edited = analyses.analyze({
     uri,
-    path: "specs/a/Shared.spec",
+    path: "wiki/specs/a/Shared.spec",
     version: 2,
     source: `\n${alphaSource}`,
   });
@@ -102,11 +102,11 @@ test("document features reuse one versioned codec analysis and source ranges", (
 
   const crlf = analyses.analyze({
     uri: "file:///repo/specs/z/Shared.spec",
-    path: "specs/z/Shared.spec",
+    path: "wiki/specs/z/Shared.spec",
     version: 1,
     source: betaSource.replaceAll("\n", "\r\n"),
   });
-  assert.equal(crlf.path, "specs/z/Shared.spec");
+  assert.equal(crlf.path, "wiki/specs/z/Shared.spec");
   assert.ok(crlf.artifactKind === "spec");
   assert.equal(crlf.model.name, "BetaSpec");
   assert.deepEqual(crlf.declarations.find(({ id }) => id === "R1")?.range, {
@@ -128,7 +128,7 @@ test("version-only changes reuse the exact-source codec projection with a new wr
   });
   const input = {
     uri: "file:///repo/specs/Versioned.spec",
-    path: "specs/Versioned.spec",
+    path: "wiki/specs/Versioned.spec",
     source: [
       "spec Versioned",
       "status proposed",
@@ -219,7 +219,7 @@ test("reference styling includes prose mentions but excludes inline code", () =>
   ].join("\n");
   const analysis = new WorkflowDocumentAnalysisService().analyze({
     uri: "file:///repo/specs/Styled.spec",
-    path: "specs/Styled.spec",
+    path: "wiki/specs/Styled.spec",
     version: 1,
     source,
   });
@@ -380,7 +380,7 @@ test("root and owner invariant declarations share editor ranges and reference st
   ].join("\n");
   const analysis = new WorkflowDocumentAnalysisService().analyze({
     uri: "file:///repo/specs/RootInvariants.spec",
-    path: "specs/RootInvariants.spec",
+    path: "wiki/specs/RootInvariants.spec",
     version: 1,
     source,
   });
@@ -460,7 +460,7 @@ test("Spec derives_from brace groups and prose mentions exclude inline code", ()
   ].join("\n");
   const analysis = new WorkflowDocumentAnalysisService().analyze({
     uri: "file:///repo/specs/Child.spec",
-    path: "specs/Child.spec",
+    path: "wiki/specs/Child.spec",
     version: 1,
     source,
   });
@@ -639,7 +639,7 @@ test("all artifact codecs parse and decode once per document version", async () 
   );
   const cases = [
     {
-      path: "specs/Alpha.spec",
+      path: "wiki/specs/Alpha.spec",
       sourcePath: "Alpha.spec",
       kind: "spec",
     },

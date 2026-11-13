@@ -11,7 +11,7 @@
     ]
   ],
   "files": {
-    "specs/a/Shared.spec": "spec Zulu\nstatus proposed\nbasis contract\nlocation zulu\n",
-    "specs/z/Shared.spec": "spec Alpha\nstatus accepted\nbasis contract\nlocation alpha\n"
+    "wiki/specs/a/Shared.spec": "spec Zulu\nstatus proposed\nbasis contract\nlocation zulu\n",
+    "wiki/specs/z/Shared.spec": "spec Alpha\nstatus accepted\nbasis contract\nlocation alpha\n"
   }
 }

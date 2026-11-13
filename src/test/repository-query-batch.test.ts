@@ -55,7 +55,7 @@ test("checked discovery preserves the full check result and supports batch readi
     "        ensures checked map values stay readable",
     "",
   ].join("\n");
-  await writeFileAt(root, "specs/CheckedSnapshot.spec", spec);
+  await writeFileAt(root, "wiki/specs/CheckedSnapshot.spec", spec);
   await writeFileAt(
     root,
     "wiki/tasks/Demo/epic.task",

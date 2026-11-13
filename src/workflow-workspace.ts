@@ -2,7 +2,7 @@ import { watch, type FSWatcher } from "node:fs";
 import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 
-import {RECORDS_DIR} from "./records-dir.js";
+import {RECORDS_DIR, isRecordSourcePath} from "./records-dir.js";
 import {checkRepositoryWithSourceSnapshot, freezeCheckedRepositoryValue, updateRepositoryWithSourceSnapshot, type CheckedRepositorySnapshot, type RepositoryArtifactCodecObserver, type RepositoryCheckResult} from "./checked-repository.js";
 import {
   captureRepositorySourceSnapshot,
@@ -166,13 +166,7 @@ async function readCandidateFile(
 }
 
 function isSourceCandidate(path: string): boolean {
-  const extension = extname(path);
-  return (
-    extension === ".spec" ||
-    extension === ".md" ||
-    (path.startsWith(`${RECORDS_DIR}/plans/`) && extension === ".plan") ||
-    (path.startsWith(`${RECORDS_DIR}/tasks/`) && extension === ".task")
-  );
+  return isRecordSourcePath(path);
 }
 
 function isCandidatePath(path: string): boolean {
@@ -955,24 +949,24 @@ function immutableChangedView(
 }
 
 async function repositoryDirectories(root: string): Promise<readonly string[]> {
+  // The repository root is watched shallowly to notice the records folder appearing; below it
+  // only the records folder is walked.
   const directories = [root];
-  async function visit(
-    directory: string,
-    relativeDirectory: string,
-  ): Promise<void> {
-    const entries = await readdir(directory, { withFileTypes: true });
+  const recordsRoot = resolve(root, ...RECORDS_DIR.split("/"));
+  async function visit(directory: string): Promise<void> {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch (error) {
+      if (isMissingPathError(error)) return;
+      throw error;
+    }
+    directories.push(directory);
     for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const path = relativeDirectory
-        ? `${relativeDirectory}/${entry.name}`
-        : entry.name;
-      if (isPrunedDirectory(path)) continue;
-      const child = resolve(directory, entry.name);
-      directories.push(child);
-      await visit(child, path);
+      if (entry.isDirectory()) await visit(resolve(directory, entry.name));
     }
   }
-  await visit(root, "");
+  await visit(recordsRoot);
   return directories;
 }
 
@@ -1304,8 +1298,9 @@ export class WorkflowWorkspace {
     const recursive =
       !this.options.watchDirectoryScanner &&
       (process.platform === "darwin" || process.platform === "win32");
+    const recordsRoot = resolve(this.root, ...RECORDS_DIR.split("/"));
     const scannedDirectories = recursive
-      ? [this.root]
+      ? [this.root, recordsRoot]
       : await (this.options.watchDirectoryScanner ?? repositoryDirectories)(
           this.root,
         );
@@ -1322,7 +1317,7 @@ export class WorkflowWorkspace {
       try {
         const watcher = watch(
           directory,
-          { recursive },
+          { recursive: recursive && directory !== this.root },
           (eventType, filename) => {
             const name = filename?.toString();
             const path = name
@@ -1331,6 +1326,14 @@ export class WorkflowWorkspace {
                   .join("/")
               : "";
             if (path && isPrunedDirectory(path)) return;
+            // Only the records folder (or the path leading to it appearing) is of interest.
+            if (
+              path &&
+              path !== RECORDS_DIR &&
+              !path.startsWith(`${RECORDS_DIR}/`) &&
+              !RECORDS_DIR.startsWith(`${path}/`)
+            )
+              return;
             this.scheduleWatcherEvent(path, eventType);
           },
         );

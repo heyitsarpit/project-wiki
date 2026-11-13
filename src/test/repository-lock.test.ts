@@ -391,7 +391,7 @@ test("queued rename validates the repository only after acquiring the lock", asy
   await new Promise((resolve) => setTimeout(resolve, 60));
   await writeRepositoryFile(
     root,
-    "broken.spec",
+    "wiki/specs/broken.spec",
     "spec Broken\nstatus unknown\n",
   );
   releaseLock();

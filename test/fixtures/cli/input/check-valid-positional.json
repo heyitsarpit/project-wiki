@@ -4,7 +4,7 @@
     "$ROOT"
   ],
   "files": {
-    "specs/ActorLeaseDisposal.spec": {
+    "wiki/specs/ActorLeaseDisposal.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
     }
   }

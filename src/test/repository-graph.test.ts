@@ -73,7 +73,7 @@ test("repository validation resolves logical IDs and reports source paths and li
       "wiki/tasks/RebuildWorkflow/P3.task",
       phase,
     );
-    await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/QualifiedReferences.spec", spec);
 
     const diagnostics = validateRepository(await discoverRepository(root));
     const has = (code: string, filePath: string, line: number) =>
@@ -101,7 +101,7 @@ test("repository validation resolves logical IDs and reports source paths and li
       has("INVALID_PLAN_REFERENCE", "wiki/tasks/RebuildWorkflow/P3.task", 11),
     );
     assert.ok(
-      has("UNRESOLVED_TASK_REFERENCE", "specs/QualifiedReferences.spec", 5),
+      has("UNRESOLVED_TASK_REFERENCE", "wiki/specs/QualifiedReferences.spec", 5),
     );
     assert.ok(
       has(
@@ -140,7 +140,7 @@ test("repository validation accepts mixed spec provenance when both targets reso
       "wiki/tasks/Alpha/P1.task",
       phaseSource("P1", queryTaskSource("T1", "open", "high")),
     );
-    await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/QualifiedReferences.spec", spec);
 
     assert.deepEqual(validateRepository(await discoverRepository(root)), []);
   } finally {
@@ -206,7 +206,7 @@ test("repository validation resolves repeated plan references across artifact ki
     await writeRepositoryFile(root, "wiki/plans/AlphaPlan.plan", plan);
     await writeRepositoryFile(root, "wiki/tasks/Alpha/epic.task", epic);
     await writeRepositoryFile(root, "wiki/tasks/Alpha/P1.task", phase);
-    await writeRepositoryFile(root, "specs/QualifiedReferences.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/QualifiedReferences.spec", spec);
 
     const discovery = await discoverRepository(root);
     const expectedDiagnosticsFor = (
@@ -222,7 +222,7 @@ test("repository validation resolves repeated plan references across artifact ki
       }));
     const expectedDiagnostics = [
       ...expectedDiagnosticsFor(
-        "specs/QualifiedReferences.spec",
+        "wiki/specs/QualifiedReferences.spec",
         5,
         repeated(unresolvedObjectIds),
       ),
@@ -373,12 +373,12 @@ test("repository IDs are unique across artifacts while parent scope stays inside
     await writeRepositoryFile(root, "wiki/tasks/Beta/P2.task", betaTwo);
     await writeRepositoryFile(
       root,
-      "specs/first/QualifiedReferences.spec",
+      "wiki/specs/first/QualifiedReferences.spec",
       spec,
     );
     await writeRepositoryFile(
       root,
-      "specs/second/QualifiedReferences.spec",
+      "wiki/specs/second/QualifiedReferences.spec",
       spec,
     );
 

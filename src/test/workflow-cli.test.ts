@@ -535,8 +535,8 @@ test("format CLI reports committed backup cleanup warnings without hiding recove
     "utf8",
   );
   for (const root of [jsonRoot, humanRoot]) {
-    await mkdir(join(root, "specs"));
-    await writeFile(join(root, "specs/Actor.spec"), source, "utf8");
+    await mkdir(join(root, "wiki", "specs"), { recursive: true });
+    await writeFile(join(root, "wiki/specs/Actor.spec"), source, "utf8");
   }
 
   const invoke = async (args: readonly string[]) => {
@@ -586,14 +586,14 @@ test("format CLI reports committed backup cleanup warnings without hiding recove
   assert.equal(result.warnings?.length, 1);
   assert.match(
     result.warnings![0]!,
-    /Committed specs\/Actor\.spec, but could not remove backup/,
+    /Committed wiki\/specs\/Actor\.spec, but could not remove backup/,
   );
-  const jsonBackup = (await readdir(join(jsonRoot, "specs"))).find((name) =>
+  const jsonBackup = (await readdir(join(jsonRoot, "wiki", "specs"))).find((name) =>
     name.endsWith(".bak"),
   );
   assert.ok(jsonBackup, "JSON invocation retains a visible recovery backup");
   assert.equal(
-    await readFile(join(jsonRoot, "specs", jsonBackup), "utf8"),
+    await readFile(join(jsonRoot, "wiki", "specs", jsonBackup), "utf8"),
     source,
   );
 
@@ -602,14 +602,14 @@ test("format CLI reports committed backup cleanup warnings without hiding recove
   assert.equal(human.stdout, "Formatted 1 file.\n");
   assert.match(
     human.stderr,
-    /Warning: Committed specs\/Actor\.spec, but could not remove backup/,
+    /Warning: Committed wiki\/specs\/Actor\.spec, but could not remove backup/,
   );
-  const humanBackup = (await readdir(join(humanRoot, "specs"))).find((name) =>
+  const humanBackup = (await readdir(join(humanRoot, "wiki", "specs"))).find((name) =>
     name.endsWith(".bak"),
   );
   assert.ok(humanBackup, "human invocation retains a visible recovery backup");
   assert.equal(
-    await readFile(join(humanRoot, "specs", humanBackup), "utf8"),
+    await readFile(join(humanRoot, "wiki", "specs", humanBackup), "utf8"),
     source,
   );
 });

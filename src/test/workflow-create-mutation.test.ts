@@ -37,7 +37,7 @@ async function makeRepository(
   const root = await mkdtemp(join(tmpdir(), prefix));
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks"), { recursive: true });
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   if (options.withEpic || options.withPhase) {
     await mkdir(join(root, "wiki", "tasks", "Demo"), {
       recursive: true,
@@ -128,7 +128,7 @@ test("all create route helpers report the coordinator lifecycle in order", async
       run: async (root: string, stages: string[]) =>
         createSpec(
           "LifecycleSpec",
-          "specs/LifecycleSpec.spec",
+          "wiki/specs/LifecycleSpec.spec",
           "spec LifecycleSpec\nstatus proposed\nbasis lifecycle test\nlocation src/workflow.ts\n",
           root,
           stageObserver(stages),
@@ -176,12 +176,12 @@ test("create validation refuses a target that appears before transaction preflig
     },
     {
       name: "spec",
-      path: "specs/Injected.spec",
+      path: "wiki/specs/Injected.spec",
       setup: {},
       run: (root: string, observer: ReturnType<typeof stageObserver>) =>
         createSpec(
           "Injected",
-          "specs/Injected.spec",
+          "wiki/specs/Injected.spec",
           "spec Injected\nstatus proposed\nbasis transaction test\nlocation src/workflow.ts\n",
           root,
           observer,
@@ -246,12 +246,12 @@ test("post-transaction source drift prevents create success postconditions", asy
     },
     {
       name: "spec",
-      path: "specs/Drifted.spec",
+      path: "wiki/specs/Drifted.spec",
       setup: {},
       run: (root: string, observer: ReturnType<typeof stageObserver>) =>
         createSpec(
           "Drifted",
-          "specs/Drifted.spec",
+          "wiki/specs/Drifted.spec",
           "spec Drifted\nstatus proposed\nbasis postcondition test\nlocation src/workflow.ts\n",
           root,
           observer,

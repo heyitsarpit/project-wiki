@@ -27,7 +27,7 @@ async function makeRepository(prefix: string): Promise<TestRepository> {
   const root = await mkdtemp(join(tmpdir(), prefix));
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks"), { recursive: true });
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) };
 }
 
@@ -180,7 +180,7 @@ test("write-create requests and operation results are admitted by their schemas"
       op: "write.create.spec",
       input: {
         id: "ProtocolSpec",
-        path: "specs/ProtocolSpec.spec",
+        path: "wiki/specs/ProtocolSpec.spec",
         source:
           "spec ProtocolSpec\nstatus proposed\nbasis protocol parity\nlocation src/workflow.ts\n",
       },
@@ -190,7 +190,7 @@ test("write-create requests and operation results are admitted by their schemas"
         "--id",
         "ProtocolSpec",
         "--path",
-        "specs/ProtocolSpec.spec",
+        "wiki/specs/ProtocolSpec.spec",
         "--set",
         "status=proposed",
         "--set",
@@ -381,14 +381,14 @@ test("create source identity mismatches return structured refusals without write
       requestId: "spec-id-mismatch",
       input: {
         id: "RequestedSpec",
-        path: "specs/RequestedSpec.spec",
+        path: "wiki/specs/RequestedSpec.spec",
         source:
           "spec ActualSpec\nstatus proposed\nbasis identity parity\nlocation src/workflow.ts\n",
       },
-      target: "specs/RequestedSpec.spec",
+      target: "wiki/specs/RequestedSpec.spec",
       diagnostic: {
         code: "CREATE_ID_MISMATCH",
-        filePath: "specs/RequestedSpec.spec",
+        filePath: "wiki/specs/RequestedSpec.spec",
         line: 1,
         message:
           "Source Spec ID ActualSpec does not match request ID RequestedSpec.",
@@ -467,8 +467,8 @@ test("create refusal preserves the repository without writing a partial artifact
   await mkdir(join(repository, "wiki", "plans"), { recursive: true });
   await mkdir(join(repository, "wiki", "tasks"), { recursive: true });
   await writeFile(join(repository, "keep.txt"), "keep this file\n", "utf8");
-  await mkdir(join(repository, "specs"), { recursive: true });
-  await writeFile(join(repository, "specs/Bad.spec"), "spec Bad\n", "utf8");
+  await mkdir(join(repository, "wiki", "specs"), { recursive: true });
+  await writeFile(join(repository, "wiki/specs/Bad.spec"), "spec Bad\n", "utf8");
   t.after(async () => rm(repository, { recursive: true, force: true }));
 
   const outcome = await runWorkflowJsonProtocol(

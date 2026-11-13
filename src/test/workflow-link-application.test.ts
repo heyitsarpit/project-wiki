@@ -19,7 +19,7 @@ async function makeRepository(): Promise<{
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks", "Demo"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks", "Other"), { recursive: true });
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await writeFile(
     join(root, "wiki", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Keep links checked.\n    outcomes\n        O1 Stable links\n    decisions\n        D1 Preserve rationale\n",
@@ -46,7 +46,7 @@ async function makeRepository(): Promise<{
     "utf8",
   );
   await writeFile(
-    join(root, "specs", "Trace.spec"),
+    join(root, "wiki", "specs", "Trace.spec"),
     "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n",
     "utf8",
   );
@@ -176,7 +176,7 @@ test("write.link add and remove cover all five closed relationship kinds", async
       kind: "spec-trace",
       source: { kind: "spec", specId: "Trace" },
       target: { kind: "task", epicId: "Other", taskId: "T9" },
-      path: "specs/Trace.spec",
+      path: "wiki/specs/Trace.spec",
     },
   ] as const;
 
@@ -362,7 +362,7 @@ test("write.link removal retains a tombstone while another incoming task referen
 test("write.link add and remove edit a fenced Markdown Spec without changing surrounding Markdown", async (t) => {
   const repository = await makeRepository();
   t.after(repository.cleanup);
-  const path = "specs/Guideline.md";
+  const path = "wiki/specs/Guideline.md";
   const original = [
     "# User guide",
     "",
@@ -430,7 +430,7 @@ test("write.link removal purges a tombstone whose last incoming reference is in 
   const repository = await makeRepository();
   t.after(repository.cleanup);
   const taskPath = "wiki/tasks/Other/P1.task";
-  const markdownPath = "specs/Guideline.md";
+  const markdownPath = "wiki/specs/Guideline.md";
   await writeFile(
     join(repository.root, taskPath),
     "phase P1\n    title Other phase\n    tasks\n" +
@@ -488,11 +488,11 @@ test("write.link refuses malformed fenced Markdown Specs with structured diagnos
   t.after(repository.cleanup);
   const invalidMarkdown =
     "# Broken notes\n\n```spec\nspec Broken\nstatus proposed\n";
-  const markdownPath = "docs/Broken.md";
-  await mkdir(join(repository.root, "docs"), { recursive: true });
+  const markdownPath = "wiki/specs/Broken.md";
+  await mkdir(join(repository.root, "wiki", "specs"), { recursive: true });
   await writeFile(join(repository.root, markdownPath), invalidMarkdown, "utf8");
   const originalSpec = await readFile(
-    join(repository.root, "specs", "Trace.spec"),
+    join(repository.root, "wiki", "specs", "Trace.spec"),
     "utf8",
   );
   const stages: string[] = [];
@@ -523,7 +523,7 @@ test("write.link refuses malformed fenced Markdown Specs with structured diagnos
     ),
   );
   assert.equal(
-    await readFile(join(repository.root, "specs", "Trace.spec"), "utf8"),
+    await readFile(join(repository.root, "wiki", "specs", "Trace.spec"), "utf8"),
     originalSpec,
   );
   assert.deepEqual(

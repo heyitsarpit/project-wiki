@@ -29,7 +29,7 @@ async function makeRepository(t: test.TestContext): Promise<string> {
   await mkdir(join(repository, "wiki", "tasks", "Demo"), {
     recursive: true,
   });
-  await mkdir(join(repository, "specs"), { recursive: true });
+  await mkdir(join(repository, "wiki", "specs"), { recursive: true });
   await writeFile(
     join(repository, "wiki", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Shared routes.\n" +
@@ -50,7 +50,7 @@ async function makeRepository(t: test.TestContext): Promise<string> {
     "utf8",
   );
   await writeFile(
-    join(repository, "specs", "Design.spec"),
+    join(repository, "wiki", "specs", "Design.spec"),
     "spec Design\nstatus proposed\nbasis Protocol fixture\nlocation tests\n",
     "utf8",
   );
@@ -317,7 +317,7 @@ test("JSON and argv dispatch all edit and link routes through the shared service
       ],
       verify: async (repository: string) => {
         assert.match(
-          await readFile(join(repository, "specs", "Design.spec"), "utf8"),
+          await readFile(join(repository, "wiki", "specs", "Design.spec"), "utf8"),
           /basis Updated basis/,
         );
       },
@@ -444,7 +444,7 @@ test("JSON Plan creation preserves V verification objects addressable by refs", 
   );
 
   await writeFile(
-    join(repository, "specs", "Design.spec"),
+    join(repository, "wiki", "specs", "Design.spec"),
     "spec Design\nstatus proposed\nbasis Protocol fixture\n" +
       "location tests\nderives_from [@plan.Verify.V1]\n",
     "utf8",

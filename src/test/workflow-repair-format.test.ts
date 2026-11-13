@@ -19,18 +19,18 @@ test("format writes through the checked repository mutation lifecycle", async (t
   const root = await mkdtemp(join(tmpdir(), "workflow-format-lifecycle-"));
   t.after(async () => rm(root, { recursive: true, force: true }));
   const source = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
-  const target = join(root, "specs/Actor.spec");
+  const target = join(root, "wiki/specs/Actor.spec");
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, source, "utf8");
 
   const stages: string[] = [];
   const result = await formatWorkflowRepository(root, {
-    path: "specs/Actor.spec",
+    path: "wiki/specs/Actor.spec",
     write: true,
     mutationObserver: { onStage: (stage) => stages.push(stage) },
   });
 
-  assert.deepEqual(result.files, ["specs/Actor.spec"]);
+  assert.deepEqual(result.files, ["wiki/specs/Actor.spec"]);
   assert.equal(result.written, true);
   assert.deepEqual(stages, [
     "lock-acquired",
@@ -60,12 +60,12 @@ test("format repair surfaces injected backup cleanup warnings and retains the ba
   });
 
   const source = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
-  const targetDirectory = join(root, "specs");
-  await mkdir(targetDirectory);
+  const targetDirectory = join(root, "wiki/specs");
+  await mkdir(targetDirectory, { recursive: true });
   await writeFile(join(targetDirectory, "Actor.spec"), source, "utf8");
 
   const options = {
-    path: "specs/Actor.spec",
+    path: "wiki/specs/Actor.spec",
     write: true,
     transactionOptions: {
       removeBackup: async () => {
@@ -79,7 +79,7 @@ test("format repair surfaces injected backup cleanup warnings and retains the ba
   assert.equal(result.cleanupWarnings.length, 1);
   assert.match(
     result.cleanupWarnings[0]!,
-    /Committed specs\/Actor\.spec, but could not remove backup/,
+    /Committed wiki\/specs\/Actor\.spec, but could not remove backup/,
   );
   assert.notEqual(
     await readFile(join(targetDirectory, "Actor.spec"), "utf8"),
@@ -101,8 +101,8 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
   t.after(async () => rm(root, { recursive: true, force: true }));
   const spec = await readFile(fixture("input/actor-lifecycle.spec"), "utf8");
   const files: Readonly<Record<string, string>> = {
-    "specs/Actor.spec": spec,
-    "specs/Actor.md": `# Context\n\n\`\`\`spec\n${spec.trimEnd()}\n\`\`\`\n\nKeep this prose.\n`,
+    "wiki/specs/Actor.spec": spec,
+    "wiki/specs/Actor.md": `# Context\n\n\`\`\`spec\n${spec.trimEnd()}\n\`\`\`\n\nKeep this prose.\n`,
     "wiki/plans/Roadmap.plan":
       "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
     "wiki/tasks/Build/epic.task":
@@ -143,7 +143,7 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
   const targetedLayoutParses = new Map<string, number>();
   const targetedSchemaDecodes = new Map<string, number>();
   await formatWorkflowRepository(root, {
-    path: "specs/Actor.spec",
+    path: "wiki/specs/Actor.spec",
     write: false,
     workflowArtifactCodecObserver: {
       onLayoutParse: (kind) =>
@@ -163,8 +163,8 @@ test("format repair analyzes each artifact once while preserving fenced Markdown
   assert.deepEqual(targetedSchemaDecodes, expected);
   assert.equal(result.written, false);
   assert.equal(
-    await readFile(join(root, "specs/Actor.md"), "utf8"),
-    files["specs/Actor.md"],
+    await readFile(join(root, "wiki/specs/Actor.md"), "utf8"),
+    files["wiki/specs/Actor.md"],
     "preview keeps authored Markdown bytes intact",
   );
 });
@@ -191,7 +191,7 @@ test("format repair diagnostics retain Spec and workflow source offsets", async 
     "",
   ].join("\n");
   for (const [path, source] of [
-    ["specs/Actor.spec", specSource],
+    ["wiki/specs/Actor.spec", specSource],
     ["wiki/tasks/Build/P1.task", phaseSource],
   ] as const) {
     const target = join(root, path);
@@ -209,7 +209,7 @@ test("format repair diagnostics retain Spec and workflow source offsets", async 
 
   for (const expected of [
     {
-      path: "specs/Actor.spec",
+      path: "wiki/specs/Actor.spec",
       source: specSource,
       line: specLine,
       code: "UNKNOWN_TOP_LEVEL",
@@ -260,8 +260,8 @@ test("targeted format preserves diagnostics from unselected artifacts", async (t
     "utf8",
   );
   const files: Readonly<Record<string, string>> = {
-    "specs/Target.spec": validSpec,
-    "specs/Unselected.spec": `${validSpec.trimEnd()}\nunexpectedRoot retained diagnostic\n`,
+    "wiki/specs/Target.spec": validSpec,
+    "wiki/specs/Unselected.spec": `${validSpec.trimEnd()}\nunexpectedRoot retained diagnostic\n`,
     "wiki/tasks/Build/P1.task": [
       "phase P1",
       "    title Foundation",
@@ -292,13 +292,13 @@ test("targeted format preserves diagnostics from unselected artifacts", async (t
   };
   const full = await diagnosticsFor({ write: false });
   const targeted = await diagnosticsFor({
-    path: "specs/Target.spec",
+    path: "wiki/specs/Target.spec",
     write: false,
   });
 
   assert.deepEqual(targeted, full);
   assert.ok(
-    targeted.some(({ filePath }) => filePath === "specs/Unselected.spec"),
+    targeted.some(({ filePath }) => filePath === "wiki/specs/Unselected.spec"),
   );
   assert.ok(
     targeted.some(({ filePath }) => filePath === "wiki/tasks/Build/P1.task"),
@@ -323,7 +323,7 @@ test("targeted format writes only the selected artifact", async (t) => {
     "            priority high",
     "",
   ].join("\n");
-  const selectedPath = join(root, "specs/Target.spec");
+  const selectedPath = join(root, "wiki/specs/Target.spec");
   const unselectedPath = join(root, "wiki/tasks/Build/P1.task");
   await mkdir(dirname(selectedPath), { recursive: true });
   await mkdir(dirname(unselectedPath), { recursive: true });
@@ -334,7 +334,7 @@ test("targeted format writes only the selected artifact", async (t) => {
   const layoutParses: string[] = [];
   const schemaDecodes: string[] = [];
   const result = await formatWorkflowRepository(root, {
-    path: "specs/Target.spec",
+    path: "wiki/specs/Target.spec",
     write: true,
     workflowArtifactCodecObserver: {
       onLayoutParse: (kind) => layoutParses.push(kind),
@@ -343,7 +343,7 @@ test("targeted format writes only the selected artifact", async (t) => {
     },
   });
 
-  assert.deepEqual(result.files, ["specs/Target.spec"]);
+  assert.deepEqual(result.files, ["wiki/specs/Target.spec"]);
   assert.equal(result.written, true);
   assert.deepEqual(formatCalls, ["spec"]);
   assert.deepEqual(layoutParses, ["spec"]);
@@ -374,7 +374,7 @@ test("targeted format write reuses unselected workflow diagnostics with spans", 
     phaseLine,
     "",
   ].join("\n");
-  const selectedPath = join(root, "specs/Target.spec");
+  const selectedPath = join(root, "wiki/specs/Target.spec");
   const phasePath = join(root, "wiki/tasks/Build/P1.task");
   await mkdir(dirname(selectedPath), { recursive: true });
   await mkdir(dirname(phasePath), { recursive: true });
@@ -384,7 +384,7 @@ test("targeted format write reuses unselected workflow diagnostics with spans", 
   const layoutParses: string[] = [];
   const schemaDecodes: string[] = [];
   const failure = await formatWorkflowRepository(root, {
-    path: "specs/Target.spec",
+    path: "wiki/specs/Target.spec",
     write: true,
     workflowArtifactCodecObserver: {
       onLayoutParse: (kind) => layoutParses.push(kind),
@@ -429,7 +429,7 @@ test("targeted format keeps transaction source rechecks for unselected files", a
     "",
   ].join("\n");
   const changedPhase = `${phaseSource}    # changed after admission\n`;
-  const selectedPath = join(root, "specs/Target.spec");
+  const selectedPath = join(root, "wiki/specs/Target.spec");
   const phasePath = join(root, "wiki/tasks/Build/P1.task");
   await mkdir(dirname(selectedPath), { recursive: true });
   await mkdir(dirname(phasePath), { recursive: true });
@@ -438,7 +438,7 @@ test("targeted format keeps transaction source rechecks for unselected files", a
 
   let injected = false;
   const format = formatWorkflowRepository(root, {
-    path: "specs/Target.spec",
+    path: "wiki/specs/Target.spec",
     write: true,
     assertReadSnapshot: async () => {
       if (injected) return;
@@ -479,7 +479,7 @@ test("targeted format keeps exact diagnostics while rendering the selected Spec"
     "",
   ].join("\n");
   for (const [path, source] of [
-    ["specs/Target.spec", selectedSpec],
+    ["wiki/specs/Target.spec", selectedSpec],
     ["wiki/tasks/Build/P1.task", phaseSource],
   ] as const) {
     const target = join(root, path);
@@ -489,7 +489,7 @@ test("targeted format keeps exact diagnostics while rendering the selected Spec"
 
   let selectedSpecRenderCount = 0;
   const error = await formatWorkflowRepository(root, {
-    path: "specs/Target.spec",
+    path: "wiki/specs/Target.spec",
     write: false,
     workflowArtifactCodecObserver: {
       onFormat: (kind) => {

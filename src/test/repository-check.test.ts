@@ -80,8 +80,8 @@ async function snapshotFiles(root: string): Promise<Record<string, string>> {
 test("checkRepository aggregates duplicate-ID, artifact, and graph diagnostics in stable order without writing", async (t) => {
   const root = await temporaryRepository(t);
   const spec = await readFile(validSpecFixture, "utf8");
-  await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
-  await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
+  await writeRepositoryFile(root, "wiki/specs/a/Shared.spec", spec);
+  await writeRepositoryFile(root, "wiki/specs/z/Shared.spec", spec);
   await writeInvalidTaskArtifacts(root);
   const before = await snapshotFiles(root);
 
@@ -91,11 +91,11 @@ test("checkRepository aggregates duplicate-ID, artifact, and graph diagnostics i
     ok: false,
     diagnostics: [
       {
-        filePath: "specs/z/Shared.spec",
+        filePath: "wiki/specs/z/Shared.spec",
         line: 1,
         code: "DUPLICATE_SPEC_ID",
         message:
-          "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
+          "Spec ID ActorLeaseDisposal is already declared in wiki/specs/a/Shared.spec.",
       },
       {
         filePath: "wiki/tasks/Example/P1.task",
@@ -124,7 +124,7 @@ test("repository check admits each artifact through one retained codec analysis"
   const root = await temporaryRepository(t);
   await writeRepositoryFile(
     root,
-    "specs/Actor.spec",
+    "wiki/specs/Actor.spec",
     await readFile(validSpecFixture, "utf8"),
   );
   await writeRepositoryFile(
@@ -187,7 +187,7 @@ test("repository check diagnostics retain Spec and workflow source spans", async
     "",
   ];
   const phaseSource = phaseLines.join("\n");
-  await writeRepositoryFile(root, "specs/Actor.spec", specSource);
+  await writeRepositoryFile(root, "wiki/specs/Actor.spec", specSource);
   await writeRepositoryFile(
     root,
     "wiki/tasks/Build/epic.task",
@@ -206,7 +206,7 @@ test("repository check diagnostics retain Spec and workflow source spans", async
   assert.ok(phaseDiagnostic);
 
   const specStart = specSource.indexOf(specLine);
-  assert.equal(specDiagnostic.filePath, "specs/Actor.spec");
+  assert.equal(specDiagnostic.filePath, "wiki/specs/Actor.spec");
   assert.equal(
     specDiagnostic.line,
     specSource.slice(0, specStart).split("\n").length,
@@ -264,7 +264,7 @@ test("cross-artifact provenance resolves qualified Plan verification targets", a
   );
   await writeRepositoryFile(
     root,
-    "specs/Trace.spec",
+    "wiki/specs/Trace.spec",
     "spec Trace\nstatus proposed\nbasis fixture\nlocation tests\n" +
       "derives_from [@plan.Roadmap.V1]\n",
   );
@@ -352,8 +352,8 @@ test("satisfies rejects Plan verification targets", async (t) => {
 test("checkRepository reports only the duplicate identity", async (t) => {
   const root = await temporaryRepository(t);
   const spec = await readFile(validSpecFixture, "utf8");
-  await writeRepositoryFile(root, "specs/a/Shared.spec", spec);
-  await writeRepositoryFile(root, "specs/z/Shared.spec", spec);
+  await writeRepositoryFile(root, "wiki/specs/a/Shared.spec", spec);
+  await writeRepositoryFile(root, "wiki/specs/z/Shared.spec", spec);
 
   const result = await checkRepository(root);
 
@@ -361,11 +361,11 @@ test("checkRepository reports only the duplicate identity", async (t) => {
     ok: false,
     diagnostics: [
       {
-        filePath: "specs/z/Shared.spec",
+        filePath: "wiki/specs/z/Shared.spec",
         line: 1,
         code: "DUPLICATE_SPEC_ID",
         message:
-          "Spec ID ActorLeaseDisposal is already declared in specs/a/Shared.spec.",
+          "Spec ID ActorLeaseDisposal is already declared in wiki/specs/a/Shared.spec.",
       },
     ],
   });

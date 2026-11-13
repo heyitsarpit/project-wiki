@@ -153,7 +153,7 @@ function referenceDocument(reference: string): {
     };
   }
   return {
-    path: "specs/Origin.spec",
+    path: "wiki/specs/Origin.spec",
     source: [
       "spec Origin",
       "status proposed",
@@ -201,7 +201,7 @@ function deferred(): {
 
 test("definition targets use unsaved open document lines", async (t) => {
   const root = await fixtureRepository(t);
-  const targetPath = join(root, "specs/z/Shared.spec");
+  const targetPath = join(root, "wiki/specs/z/Shared.spec");
   const sourceOnDisk = await readFile(targetPath, "utf8");
   const { services, openDocuments } = testServices();
   openDocuments.set(pathToFileURL(targetPath).toString(), {
@@ -217,7 +217,7 @@ test("definition targets use unsaved open document lines", async (t) => {
   );
 
   assert.ok(target);
-  assert.equal(target.path, "specs/z/Shared.spec");
+  assert.equal(target.path, "wiki/specs/z/Shared.spec");
   assert.equal(target.line, 20);
 });
 
@@ -225,9 +225,8 @@ test("checked cross-file discovery reuses the open document codec model", async 
   const root = await mkdtemp(
     join(tmpdir(), "workflow-vscode-shared-codec-analysis-"),
   );
-  const targetPath = join(root, "specs", "Shared.spec");
-  await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "wiki"));
+  const targetPath = join(root, "wiki", "specs", "Shared.spec");
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   const source = [
     "spec Shared",
     "status proposed",
@@ -251,7 +250,7 @@ test("checked cross-file discovery reuses the open document codec model", async 
     onSchemaDecode: () => editorDecodes++,
   }).analyze({
     uri: targetUri,
-    path: "specs/Shared.spec",
+    path: "wiki/specs/Shared.spec",
     version: 7,
     source,
   });
@@ -267,7 +266,7 @@ test("checked cross-file discovery reuses the open document codec model", async 
   }).get(root);
   const data = readCheckedRepositorySnapshot(checked);
   const discovered = data?.discovery.specs.find(
-    ({ path }) => path === "specs/Shared.spec",
+    ({ path }) => path === "wiki/specs/Shared.spec",
   );
   assert.ok(discovered);
   assert.deepEqual(
@@ -283,10 +282,9 @@ test("checked cross-file discovery reuses the open document codec model", async 
 
 test("definition rejects an origin analysis made stale while the checked snapshot loads", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-vscode-origin-race-"));
-  const originPath = join(root, "specs", "Origin.spec");
-  const targetPath = join(root, "specs", "Beta.spec");
-  await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "wiki"));
+  const originPath = join(root, "wiki", "specs", "Origin.spec");
+  const targetPath = join(root, "wiki", "specs", "Beta.spec");
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   const targetSource = [
     "spec Beta",
     "status proposed",
@@ -318,7 +316,7 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   const service = workflowDocumentAnalysisService(services.shared);
   const oldAnalysis = service.analyze({
     uri: originUri,
-    path: "specs/Origin.spec",
+    path: "wiki/specs/Origin.spec",
     version: 1,
     source: originVersionOne,
   });
@@ -353,7 +351,7 @@ test("definition rejects an origin analysis made stale while the checked snapsho
   const checked = await pending;
   const checkedData = readCheckedRepositorySnapshot(checked);
   assert.equal(
-    checkedData?.sourceSnapshot.contents.get("specs/Origin.spec"),
+    checkedData?.sourceSnapshot.contents.get("wiki/specs/Origin.spec"),
     originVersionTwo,
   );
   assert.equal(
@@ -371,7 +369,7 @@ test("definition rejects an origin analysis made stale while the checked snapsho
 
   const oldVersionAnalysis = service.analyze({
     uri: originUri,
-    path: "specs/Origin.spec",
+    path: "wiki/specs/Origin.spec",
     version: 1,
     source: originVersionTwo,
   });

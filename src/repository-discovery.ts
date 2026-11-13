@@ -1,4 +1,8 @@
-import { RECORDS_DIR, configureRecordsDir, hasRecordsFolder } from "./records-dir.js";
+import {
+  RECORDS_DIR,
+  configureRecordsDir,
+  isRecordSourcePath,
+} from "./records-dir.js";
 import { isPrunedDirectory } from "./repository-path-policy.js";
 export { isPrunedDirectory } from "./repository-path-policy.js";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
@@ -80,11 +84,6 @@ function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-/** A nested directory with its own records folder is a separate repository; the outer one does not read it. */
-function isNestedRepository(absoluteDirectory: string): boolean {
-  return hasRecordsFolder(absoluteDirectory);
-}
-
 async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
   const files: RepositoryFile[] = [];
 
@@ -113,8 +112,7 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
       }
       if (entry.isDirectory()) {
         if (
-          !isPrunedDirectory(relativePath) &&
-          !isNestedRepository(absolutePath)
+          !isPrunedDirectory(relativePath)
         )
           await visit(absolutePath, relativePath);
       } else if (entry.isFile()) {
@@ -123,7 +121,16 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
     }
   }
 
-  await visit(root, "");
+  // Only the records folder is read; nothing else in the repository is ever scanned.
+  const recordsRoot = join(root, ...RECORDS_DIR.split("/"));
+  try {
+    const details = await lstat(recordsRoot);
+    if (details.isDirectory() && !details.isSymbolicLink())
+      await visit(recordsRoot, RECORDS_DIR);
+  } catch (error) {
+    if (!isNodeError(error, "ENOENT") && !isNodeError(error, "ENOTDIR"))
+      throw error;
+  }
   return files.sort((left, right) =>
     compareRepositoryText(left.path, right.path),
   );
@@ -145,13 +152,7 @@ export async function listRepositoryFiles(
 }
 
 function isSourceCandidate(path: string): boolean {
-  return (
-    !isPrunedDirectory(path) &&
-    (extname(path) === ".spec" ||
-      extname(path) === ".md" ||
-      (path.startsWith(`${RECORDS_DIR}/plans/`) && extname(path) === ".plan") ||
-      (path.startsWith(`${RECORDS_DIR}/tasks/`) && extname(path) === ".task"))
-  );
+  return !isPrunedDirectory(path) && isRecordSourcePath(path);
 }
 
 function canonicalCandidatePath(root: string, path: string): string {

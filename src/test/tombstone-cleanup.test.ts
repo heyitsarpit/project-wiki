@@ -539,8 +539,8 @@ test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown 
   await writeFixture(root, "wiki/tasks/Demo/P1.task", phaseOne);
   await writeFixture(root, "wiki/tasks/Demo/P2.task", phaseTwo);
   await writeFixture(root, "wiki/plans/Workflow.plan", planSource);
-  await writeFixture(root, "specs/cleanup.spec", specSource);
-  await writeFixture(root, "notes/cleanup.md", markdownSource);
+  await writeFixture(root, "wiki/specs/cleanup.spec", specSource);
+  await writeFixture(root, "wiki/specs/cleanup.md", markdownSource);
 
   const result = await cleanupTombstones(root);
 
@@ -560,11 +560,11 @@ test("cleanup keeps tombstones referenced by tasks, an Epic, Specs, or Markdown 
     phaseTwo,
   );
   assert.equal(
-    await readFile(join(root, "specs/cleanup.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/cleanup.spec"), "utf8"),
     specSource,
   );
   assert.equal(
-    await readFile(join(root, "notes/cleanup.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/cleanup.md"), "utf8"),
     markdownSource,
   );
 });
@@ -587,12 +587,12 @@ test("malformed workflow, .spec, or fenced references refuse the entire cleanup"
         "        T3\n            title Invalid satisfaction target\n            status open\n            priority high\n            satisfies [@task.Demo.T1]\n",
     },
     {
-      filePath: "specs/bad.spec",
+      filePath: "wiki/specs/bad.spec",
       contents:
         "spec BadReference\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@task.Demo]\n",
     },
     {
-      filePath: "notes/bad.md",
+      filePath: "wiki/specs/bad.md",
       contents:
         "# Notes\n\n```spec\nspec BadMarkdownReference\nstatus proposed\nbasis inferred\nlocation docs\nderives_from [@task.Demo]\n```\n",
     },

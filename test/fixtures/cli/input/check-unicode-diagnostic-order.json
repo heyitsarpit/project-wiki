@@ -10,10 +10,10 @@
     "sv_SE.UTF-8"
   ],
   "files": {
-    "specs/zeta.spec": {
+    "wiki/specs/zeta.spec": {
       "fixture": "../../expected/qualified-references.spec"
     },
-    "specs/äther.spec": {
+    "wiki/specs/äther.spec": {
       "fixture": "../../expected/qualified-references.spec"
     }
   }

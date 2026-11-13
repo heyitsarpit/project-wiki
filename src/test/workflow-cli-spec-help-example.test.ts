@@ -22,7 +22,7 @@ test("spec help examples create and edit a valid specification", async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-spec-help-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repository");
-  await mkdir(join(root, "specs", "runtime"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs", "runtime"), { recursive: true });
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks"), { recursive: true });
 
@@ -37,10 +37,10 @@ test("spec help examples create and edit a valid specification", async (t) => {
   );
   assert.equal(created.status, 0, created.stderr);
   assert.match(
-    await readFile(join(root, "specs", "runtime", "Runtime.spec"), "utf8"),
+    await readFile(join(root, "wiki", "specs", "runtime", "Runtime.spec"), "utf8"),
     /^status\s+proposed$/m,
   );
-  const specPath = join(root, "specs", "runtime", "Runtime.spec");
+  const specPath = join(root, "wiki", "specs", "runtime", "Runtime.spec");
   await writeFile(
     specPath,
     (await readFile(specPath, "utf8")).replace(

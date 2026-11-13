@@ -4,7 +4,7 @@
     "--json"
   ],
   "files": {
-    "specs/QualifiedReferences.spec": {
+    "wiki/specs/QualifiedReferences.spec": {
       "fixture": "../../expected/qualified-references.spec"
     }
   }

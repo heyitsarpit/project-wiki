@@ -1618,7 +1618,7 @@ const ARTIFACT_CODEC_VARIANTS: readonly ArtifactCodecVariant[] = [
 function artifactCodecPath(kind: ArtifactCodecKind): string {
   switch (kind) {
     case "spec":
-      return "specs/FuzzSpec.spec";
+      return "wiki/specs/FuzzSpec.spec";
     case "plan":
       return recordsPath("plans/FuzzPlan.plan");
     case "epic":

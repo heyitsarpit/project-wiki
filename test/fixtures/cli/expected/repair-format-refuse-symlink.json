@@ -1,6 +1,6 @@
 {
   "status": 1,
   "stderrNonEmpty": true,
-  "stderrContains": ["specs/Linked.spec"],
+  "stderrContains": ["wiki/specs/Linked.spec"],
   "repositoryState": "unchanged"
 }

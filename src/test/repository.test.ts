@@ -67,8 +67,8 @@ test("repository discovery finds sorted distributed specs and workflow files ind
       "utf8",
     );
 
-    await writeRepositoryFile(root, "z/Shared.spec", spec);
-    await writeRepositoryFile(root, "a/Shared.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/z/Shared.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/a/Shared.spec", spec);
     await writeRepositoryFile(root, "wiki/plans/RebuildWorkflow.plan", plan);
     await writeRepositoryFile(root, "wiki/plans/archive/Legacy.plan", plan);
     await writeRepositoryFile(
@@ -86,11 +86,12 @@ test("repository discovery finds sorted distributed specs and workflow files ind
       "wiki/tasks/RebuildWorkflow/archive/P3.task",
       phase,
     );
-    await writeRepositoryFile(root, ".git/hidden.spec", spec);
-    await writeRepositoryFile(root, "node_modules/vendor/hidden.spec", spec);
-    await writeRepositoryFile(root, "dist/hidden.spec", spec);
-    await writeRepositoryFile(root, "src/language/generated/hidden.spec", spec);
-    await writeRepositoryFile(root, "test/fixtures/input/hidden.spec", spec);
+    // Specs outside wiki/specs are invisible, and pruned directories stay pruned inside it.
+    await writeRepositoryFile(root, "specs/outside.spec", spec);
+    await writeRepositoryFile(root, "src/x.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/.git/hidden.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/node_modules/vendor/hidden.spec", spec);
+    await writeRepositoryFile(root, "wiki/specs/dist/hidden.spec", spec);
     await writeRepositoryFile(
       root,
       "docs/embedded.md",
@@ -104,7 +105,7 @@ test("repository discovery finds sorted distributed specs and workflow files ind
 
     assert.deepEqual(
       discovered.specs.map(({ path }) => path),
-      ["a/Shared.spec", "z/Shared.spec"],
+      ["wiki/specs/a/Shared.spec", "wiki/specs/z/Shared.spec"],
     );
     assert.deepEqual(
       discovered.plans.map(({ path }) => path),
@@ -173,7 +174,7 @@ test("repository snapshots detect newly added spec and Markdown candidates", asy
   const snapshot = await captureRepositorySourceSnapshot(root);
   await writeRepositoryFile(
     root,
-    "notes/new-reference.md",
+    "wiki/specs/new-reference.md",
     "# Note\n\n```spec\nspec NewReference\nstatus proposed\nbasis inferred\nlocation docs\nderives_from [@task.Demo.T1]\n```\n",
   );
 

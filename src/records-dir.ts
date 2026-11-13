@@ -1,5 +1,5 @@
 import { lstatSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 
 /** The default records folder name, used when `wk.config.json` does not set `dir`. */
 export const DEFAULT_RECORDS_DIR = "wiki";
@@ -20,6 +20,29 @@ export let RECORDS_DIR: string = DEFAULT_RECORDS_DIR;
 /** Join a records-relative path onto the records folder: `recordsPath("plans")`. */
 export function recordsPath(...segments: string[]): string {
   return [RECORDS_DIR, ...segments].join("/");
+}
+
+/**
+ * Whether a repository-relative path is a record source: a Plan under `plans/`, a Task under
+ * `tasks/`, or a Spec (`.spec` or Markdown) under `specs/`, all inside the records folder.
+ * Nothing outside the records folder is ever read.
+ */
+export function isRecordSourcePath(path: string): boolean {
+  const prefix = `${RECORDS_DIR}/`;
+  if (!path.startsWith(prefix)) return false;
+  const rest = path.slice(prefix.length);
+  const extension = extname(path);
+  return (
+    (rest.startsWith("plans/") && extension === ".plan") ||
+    (rest.startsWith("tasks/") && extension === ".task") ||
+    (rest.startsWith("specs/") &&
+      (extension === ".spec" || extension === ".md"))
+  );
+}
+
+/** Whether a path may hold a Spec: `<records>/specs/**.spec`. */
+export function isSpecPath(path: string): boolean {
+  return path.startsWith(`${RECORDS_DIR}/specs/`) && extname(path) === ".spec";
 }
 
 /** Escape a literal for use inside a RegExp source. */

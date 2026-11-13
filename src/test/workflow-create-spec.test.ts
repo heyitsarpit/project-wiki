@@ -66,7 +66,7 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
       );
       const preload = join(sandbox, "fail-target-install.mjs");
       await mkdir(root);
-      await mkdir(join(root, "specs"));
+      await mkdir(join(root, "wiki", "specs"), { recursive: true });
       await mkdir(join(root, "wiki", "plans"), { recursive: true });
       await mkdir(join(root, "wiki", "tasks"), { recursive: true });
       await writeFile(join(root, "keep.txt"), "preserve this file\n", "utf8");
@@ -81,7 +81,7 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
         await mkdir(external);
         externalSentinel = join(external, "preserve.txt");
         await writeFile(externalSentinel, "outside repository\n", "utf8");
-        await symlink(external, join(root, "linked"));
+        await symlink(external, join(root, "wiki", "specs", "linked"));
       }
       if (scenario.lockStateHome)
         await writeFile(stateHome, "state home is a file\n", "utf8");
@@ -145,7 +145,7 @@ test("workflow create spec matches paired CLI and repository fixtures", async (t
         "create-spec-json-mixed-derives-multiline-same-basename"
       ) {
         const created = await readFile(
-          join(root, "specs/team/Feature.spec"),
+          join(root, "wiki/specs/team/Feature.spec"),
           "utf8",
         );
         assert.match(
@@ -203,7 +203,7 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
   const root = join(sandbox, "repository");
   const stateHome = join(sandbox, "state");
   const preload = join(sandbox, "fail-stage-cleanup.mjs");
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await writeFile(
     preload,
     [
@@ -233,7 +233,7 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
       "--id",
       "CleanupWarning",
       "--path",
-      "specs/CleanupWarning.spec",
+      "wiki/specs/CleanupWarning.spec",
       "--set",
       "status=proposed",
       "--set",
@@ -275,7 +275,7 @@ test("workflow create spec reports committed stage-cleanup warnings in JSON", as
     ),
   );
   assert.equal(
-    await readFile(join(root, "specs", "CleanupWarning.spec"), "utf8"),
+    await readFile(join(root, "wiki", "specs", "CleanupWarning.spec"), "utf8"),
     "spec CleanupWarning\nstatus    proposed\nbasis     cleanup test\nlocation  src/cleanup.ts\n",
   );
 });

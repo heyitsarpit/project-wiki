@@ -19,9 +19,9 @@ import { workflowDocumentAnalysisService } from "../vscode/document-analysis.js"
 
 test("definition, hover, semantic tokens, and diagnostics consume shared analysis", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-vscode-analysis-"));
-  const specPath = join(root, "specs", "Alpha.spec");
-  const targetPath = join(root, "specs", "Beta.spec");
-  await mkdir(join(root, "specs"), { recursive: true });
+  const specPath = join(root, "wiki", "specs", "Alpha.spec");
+  const targetPath = join(root, "wiki", "specs", "Beta.spec");
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await mkdir(join(root, "wiki"), { recursive: true });
   t.after(async () => rm(root, { recursive: true, force: true }));
 

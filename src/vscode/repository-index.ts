@@ -1,4 +1,4 @@
-import { RECORDS_DIR } from "../records-dir.js";
+import { RECORDS_DIR, isSpecPath } from "../records-dir.js";
 import {isAbsolute, relative, resolve, sep} from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -180,7 +180,7 @@ export class WorkflowRepositoryIndex {
           source,
         );
         if (
-          file.path.endsWith(".spec") ||
+          isSpecPath(file.path) ||
           (file.path.startsWith(`${RECORDS_DIR}/plans/`) &&
             file.path.endsWith(".plan")) ||
           (file.path.startsWith(`${RECORDS_DIR}/tasks/`) &&

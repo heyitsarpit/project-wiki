@@ -3,55 +3,55 @@
     {
       "name": "create-spec-human",
       "status": 0,
-      "stdout": "Created spec @spec.NewSpec at specs/team/NewSpec.spec.\n",
+      "stdout": "Created spec @spec.NewSpec at wiki/specs/team/NewSpec.spec.\n",
       "stderr": "",
       "repositoryState": "changed-files",
       "changedFiles": {
-        "specs/team/NewSpec.spec": "spec NewSpec\nstatus       proposed\nbasis        observed behavior\nlocation     src/new.ts\nrealized_by  src/new.ts\nprovides     newCapability\n"
+        "wiki/specs/team/NewSpec.spec": "spec NewSpec\nstatus       proposed\nbasis        observed behavior\nlocation     src/new.ts\nrealized_by  src/new.ts\nprovides     newCapability\n"
       },
       "createdDirectories": [
-        "specs/team"
+        "wiki/specs/team"
       ]
     },
     {
       "name": "create-spec-help-documents-all-set-fields",
       "status": 0,
-      "stdout": "DESCRIPTION\n  Create one specification file.\n\nUSAGE\n  {{cli}} create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  {{cli}} create spec --id Runtime --path specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime\n",
+      "stdout": "DESCRIPTION\n  Create one specification file.\n\nUSAGE\n  {{cli}} create spec [flags]\n\nFLAGS\n  --json                Emit command results as JSON.\n  --root DIR            Use this repository root instead of the current directory.\n  --id ID               Required stable identifier for the new specification.\n  --path PATH           Required repository-relative path ending in .spec.\n  --set FIELD=VALUE     Set specification fields; status, basis, and location are required.\n  --file body=PATH|-    Read an optional specification body from a file or stdin.\n\nGLOBAL FLAGS\n  --help, -h                          Show help information\n  --version, -v                       Show version information\n  --completions <bash|zsh|fish|sh>    Print shell completion script (choices: bash, zsh, fish, sh)\n\nEXAMPLES\n  # Create a specification with its required header fields.\n  {{cli}} create spec --id Runtime --path wiki/specs/runtime/Runtime.spec --set status=proposed --set basis=contract --set location=runtime\n",
       "stderr": "",
       "repositoryState": "unchanged"
     },
     {
       "name": "create-spec-json-mixed-derives-multiline-same-basename",
       "status": 0,
-      "stdout": "{\"ok\":true,\"command\":\"create spec\",\"id\":\"@spec.MixedSpec\",\"path\":\"specs/team/Feature.spec\"}\n",
+      "stdout": "{\"ok\":true,\"command\":\"create spec\",\"id\":\"@spec.MixedSpec\",\"path\":\"wiki/specs/team/Feature.spec\"}\n",
       "stderr": "",
       "repositoryState": "changed-files",
       "changedFiles": {
-        "specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nderives_from  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1  a test links both repository artifact kinds\n"
+        "wiki/specs/team/Feature.spec": "spec MixedSpec\nstatus        proposed\nbasis         migration\nlocation      src/feature.ts\nderives_from  [@plan.SourcePlan.O1, @task.SourceEpic.T1]\n\ntests\n    T1  a test links both repository artifact kinds\n"
       },
       "createdDirectories": [
-        "specs/team"
+        "wiki/specs/team"
       ]
     },
     {
       "name": "create-spec-refuses-duplicate-id",
       "status": 1,
       "stdout": "",
-      "stderr": "Conflict: spec ID Collision already exists at specs/old/Existing.spec.\n",
+      "stderr": "Conflict: spec ID Collision already exists at wiki/specs/old/Existing.spec.\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "create-spec-refuses-path-collision",
       "status": 1,
       "stdout": "",
-      "stderr": "Conflict: spec path already exists at specs/occupied.spec.\n",
+      "stderr": "Conflict: spec path already exists at wiki/specs/occupied.spec.\n",
       "repositoryState": "unchanged"
     },
     {
       "name": "create-spec-validates-mixed-derives-from-targets",
       "status": 1,
       "stdout": "",
-      "stderr": "Repository check found 2 diagnostics:\nspecs/BadReferences.spec:5: UNRESOLVED_PLAN_REFERENCE: Plan reference @plan.Missing.O1 does not resolve.\nspecs/BadReferences.spec:5: UNRESOLVED_TASK_REFERENCE: Task reference @task.Missing.T1 does not resolve.\n",
+      "stderr": "Repository check found 2 diagnostics:\nwiki/specs/BadReferences.spec:5: UNRESOLVED_PLAN_REFERENCE: Plan reference @plan.Missing.O1 does not resolve.\nwiki/specs/BadReferences.spec:5: UNRESOLVED_TASK_REFERENCE: Task reference @task.Missing.T1 does not resolve.\n",
       "repositoryState": "unchanged"
     },
     {

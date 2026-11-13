@@ -101,9 +101,9 @@ const originText = [
 
 async function createRepository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "specd-rpc-"));
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
-  await writeFile(join(root, "specs", "Origin.spec"), originText);
+  await writeFile(join(root, "wiki", "specs", "Origin.spec"), originText);
   await writeFile(join(root, "wiki", "plans", "Roadmap.plan"), planText("O1"));
   await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
   await writeFile(
@@ -282,11 +282,11 @@ test("specd serves workspace queries, file notifications, and full check parity"
   );
   assert.deepEqual(await client.graph(), referenceWorkspace.snapshot.graph);
   assert.equal(
-    (await client.references({ sourcePath: "specs/Origin.spec" }))[0]?.target,
+    (await client.references({ sourcePath: "wiki/specs/Origin.spec" }))[0]?.target,
     "@plan.Roadmap.O1",
   );
   const definition = await client.definition({
-    path: "specs/Origin.spec",
+    path: "wiki/specs/Origin.spec",
     position: {
       line: 4,
       character: originText.split("\n")[4]!.indexOf("@plan.Roadmap.O1") + 2,
@@ -296,8 +296,14 @@ test("specd serves workspace queries, file notifications, and full check parity"
   assert.equal(definition?.line, 6);
   assert.equal(definition?.startCharacter, 8);
 
+  // Only records-folder sources are candidates, so a root README.md never changes the workspace.
   await writeFile(join(root, "README.md"), "workspace note\n");
   await client.notifyFilesCreated(["README.md"]);
+  assert.equal((await client.health()).workspaceVersion, 1);
+
+  const notePath = join(root, "wiki", "specs", "Note.spec");
+  await writeFile(notePath, "spec Note\nstatus proposed\nbasis inferred\nlocation tests\n");
+  await client.notifyFilesCreated(["wiki/specs/Note.spec"]);
   assert.equal((await client.health()).workspaceVersion, 2);
 
   await writeFile(join(root, "wiki", "plans", "Roadmap.plan"), planText("O2"));
@@ -305,6 +311,9 @@ test("specd serves workspace queries, file notifications, and full check parity"
   assert.equal((await client.health()).workspaceVersion, 3);
   assert.ok((await client.check()).diagnostics.length > 0);
 
+  await rm(notePath);
+  await client.notifyFilesDeleted(["wiki/specs/Note.spec"]);
+  assert.equal((await client.health()).workspaceVersion, 4);
   await rm(join(root, "README.md"));
   await client.notifyFilesDeleted(["README.md"]);
   assert.equal((await client.health()).workspaceVersion, 4);
@@ -344,8 +353,8 @@ test("editor overlays are versioned per connection and never alter disk checks",
     "        proven_by [@T1]",
     "",
   ].join("\n");
-  await writeFile(join(root, "specs", "Origin.spec"), origin);
-  await writeFile(join(root, "specs", "Target.spec"), target);
+  await writeFile(join(root, "wiki", "specs", "Origin.spec"), origin);
+  await writeFile(join(root, "wiki", "specs", "Target.spec"), target);
 
   const server = await startSpecdServer(root, { startWatching: false });
   t.after(() => server.close());
@@ -390,14 +399,14 @@ test("editor overlays are versioned per connection and never alter disk checks",
   );
 
   await first.openEditorDocument({
-    path: "specs/Target.spec",
+    path: "wiki/specs/Target.spec",
     version: 4,
     text: target.replace("spec Target", "spec Renamed"),
   });
   const position = { line: 8, character: 27 };
   assert.equal(
     await first.editorDefinition({
-      path: "specs/Origin.spec",
+      path: "wiki/specs/Origin.spec",
       position,
     }),
     undefined,
@@ -406,25 +415,25 @@ test("editor overlays are versioned per connection and never alter disk checks",
   assert.equal(
     (
       await second.editorDefinition({
-        path: "specs/Origin.spec",
+        path: "wiki/specs/Origin.spec",
         position,
       })
     )?.target.path,
-    "specs/Target.spec",
+    "wiki/specs/Target.spec",
     "the second connection still resolves against the disk Target.spec",
   );
 
   await first.reconnect();
   assert.equal(
-    await first.editorDefinition({ path: "specs/Origin.spec", position }),
+    await first.editorDefinition({ path: "wiki/specs/Origin.spec", position }),
     undefined,
     "a reconnect replays this connection's unsaved overlays",
   );
-  await first.closeEditorDocument({ path: "specs/Target.spec", version: 4 });
+  await first.closeEditorDocument({ path: "wiki/specs/Target.spec", version: 4 });
   assert.equal(
-    (await first.editorDefinition({ path: "specs/Origin.spec", position }))
+    (await first.editorDefinition({ path: "wiki/specs/Origin.spec", position }))
       ?.target.path,
-    "specs/Target.spec",
+    "wiki/specs/Target.spec",
     "closing the overlay restores the disk Spec",
   );
 

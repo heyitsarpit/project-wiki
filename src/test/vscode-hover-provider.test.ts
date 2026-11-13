@@ -43,7 +43,7 @@ const specStatusHelp = [
 
 async function repository(t: test.TestContext) {
   const root = await mkdtemp(join(tmpdir(), "workflow-vscode-hover-"));
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks", "RebuildWorkflow"), {
     recursive: true,
@@ -92,8 +92,8 @@ async function repository(t: test.TestContext) {
     "",
   ].join("\n");
   await Promise.all([
-    writeFile(join(root, "specs", "Origin.spec"), origin),
-    writeFile(join(root, "specs", "Target.spec"), target),
+    writeFile(join(root, "wiki", "specs", "Origin.spec"), origin),
+    writeFile(join(root, "wiki", "specs", "Target.spec"), target),
     writeFile(
       join(root, "wiki", "plans", "RebuildWorkflow.plan"),
       [
@@ -168,18 +168,18 @@ function hoverText(hover: { readonly contents: unknown } | undefined) {
 }
 
 test("Extension Host repository fixture exposes local and qualified references to shared analysis", async () => {
-  const path = "specs/z/Shared.spec";
+  const path = "wiki/specs/z/Shared.spec";
   const source = await readFile(
     fileURLToPath(
       new URL(
-        "../../test/fixtures/vscode/input/repository/specs/z/Shared.spec",
+        "../../test/fixtures/vscode/input/repository/wiki/specs/z/Shared.spec",
         import.meta.url,
       ),
     ),
     "utf8",
   );
   const analysis = new WorkflowDocumentAnalysisService().analyze({
-    uri: "file:///repo/specs/z/Shared.spec",
+    uri: "file:///repo/wiki/specs/z/Shared.spec",
     path,
     version: 1,
     source,
@@ -235,21 +235,21 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
 
   const cases = [
     {
-      path: "specs/Origin.spec",
+      path: "wiki/specs/Origin.spec",
       source: origin,
       reference: "@R2",
       content: "R2 Local spec target.",
       additional: "Preserve the full local target content.",
-      targetPath: "specs/Origin.spec",
+      targetPath: "wiki/specs/Origin.spec",
       targetLine: 8,
     },
     {
-      path: "specs/Origin.spec",
+      path: "wiki/specs/Origin.spec",
       source: origin,
       reference: "@spec.Target.R3",
       content: "R3 Qualified spec target.",
       additional: "Preserve the full qualified target content.",
-      targetPath: "specs/Target.spec",
+      targetPath: "wiki/specs/Target.spec",
       targetLine: 6,
     },
     {
@@ -303,7 +303,7 @@ test("reference hovers resolve complete local and qualified spec, plan, and task
     }
   }
 
-  const missing = await hover("specs/Origin.spec", origin, "@R999");
+  const missing = await hover("wiki/specs/Origin.spec", origin, "@R999");
   assert.equal(missing, undefined);
 });
 
@@ -325,7 +325,7 @@ test("enum hovers expose exact approved status and urgency help at value ranges"
 
   const cases = [
     {
-      path: "specs/Origin.spec",
+      path: "wiki/specs/Origin.spec",
       source: origin,
       value: "proposed",
       expected: specStatusHelp,

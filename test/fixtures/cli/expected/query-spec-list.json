@@ -9,7 +9,7 @@
         "specs": [
           {
             "name": "Alpha",
-            "filePath": "specs/z/Shared.spec",
+            "filePath": "wiki/specs/z/Shared.spec",
             "header": {
               "status": ["accepted"],
               "basis": ["contract"],
@@ -21,7 +21,7 @@
           },
           {
             "name": "Zulu",
-            "filePath": "specs/a/Shared.spec",
+            "filePath": "wiki/specs/a/Shared.spec",
             "header": {
               "status": ["proposed"],
               "basis": ["contract"],
@@ -37,7 +37,7 @@
     {
       "status": 0,
       "stderr": "",
-      "stdout": "@spec.Alpha [accepted] specs/z/Shared.spec\n@spec.Zulu [proposed] specs/a/Shared.spec\nTotal: 2 Specs.\n"
+      "stdout": "@spec.Alpha [accepted] wiki/specs/z/Shared.spec\n@spec.Zulu [proposed] wiki/specs/a/Shared.spec\nTotal: 2 Specs.\n"
     }
   ],
   "repositoryState": "unchanged"

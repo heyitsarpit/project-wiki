@@ -1,7 +1,7 @@
 {
   "args": ["format", "--check", "--root", "$ROOT", "--json"],
   "files": {
-    "specs/ActorLeaseDisposal.spec": {
+    "wiki/specs/ActorLeaseDisposal.spec": {
       "fixture": "../../input/actor-lifecycle.spec"
     }
   }

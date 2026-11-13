@@ -46,7 +46,7 @@ wk check --root ../another-repository
 ```
 
 `wk init [--dir NAME]` creates the workflow directories (the records folder is `wiki` unless `wk.config.json` at the repository root sets `{"dir": "NAME"}`; `--dir` writes that file) without creating any Plans, Tasks
-or Specs. Specs are discovered by scanning for `*.spec` files anywhere in the project, so there is no index to maintain. `wk init` refuses a symlink records directory.
+or Specs. Specs live under `wiki/specs/` and only the records folder is ever read, so there is no index to maintain and no scan of the rest of the project. `wk init` refuses a symlink records directory.
 
 `wk check` validates Plans, Tasks, Specs, references, graph rules and formatting.
 
@@ -59,7 +59,7 @@ wk init
 mkdir -p specs
 wk create spec \
   --id CliGuide \
-  --path specs/CliGuide.spec \
+  --path wiki/specs/CliGuide.spec \
   --set status=proposed \
   --set basis=contract \
   --set location=docs/workflow-cli.md \
@@ -124,8 +124,8 @@ Formatting supports `.plan`, `.task`, `.spec`, Markdown files with one fenced `s
 Markdown files under `workflow/`.
 
 ```sh
-wk format specs/CliGuide.spec --check    # check one artifact without changing it
-wk format specs/CliGuide.spec --write    # apply the formatter
+wk format wiki/specs/CliGuide.spec --check    # check one artifact without changing it
+wk format wiki/specs/CliGuide.spec --write    # apply the formatter
 wk format --check                        # all discovered artifacts
 wk format --write
 ```

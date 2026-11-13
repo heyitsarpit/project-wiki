@@ -813,8 +813,8 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
   t.after(async () => rm(root, { recursive: true, force: true }));
   const phaseOnePath = join(root, "wiki/tasks/Demo/P1.task");
   const phaseTwoPath = join(root, "wiki/tasks/Demo/P2.task");
-  const specPath = join(root, "specs/ref.spec");
-  const markdownPath = join(root, "notes/ref.md");
+  const specPath = join(root, "wiki/specs/ref.spec");
+  const markdownPath = join(root, "wiki/specs/ref.md");
   const phaseOne =
     "phase P1\n    title One\n    tasks\n" +
     "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                Wait for reference checks.\n            cleanup_when_unreferenced true\n";
@@ -825,8 +825,7 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
   const spec = "spec Ref\nstatus proposed\nbasis inferred\nlocation tests\n";
   const markdown = "# Notes\n\nNo references yet.\n";
   await mkdir(join(root, "wiki/tasks/Demo"), { recursive: true });
-  await mkdir(join(root, "specs"), { recursive: true });
-  await mkdir(join(root, "notes"), { recursive: true });
+  await mkdir(join(root, "wiki/specs"), { recursive: true });
   await writeFile(phaseOnePath, phaseOne);
   await writeFile(phaseTwoPath, phaseTwo);
   await writeFile(specPath, spec);
@@ -871,7 +870,7 @@ test("rolls back task deletion when an unchanged Markdown reference changes duri
         },
       },
     ),
-    /Repository source changed after preflight: notes\/ref\.md/,
+    /Repository source changed after preflight: wiki\/specs\/ref\.md/,
   );
 
   assert.equal(changedReference, true);
@@ -888,7 +887,7 @@ test("rolls back task deletion when a new spec candidate appears during commit",
   t.after(async () => rm(root, { recursive: true, force: true }));
   const phaseOnePath = join(root, "wiki/tasks/Demo/P1.task");
   const phaseTwoPath = join(root, "wiki/tasks/Demo/P2.task");
-  const newSpecPath = join(root, "specs/new-ref.spec");
+  const newSpecPath = join(root, "wiki/specs/new-ref.spec");
   const phaseOne =
     "phase P1\n    title One\n    tasks\n" +
     "        T1\n            title Eligible tombstone\n            status tombstone\n            priority low\n            deletion_reason\n                Wait for reference checks.\n            cleanup_when_unreferenced true\n";
@@ -930,7 +929,7 @@ test("rolls back task deletion when a new spec candidate appears during commit",
           await link(from, to);
           if (!addedReference && to === phaseOnePath && from.endsWith(".tmp")) {
             addedReference = true;
-            await mkdir(join(root, "specs"), { recursive: true });
+            await mkdir(join(root, "wiki/specs"), { recursive: true });
             await writeFile(newSpecPath, newSpec);
           }
         },

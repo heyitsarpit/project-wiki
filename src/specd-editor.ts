@@ -1,4 +1,4 @@
-import {RECORDS_DIR} from "./records-dir.js";
+import {RECORDS_DIR, isSpecPath} from "./records-dir.js";
 import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -168,7 +168,7 @@ function isEditorPath(path: string): boolean {
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     return false;
-  if (path.endsWith(".spec")) return true;
+  if (isSpecPath(path)) return true;
   if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
     return true;
   return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");

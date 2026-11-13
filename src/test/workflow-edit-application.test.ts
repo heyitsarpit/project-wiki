@@ -351,8 +351,8 @@ test("Task edit refuses a value that does not round-trip through the task model"
 
 test("Spec edit changes top-level metadata while preserving declaration bytes", async (t) => {
   const root = await createRepository(t);
-  const specPath = join(root, "specs", "WorkflowFormatting.spec");
-  await mkdir(join(root, "specs"));
+  const specPath = join(root, "wiki", "specs", "WorkflowFormatting.spec");
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   const original = await readFile(specFixture, "utf8");
   await writeFile(specPath, original, "utf8");
 
@@ -439,9 +439,9 @@ test("Epic edit purges a tombstone after removing its last blocked_by and derive
 test("Spec edit purges a tombstone after removing its last derives_from reference", async (t) => {
   const root = await createRepository(t);
   const phasePath = join(root, "wiki", "tasks", "RebuildWorkflow", "P1.task");
-  const specPath = join(root, "specs", "CleanupSpec.spec");
+  const specPath = join(root, "wiki", "specs", "CleanupSpec.spec");
   await writeFile(phasePath, eligibleTombstonePhase(), "utf8");
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await writeFile(
     specPath,
     "spec CleanupSpec\nstatus proposed\nbasis fixture\nlocation tests\nderives_from [@task.RebuildWorkflow.T1]\n",

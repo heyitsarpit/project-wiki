@@ -1,3 +1,4 @@
+import { isSpecPath } from "./records-dir.js";
 import { isPrunedDirectory } from "./repository-path-policy.js";
 import { planIdFromRepositoryPath } from "./workflow-artifacts.js";
 
@@ -12,7 +13,7 @@ export function validRepositorySpecPath(path: string): boolean {
   }
   const segments = path.split("/");
   if (
-    !path.endsWith(".spec") ||
+    !isSpecPath(path) ||
     segments.some(
       (segment) => !segment || segment === "." || segment === "..",
     ) ||

@@ -20,7 +20,7 @@ async function withRepository<A>(
   const previousStateHome = process.env.XDG_STATE_HOME;
   process.env.XDG_STATE_HOME = stateHome;
   try {
-    await mkdir(join(root, "specs"), { recursive: true });
+    await mkdir(join(root, "wiki/specs"), { recursive: true });
     await mkdir(join(root, "wiki"), { recursive: true });
     return await callback(root);
   } finally {
@@ -79,8 +79,8 @@ test("JSON export sorts workflow artifacts and omits nothing extra", async () =>
       "            priority medium",
       "",
     ].join("\n");
-    await writeFile(join(root, "specs/earlier.spec"), earlier, "utf8");
-    await writeFile(join(root, "specs/exported.spec"), exported, "utf8");
+    await writeFile(join(root, "wiki/specs/earlier.spec"), earlier, "utf8");
+    await writeFile(join(root, "wiki/specs/exported.spec"), exported, "utf8");
     await writeFile(join(root, "wiki/plans/Roadmap.plan"), plan, "utf8");
     await writeFile(join(root, "wiki/tasks/Build/epic.task"), epic, "utf8");
     await writeFile(join(root, "wiki/tasks/Build/P1.task"), phase, "utf8");
@@ -94,9 +94,9 @@ test("JSON export sorts workflow artifacts and omits nothing extra", async () =>
       format: "code-spec-workflow-data",
       version: 1,
       files: [
-        { path: "specs/earlier.spec", content: earlier },
-        { path: "specs/exported.spec", content: exported },
         { path: "wiki/plans/Roadmap.plan", content: plan },
+        { path: "wiki/specs/earlier.spec", content: earlier },
+        { path: "wiki/specs/exported.spec", content: exported },
         { path: "wiki/tasks/Build/P1.task", content: phase },
         { path: "wiki/tasks/Build/epic.task", content: epic },
       ],
@@ -108,7 +108,7 @@ test("JSON export refuses a source snapshot changed during checked admission", a
   await withRepository(async (root) => {
     const original = specSource("Snapshot", "export consistency");
     const changed = specSource("Snapshot", "changed concurrently");
-    const path = join(root, "specs/snapshot.spec");
+    const path = join(root, "wiki/specs/snapshot.spec");
     await writeFile(path, original, "utf8");
     let changedDuringCheck = false;
 
@@ -123,7 +123,7 @@ test("JSON export refuses a source snapshot changed during checked admission", a
           },
         },
       }),
-      /Repository source changed after preflight: specs\/snapshot\.spec/,
+      /Repository source changed after preflight: wiki\/specs\/snapshot\.spec/,
     );
 
     assert.equal(changedDuringCheck, true);
@@ -165,8 +165,8 @@ test("JSON export envelope imports into another repository and round-trips", asy
     await mkdir(join(sourceRoot, "wiki/tasks/Build"), {
       recursive: true,
     });
-    await writeFile(join(sourceRoot, "specs/first.spec"), first, "utf8");
-    await writeFile(join(sourceRoot, "specs/second.spec"), second, "utf8");
+    await writeFile(join(sourceRoot, "wiki/specs/first.spec"), first, "utf8");
+    await writeFile(join(sourceRoot, "wiki/specs/second.spec"), second, "utf8");
     await writeFile(join(sourceRoot, "wiki/plans/Roadmap.plan"), plan, "utf8");
     await writeFile(
       join(sourceRoot, "wiki/tasks/Build/epic.task"),
@@ -232,8 +232,9 @@ test("JSON import rolls back nested directories when a later install fails", asy
     );
 
     assert.equal(linkCalls, 2);
-    assert.deepEqual(await readdir(root), ["specs", "wiki"]);
-    assert.deepEqual(await readdir(join(root, "wiki")), []);
+    assert.deepEqual(await readdir(root), ["wiki"]);
+    assert.deepEqual(await readdir(join(root, "wiki")), ["specs"]);
+    assert.deepEqual(await readdir(join(root, "wiki/specs")), []);
   });
 });
 
@@ -241,17 +242,17 @@ test("JSON import adds files", async () => {
   await withRepository(async (root) => {
     const existing = specSource("Existing");
     const imported = specSource("Imported");
-    await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), existing, "utf8");
 
     const result = await importWorkflowData(
       root,
-      workflowData([{ path: "specs/imported.spec", content: imported }]),
+      workflowData([{ path: "wiki/specs/imported.spec", content: imported }]),
     );
 
     assert.deepEqual(result.diagnostics, []);
     assert.equal(result.written, true);
     assert.equal(
-      await readFile(join(root, "specs/imported.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/imported.spec"), "utf8"),
       imported,
     );
   });
@@ -260,11 +261,11 @@ test("JSON import adds files", async () => {
 test("JSON import treats identical path and content as a no-op", async () => {
   await withRepository(async (root) => {
     const content = specSource("Existing");
-    await writeFile(join(root, "specs/existing.spec"), content, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), content, "utf8");
 
     const result = await importWorkflowData(
       root,
-      workflowData([{ path: "specs/existing.spec", content }]),
+      workflowData([{ path: "wiki/specs/existing.spec", content }]),
     );
 
     assert.deepEqual(result.preview, []);
@@ -277,17 +278,17 @@ test("JSON import refuses existing and repeated path-content conflicts", async (
   await withRepository(async (root) => {
     const existing = specSource("Existing", "original");
     const conflicting = specSource("Existing", "changed");
-    await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), existing, "utf8");
 
     const existingConflict = await importWorkflowData(
       root,
-      workflowData([{ path: "specs/existing.spec", content: conflicting }]),
+      workflowData([{ path: "wiki/specs/existing.spec", content: conflicting }]),
     );
     const repeatedPathConflict = await importWorkflowData(
       root,
       workflowData([
-        { path: "specs/new.spec", content: specSource("New", "first") },
-        { path: "specs/new.spec", content: specSource("New", "second") },
+        { path: "wiki/specs/new.spec", content: specSource("New", "first") },
+        { path: "wiki/specs/new.spec", content: specSource("New", "second") },
       ]),
     );
 
@@ -301,10 +302,10 @@ test("JSON import refuses existing and repeated path-content conflicts", async (
     assert.deepEqual(existingConflict.preview, []);
     assert.deepEqual(repeatedPathConflict.preview, []);
     assert.equal(
-      await readFile(join(root, "specs/existing.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/existing.spec"), "utf8"),
       existing,
     );
-    assert.deepEqual(await readdir(join(root, "specs")), ["existing.spec"]);
+    assert.deepEqual(await readdir(join(root, "wiki/specs")), ["existing.spec"]);
   });
 });
 
@@ -319,7 +320,7 @@ test("JSON import validates and snapshots direct caller file values once", async
         path: {
           get: () => {
             pathReads += 1;
-            return pathReads === 1 ? "specs/snapshot.spec" : "../outside.spec";
+            return pathReads === 1 ? "wiki/specs/snapshot.spec" : "../outside.spec";
           },
         },
         content: {
@@ -342,7 +343,7 @@ test("JSON import validates and snapshots direct caller file values once", async
     assert.equal(pathReads, 1);
     assert.equal(contentReads, 1);
     assert.equal(
-      await readFile(join(root, "specs/snapshot.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/snapshot.spec"), "utf8"),
       content,
     );
     await assert.rejects(readFile(join(root, "outside.spec"), "utf8"), {
@@ -355,11 +356,11 @@ test("JSON import refuses duplicate IDs across the complete proposed repository"
   await withRepository(async (root) => {
     const existing = specSource("Existing", "duplicate id");
     const duplicate = specSource("Existing", "imported duplicate");
-    await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), existing, "utf8");
 
     const result = await importWorkflowData(
       root,
-      workflowData([{ path: "specs/duplicate.spec", content: duplicate }]),
+      workflowData([{ path: "wiki/specs/duplicate.spec", content: duplicate }]),
     );
 
     assert.ok(
@@ -367,10 +368,10 @@ test("JSON import refuses duplicate IDs across the complete proposed repository"
     );
     assert.equal(result.written, false);
     assert.equal(
-      await readFile(join(root, "specs/existing.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/existing.spec"), "utf8"),
       existing,
     );
-    await assert.rejects(readFile(join(root, "specs/duplicate.spec"), "utf8"), {
+    await assert.rejects(readFile(join(root, "wiki/specs/duplicate.spec"), "utf8"), {
       code: "ENOENT",
     });
   });
@@ -387,11 +388,11 @@ test("JSON import refuses a new unresolved reference before any file is written"
       "derives_from [@task.Missing.T1]",
       "",
     ].join("\n");
-    await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), existing, "utf8");
 
     const result = await importWorkflowData(
       root,
-      workflowData([{ path: "specs/dangling.spec", content: dangling }]),
+      workflowData([{ path: "wiki/specs/dangling.spec", content: dangling }]),
     );
 
     assert.ok(
@@ -400,7 +401,7 @@ test("JSON import refuses a new unresolved reference before any file is written"
       ),
     );
     assert.equal(result.written, false);
-    await assert.rejects(readFile(join(root, "specs/dangling.spec"), "utf8"), {
+    await assert.rejects(readFile(join(root, "wiki/specs/dangling.spec"), "utf8"), {
       code: "ENOENT",
     });
   });
@@ -412,7 +413,7 @@ test("JSON import dry-run previews artifact and index without changing files", a
 
     const result = await importWorkflowData(
       root,
-      workflowData([{ path: "specs/previewed.spec", content }]),
+      workflowData([{ path: "wiki/specs/previewed.spec", content }]),
       { dryRun: true },
     );
 
@@ -420,9 +421,9 @@ test("JSON import dry-run previews artifact and index without changing files", a
     assert.equal(result.written, false);
     assert.deepEqual(
       result.preview.map(({ path }) => path),
-      ["specs/previewed.spec"],
+      ["wiki/specs/previewed.spec"],
     );
-    await assert.rejects(readFile(join(root, "specs/previewed.spec"), "utf8"), {
+    await assert.rejects(readFile(join(root, "wiki/specs/previewed.spec"), "utf8"), {
       code: "ENOENT",
     });
   });
@@ -432,16 +433,16 @@ test("JSON import transaction failure rolls back every target", async () => {
   await withRepository(async (root) => {
     const existing = specSource("Existing", "transaction rollback");
     const imported = specSource("Imported", "transaction rollback");
-    await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), existing, "utf8");
     let linkCalls = 0;
 
     await assert.rejects(
       importWorkflowData(
         root,
         workflowData([
-          { path: "specs/imported.spec", content: imported },
+          { path: "wiki/specs/imported.spec", content: imported },
           {
-            path: "specs/other.spec",
+            path: "wiki/specs/other.spec",
             content: specSource("Other", "transaction rollback"),
           },
         ]),
@@ -462,18 +463,18 @@ test("JSON import transaction failure rolls back every target", async () => {
 
     assert.equal(linkCalls, 2);
     assert.equal(
-      await readFile(join(root, "specs/existing.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/existing.spec"), "utf8"),
       existing,
     );
-    assert.deepEqual(await readdir(root), ["specs", "wiki"]);
-    assert.deepEqual(await readdir(join(root, "specs")), ["existing.spec"]);
+    assert.deepEqual(await readdir(root), ["wiki"]);
+    assert.deepEqual(await readdir(join(root, "wiki/specs")), ["existing.spec"]);
   });
 });
 
 test("JSON import rejects reserved, unsafe, non-artifact, and malformed entries before writes", async () => {
   await withRepository(async (root) => {
     const existing = specSource("Existing", "envelope guards");
-    await writeFile(join(root, "specs/existing.spec"), existing, "utf8");
+    await writeFile(join(root, "wiki/specs/existing.spec"), existing, "utf8");
     const invalidEnvelopes: readonly unknown[] = [
       workflowData([{ path: "../escape.spec", content: "bad\n" }]),
       workflowData([{ path: "C:/escape.spec", content: "bad\n" }]),
@@ -488,7 +489,7 @@ test("JSON import rejects reserved, unsafe, non-artifact, and malformed entries 
       {
         format: "code-spec-workflow-data",
         version: 1,
-        files: [{ path: "specs/malformed.spec" }],
+        files: [{ path: "wiki/specs/malformed.spec" }],
       },
     ];
 
@@ -497,10 +498,10 @@ test("JSON import rejects reserved, unsafe, non-artifact, and malformed entries 
         importWorkflowData(root, envelope as WorkflowDataEnvelope),
       );
       assert.equal(
-        await readFile(join(root, "specs/existing.spec"), "utf8"),
+        await readFile(join(root, "wiki/specs/existing.spec"), "utf8"),
         existing,
       );
-      assert.deepEqual(await readdir(join(root, "specs")), ["existing.spec"]);
+      assert.deepEqual(await readdir(join(root, "wiki/specs")), ["existing.spec"]);
     }
   });
 });
@@ -510,14 +511,14 @@ test("JSON import refuses a source snapshot changed after coordinator admission"
     const existing = specSource("Existing", "import snapshot");
     const changed = specSource("Existing", "changed concurrently");
     const imported = specSource("Imported", "import snapshot");
-    const path = join(root, "specs/existing.spec");
+    const path = join(root, "wiki/specs/existing.spec");
     await writeFile(path, existing, "utf8");
     let changedAfterAdmission = false;
 
     await assert.rejects(
       importWorkflowData(
         root,
-        workflowData([{ path: "specs/imported.spec", content: imported }]),
+        workflowData([{ path: "wiki/specs/imported.spec", content: imported }]),
         {
           mutationObserver: {
             onStage: (stage) => {
@@ -529,12 +530,12 @@ test("JSON import refuses a source snapshot changed after coordinator admission"
           },
         },
       ),
-      /Repository source changed after preflight: specs\/existing\.spec/,
+      /Repository source changed after preflight: wiki\/specs\/existing\.spec/,
     );
 
     assert.equal(changedAfterAdmission, true);
     assert.equal(await readFile(path, "utf8"), changed);
-    await assert.rejects(readFile(join(root, "specs/imported.spec"), "utf8"), {
+    await assert.rejects(readFile(join(root, "wiki/specs/imported.spec"), "utf8"), {
       code: "ENOENT",
     });
   });

@@ -424,13 +424,13 @@ async function generate(root) {
   const referenceCounter = { value: 0 };
   const specPaths = [];
   const targetPaths = {
-    plan: `workflow/plans/${LARGE_PLAN_ID}.plan`,
-    epic: `workflow/tasks/${epicId(0)}/epic.task`,
-    phase: `workflow/tasks/${epicId(0)}/P1.task`,
-    task: `workflow/tasks/${epicId(0)}/P1.task`,
-    tombstone: `workflow/tasks/${epicId(EPIC_COUNT - 1)}/P${PHASES_PER_EPIC}.task`,
+    plan: `wiki/plans/${LARGE_PLAN_ID}.plan`,
+    epic: `wiki/tasks/${epicId(0)}/epic.task`,
+    phase: `wiki/tasks/${epicId(0)}/P1.task`,
+    task: `wiki/tasks/${epicId(0)}/P1.task`,
+    tombstone: `wiki/tasks/${epicId(EPIC_COUNT - 1)}/P${PHASES_PER_EPIC}.task`,
     spec: `specs/BenchSpec000A.spec`,
-    linkedTask: `workflow/tasks/${epicId(0)}/P1.task`,
+    linkedTask: `wiki/tasks/${epicId(0)}/P1.task`,
     legacyReferenceCandidate: `specs/${LEGACY_SPEC_ID}.spec`,
   };
 
@@ -441,12 +441,12 @@ async function generate(root) {
   }
 
   for (let epicIndex = 0; epicIndex < EPIC_COUNT; epicIndex += 1) {
-    await writeArtifact(`workflow/plans/${planId(epicIndex)}.plan`, buildPlan(epicIndex));
-    await writeArtifact(`workflow/tasks/${epicId(epicIndex)}/epic.task`, buildEpic(epicIndex));
+    await writeArtifact(`wiki/plans/${planId(epicIndex)}.plan`, buildPlan(epicIndex));
+    await writeArtifact(`wiki/tasks/${epicId(epicIndex)}/epic.task`, buildEpic(epicIndex));
     referenceCounter.value += 1;
     for (let phaseIndex = 0; phaseIndex < PHASES_PER_EPIC; phaseIndex += 1) {
       await writeArtifact(
-        `workflow/tasks/${epicId(epicIndex)}/P${phaseIndex + 1}.task`,
+        `wiki/tasks/${epicId(epicIndex)}/P${phaseIndex + 1}.task`,
         buildPhase(epicIndex, phaseIndex, referenceCounter),
       );
     }
@@ -459,7 +459,7 @@ async function generate(root) {
     }
   }
 
-  await writeArtifact(`workflow/plans/${LARGE_PLAN_ID}.plan`, buildLargePlan());
+  await writeArtifact(`wiki/plans/${LARGE_PLAN_ID}.plan`, buildLargePlan());
 
   const legacyPath = targetPaths.legacyReferenceCandidate;
   await writeArtifact(legacyPath, buildLegacySpec(0));

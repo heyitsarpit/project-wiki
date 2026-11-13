@@ -1011,7 +1011,7 @@ async function editSpec(
         throw new WorkflowEditRefusal([
           {
             code: "EDIT_TARGET_NOT_FOUND",
-            filePath: `specs/${request.input.specId}.spec`,
+            filePath: `${RECORDS_DIR}/specs/${request.input.specId}.spec`,
             line: 1,
             message: `Spec ${request.input.specId} does not exist.`,
           },

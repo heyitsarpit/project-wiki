@@ -17,12 +17,12 @@ const specSource = `spec Workspace\nstatus proposed\nbasis inferred\nlocation te
 
 async function workspaceRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "spec-workspace-index-"));
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await mkdir(join(root, "wiki", "plans"), { recursive: true });
   await mkdir(join(root, "wiki", "tasks", "Build"), { recursive: true });
-  await writeFile(join(root, "specs", "Workspace.spec"), specSource);
+  await writeFile(join(root, "wiki", "specs", "Workspace.spec"), specSource);
   await writeFile(
-    join(root, "specs", "Unrelated.spec"),
+    join(root, "wiki", "specs", "Unrelated.spec"),
     "spec Unrelated\nstatus proposed\nbasis inferred\nlocation tests\n",
   );
   await writeFile(
@@ -75,7 +75,7 @@ test("workspace indexes references and updates changed artifacts plus dependents
   assert.equal(initial.diagnostics.length, 0);
   assert.equal(
     initial.reverseReferences.get("@plan.Roadmap.O1")?.[0]?.sourcePath,
-    "specs/Workspace.spec",
+    "wiki/specs/Workspace.spec",
   );
   assert.deepEqual(
     initial.graph.edges.map(({ from, to, kind }) => ({ from, to, kind })),
@@ -97,13 +97,13 @@ test("workspace indexes references and updates changed artifacts plus dependents
   assert.ok(update);
   assert.equal(layoutParses - beforeUpdateParses, 1);
   assert.deepEqual(update.changedPaths, ["wiki/plans/Roadmap.plan"]);
-  assert.ok(update.affectedPaths.includes("specs/Workspace.spec"));
+  assert.ok(update.affectedPaths.includes("wiki/specs/Workspace.spec"));
   assert.deepEqual(update.recomputed.artifactPaths, [
     "wiki/plans/Roadmap.plan",
   ]);
   assert.deepEqual(update.recomputed.referencePaths, [
-    "specs/Workspace.spec",
     "wiki/plans/Roadmap.plan",
+    "wiki/specs/Workspace.spec",
   ]);
   assert.deepEqual(update.recomputed.identityPaths, [
     "wiki/plans/Roadmap.plan",
@@ -117,12 +117,12 @@ test("workspace indexes references and updates changed artifacts plus dependents
     [...update.view.diagnosticsByPath.keys()],
     update.affectedPaths,
   );
-  assert.ok(!update.recomputed.referencePaths.includes("specs/Unrelated.spec"));
+  assert.ok(!update.recomputed.referencePaths.includes("wiki/specs/Unrelated.spec"));
   assert.ok(
     workspace.snapshot.diagnostics.some(
       ({ code, filePath }) =>
         code === "UNRESOLVED_PLAN_OBJECT_REFERENCE" &&
-        filePath === "specs/Workspace.spec",
+        filePath === "wiki/specs/Workspace.spec",
     ),
   );
   assert.deepEqual(
@@ -147,7 +147,7 @@ test("workspace applies deletes, publishes changes, and rebuilds from disk after
   const deletion = await workspace.updateFiles(["wiki/plans/Roadmap.plan"]);
   assert.ok(deletion);
   assert.deepEqual(deletion.deletedPaths, ["wiki/plans/Roadmap.plan"]);
-  assert.ok(deletion.affectedPaths.includes("specs/Workspace.spec"));
+  assert.ok(deletion.affectedPaths.includes("wiki/specs/Workspace.spec"));
   assert.ok(
     events.some(({ changedPaths }) =>
       changedPaths.includes("wiki/plans/Roadmap.plan"),
@@ -209,7 +209,7 @@ test("workspace recomputes duplicate identity groups without changing checker di
 test("incremental identity validation skips empty parsed spec IDs", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const firstPath = "specs/Empty.spec";
+  const firstPath = "wiki/specs/Empty.spec";
   const emptyIdentitySpec = "status proposed\nbasis inferred\nlocation tests\n";
   await writeFile(join(root, firstPath), emptyIdentitySpec);
   const workspace = await WorkflowWorkspace.open(root);
@@ -220,7 +220,7 @@ test("incremental identity validation skips empty parsed spec IDs", async (t) =>
     ),
   );
 
-  const secondPath = "specs/AlsoEmpty.spec";
+  const secondPath = "wiki/specs/AlsoEmpty.spec";
   await writeFile(join(root, secondPath), emptyIdentitySpec);
   const update = await workspace.updateFiles([secondPath]);
   assert.ok(update);
@@ -393,19 +393,19 @@ test("workspace watcher indexes a created specification file", async (t) => {
       });
     });
   await workspace.startWatching();
-  const created = waitFor("specs/Created.spec");
+  const created = waitFor("wiki/specs/Created.spec");
   await writeFile(
-    join(root, "specs", "Created.spec"),
+    join(root, "wiki", "specs", "Created.spec"),
     "spec Created\nstatus proposed\nbasis inferred\nlocation tests\n",
   );
   const createdChange = await created;
-  assert.ok(createdChange.affectedPaths.includes("specs/Created.spec"));
-  assert.ok(createdChange.view.referencesBySource.has("specs/Created.spec"));
+  assert.ok(createdChange.affectedPaths.includes("wiki/specs/Created.spec"));
+  assert.ok(createdChange.view.referencesBySource.has("wiki/specs/Created.spec"));
   assert.equal(workspace.snapshot.discovery.specs.length, 3);
 
-  const updated = waitFor("specs/Created.spec");
+  const updated = waitFor("wiki/specs/Created.spec");
   await writeFile(
-    join(root, "specs", "Created.spec"),
+    join(root, "wiki", "specs", "Created.spec"),
     "spec Created\nstatus accepted\nbasis inferred\nlocation tests\n",
   );
   await updated;
@@ -417,12 +417,12 @@ test("workspace watcher indexes a created specification file", async (t) => {
     (await checkRepositoryWithDiscovery(root)).result,
   );
 
-  const deleted = waitFor("specs/Created.spec");
-  await rm(join(root, "specs", "Created.spec"));
+  const deleted = waitFor("wiki/specs/Created.spec");
+  await rm(join(root, "wiki", "specs", "Created.spec"));
   const deletedChange = await deleted;
-  assert.ok(deletedChange.affectedPaths.includes("specs/Created.spec"));
+  assert.ok(deletedChange.affectedPaths.includes("wiki/specs/Created.spec"));
   assert.deepEqual(
-    deletedChange.view.referencesBySource.get("specs/Created.spec"),
+    deletedChange.view.referencesBySource.get("wiki/specs/Created.spec"),
     [],
   );
   assert.equal(workspace.snapshot.discovery.specs.length, 2);
@@ -527,7 +527,7 @@ test("workspace update does not traverse a symlinked parent directory", async (t
     "spec Outside\nstatus proposed\nbasis inferred\nlocation external\n",
   );
   try {
-    await symlink(external, join(root, "specs", "linked-directory"), "dir");
+    await symlink(external, join(root, "wiki", "specs", "linked-directory"), "dir");
   } catch (error) {
     const code = error instanceof Error && "code" in error ? error.code : "";
     if (["EACCES", "EPERM", "ENOTSUP", "UNKNOWN"].includes(String(code))) {
@@ -540,7 +540,7 @@ test("workspace update does not traverse a symlinked parent directory", async (t
   t.after(() => workspace.close());
 
   const change = await workspace.updateFiles([
-    "specs/linked-directory/Outside.spec",
+    "wiki/specs/linked-directory/Outside.spec",
   ]);
 
   assert.equal(change, undefined);
@@ -590,7 +590,7 @@ test("incremental duplicate diagnostics use repository path ordering", async (t)
 test("workspace refreshes a plan target bucket after its final reference moves", async (t) => {
   const root = await workspaceRoot();
   t.after(() => rm(root, { recursive: true, force: true }));
-  const path = "specs/Workspace.spec";
+  const path = "wiki/specs/Workspace.spec";
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
 
@@ -616,7 +616,7 @@ test("workspace change views cannot mutate maintained indexes", async (t) => {
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root);
   t.after(() => workspace.close());
-  const specPath = "specs/Workspace.spec";
+  const specPath = "wiki/specs/Workspace.spec";
   const taskPath = "wiki/tasks/Build/P1.task";
   const taskFile = join(root, taskPath);
   await writeFile(
@@ -671,7 +671,7 @@ test("workspace reports watcher update IO errors instead of accepting them", asy
   t.after(() => rm(root, { recursive: true, force: true }));
   const workspace = await WorkflowWorkspace.open(root, { watchDebounceMs: 1 });
   t.after(() => workspace.close());
-  const path = "specs/Loop.spec";
+  const path = "wiki/specs/Loop.spec";
   const errorEvent = new Promise<{
     readonly paths: readonly string[];
     readonly error: Error;
@@ -723,7 +723,7 @@ test("workspace snapshots sort indexes independently of update order", async (t)
   t.after(() => first.close());
   t.after(() => second.close());
   const planPath = "wiki/plans/Roadmap.plan";
-  const specPath = "specs/Workspace.spec";
+  const specPath = "wiki/specs/Workspace.spec";
   const taskPath = "wiki/tasks/Build/P1.task";
   const taskFile = join(root, taskPath);
   await writeFile(join(root, planPath), planSource("O2"));

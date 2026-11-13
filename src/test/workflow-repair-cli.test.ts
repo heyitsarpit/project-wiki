@@ -216,8 +216,8 @@ test("workflow format supports two- and four-space indentation in check and writ
   assert.match(help.stdout, /--indent-width choice/);
   assert.match(help.stdout, /choices: 2, 4/);
   const planPath = join(context.root, "wiki/plans/Workflow.plan");
-  const specPath = join(context.root, "specs/cleanup.spec");
-  const markdownPath = join(context.root, "notes.md");
+  const specPath = join(context.root, "wiki/specs/cleanup.spec");
+  const markdownPath = join(context.root, "wiki/specs/notes.md");
   const phasePath = join(context.root, "wiki/tasks/Demo/P1.task");
   const fence = String.fromCharCode(96).repeat(3);
   const formattingFixture = await readFile(
@@ -339,7 +339,7 @@ test("workflow format supports two- and four-space indentation in check and writ
 
 test("targeted format write preserves exact CLI refusal for an unselected malformed Phase Task", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
-  const selectedPath = join(context.root, "specs/cleanup.spec");
+  const selectedPath = join(context.root, "wiki/specs/cleanup.spec");
   const phasePath = join(context.root, "wiki/tasks/Demo/P1.task");
   const selectedSource = `${(await readFile(selectedPath, "utf8")).trimEnd()}\n\n`;
   const phaseLine = "            UNKNOWN retained workflow diagnostic";
@@ -361,7 +361,7 @@ test("targeted format write preserves exact CLI refusal for an unselected malfor
   const result = runCli(context, [
     "format",
     "--write",
-    "specs/cleanup.spec",
+    "wiki/specs/cleanup.spec",
     "--root",
     "$ROOT",
     "--json",
@@ -386,7 +386,7 @@ async function assertInvocationCwdUnchanged(
 
 test("repair JSON keeps the established diagnostic fields while service results retain spans", async (t) => {
   const context = await createContext(t, "repair-cleanup-repository");
-  const markdownPath = join(context.root, "docs", "Broken.md");
+  const markdownPath = join(context.root, "wiki/specs/Broken.md");
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec Broken\r\nstatus proposed\r\n```\r\n";
   await mkdir(dirname(markdownPath), { recursive: true });
@@ -397,7 +397,7 @@ test("repair JSON keeps the established diagnostic fields while service results 
   );
   const diagnostic = result.diagnostics.find(
     ({ code, filePath }) =>
-      code === "METADATA_CARDINALITY" && filePath === "docs/Broken.md",
+      code === "METADATA_CARDINALITY" && filePath === "wiki/specs/Broken.md",
   );
   assert.ok(diagnostic);
   assert.ok(diagnostic.start !== undefined && diagnostic.end !== undefined);
@@ -419,7 +419,7 @@ test("repair JSON keeps the established diagnostic fields while service results 
     diagnostics: readonly Record<string, unknown>[];
   };
   const responseDiagnostics = response.diagnostics.filter(
-    ({ filePath }) => filePath === "docs/Broken.md",
+    ({ filePath }) => filePath === "wiki/specs/Broken.md",
   );
   assert.ok(responseDiagnostics.length > 0);
   for (const responseDiagnostic of responseDiagnostics)
@@ -632,7 +632,7 @@ test("workflow migrate spec-refs --dry-run previews every file and leaves the re
   assert.equal(oracle.written, false);
   assert.deepEqual(
     oracle.preview.map(({ path }) => path),
-    ["docs/migration.md", "specs/MigrationSlice.spec"],
+    ["wiki/specs/MigrationSlice.spec", "wiki/specs/migration.md"],
   );
   for (const change of oracle.preview) {
     assert.equal(
@@ -673,7 +673,7 @@ test("workflow migrate spec-refs migrates multiple files", async (t) => {
   assert.equal(oracle.written, true);
   assert.deepEqual(
     oracle.preview.map(({ path }) => path),
-    ["docs/migration.md", "specs/MigrationSlice.spec"],
+    ["wiki/specs/MigrationSlice.spec", "wiki/specs/migration.md"],
   );
 
   const actual = runCli(context, [
@@ -724,7 +724,7 @@ test("ambiguous spec-reference migration reports diagnostics and performs zero w
   );
   assert.deepEqual(
     oracle.preview.map(({ path }) => path),
-    ["specs/A/Eligible.spec", "specs/Z/Ambiguous.spec"],
+    ["wiki/specs/A/Eligible.spec", "wiki/specs/Z/Ambiguous.spec"],
     "candidate previews may include ambiguous files while the repository write is refused",
   );
 
@@ -803,7 +803,7 @@ test("cleanup and migration report transaction preflight failures without changi
     {
       name: "spec-reference migration",
       repositoryFixture: "repair-migrate-repository",
-      relativePath: "specs/MigrationSlice.spec",
+      relativePath: "wiki/specs/MigrationSlice.spec",
       args: ["migrate", "spec-refs", "--root", "$ROOT", "--json"],
     },
   ] as const;

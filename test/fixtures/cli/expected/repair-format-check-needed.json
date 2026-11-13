@@ -1,6 +1,6 @@
 {
   "status": 1,
-  "stdoutJson": { "ok": false, "command": "format", "files": ["specs/ActorLeaseDisposal.spec"], "written": false },
-  "stdoutContains": ["specs/ActorLeaseDisposal.spec"],
+  "stdoutJson": { "ok": false, "command": "format", "files": ["wiki/specs/ActorLeaseDisposal.spec"], "written": false },
+  "stdoutContains": ["wiki/specs/ActorLeaseDisposal.spec"],
   "repositoryState": "unchanged"
 }

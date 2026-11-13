@@ -79,10 +79,11 @@ test("repository mutation coordinates lock, snapshot, proposal, validation, tran
 test("source mutation guards allow only declared target transitions", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "workflow-mutation-source-guard-"));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await writeFile(join(root, "existing.spec"), "captured\n", "utf8");
+  await mkdir(join(root, "wiki/specs"), { recursive: true });
+  await writeFile(join(root, "wiki/specs/existing.spec"), "captured\n", "utf8");
   const snapshot = await captureRepositorySourceSnapshot(root);
   const changes = [
-    { path: "existing.spec", expected: "captured\n", content: "proposed\n" },
+    { path: "wiki/specs/existing.spec", expected: "captured\n", content: "proposed\n" },
     {
       path: "wiki/tasks/Demo/P1.task",
       expected: null,
@@ -91,11 +92,11 @@ test("source mutation guards allow only declared target transitions", async (t) 
   ] as const;
 
   await assertRepositorySourceChanges(root, snapshot, changes);
-  await writeFile(join(root, "existing.spec"), "proposed\n", "utf8");
+  await writeFile(join(root, "wiki/specs/existing.spec"), "proposed\n", "utf8");
   await mkdir(join(root, "wiki/tasks/Demo"), { recursive: true });
   await writeFile(join(root, "wiki/tasks/Demo/P1.task"), "phase P1\n", "utf8");
   await assertRepositorySourceChanges(root, snapshot, changes);
-  await writeFile(join(root, "unrelated.spec"), "unexpected\n", "utf8");
+  await writeFile(join(root, "wiki/specs/unrelated.spec"), "unexpected\n", "utf8");
   await assert.rejects(
     assertRepositorySourceChanges(root, snapshot, changes),
     /inventory changed/,
@@ -269,13 +270,13 @@ test("checked source admission accepts only captured snapshots and canonical sin
   assert.equal(Object.isFrozen(snapshot), true);
   assert.equal(Object.isFrozen(snapshot.files), true);
   assert.throws(
-    () => (snapshot.contents as Map<string, string>).set("fake.spec", "x"),
+    () => (snapshot.contents as Map<string, string>).set("wiki/specs/fake.spec", "x"),
     /immutable/,
   );
   assert.throws(
     () =>
       (snapshot.contents.valueOf() as Map<string, string>).set(
-        "fake.spec",
+        "wiki/specs/fake.spec",
         "x",
       ),
     /immutable/,
@@ -316,7 +317,7 @@ test("proposed checks reuse unchanged discovery and fully validate the candidate
   await mkdir(join(root, "wiki", "tasks", "Build"), {
     recursive: true,
   });
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await writeFile(
     join(root, "wiki", "plans", "Roadmap.plan"),
     "plan Roadmap\n    title Roadmap\n    goal\n        Rebuild workflow\n",
@@ -334,7 +335,7 @@ test("proposed checks reuse unchanged discovery and fully validate the candidate
     "utf8",
   );
   await writeFile(
-    join(root, "specs", "Actor.spec"),
+    join(root, "wiki", "specs", "Actor.spec"),
     await readFile(
       new URL(
         "../../test/fixtures/expected/actor-lifecycle.spec",
@@ -424,7 +425,7 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
   );
   t.after(() => rm(root, { recursive: true, force: true }));
   t.after(() => rm(otherRoot, { recursive: true, force: true }));
-  await mkdir(join(root, "specs"), { recursive: true });
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   const sourceText = await readFile(
     new URL(
       "../../test/fixtures/expected/actor-lifecycle.spec",
@@ -432,7 +433,7 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
     ),
     "utf8",
   );
-  await writeFile(join(root, "specs", "Actor.spec"), sourceText, "utf8");
+  await writeFile(join(root, "wiki", "specs", "Actor.spec"), sourceText, "utf8");
   const source = await captureRepositorySourceSnapshot(root);
   const checked = await checkRepositoryWithSourceSnapshot(root, source);
   assert.equal(
@@ -448,7 +449,7 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
   const candidate = await overlayRepositorySourceSnapshot(
     root,
     source,
-    "specs/Actor.spec",
+    "wiki/specs/Actor.spec",
     changedSpec,
   );
   const proposed = await checkProposedRepositoryWithSourceSnapshot(
@@ -467,8 +468,8 @@ test("proposed checked-snapshot reuse retains cross-file reference rejection", a
   );
   assert.deepEqual(proposed.result, cold.result);
 
-  await mkdir(join(otherRoot, "specs"), { recursive: true });
-  await writeFile(join(otherRoot, "specs", "Actor.spec"), sourceText, "utf8");
+  await mkdir(join(otherRoot, "wiki", "specs"), { recursive: true });
+  await writeFile(join(otherRoot, "wiki", "specs", "Actor.spec"), sourceText, "utf8");
   const otherSource = await captureRepositorySourceSnapshot(otherRoot);
   let otherRootParses = 0;
   const otherRootChecked = await checkProposedRepositoryWithSourceSnapshot(

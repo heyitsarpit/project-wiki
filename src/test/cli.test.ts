@@ -67,6 +67,15 @@ function invokeFrom(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]) {
   });
 }
 
+// Specs are repository source artifacts only under wiki/specs; format --write
+// needs a repository root (a .git marker) that contains that directory.
+async function specRepository(prefix: string): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), prefix));
+  await mkdir(join(root, ".git"));
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
+  return root;
+}
+
 function waitForLine(child: ReturnType<typeof spawn>): Promise<string> {
   return new Promise((resolve, reject) => {
     const lines = createInterface({ input: child.stdout! });
@@ -129,8 +138,8 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
       );
       assert.equal(invoke("format", "--check", inputPath).status, 1);
 
-      const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-case-"));
-      const target = join(directory, `${name}.spec`);
+      const directory = await specRepository("code-spec-cli-case-");
+      const target = join(directory, "wiki", "specs", `${name}.spec`);
       try {
         await writeFile(target, inputText, "utf8");
         const written = invoke("format", "--write", target);
@@ -145,9 +154,9 @@ test("CLI parse, check, and format commands cover all canonical and mangled .spe
 });
 
 test("code-spec format supports two- and four-space indentation in stdout, check, and write modes", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-indent-width-"));
+  const directory = await specRepository("code-spec-indent-width-");
   t.after(async () => rm(directory, { recursive: true, force: true }));
-  const target = join(directory, "WorkflowFormatting.spec");
+  const target = join(directory, "wiki", "specs", "WorkflowFormatting.spec");
   const source = await readFile(
     fixture("workflow-formatting", "input"),
     "utf8",
@@ -203,11 +212,9 @@ test("code-spec format supports two- and four-space indentation in stdout, check
 });
 
 test("legacy CLI reuses one retained codec admission for check and format write", async (t) => {
-  const directory = await mkdtemp(
-    join(tmpdir(), "code-spec-cli-codec-counts-"),
-  );
+  const directory = await specRepository("code-spec-cli-codec-counts-");
   t.after(async () => rm(directory, { recursive: true, force: true }));
-  const target = join(directory, "Actor.spec");
+  const target = join(directory, "wiki", "specs", "Actor.spec");
   const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
   const expected = await readFile(
     fixture("actor-lifecycle", "expected"),
@@ -239,11 +246,9 @@ test("legacy CLI reuses one retained codec admission for check and format write"
 });
 
 test("legacy format --write uses the checked repository mutation lifecycle", async (t) => {
-  const directory = await mkdtemp(
-    join(tmpdir(), "code-spec-cli-mutation-lifecycle-"),
-  );
+  const directory = await specRepository("code-spec-cli-mutation-lifecycle-");
   t.after(async () => rm(directory, { recursive: true, force: true }));
-  const target = join(directory, "Actor.spec");
+  const target = join(directory, "wiki", "specs", "Actor.spec");
   const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
   const expected = await readFile(
     fixture("actor-lifecycle", "expected"),
@@ -459,8 +464,8 @@ test("format --check accepts canonical output and rejects mangled input", async 
 });
 
 test("format --write updates only the explicitly named file to canonical output", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-"));
-  const target = join(directory, "lifecycle.spec");
+  const directory = await specRepository("code-spec-cli-");
+  const target = join(directory, "wiki", "specs", "lifecycle.spec");
   try {
     const input = await readFile(fixture("actor-lifecycle", "input"), "utf8");
     const expected = await readFile(
@@ -751,8 +756,8 @@ test("Markdown CLI preserves the outer document on preview, check, and write", a
     0,
   );
 
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-md-"));
-  const target = join(directory, "preserve.md");
+  const directory = await specRepository("code-spec-cli-md-");
+  const target = join(directory, "wiki", "specs", "preserve.md");
   try {
     await writeFile(target, await readFile(input, "utf8"), "utf8");
     const written = invoke("format", "--write", target);
@@ -768,8 +773,8 @@ test("Markdown CLI preserves the outer document on preview, check, and write", a
 });
 
 test("format --write leaves invalid sources byte-identical", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "code-spec-cli-invalid-"));
-  const target = join(directory, "invalid.spec");
+  const directory = await specRepository("code-spec-cli-invalid-");
+  const target = join(directory, "wiki", "specs", "invalid.spec");
   const invalid =
     "spec Example\nstatus proposed\nbasis inferred\nlocation test\nrequirements\n    R1\n        source evidence\n        must behavior\ncoverage\n    @spec.Example.R1\n        enforced_by implementation code\n        proven_by [@spec.Example.T99]\n";
   try {

@@ -16,10 +16,10 @@
     ]
   ],
   "files": {
-    "specs/ActorLeaseDisposal.spec": {
+    "wiki/specs/ActorLeaseDisposal.spec": {
       "fixture": "../../input/actor-lifecycle.spec"
     },
-    "docs/Guide.md": "Context before\r\n\r\n```spec\r\nspec Guide\r\nstatus proposed\r\nbasis inferred\r\nlocation docs/guide\r\n```\r\n\r\nContext after\r\n",
+    "wiki/specs/Guide.md": "Context before\r\n\r\n```spec\r\nspec Guide\r\nstatus proposed\r\nbasis inferred\r\nlocation docs/guide\r\n```\r\n\r\nContext after\r\n",
     "wiki/plans/RebuildWorkflow.plan": {
       "fixture": "../../workflow/input/plans/RebuildWorkflow.plan"
     },
@@ -32,8 +32,8 @@
     "notes/keep.txt": "keep this unsupported file byte-for-byte\n"
   },
   "fileModes": {
-    "specs/ActorLeaseDisposal.spec": 416,
-    "docs/Guide.md": 384,
+    "wiki/specs/ActorLeaseDisposal.spec": 416,
+    "wiki/specs/Guide.md": 384,
     "wiki/plans/RebuildWorkflow.plan": 416,
     "wiki/tasks/RebuildWorkflow/epic.task": 420,
     "wiki/tasks/RebuildWorkflow/P1.task": 416

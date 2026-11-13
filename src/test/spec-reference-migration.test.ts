@@ -156,14 +156,14 @@ test("reference migration keeps source-map spans for Spec and fenced Markdown di
   const specSource = "spec Broken\nstatus proposed\n";
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownBroken\r\nstatus proposed\r\n```\r\n";
-  await writeRepositoryFile(root, "specs/Broken.spec", specSource);
-  await writeRepositoryFile(root, "docs/Trace.md", markdownSource);
+  await writeRepositoryFile(root, "wiki/specs/Broken.spec", specSource);
+  await writeRepositoryFile(root, "wiki/specs/docs/Trace.md", markdownSource);
 
   const result = await migrateSpecReferences(root, { dryRun: true });
 
   for (const [filePath, source] of [
-    ["specs/Broken.spec", specSource],
-    ["docs/Trace.md", markdownSource],
+    ["wiki/specs/Broken.spec", specSource],
+    ["wiki/specs/docs/Trace.md", markdownSource],
   ] as const) {
     const diagnostic = result.diagnostics.find(
       (candidate) =>
@@ -186,7 +186,7 @@ test("one-time migration uses bare local references and preserves existing mixed
   try {
     const input = await readFile(inputFixture, "utf8");
     const expected = await readFile(expectedFixture, "utf8");
-    await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", input);
 
     const result = await migrateSpecReferences(root);
 
@@ -198,7 +198,7 @@ test("one-time migration uses bare local references and preserves existing mixed
       /@spec\.MigrationSlice\./,
     );
     assert.equal(
-      await readFile(join(root, "src/MigrationSlice.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/src/MigrationSlice.spec"), "utf8"),
       expected,
     );
 
@@ -225,11 +225,11 @@ test("one-time migration normalizes module invariant citations and coverage refs
         "enforced_by repository review",
         "enforced_by I1 I3, repository review",
       );
-    await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", input);
 
     const result = await migrateSpecReferences(root);
     const migrated = await readFile(
-      join(root, "src/MigrationSlice.spec"),
+      join(root, "wiki/specs/src/MigrationSlice.spec"),
       "utf8",
     );
 
@@ -251,7 +251,7 @@ test("migration writes through the checked repository mutation lifecycle", async
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const input = await readFile(inputFixture, "utf8");
-  await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+  await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", input);
 
   const stages: string[] = [];
   const result = await migrateSpecReferences(root, {
@@ -278,7 +278,7 @@ test("migration aborts if a new reference candidate appears at the staged snapsh
   t.after(async () => rm(root, { recursive: true, force: true }));
   const input = await readFile(inputFixture, "utf8");
   const newCandidate = input.replace("MigrationSlice", "AddedCandidate");
-  await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+  await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", input);
 
   let snapshotChecks = 0;
   const migration = migrateSpecReferences(root, {
@@ -287,7 +287,7 @@ test("migration aborts if a new reference candidate appears at the staged snapsh
       if (snapshotChecks === 2) {
         await writeRepositoryFile(
           root,
-          "src/AddedCandidate.spec",
+          "wiki/specs/src/AddedCandidate.spec",
           newCandidate,
         );
       }
@@ -300,11 +300,11 @@ test("migration aborts if a new reference candidate appears at the staged snapsh
   );
   assert.equal(snapshotChecks, 2);
   assert.equal(
-    await readFile(join(root, "src/MigrationSlice.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/src/MigrationSlice.spec"), "utf8"),
     input,
   );
   assert.equal(
-    await readFile(join(root, "src/AddedCandidate.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/src/AddedCandidate.spec"), "utf8"),
     newCandidate,
   );
 });
@@ -315,8 +315,8 @@ test("migration preserves a concurrent edit to a target file at the staged snaps
   );
   t.after(async () => rm(root, { recursive: true, force: true }));
   const input = await readFile(inputFixture, "utf8");
-  const targetPath = join(root, "src/MigrationSlice.spec");
-  await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
+  const targetPath = join(root, "wiki/specs/src/MigrationSlice.spec");
+  await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", input);
 
   const concurrentSource = `${input}\n# external edit\n`;
   let snapshotChecks = 0;
@@ -330,7 +330,7 @@ test("migration preserves a concurrent edit to a target file at the staged snaps
 
   await assert.rejects(
     migration,
-    /(?:File changed|Repository source changed) after preflight: src\/MigrationSlice\.spec/,
+    /(?:File changed|Repository source changed) after preflight: wiki\/specs\/src\/MigrationSlice\.spec/,
   );
   assert.equal(snapshotChecks, 2);
   assert.equal(await readFile(targetPath, "utf8"), concurrentSource);
@@ -347,10 +347,10 @@ test("migration rolls back earlier targets when a later target is edited during 
     "MigrationSlice",
     "OtherMigrationSlice",
   );
-  const firstPath = join(root, "src/A.spec");
-  const secondPath = join(root, "src/B.spec");
-  await writeRepositoryFile(root, "src/A.spec", firstInput);
-  await writeRepositoryFile(root, "src/B.spec", secondInput);
+  const firstPath = join(root, "wiki/specs/src/A.spec");
+  const secondPath = join(root, "wiki/specs/src/B.spec");
+  await writeRepositoryFile(root, "wiki/specs/src/A.spec", firstInput);
+  await writeRepositoryFile(root, "wiki/specs/src/B.spec", secondInput);
   const concurrentSecond = `${secondInput}\n# external edit\n`;
 
   let externalEditApplied = false;
@@ -368,7 +368,7 @@ test("migration rolls back earlier targets when a later target is edited during 
 
   await assert.rejects(
     migration,
-    /(?:File changed|Repository source changed) after preflight: src\/B\.spec/,
+    /(?:File changed|Repository source changed) after preflight: wiki\/specs\/src\/B\.spec/,
   );
   assert.equal(externalEditApplied, true);
   assert.equal(await readFile(firstPath, "utf8"), firstInput);
@@ -390,8 +390,8 @@ test("dry-run previews fenced Markdown migration without changing CRLF surroundi
     );
     const specInput = await readFile(inputFixture, "utf8");
     const specExpected = await readFile(expectedFixture, "utf8");
-    await writeRepositoryFile(root, "docs/Spec.md", input);
-    await writeRepositoryFile(root, "src/MigrationSlice.spec", specInput);
+    await writeRepositoryFile(root, "wiki/specs/docs/Spec.md", input);
+    await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", specInput);
 
     const layoutParses: string[] = [];
     const schemaAdmissions: string[] = [];
@@ -409,15 +409,15 @@ test("dry-run previews fenced Markdown migration without changing CRLF surroundi
     assert.deepEqual(schemaAdmissions, layoutParses);
     assert.deepEqual(
       result.preview.map(({ path }) => path),
-      ["docs/Spec.md", "src/MigrationSlice.spec"],
+      ["wiki/specs/docs/Spec.md", "wiki/specs/src/MigrationSlice.spec"],
     );
     assert.equal(result.preview[0]?.before, input);
     assert.equal(result.preview[0]?.after, expected);
     assert.equal(result.preview[1]?.before, specInput);
     assert.equal(result.preview[1]?.after, specExpected);
-    assert.equal(await readFile(join(root, "docs/Spec.md"), "utf8"), input);
+    assert.equal(await readFile(join(root, "wiki/specs/docs/Spec.md"), "utf8"), input);
     assert.equal(
-      await readFile(join(root, "src/MigrationSlice.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/src/MigrationSlice.spec"), "utf8"),
       specInput,
     );
   } finally {
@@ -434,8 +434,8 @@ test("ambiguous fields and prose references prevent every repository write", asy
     const expectedEligible = await readFile(expectedFixture, "utf8");
     const ambiguous = await readFile(ambiguousInputFixture, "utf8");
     const expectedAmbiguous = await readFile(ambiguousExpectedFixture, "utf8");
-    await writeRepositoryFile(root, "a/Eligible.spec", eligible);
-    await writeRepositoryFile(root, "z/Ambiguous.spec", ambiguous);
+    await writeRepositoryFile(root, "wiki/specs/a/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "wiki/specs/z/Ambiguous.spec", ambiguous);
 
     const result = await migrateSpecReferences(root);
 
@@ -452,15 +452,15 @@ test("ambiguous fields and prose references prevent every repository write", asy
     );
     assert.deepEqual(
       result.preview.map(({ path }) => path),
-      ["a/Eligible.spec", "z/Ambiguous.spec"],
+      ["wiki/specs/a/Eligible.spec", "wiki/specs/z/Ambiguous.spec"],
     );
     assert.equal(result.preview[0]?.after, expectedEligible);
     assert.equal(
-      await readFile(join(root, "a/Eligible.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/a/Eligible.spec"), "utf8"),
       eligible,
     );
     assert.equal(
-      await readFile(join(root, "z/Ambiguous.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/z/Ambiguous.spec"), "utf8"),
       expectedAmbiguous,
     );
   } finally {
@@ -475,7 +475,7 @@ test("unresolved local IDs prevent a write", async () => {
   try {
     const input = await readFile(unresolvedInputFixture, "utf8");
     const expected = await readFile(unresolvedExpectedFixture, "utf8");
-    await writeRepositoryFile(root, "src/UnresolvedMigration.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/src/UnresolvedMigration.spec", input);
 
     const result = await migrateSpecReferences(root);
 
@@ -486,7 +486,7 @@ test("unresolved local IDs prevent a write", async () => {
       ),
     );
     assert.equal(
-      await readFile(join(root, "src/UnresolvedMigration.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/src/UnresolvedMigration.spec"), "utf8"),
       expected,
     );
   } finally {
@@ -503,8 +503,8 @@ test("malformed arrays and qualified references refuse the whole migration", asy
     const expectedEligible = await readFile(expectedFixture, "utf8");
     const malformed = await readFile(malformedInputFixture, "utf8");
     const expectedMalformed = await readFile(malformedExpectedFixture, "utf8");
-    await writeRepositoryFile(root, "a/Eligible.spec", eligible);
-    await writeRepositoryFile(root, "z/Malformed.spec", malformed);
+    await writeRepositoryFile(root, "wiki/specs/a/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "wiki/specs/z/Malformed.spec", malformed);
 
     const result = await migrateSpecReferences(root);
 
@@ -521,15 +521,15 @@ test("malformed arrays and qualified references refuse the whole migration", asy
       ),
     );
     assert.equal(
-      result.preview.find(({ path }) => path === "a/Eligible.spec")?.after,
+      result.preview.find(({ path }) => path === "wiki/specs/a/Eligible.spec")?.after,
       expectedEligible,
     );
     assert.equal(
-      await readFile(join(root, "a/Eligible.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/a/Eligible.spec"), "utf8"),
       eligible,
     );
     assert.equal(
-      await readFile(join(root, "z/Malformed.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/z/Malformed.spec"), "utf8"),
       expectedMalformed,
     );
   } finally {
@@ -548,8 +548,8 @@ test("unterminated invariant citations prevent migration writes", async () => {
       "utf8",
     );
     const eligible = await readFile(inputFixture, "utf8");
-    await writeRepositoryFile(root, "a/Unterminated.spec", input);
-    await writeRepositoryFile(root, "z/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "wiki/specs/a/Unterminated.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/z/Eligible.spec", eligible);
 
     const result = await migrateSpecReferences(root);
 
@@ -558,15 +558,15 @@ test("unterminated invariant citations prevent migration writes", async () => {
       result.diagnostics.some(
         ({ code, filePath }) =>
           code === "MIGRATION_AMBIGUOUS_REFERENCE" &&
-          filePath === "a/Unterminated.spec",
+          filePath === "wiki/specs/a/Unterminated.spec",
       ),
     );
     assert.equal(
-      await readFile(join(root, "a/Unterminated.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/a/Unterminated.spec"), "utf8"),
       expected,
     );
     assert.equal(
-      await readFile(join(root, "z/Eligible.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/z/Eligible.spec"), "utf8"),
       eligible,
     );
   } finally {
@@ -586,8 +586,8 @@ test("multiple or surrounded invariant citations refuse all repository writes", 
     );
     const eligible = await readFile(inputFixture, "utf8");
     const expectedEligible = await readFile(expectedFixture, "utf8");
-    await writeRepositoryFile(root, "a/MultipleCitations.spec", input);
-    await writeRepositoryFile(root, "z/Eligible.spec", eligible);
+    await writeRepositoryFile(root, "wiki/specs/a/MultipleCitations.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/z/Eligible.spec", eligible);
 
     const result = await migrateSpecReferences(root);
 
@@ -596,19 +596,19 @@ test("multiple or surrounded invariant citations refuse all repository writes", 
       result.diagnostics.some(
         ({ code, filePath }) =>
           code === "MIGRATION_AMBIGUOUS_REFERENCE" &&
-          filePath === "a/MultipleCitations.spec",
+          filePath === "wiki/specs/a/MultipleCitations.spec",
       ),
     );
     assert.equal(
-      result.preview.find(({ path }) => path === "z/Eligible.spec")?.after,
+      result.preview.find(({ path }) => path === "wiki/specs/z/Eligible.spec")?.after,
       expectedEligible,
     );
     assert.equal(
-      await readFile(join(root, "a/MultipleCitations.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/a/MultipleCitations.spec"), "utf8"),
       expected,
     );
     assert.equal(
-      await readFile(join(root, "z/Eligible.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/z/Eligible.spec"), "utf8"),
       eligible,
     );
   } finally {
@@ -626,7 +626,7 @@ test("multiple Markdown fences report one document diagnostic", async () => {
       multipleMarkdownFencesExpectedFixture,
       "utf8",
     );
-    await writeRepositoryFile(root, "docs/Multiple.md", input);
+    await writeRepositoryFile(root, "wiki/specs/docs/Multiple.md", input);
 
     const result = await migrateSpecReferences(root);
 
@@ -637,7 +637,7 @@ test("multiple Markdown fences report one document diagnostic", async () => {
       1,
     );
     assert.equal(
-      await readFile(join(root, "docs/Multiple.md"), "utf8"),
+      await readFile(join(root, "wiki/specs/docs/Multiple.md"), "utf8"),
       expected,
     );
   } finally {
@@ -652,9 +652,9 @@ test("duplicate or missing source spec IDs prevent every write", async () => {
   try {
     const input = await readFile(inputFixture, "utf8");
     const missingId = input.replace(/^spec MigrationSlice\n/, "");
-    await writeRepositoryFile(root, "a/First.spec", input);
-    await writeRepositoryFile(root, "b/Second.spec", input);
-    await writeRepositoryFile(root, "c/Missing.spec", missingId);
+    await writeRepositoryFile(root, "wiki/specs/a/First.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/b/Second.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/c/Missing.spec", missingId);
 
     const result = await migrateSpecReferences(root);
 
@@ -669,10 +669,10 @@ test("duplicate or missing source spec IDs prevent every write", async () => {
         ({ code }) => code === "MIGRATION_MISSING_SPEC_ID",
       ),
     );
-    assert.equal(await readFile(join(root, "a/First.spec"), "utf8"), input);
-    assert.equal(await readFile(join(root, "b/Second.spec"), "utf8"), input);
+    assert.equal(await readFile(join(root, "wiki/specs/a/First.spec"), "utf8"), input);
+    assert.equal(await readFile(join(root, "wiki/specs/b/Second.spec"), "utf8"), input);
     assert.equal(
-      await readFile(join(root, "c/Missing.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/c/Missing.spec"), "utf8"),
       missingId,
     );
   } finally {
@@ -690,32 +690,32 @@ test("migration diagnostics sort Unicode paths by code point across locales", as
       "status proposed\n",
       "implements R1\nstatus proposed\n",
     );
-    await writeRepositoryFile(root, "specs/alpha.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/alpha.spec", input);
     await writeRepositoryFile(
       root,
-      "specs/zeta.spec",
+      "wiki/specs/zeta.spec",
       duplicateWithAmbiguousField,
     );
-    await writeRepositoryFile(root, "specs/äther.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/äther.spec", input);
 
     const expected = [
       {
-        filePath: "specs/zeta.spec",
+        filePath: "wiki/specs/zeta.spec",
         line: 1,
         code: "MIGRATION_DUPLICATE_SPEC_ID",
       },
       {
-        filePath: "specs/zeta.spec",
+        filePath: "wiki/specs/zeta.spec",
         line: 2,
         code: "MIGRATION_AMBIGUOUS_FIELD",
       },
       {
-        filePath: "specs/zeta.spec",
+        filePath: "wiki/specs/zeta.spec",
         line: 2,
         code: "UNKNOWN_TOP_LEVEL",
       },
       {
-        filePath: "specs/äther.spec",
+        filePath: "wiki/specs/äther.spec",
         line: 1,
         code: "MIGRATION_DUPLICATE_SPEC_ID",
       },
@@ -769,8 +769,8 @@ test("preflight rejects an existing local reference with the wrong source scope"
       "supersedes [@R1]",
       "supersedes [@spec.OtherSpec.R1]",
     );
-    await writeRepositoryFile(root, "src/MigrationSlice.spec", input);
-    await writeRepositoryFile(root, "src/OtherSpec.spec", otherSpec);
+    await writeRepositoryFile(root, "wiki/specs/src/MigrationSlice.spec", input);
+    await writeRepositoryFile(root, "wiki/specs/src/OtherSpec.spec", otherSpec);
 
     const result = await migrateSpecReferences(root);
 
@@ -779,15 +779,15 @@ test("preflight rejects an existing local reference with the wrong source scope"
       result.diagnostics.some(({ code }) => code === "REFERENCE_SCOPE"),
     );
     assert.equal(
-      result.preview.find(({ path }) => path === "src/OtherSpec.spec")?.after,
+      result.preview.find(({ path }) => path === "wiki/specs/src/OtherSpec.spec")?.after,
       expectedOtherSpec,
     );
     assert.equal(
-      await readFile(join(root, "src/MigrationSlice.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/src/MigrationSlice.spec"), "utf8"),
       input,
     );
     assert.equal(
-      await readFile(join(root, "src/OtherSpec.spec"), "utf8"),
+      await readFile(join(root, "wiki/specs/src/OtherSpec.spec"), "utf8"),
       otherSpec,
     );
   } finally {

@@ -90,7 +90,7 @@ test("Spec edit serializes one ordered mixed plan/task derives_from array", () =
     "derives_from [@task.Roadmap.T1A, @plan.Roadmap.D1]",
   );
   const analysis = analyzeWorkflowDocumentArtifact(
-    "specs/EditSpec.spec",
+    "wiki/specs/EditSpec.spec",
     source,
   );
   assert.deepEqual(analysis.diagnostics, []);

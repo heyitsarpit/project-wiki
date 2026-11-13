@@ -253,7 +253,7 @@ test("mutation diagnostics retain source spans from admitted artifact analyses",
   t.after(async () => rm(root, { recursive: true, force: true }));
   const specSource = "spec Broken\r\nstatus proposed\r\n";
   const planSource = "not a plan\r\n";
-  await writeFixture(root, "specs/Broken.spec", specSource);
+  await writeFixture(root, "wiki/specs/Broken.spec", specSource);
   await writeFixture(root, "wiki/plans/Broken.plan", planSource);
 
   const result = await renameLogicalId(root, {
@@ -263,7 +263,7 @@ test("mutation diagnostics retain source spans from admitted artifact analyses",
   });
 
   for (const [code, filePath, source] of [
-    ["METADATA_CARDINALITY", "specs/Broken.spec", specSource],
+    ["METADATA_CARDINALITY", "wiki/specs/Broken.spec", specSource],
     ["PLAN_HEADER", "wiki/plans/Broken.plan", planSource],
   ] as const) {
     const diagnostic = result.diagnostics.find(
@@ -286,7 +286,7 @@ test("Markdown cleanup diagnostics retain whole-document CRLF source spans", asy
   t.after(async () => rm(root, { recursive: true, force: true }));
   const source =
     "# Notes\r\n\r\n```spec\r\nspec Broken\r\nstatus proposed\r\n```\r\n";
-  await writeFixture(root, "notes/trace.md", source);
+  await writeFixture(root, "wiki/specs/trace.md", source);
 
   const result = await cleanupTombstones(root);
   const diagnostic = result.diagnostics.find(
@@ -294,7 +294,7 @@ test("Markdown cleanup diagnostics retain whole-document CRLF source spans", asy
   );
 
   assert.ok(diagnostic);
-  assert.equal(diagnostic.filePath, "notes/trace.md");
+  assert.equal(diagnostic.filePath, "wiki/specs/trace.md");
   assert.ok(
     diagnostic.line > 1,
     "the source line includes the Markdown prefix",
@@ -331,16 +331,16 @@ test("task ID rename previews and atomically updates task and spec references", 
   );
   await writeFixture(
     root,
-    "specs/demo.spec",
+    "wiki/specs/demo.spec",
     "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.RebuildWorkflow.O1, @task.Demo.T1]\n",
   );
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@task.Demo.T1]\r\n```\r\n\r\nKeep this suffix.\r\n";
-  await writeFixture(root, "notes/trace.md", markdownSource);
+  await writeFixture(root, "wiki/specs/trace.md", markdownSource);
 
   const phasePath = join(root, "wiki/tasks/Demo/P1.task");
-  const specPath = join(root, "specs/demo.spec");
-  const markdownPath = join(root, "notes/trace.md");
+  const specPath = join(root, "wiki/specs/demo.spec");
+  const markdownPath = join(root, "wiki/specs/trace.md");
   const beforePhase = await readFile(phasePath, "utf8");
   const beforeSpec = await readFile(specPath, "utf8");
 
@@ -356,10 +356,10 @@ test("task ID rename previews and atomically updates task and spec references", 
   assert.deepEqual(preview.diagnostics, []);
   assert.deepEqual(
     preview.preview.map(({ path }) => path),
-    ["notes/trace.md", "specs/demo.spec", "wiki/tasks/Demo/P1.task"],
+    ["wiki/specs/demo.spec", "wiki/specs/trace.md", "wiki/tasks/Demo/P1.task"],
   );
   assert.match(
-    preview.preview.find(({ path }) => path === "notes/trace.md")?.after ?? "",
+    preview.preview.find(({ path }) => path === "wiki/specs/trace.md")?.after ?? "",
     /derives_from \[@task\.Demo\.T1A\]/,
   );
   assert.equal(await readFile(phasePath, "utf8"), beforePhase);
@@ -414,7 +414,7 @@ test("task rename admits each changed artifact through one observed codec analys
   );
   await writeFixture(
     root,
-    "specs/demo.spec",
+    "wiki/specs/demo.spec",
     "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@task.Demo.T1]\n",
   );
 
@@ -464,12 +464,12 @@ test("plan ID rename previews a path move and updates typed references without t
   );
   await writeFixture(
     root,
-    "specs/demo.spec",
+    "wiki/specs/demo.spec",
     "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.OldPlan.Q1]\n",
   );
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@plan.OldPlan.C1]\r\n```\r\n\r\nKeep this suffix.\r\n";
-  await writeFixture(root, "notes/trace.md", markdownSource);
+  await writeFixture(root, "wiki/specs/trace.md", markdownSource);
 
   const layoutParses: string[] = [];
   const schemaAdmissions: string[] = [];
@@ -500,16 +500,16 @@ test("plan ID rename previews a path move and updates typed references without t
   assert.deepEqual(
     preview.preview.map(({ path, action }) => [path, action]),
     [
-      ["notes/trace.md", "update"],
-      ["specs/demo.spec", "update"],
       ["wiki/plans/NewPlan.plan", "create"],
       ["wiki/plans/OldPlan.plan", "delete"],
+      ["wiki/specs/demo.spec", "update"],
+      ["wiki/specs/trace.md", "update"],
       ["wiki/tasks/Demo/P1.task", "update"],
       ["wiki/tasks/Demo/epic.task", "update"],
     ],
   );
   assert.equal(
-    preview.preview.find(({ path }) => path === "notes/trace.md")?.after,
+    preview.preview.find(({ path }) => path === "wiki/specs/trace.md")?.after,
     markdownSource.replace("@plan.OldPlan.C1", "@plan.NewPlan.C1"),
   );
   assert.equal(
@@ -517,7 +517,7 @@ test("plan ID rename previews a path move and updates typed references without t
     planSource,
   );
   assert.equal(
-    await readFile(join(root, "notes/trace.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/trace.md"), "utf8"),
     markdownSource,
   );
 
@@ -551,11 +551,11 @@ test("plan ID rename previews a path move and updates typed references without t
     /@plan\.NewPlan\.O1/,
   );
   assert.match(
-    await readFile(join(root, "specs/demo.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/demo.spec"), "utf8"),
     /@plan\.NewPlan\.Q1/,
   );
   assert.equal(
-    await readFile(join(root, "notes/trace.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/trace.md"), "utf8"),
     markdownSource.replace("@plan.OldPlan.C1", "@plan.NewPlan.C1"),
   );
 });
@@ -581,10 +581,10 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   );
   const specSource =
     "spec DemoSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\n";
-  await writeFixture(root, "specs/demo.spec", specSource);
+  await writeFixture(root, "wiki/specs/demo.spec", specSource);
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@plan.OldPlan.O1, @plan.OldPlan.D1, @plan.OldPlan.C1, @plan.OldPlan.Q1, @plan.OldPlan.V1]\r\n```\r\n\r\nKeep this suffix.\r\n";
-  await writeFixture(root, "notes/trace.md", markdownSource);
+  await writeFixture(root, "wiki/specs/trace.md", markdownSource);
 
   const firstPreview = await renameLogicalId(root, {
     kind: "plan-object",
@@ -597,19 +597,19 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   assert.deepEqual(
     firstPreview.preview.map(({ path }) => path),
     [
-      "notes/trace.md",
-      "specs/demo.spec",
       "wiki/plans/OldPlan.plan",
+      "wiki/specs/demo.spec",
+      "wiki/specs/trace.md",
       "wiki/tasks/Demo/P1.task",
       "wiki/tasks/Demo/epic.task",
     ],
   );
   assert.equal(
-    await readFile(join(root, "specs/demo.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/demo.spec"), "utf8"),
     specSource,
   );
   assert.equal(
-    await readFile(join(root, "notes/trace.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/trace.md"), "utf8"),
     markdownSource,
   );
 
@@ -652,11 +652,11 @@ test("plan object ID rename preserves object kinds and updates every typed refer
   assert.match(phase, /@plan\.OldPlan\.Q9/);
   assert.match(phase, /@plan\.OldPlan\.V9/);
   assert.match(
-    await readFile(join(root, "specs/demo.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/demo.spec"), "utf8"),
     /@plan\.OldPlan\.Q9/,
   );
   assert.equal(
-    await readFile(join(root, "notes/trace.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/trace.md"), "utf8"),
     markdownSource
       .replace("@plan.OldPlan.O1", "@plan.OldPlan.O9")
       .replace("@plan.OldPlan.D1", "@plan.OldPlan.D9")
@@ -1008,10 +1008,10 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
   );
   const specSource =
     "spec EpicMigrationSpec\nstatus proposed\nbasis inferred\nlocation tests\nderives_from [@plan.Workflow.O1, @task.OldEpic.T2]\n";
-  await writeFixture(root, "specs/distributed.spec", specSource);
+  await writeFixture(root, "wiki/specs/distributed.spec", specSource);
   const markdownSource =
     "# Notes\r\n\r\n```spec\r\nspec MarkdownSpec\r\nstatus proposed\r\nbasis inferred\r\nlocation docs\r\nderives_from [@task.OldEpic.T3]\r\n```\r\n\r\nKeep this suffix.\r\n";
-  await writeFixture(root, "notes/trace.md", markdownSource);
+  await writeFixture(root, "wiki/specs/trace.md", markdownSource);
   const oldEpicPath = join(root, "wiki/tasks/OldEpic/epic.task");
 
   const oldEpicDirectory = join(root, "wiki/tasks/OldEpic");
@@ -1064,11 +1064,11 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     originalFiles,
   );
   assert.equal(
-    await readFile(join(root, "specs/distributed.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/distributed.spec"), "utf8"),
     specSource,
   );
   assert.equal(
-    await readFile(join(root, "notes/trace.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/trace.md"), "utf8"),
     markdownSource,
   );
 
@@ -1099,11 +1099,11 @@ test("Epic rename previews and moves its files, rewrites typed task namespaces, 
     /blocked_by \[@task\.NewEpic\.T2\]/,
   );
   assert.equal(
-    await readFile(join(root, "specs/distributed.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/distributed.spec"), "utf8"),
     specSource.replace("@task.OldEpic.T2", "@task.NewEpic.T2"),
   );
   assert.equal(
-    await readFile(join(root, "notes/trace.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/trace.md"), "utf8"),
     markdownSource.replace("@task.OldEpic.T3", "@task.NewEpic.T3"),
   );
   assert.deepEqual(

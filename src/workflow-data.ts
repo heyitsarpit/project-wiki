@@ -27,7 +27,7 @@ import {
   type RepositoryMutationObserver,
 } from "./repository-mutation.js";
 import { withRepositoryLock } from "./repository-lock.js";
-import { RECORDS_DIR } from "./records-dir.js";
+import { RECORDS_DIR, isSpecPath } from "./records-dir.js";
 
 const workflowDataFormat = "code-spec-workflow-data";
 
@@ -93,12 +93,11 @@ class WorkflowDataRefusal extends Error {
 }
 
 function isWorkflowArtifactPath(path: string): boolean {
-  const extension = extname(path);
   return (
     !isPrunedDirectory(path) &&
-    (extension === ".spec" ||
-      (path.startsWith(`${RECORDS_DIR}/plans/`) && extension === ".plan") ||
-      (path.startsWith(`${RECORDS_DIR}/tasks/`) && extension === ".task"))
+    (isSpecPath(path) ||
+      (path.startsWith(`${RECORDS_DIR}/plans/`) && extname(path) === ".plan") ||
+      (path.startsWith(`${RECORDS_DIR}/tasks/`) && extname(path) === ".task"))
   );
 }
 

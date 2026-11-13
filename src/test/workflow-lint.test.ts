@@ -165,7 +165,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
     "",
   ].join("\n");
   await writeRepositoryFile(root, planPath, cleanPlan);
-  await writeRepositoryFile(root, "wiki/research.md", markdown);
+  await writeRepositoryFile(root, "wiki/specs/research.md", markdown);
 
   const checkBefore = invoke(["check", "--root", root, "--json"], root);
   assert.equal(checkBefore.status, 0, checkBefore.stderr);
@@ -181,7 +181,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
   });
 
   const beforePlan = await readFile(join(root, planPath), "utf8");
-  const beforeMarkdown = await readFile(join(root, "wiki/research.md"), "utf8");
+  const beforeMarkdown = await readFile(join(root, "wiki/specs/research.md"), "utf8");
   const advisory = invoke(["lint", "--root", root, "--json"], root);
   assert.equal(advisory.status, 0, advisory.stderr);
   assert.equal(advisory.stderr, "");
@@ -199,7 +199,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
       { code: "PLAN_SESSION_RESIDUE", file: planPath },
       { code: "PLAN_OBJECT_ORDER", file: planPath },
       { code: "PLAN_DECISION_WITHOUT_REASON", file: planPath },
-      { code: "MARKDOWN_TABLE_LONG_CELL", file: "wiki/research.md" },
+      { code: "MARKDOWN_TABLE_LONG_CELL", file: "wiki/specs/research.md" },
     ],
   );
 
@@ -212,7 +212,7 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
   );
   assert.equal(await readFile(join(root, planPath), "utf8"), beforePlan);
   assert.equal(
-    await readFile(join(root, "wiki/research.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/research.md"), "utf8"),
     beforeMarkdown,
   );
 });

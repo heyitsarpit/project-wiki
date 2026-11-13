@@ -219,7 +219,7 @@ test("create spec creates every missing parent directory", async (t) => {
   const created = invoke(
     [
       "create", "spec", "--root", root,
-      "--id", "Nested", "--path", "specs/a/b/Nested.spec",
+      "--id", "Nested", "--path", "wiki/specs/a/b/Nested.spec",
       "--set", "status=proposed", "--set", "basis=test",
       "--set", "location=src/nested.ts",
     ],
@@ -228,7 +228,7 @@ test("create spec creates every missing parent directory", async (t) => {
   );
   assert.equal(created.status, 0, created.stderr);
   assert.match(
-    await readFile(join(root, "specs/a/b/Nested.spec"), "utf8"),
+    await readFile(join(root, "wiki/specs/a/b/Nested.spec"), "utf8"),
     /^spec Nested/m,
   );
   const checked = invoke(["check", "--root", root], sandbox, stateHome);

@@ -149,7 +149,7 @@ test("workflow check runs one-shot even beside a compatible specd", async (t) =>
   );
   const methods: string[] = [];
   const diagnostic = {
-    filePath: "specs/Sentinel.spec",
+    filePath: "wiki/specs/Sentinel.spec",
     line: 41,
     code: "SPEC_DAEMON_SENTINEL",
     message: "Returned by the connected daemon.",
@@ -413,7 +413,7 @@ test("workflow check falls back for a running daemon without a watcher", async (
   const sandbox = await mkdtemp(join(tmpdir(), "workflow-cli-specd-"));
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
-  const specs = join(root, "specs");
+  const specs = join(root, "wiki", "specs");
   await mkdir(specs, { recursive: true });
   await writeFile(
     join(specs, "ActorLeaseDisposal.spec"),
@@ -458,8 +458,8 @@ test("workflow check beside a daemon sees an immediate external spec edit", asyn
   );
   t.after(() => rm(sandbox, { recursive: true, force: true }));
   const root = join(sandbox, "repo");
-  const specPath = join(root, "specs", "ActorLeaseDisposal.spec");
-  await mkdir(join(root, "specs"), { recursive: true });
+  const specPath = join(root, "wiki", "specs", "ActorLeaseDisposal.spec");
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await writeFile(
     specPath,
     await readFile(

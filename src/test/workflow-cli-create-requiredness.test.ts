@@ -129,7 +129,7 @@ test("human create descriptors reject missing required flags before handlers", a
     ["epic", ["--id", "Epic"], "--set"],
     ["phase", ["--epic", "Epic"], "--set"],
     ["task", ["--epic", "Epic", "--phase", "P1"], "--set"],
-    ["spec", ["--id", "Spec", "--path", "specs/Spec.spec"], "--set"],
+    ["spec", ["--id", "Spec", "--path", "wiki/specs/Spec.spec"], "--set"],
     ["plan", ["--id", "Plan", "--set", "title=Plan"], "--file"],
   ] as const;
   for (const [command, flags, missingFlag] of requiredRepeatedFlags) {

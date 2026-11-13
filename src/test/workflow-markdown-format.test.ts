@@ -61,23 +61,23 @@ test("format check and write align workflow Markdown tables transactionally", as
     "```",
     "",
   ].join("\n");
-  await writeRepositoryFile(root, "wiki/exploration.md", tableSource);
-  await writeRepositoryFile(root, "wiki/existing-spec.md", fencedMarkdown);
+  await writeRepositoryFile(root, "wiki/specs/exploration.md", tableSource);
+  await writeRepositoryFile(root, "wiki/specs/existing-spec.md", fencedMarkdown);
   await writeRepositoryFile(root, "notes.md", tableSource);
 
   const check = await formatWorkflowRepository(root, { write: false });
-  assert.deepEqual(check.files, ["wiki/exploration.md"]);
+  assert.deepEqual(check.files, ["wiki/specs/exploration.md"]);
   assert.equal(check.written, false);
   assert.equal(
-    await readFile(join(root, "wiki/exploration.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/exploration.md"), "utf8"),
     tableSource,
   );
 
   const write = await formatWorkflowRepository(root, { write: true });
-  assert.deepEqual(write.files, ["wiki/exploration.md"]);
+  assert.deepEqual(write.files, ["wiki/specs/exploration.md"]);
   assert.equal(write.written, true);
   assert.equal(
-    await readFile(join(root, "wiki/exploration.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/exploration.md"), "utf8"),
     [
       "# Exploration",
       "",
@@ -94,7 +94,7 @@ test("format check and write align workflow Markdown tables transactionally", as
     ].join("\n"),
   );
   assert.equal(
-    await readFile(join(root, "wiki/existing-spec.md"), "utf8"),
+    await readFile(join(root, "wiki/specs/existing-spec.md"), "utf8"),
     fencedMarkdown,
   );
   assert.equal(await readFile(join(root, "notes.md"), "utf8"), tableSource);

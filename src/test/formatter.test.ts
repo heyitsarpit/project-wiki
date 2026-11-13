@@ -124,7 +124,7 @@ test("Markdown Spec analysis defers formatting without spreading its lazy result
 test("Spec analysis maps domain diagnostics to repository paths and source ranges", () => {
   const source = "spec Broken\nstatus proposed\n";
   const analysis = analyzeSpecArtifact(source, {
-    filePath: "specs/Broken.spec",
+    filePath: "wiki/specs/Broken.spec",
   });
 
   assert.ok(analysis.diagnostics.length > 0);
@@ -132,7 +132,7 @@ test("Spec analysis maps domain diagnostics to repository paths and source range
     const line = analysis.layout.lines.find(
       (candidate) => candidate.number === diagnostic.line,
     )!;
-    assert.equal(diagnostic.filePath, "specs/Broken.spec");
+    assert.equal(diagnostic.filePath, "wiki/specs/Broken.spec");
     assert.deepEqual(
       { start: diagnostic.start, end: diagnostic.end },
       line.span,
@@ -868,7 +868,7 @@ test("the stress repository spec uses canonical formatting", async () => {
   const source = await readFile(
     fileURLToPath(
       new URL(
-        "../../test/fixtures/stress-repository/specs/StressContracts.spec",
+        "../../test/fixtures/stress-repository/wiki/specs/StressContracts.spec",
         import.meta.url,
       ),
     ),
@@ -884,7 +884,7 @@ test("formatting the stress repository spec preserves authored semantics", async
   const source = await readFile(
     fileURLToPath(
       new URL(
-        "../../test/fixtures/stress-repository/specs/StressContracts.spec",
+        "../../test/fixtures/stress-repository/wiki/specs/StressContracts.spec",
         import.meta.url,
       ),
     ),
@@ -944,8 +944,8 @@ test("switching indentation widths preserves existing title soft wraps", async (
 
 test("paired CLI Spec artifacts are canonical without losing authored content", async (t) => {
   const paths = [
-    "../../test/fixtures/cli/expected/repair-cleanup-repository/specs/cleanup.spec",
-    "../../test/fixtures/cli/expected/repair-migrate-repository/specs/MigrationSlice.spec",
+    "../../test/fixtures/cli/expected/repair-cleanup-repository/wiki/specs/cleanup.spec",
+    "../../test/fixtures/cli/expected/repair-migrate-repository/wiki/specs/MigrationSlice.spec",
   ];
   for (const path of paths) {
     await t.test(path, async () => {

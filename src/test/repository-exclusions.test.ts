@@ -71,7 +71,7 @@ test("standard directory exclusions match whole segments at any depth", () => {
       directory,
     );
     assert.equal(
-      isPrunedDirectory(`specs/${directory}-notes/Visible.spec`),
+      isPrunedDirectory(`wiki/specs/${directory}-notes/Visible.spec`),
       false,
       directory,
     );
@@ -103,13 +103,13 @@ test("snapshot capture omits ignored trees while retaining project source folder
   const root = await mkdtemp(join(tmpdir(), "workflow-exclusions-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   for (const directory of [...ignored, ".yarn/cache", ".yarn/unplugged"]) {
-    const path = join(root, "packages/app", directory, "deep/Ignored.spec");
+    const path = join(root, "wiki/specs/packages/app", directory, "deep/Ignored.spec");
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, "Deliberately invalid generated artifact.\n");
   }
   const visible = [
-    "codebases/Source.spec",
-    "specs/build-tools/Build.spec",
+    "wiki/specs/codebases/Source.spec",
+    "wiki/specs/build-tools/Build.spec",
     "wiki/plans/project/Example.plan",
   ];
   for (const path of visible) {

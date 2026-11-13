@@ -65,7 +65,7 @@ function referenceDocument(reference: string): {
     };
   }
   return {
-    path: "specs/Origin.spec",
+    path: "wiki/specs/Origin.spec",
     source: [
       "spec Origin",
       "status proposed",
@@ -212,7 +212,7 @@ test("definition reference ranges exclude the character before and after the tok
 
 test("CRLF target definitions keep the codec declaration range", async (t) => {
   const root = await fixtureRepository(t);
-  const targetPath = join(root, "specs/a/Shared.spec");
+  const targetPath = join(root, "wiki/specs/a/Shared.spec");
   const targetSource = (await readFile(targetPath, "utf8")).replaceAll(
     "\n",
     "\r\n",
@@ -237,7 +237,7 @@ test("CRLF target definitions keep the codec declaration range", async (t) => {
   );
 
   assert.deepEqual(target, {
-    path: "specs/a/Shared.spec",
+    path: "wiki/specs/a/Shared.spec",
     line: 18,
     startCharacter: 4,
     endCharacter: 6,
@@ -432,7 +432,7 @@ test("bare references resolve only to declarations in the source analysis", asyn
 
 test("bare @R1 navigates to the exact local spec declaration range", async (t) => {
   const root = await fixtureRepository(t);
-  const specPath = "specs/a/Shared.spec";
+  const specPath = "wiki/specs/a/Shared.spec";
   const source = [
     "spec AlphaSpec",
     "status proposed",
@@ -493,7 +493,7 @@ test("bare @R1 navigates to the exact local spec declaration range", async (t) =
 
 test("module invariant references navigate to the root declaration", async (t) => {
   const root = await fixtureRepository(t);
-  const specPath = "specs/a/Shared.spec";
+  const specPath = "wiki/specs/a/Shared.spec";
   const fixtureSource = await readFile(join(root, specPath), "utf8");
   const source = fixtureSource
     .replace(

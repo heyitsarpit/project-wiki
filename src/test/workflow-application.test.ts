@@ -66,9 +66,9 @@ test("the application service checks one repository and returns diagnostic data"
     data: { diagnostics: [] },
   });
 
-  await mkdir(join(root, "specs"));
+  await mkdir(join(root, "wiki", "specs"), { recursive: true });
   await writeFile(
-    join(root, "specs", "Example.spec"),
+    join(root, "wiki", "specs", "Example.spec"),
     "spec Example\n",
     "utf8",
   );
@@ -129,7 +129,7 @@ test("data export and import are versioned application operations", async (t) =>
           version: 1,
           files: [
             {
-              path: "specs/Imported.spec",
+              path: "wiki/specs/Imported.spec",
               content: [
                 "spec Imported",
                 "status proposed",
@@ -154,7 +154,7 @@ test("data export and import are versioned application operations", async (t) =>
       diagnostics: [],
       preview: [
         {
-          path: "specs/Imported.spec",
+          path: "wiki/specs/Imported.spec",
           action: "create",
           before: null,
           after: [
@@ -332,7 +332,7 @@ test("the result envelope encodes and decodes through Effect Schema", async (t) 
     data: {
       diagnostics: [
         {
-          filePath: "specs/Example.spec",
+          filePath: "wiki/specs/Example.spec",
           line: "1",
           code: "X",
           message: "bad",

@@ -5,7 +5,7 @@
       "stderr": "",
       "stdoutJson": { "ok": true, "command": "show" },
       "stdoutContains": [
-        "\"filePath\":\"specs/Alpha.spec\"",
+        "\"filePath\":\"wiki/specs/Alpha.spec\"",
         "\"name\":\"Alpha\"",
         "\"argument\":[",
         "Caller provides the value.",
@@ -21,7 +21,7 @@
       "status": 0,
       "stderr": "",
       "stdoutContains": [
-        "@spec.Alpha [accepted] specs/Alpha.spec",
+        "@spec.Alpha [accepted] wiki/specs/Alpha.spec",
         "Caller provides the value.",
         "inspect() -> value"
       ]

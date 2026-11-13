@@ -4,10 +4,10 @@
     "--json"
   ],
   "files": {
-    "specs/first.spec": {
+    "wiki/specs/first.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
     },
-    "specs/second.spec": {
+    "wiki/specs/second.spec": {
       "fixture": "../../expected/actor-lifecycle.spec"
     }
   }

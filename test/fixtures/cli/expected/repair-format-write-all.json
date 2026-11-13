@@ -10,15 +10,15 @@
     }
   ],
   "finalFiles": {
-    "specs/ActorLeaseDisposal.spec": { "fixture": "../../expected/actor-lifecycle.spec" },
-    "docs/Guide.md": "Context before\r\n\r\n```spec\r\nspec Guide\nstatus    proposed\nbasis     inferred\nlocation  docs/guide\n```\r\n\r\nContext after\r\n",
+    "wiki/specs/ActorLeaseDisposal.spec": { "fixture": "../../expected/actor-lifecycle.spec" },
+    "wiki/specs/Guide.md": "Context before\r\n\r\n```spec\r\nspec Guide\nstatus    proposed\nbasis     inferred\nlocation  docs/guide\n```\r\n\r\nContext after\r\n",
     "wiki/plans/RebuildWorkflow.plan": { "fixture": "../../workflow/expected/plans/RebuildWorkflow.plan" },
     "wiki/tasks/RebuildWorkflow/epic.task": { "fixture": "../../workflow/expected/tasks/RebuildWorkflow/epic.task" },
     "wiki/tasks/RebuildWorkflow/P1.task": { "fixture": "../../workflow/expected/tasks/RebuildWorkflow/P1.task" }
   },
   "finalFileModes": {
-    "specs/ActorLeaseDisposal.spec": 416,
-    "docs/Guide.md": 384,
+    "wiki/specs/ActorLeaseDisposal.spec": 416,
+    "wiki/specs/Guide.md": 384,
     "wiki/plans/RebuildWorkflow.plan": 416,
     "wiki/tasks/RebuildWorkflow/epic.task": 420,
     "wiki/tasks/RebuildWorkflow/P1.task": 416

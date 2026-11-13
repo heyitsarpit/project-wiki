@@ -171,7 +171,7 @@ async function fixtureHashes(root) {
   const queryArtifactPaths = [
     ...allPaths.filter(
       (path) =>
-        /^(?:workflow|specs)\//.test(path) &&
+        /^(?:wiki|specs)\//.test(path) &&
         /\.(?:plan|task|spec)$/.test(path),
     ),
   ].sort(compareCodePoint);
@@ -181,7 +181,7 @@ async function fixtureHashes(root) {
       sha256: await hashPaths(root, queryArtifactPaths),
       files: queryArtifactPaths.length,
       scope:
-        ".plan, .task, and .spec files under workflow/ and specs/; excludes .workflow-benchmark/manifest.json and .workflow-benchmark/generated-by.txt",
+        ".plan, .task, and .spec files under wiki/ and specs/; excludes .workflow-benchmark/manifest.json and .workflow-benchmark/generated-by.txt",
     },
     fullFixture: {
       sha256: await hashPaths(root, fullFixturePaths),

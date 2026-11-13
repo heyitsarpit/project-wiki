@@ -51,12 +51,12 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
     {
       kind: "Spec",
       prefix: "workflow-create-spec-spans-",
-      path: "specs/New.spec",
+      path: "wiki/specs/New.spec",
       source:
         "spec New\nstatus proposed\nbasis test\nlocation src/new\n\nunknownField x\n",
       diagnostic: analyzeSpecArtifact(
         "spec New\nstatus proposed\nbasis test\nlocation src/new\n\nunknownField x\n",
-        { filePath: "specs/New.spec" },
+        { filePath: "wiki/specs/New.spec" },
       ).diagnostics.find(({ code }) => code === "UNKNOWN_TOP_LEVEL")!,
       line: 6,
       code: "UNKNOWN_TOP_LEVEL",
@@ -67,7 +67,7 @@ test("Spec and workflow create refusals retain analyzer source ranges and stable
         "--id",
         "New",
         "--path",
-        "specs/New.spec",
+        "wiki/specs/New.spec",
         "--set",
         "status=proposed",
         "--set",
