@@ -75,14 +75,32 @@ function walk(dir, out = []) {
   return out;
 }
 
+async function resolvableReference(client, root) {
+  const seen = [];
+  for (const file of walk(join(root, "wiki")).sort()) {
+    if (!/\.(task|plan)$/.test(file)) continue;
+    const lines = readFileSync(file, "utf8").split("\n");
+    for (let i = 0; i < lines.length; i += 1) {
+      for (const m of lines[i].matchAll(/@(spec|task|plan)\.[A-Za-z][A-Za-z0-9.]*/g)) {
+        const ref = { path: file.slice(root.length + 1), position: { line: i, character: m.index + m[0].indexOf(".") + 2 } };
+        const [d, h] = await Promise.all([client.editorDefinition(ref).catch(() => undefined), client.editorHover(ref).catch(() => undefined)]);
+        if (d && h) return ref;
+        if (seen.push(ref) > 400) throw new Error(`no resolvable reference found in ${root}`);
+      }
+    }
+  }
+  throw new Error(`no resolvable reference found in ${root}`);
+}
+
 function referencePosition(root) {
   for (const file of walk(join(root, "wiki")).sort()) {
     if (!/\.(task|plan)$/.test(file)) continue;
     const lines = readFileSync(file, "utf8").split("\n");
     for (let i = 0; i < lines.length; i += 1) {
-      const c = lines[i].search(/@(spec|task|plan)\.[A-Za-z]/);
-      if (c >= 0)
-        return { path: file.slice(root.length + 1), position: { line: i, character: c + 3 } };
+      const m = /@(spec|task|plan)\.[A-Za-z]/.exec(lines[i]);
+      // Land on the first letter of the target name, not on the kind keyword.
+      if (m)
+        return { path: file.slice(root.length + 1), position: { line: i, character: m.index + m[0].length - 1 } };
     }
   }
   throw new Error(`no reference found in ${root}`);
@@ -135,7 +153,6 @@ async function stopDaemon({ child, client }) {
 
 async function daemonBench(name) {
   const root = fixture(name);
-  const ref = referencePosition(root);
   const readies = [];
   for (let i = 0; i < 3; i += 1) {
     const d = await startDaemon(root);
@@ -144,8 +161,13 @@ async function daemonBench(name) {
   }
   record(`daemon.${name}.start-to-ready`, readies);
 
-  const d = await startDaemon(root);
+  let d = await startDaemon(root);
   try {
+    // Time only questions that have answers: pick a reference that resolves for both.
+    const ref = await resolvableReference(d.client, root);
+    // Restart so the first-request numbers below are cold.
+    await stopDaemon(d);
+    d = await startDaemon(root);
     let t = now();
     await d.client.editorDefinition(ref);
     record(`daemon.${name}.first-definition`, [now() - t]);
