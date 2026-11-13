@@ -1,0 +1,50 @@
+phase P1
+    title Cleanup candidates
+    tasks
+        T1
+            title Remove unreferenced cleanup tombstone
+            status tombstone
+            priority low
+            deletion_reason
+                It has no incoming references.
+            cleanup_when_unreferenced true
+        T2
+            title Retain task-referenced cleanup tombstone
+            status tombstone
+            priority low
+            deletion_reason
+                A live task references this tombstone.
+            cleanup_when_unreferenced true
+        T3
+            title Retain Epic-referenced cleanup tombstone
+            status tombstone
+            priority low
+            deletion_reason
+                An external Epic references this tombstone.
+            cleanup_when_unreferenced true
+        T4
+            title Retain spec-referenced cleanup tombstone
+            status tombstone
+            priority low
+            deletion_reason
+                A distributed spec references this tombstone.
+            cleanup_when_unreferenced true
+        T5
+            title Remove second unreferenced cleanup tombstone
+            status tombstone
+            priority low
+            deletion_reason
+                It has no incoming references.
+            cleanup_when_unreferenced true
+        T6
+            title Retain unmarked tombstone
+            status tombstone
+            priority low
+            deletion_reason
+                It is not marked for automatic cleanup.
+            cleanup_when_unreferenced false
+        T7
+            title Retain non-tombstone record
+            status done
+            priority low
+            cleanup_when_unreferenced true

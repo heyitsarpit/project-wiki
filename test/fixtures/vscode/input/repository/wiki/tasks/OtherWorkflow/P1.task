@@ -1,0 +1,8 @@
+phase P1
+    title Qualified hover target
+    tasks
+        T1
+            title Qualified task target
+            status open
+            priority high
+            description Qualified task target authored content.

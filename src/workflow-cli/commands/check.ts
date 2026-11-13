@@ -23,6 +23,7 @@ import {
 } from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { cmd } from "../program.js";
+import { RECORDS_DIR } from "../../records-dir.js";
 
 function checkHelp(
   options: { readonly json: boolean },
@@ -139,7 +140,7 @@ export function makeCheckCommand(
     Command.withDescription(
       "Validate repository artifacts, graph and links.\n" +
         "  Resolves @ links in prose, code:PATH[#TEXT] and skill:NAME[#heading]\n" +
-        "  (the skills array in workflow/config.json); fails on dangling links.\n" +
+        `  (the skills array in ${RECORDS_DIR}/config.json); fails on dangling links.\n` +
         "  Also checks Epic loop fields, note order and phase field order, and\n" +
         "  that an Epic's skill LIBRARY@REVISION names a skills root and one of\n" +
         "  its commits (a library outside git is a warning on stderr).",

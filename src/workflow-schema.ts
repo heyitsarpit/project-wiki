@@ -98,7 +98,7 @@ export const EpicModelSchema = Schema.Struct({
 export type EpicModel = typeof EpicModelSchema.Type;
 
 /**
- * An Epic's log: `workflow/tasks/<ID>/log.task`, headed `log <ID>`, holding
+ * An Epic's log: `RECORDS_DIR/tasks/<ID>/log.task`, headed `log <ID>`, holding
  * only the Epic's notes. Its notes are the Epic's notes; the Epic file then
  * holds none.
  */

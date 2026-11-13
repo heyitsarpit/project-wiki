@@ -1,0 +1,79 @@
+phase P3
+title VS Code authoring experience
+
+tasks
+    T5
+        title       Research, design, then build a VS Code extension MVP for workflow/spec files.
+        status      done
+        priority    medium
+        blocked_by  [
+                    @task.WorkflowSystem.T1C,
+                    @task.WorkflowSystem.T2,
+                    @task.WorkflowSystem.T3A,
+                    @task.WorkflowSystem.T3B
+                    ]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            - **User goals:** Provide readable semantic styling for .spec and workflow artifacts; Ctrl/Cmd-click or Go 
+            to Definition on a supported bare same-file or qualified cross-file @ reference should open its target file 
+            and declaration line.
+            - **MVP result:** Merged as `a40507b`; full suite 312/312, VS Code bundle passed, Extension Host 2/2, and 
+            the VSIX installed and listed successfully in an isolated profile.
+            - **T5.1 research:** Completed; preserve the implementation proposal in 
+            `design/vscode-extension-proposal.md` (deleted; in git at 140b5b8). The MVP uses native TextMate scopes plus LSP semantic tokens for 
+            editor styling; CSS remains an option for a custom webview.
+            - **T5.2 extension shell and styling:** Register `.spec`, `.plan`, and `.task` in the VS Code client; 
+            launch the Langium server; generate or contribute readable lexical scopes for artifact headers, fields, 
+            IDs, statuses, priorities, and `@` references; add semantic tokens where the generic AST and repository 
+            services can classify resolved declarations and references.
+            - **T5.3 reference navigation:** Implement a custom Langium DefinitionProvider for the opaque-line grammar. 
+            Resolve qualified spec targets through wiki/spec.index, plans through wiki/plans/<id>.plan, and 
+            task/phase declarations through the Epic phase files. Reuse the admitted models and one-based declaration 
+            lines; do not infer spec paths from basenames or add a competing physical-line parser. Phase references 
+            remain out of scope unless the language model accepts them. Bare same-file navigation is the separate T5.4 
+            follow-up.
+            - **Other follow-on ideas:** After T5.4–T5.7, prioritize diagnostics with source locations, completion, 
+            Find All References, outline, then a Workflow Explorer. Defer rename until reference indexing and 
+            transactional conflict preview are proven.
+            - **TDD/verification cases:** Use paired .spec, plan, Epic, phase, and task inputs. Test token roles and 
+            qualified spec/plan/task definition locations, including same-basename specs, missing/stale index, 
+            duplicate IDs, LF/CRLF, and cursor positions. Test diagnostics/source ranges and Extension Development Host 
+            behavior. Package and install a local VSIX for a reproducible smoke test; do not publish. Add bare 
+            same-file definition cases in T5.4.
+            - **Depends/reference:** T1C and T2 for the isolated MVP; integrate after T3A/T3B stabilize. Use T4 as the 
+            local packaging reference. Langium's [Building an 
+            Extension](https://langium.org/docs/learn/minilogo/building_an_extension/), [service 
+            customization](https://langium.org/docs/reference/configuration-services/), [API 
+            documentation](https://eclipse-langium.github.io/langium/), and [editing support 
+            features](https://langium.org/docs/features/).
+
+    T6
+        title       Audit our Langium usage against its documented generation and language services.
+        status      done
+        priority    medium
+        blocked_by  [@task.WorkflowSystem.T1C, @task.WorkflowSystem.T2, @task.WorkflowSystem.T2A]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T6. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            - **Scope:** Compare the current Langium grammar/parser/AST pipeline and the hand-written workflow parser, 
+            schema, validation, cross-file resolution, formatting, and mutation code with Langium's built-in and 
+            generated capabilities. Separate language infrastructure Langium can own from repository-domain rules it 
+            cannot replace, such as stable IDs, `wiki/spec.index`, graph invariants, and transactional writes.
+            - **Research deliverable:** Write `design/langium-capabilities-audit.md` (deleted; in git at 140b5b8) with an evidence-backed map of 
+            capability → current files/implementation → keep/adopt/extend recommendation → migration risk and 
+            verification. Clarify that Langium's MiniLogo “generation” tutorial describes application-specific 
+            AST-to-output generation, not a replacement for grammar parsing or repository mutations.
+            - **Guardrail:** Research only; do not refactor during the audit. Any recommended adoption or removal 
+            becomes its own reviewed task after the audit, and must preserve the approved 
+            disambiguating-indentation/multiline format and single-parser ownership.
+            - **Depends/reference:** T1C, T2, and T2A; run alongside T5 implementation. Langium's 
+            [Generation](https://langium.org/docs/learn/minilogo/generation/) tutorial, [AST 
+            generation](https://langium.org/docs/learn/workflow/generate_ast/), [cross-reference 
+            resolution](https://langium.org/docs/learn/workflow/resolve_cross_references/), [service 
+            configuration](https://langium.org/docs/reference/configuration-services/), and [API 
+            documentation](https://eclipse-langium.github.io/langium/).

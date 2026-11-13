@@ -27,6 +27,7 @@ import {
   type RepositoryMutationObserver,
 } from "./repository-mutation.js";
 import { withRepositoryLock } from "./repository-lock.js";
+import { RECORDS_DIR } from "./records-dir.js";
 
 const workflowDataFormat = "code-spec-workflow-data";
 
@@ -96,15 +97,14 @@ function isWorkflowArtifactPath(path: string): boolean {
   return (
     !isPrunedDirectory(path) &&
     (extension === ".spec" ||
-      (path.startsWith("workflow/plans/") && extension === ".plan") ||
-      (path.startsWith("workflow/tasks/") && extension === ".task"))
+      (path.startsWith(`${RECORDS_DIR}/plans/`) && extension === ".plan") ||
+      (path.startsWith(`${RECORDS_DIR}/tasks/`) && extension === ".task"))
   );
 }
 
 function validateWorkflowDataPath(path: string): void {
   if (
     !path ||
-    path === "workflow/spec.index" ||
     path.includes("\\") ||
     path.includes("\0") ||
     /^[A-Za-z]:/.test(path) ||
@@ -242,10 +242,6 @@ async function transactionDirectories(
   });
 }
 
-function isIndexDiagnostic(code: string): boolean {
-  return code.startsWith("SPEC_INDEX_");
-}
-
 /** Export admitted workflow artifact text from one locked and rechecked source snapshot. */
 export function exportWorkflowData(
   rootDirectory: string,
@@ -258,9 +254,7 @@ export function exportWorkflowData(
       snapshot,
       options.artifactObserver,
     );
-    const diagnostics = checked.result.diagnostics.filter(
-      ({ code }) => !isIndexDiagnostic(code),
-    );
+    const diagnostics = checked.result.diagnostics;
     if (diagnostics.length > 0) {
       throw new Error("Cannot export invalid workflow data.");
     }
@@ -277,7 +271,7 @@ export function exportWorkflowData(
   });
 }
 
-/** Add validated artifacts without replacing existing paths, then regenerate workflow/spec.index. */
+/** Add validated artifacts without replacing existing paths. */
 export async function importWorkflowData(
   rootDirectory: string,
   envelope: WorkflowDataEnvelope,
@@ -310,19 +304,6 @@ export async function importWorkflowData(
         if (!checked) {
           throw new Error("Data import received an unchecked repository view.");
         }
-        if (
-          checked.specIndex.entryType !== "regular" &&
-          checked.specIndex.entryType !== "missing"
-        ) {
-          throw importRefusal([
-            diagnostic(
-              "DATA_INDEX_NOT_REGULAR",
-              "workflow/spec.index",
-              "Cannot regenerate a non-regular workflow/spec.index file.",
-            ),
-          ]);
-        }
-
         const changesByPath = new Map<string, FileChange>();
         let proposalSnapshot: RepositorySourceSnapshot = context.sourceSnapshot;
         for (const file of importedFiles) {
@@ -352,22 +333,6 @@ export async function importWorkflowData(
           });
         }
 
-        const specPaths = [
-          ...checked.discovery.specs.map(({ path }) => path),
-          ...[...changesByPath.keys()].filter((path) => path.endsWith(".spec")),
-        ].sort(compareRepositoryText);
-        const expectedIndex = specPaths.length
-          ? `${specPaths.join("\n")}\n`
-          : "";
-        const currentIndex = checked.specIndex.actualContents ?? null;
-        if (currentIndex !== expectedIndex) {
-          changesByPath.set("workflow/spec.index", {
-            path: "workflow/spec.index",
-            expected: currentIndex,
-            content: expectedIndex,
-          });
-        }
-
         proposedChanges = [...changesByPath.values()].sort((left, right) =>
           compareRepositoryText(left.path, right.path),
         );
@@ -390,7 +355,6 @@ export async function importWorkflowData(
               proposalSnapshot,
               context.checkedSnapshot,
               options.artifactObserver,
-              { specIndexContents: expectedIndex },
             );
             if (!proposed.result.ok) {
               throw importRefusal(proposed.result.diagnostics);

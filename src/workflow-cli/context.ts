@@ -47,7 +47,6 @@ export const workflowCommands = [
   "refs",
   "link",
   "unlink",
-  "index",
   "cleanup",
   "migrate",
   "export",
@@ -87,9 +86,6 @@ export const lintUsage = usage(
 );
 export const formatRepairUsage = usage(
   "format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]",
-);
-export const indexRepairUsage = usage(
-  "index [--dry-run] [--json] [--root <dir>]",
 );
 export const cleanupRepairUsage = usage(
   "cleanup [--dry-run] [--json] [--root <dir>]",

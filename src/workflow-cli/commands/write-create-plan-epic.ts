@@ -42,9 +42,10 @@ import {
 } from "../../workflow-create-errors.js";
 
 import { validRepositoryPlanPath } from "../../workflow-create-validation.js";
+import { RECORDS_DIR } from "../../records-dir.js";
 
 const planUsage = usageLine(
-  "create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path workflow/plans/.../ID.plan]",
+  `create plan --id <id> --set title=<title> --file goal=<path|-> [--set status=<status>] [--path ${RECORDS_DIR}/plans/.../ID.plan]`,
 );
 const epicUsage = usageLine(
   "create epic --id <id> --set title=<title> --set status=<status> [--file description=<path|->]",
@@ -58,22 +59,6 @@ interface CreateOptions {
   readonly path?: Option.Option<string>;
   readonly set: readonly string[];
   readonly file: readonly string[];
-}
-
-type SpecIndexPathSnapshot =
-  | { readonly kind: "missing" }
-  | { readonly kind: "other" }
-  | {
-      readonly kind: "file";
-      readonly device: number;
-      readonly inode: number;
-      readonly mode: number;
-      readonly bytes: Buffer;
-    };
-
-interface SpecIndexInspection {
-  readonly diagnostics: readonly RepositoryDiagnostic[];
-  readonly assertUnchanged: () => Promise<void>;
 }
 
 const listFields: ReadonlySet<string> = new Set(["blocked_by", "derives_from"]);
@@ -207,85 +192,6 @@ function artifactDiagnostics(
     .diagnostics;
 }
 
-async function specIndexPathSnapshot(
-  path: string,
-): Promise<SpecIndexPathSnapshot> {
-  try {
-    const details = await lstat(path);
-    if (details.isSymbolicLink() || !details.isFile()) return { kind: "other" };
-    return {
-      kind: "file",
-      device: details.dev,
-      inode: details.ino,
-      mode: details.mode & 0o777,
-      bytes: await readFile(path),
-    };
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) return { kind: "missing" };
-    throw error;
-  }
-}
-
-function sameSpecIndexSnapshot(
-  actual: SpecIndexPathSnapshot,
-  expected: SpecIndexPathSnapshot,
-): boolean {
-  if (actual.kind !== expected.kind) return false;
-  if (actual.kind !== "file" || expected.kind !== "file") return true;
-  return (
-    actual.device === expected.device &&
-    actual.inode === expected.inode &&
-    actual.mode === expected.mode &&
-    actual.bytes.equals(expected.bytes)
-  );
-}
-
-async function inspectSpecIndex(
-  root: string,
-  discovery: RepositoryDiscovery,
-): Promise<SpecIndexInspection> {
-  const path = `${root}/workflow/spec.index`;
-  const paths = discovery.specs.map(({ path: specPath }) => specPath);
-  const expected = Buffer.from(
-    paths.length ? `${paths.join("\n")}\n` : "",
-    "utf8",
-  );
-  const snapshot = await specIndexPathSnapshot(path);
-  let diagnostic: RepositoryDiagnostic | undefined;
-  if (snapshot.kind === "missing") {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_MISSING",
-      message: `workflow/spec.index is missing; run ${cmd("index")}.`,
-    };
-  } else if (snapshot.kind === "other") {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_NOT_REGULAR",
-      message: "workflow/spec.index must be a regular file.",
-    };
-  } else if (!snapshot.bytes.equals(expected)) {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_STALE",
-      message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
-    };
-  }
-  return {
-    diagnostics: diagnostic ? [diagnostic] : [],
-    assertUnchanged: async () => {
-      if (!sameSpecIndexSnapshot(await specIndexPathSnapshot(path), snapshot)) {
-        throw new Error(
-          "Repository source changed after preflight: workflow/spec.index",
-        );
-      }
-    },
-  };
-}
-
 async function transactionDirectory(
   root: string,
   targetPath: string,
@@ -360,12 +266,12 @@ export async function createArtifact(
     !validRepositoryPlanPath(planPath, id)
   ) {
     throw new Error(
-      `Invalid plan path "${planPath}"; expected workflow/plans/.../${id}.plan.`,
+      `Invalid plan path "${planPath}"; expected ${RECORDS_DIR}/plans/.../${id}.plan.`,
     );
   }
   const path =
     kind === "plan"
-      ? (planPath ?? `workflow/plans/${id}.plan`)
+      ? (planPath ?? `${RECORDS_DIR}/plans/${id}.plan`)
       : epicFilePath(id);
   if (isPrunedDirectory(path)) {
     throw new Error(`Artifact path is inside an ignored directory: ${path}`);
@@ -381,11 +287,7 @@ export async function createArtifact(
           context.checkedSnapshot.result.diagnostics,
         );
       }
-      const index = await inspectSpecIndex(root, discovery);
-      const existingDiagnostics = artifactDiagnostics(
-        discovery,
-        index.diagnostics,
-      );
+      const existingDiagnostics = artifactDiagnostics(discovery);
       if (existingDiagnostics.length) {
         throw new CreateRefusal(undefined, existingDiagnostics);
       }
@@ -403,7 +305,7 @@ export async function createArtifact(
       const target = resolve(root, ...path.split("/"));
       if (kind === "epic" && (await pathExists(dirname(target)))) {
         throw new CreateRefusal(
-          `Conflict: Epic path already exists at workflow/tasks/${id}.`,
+          `Conflict: Epic path already exists at ${RECORDS_DIR}/tasks/${id}.`,
         );
       }
       if (await pathExists(target)) {
@@ -495,17 +397,13 @@ export async function createArtifact(
         };
       }
 
-      const proposedDiagnostics = artifactDiagnostics(
-        proposed,
-        index.diagnostics,
-      );
+      const proposedDiagnostics = artifactDiagnostics(proposed);
       const createDirectories = await (kind === "plan"
         ? planTransactionDirectories(root, path)
         : transactionDirectory(root, path));
       return {
         changes: [{ path, expected: null, content }],
         transactionOptions: { createDirectories },
-        assertReadSnapshot: index.assertUnchanged,
         validate: async () => {
           if (proposedDiagnostics.length) {
             throw new CreateRefusal(undefined, proposedDiagnostics);
@@ -539,7 +437,7 @@ function writeOptions(
           path: stringFlag(
             "path",
             "PATH",
-            "Optional repository-relative Plan path under workflow/plans.",
+            `Optional repository-relative Plan path under ${RECORDS_DIR}/plans.`,
             false,
           ),
         }
@@ -637,7 +535,7 @@ function handleCreate(
     return Effect.sync(() =>
       failUsage(
         state,
-        `Invalid plan path "${planPath}"; expected workflow/plans/.../${id}.plan.`,
+        `Invalid plan path "${planPath}"; expected ${RECORDS_DIR}/plans/.../${id}.plan.`,
         kind,
       ),
     );

@@ -1,0 +1,334 @@
+phase P4
+title Reference, formatting, labels, and VS Code refinements
+
+tasks
+    T1D
+        title       Parse bare local references.
+        status      done
+        priority    medium
+        blocked_by  [@task.WorkflowSystem.T1C]
+        satisfies   [@plan.WorkflowSystem.O2]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1D. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Extend the shared reference parser to accept bare @<logical-id> references alongside the existing qualified 
+            @kind... forms. Preserve reference kind, source span, and the distinction between bare and qualified input 
+            without resolving targets here.
+            - **TDD/acceptance:** Add red-first parser cases for .spec, plan, Epic, and phase/task files with single 
+            and array references. Cover bare @R1, @D2, and @T1, qualified same-file references, qualified cross-file 
+            references, malformed separators, and exact source ranges. Parsing must retain enough information for 
+            validation and canonical formatting.
+            - **Depends/contracts:** T1C and BUILD_PLAN.md “References and graph behavior” and “.spec upgrade”.
+
+    T1E
+        title       Validate reference scope and targets.
+        status      done
+        priority    medium
+        blocked_by  [@T1D, @task.WorkflowSystem.T2, @task.WorkflowSystem.T2A]
+        satisfies   [@plan.WorkflowSystem.O2]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1E. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Resolve bare references only against declarations in the current source file; never fall back to 
+            repository-wide lookup for a bare target. Resolve qualified references through the existing object 
+            notation. A qualified reference that resolves to the current file is local; one that resolves elsewhere is 
+            cross-file. Preserve current direction, target-kind, and graph validation rules.
+            - **TDD/acceptance:** Add red-first validator cases for found/missing local IDs, wrong local target kinds, 
+            qualified same-file targets, qualified cross-file targets, and unresolved qualified targets. Assert that a 
+            missing bare ID reports a local diagnostic and never resolves to an identically named object in another 
+            file.
+            - **Depends/contracts:** T1D, T2, T2A, and BUILD_PLAN.md “References and graph behavior”.
+
+    T1F
+        title       Canonicalize references in the artifact formatter.
+        status      done
+        priority    medium
+        blocked_by  [@T1D, @T1E, @task.WorkflowSystem.T1B, @task.WorkflowSystem.T1C]
+        satisfies   [@plan.WorkflowSystem.O2]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1F. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Format references resolving to the current file as bare @<logical-id>; keep cross-file references in the 
+            existing qualified notation. Preserve arrays, authored Markdown, line breaks, and path-valued metadata.
+            - **TDD/acceptance:** Add paired input/expected cases showing bare input remains bare, qualified same-file 
+            input becomes bare, and cross-file input stays qualified. Assert idempotence and unchanged 
+            multiline/Markdown content. Demonstrate the new canonicalization case fails before the formatter change.
+            - **Depends/contracts:** T1D, T1E, T1B, T1C, and BUILD_PLAN.md “.spec upgrade”.
+
+    T1G
+        title       Set code formatter print width.
+        status      done
+        priority    medium
+        blocked_by  [@T1F, @T1J, @T1K, @T1L]
+        satisfies   [@plan.WorkflowSystem.O2]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1G. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Set `fmt.printWidth` to 80 in the Vite+ configuration at `vite.config.ts`. Vite+ formatting covers all 
+            non-ignored supported source, Markdown, and JSON files; it is separate from the workflow artifact 
+            formatter's text-preservation contract.
+            - **TDD/acceptance:** The effective configuration and 80/81-column boundary regression are committed. 
+            Repository-wide normalization after T1J–T1L is recorded in `8b59fde`; integrated `nub run fmt:check` passes 
+            on all 253 files.
+            - **Depends/contracts:** T1F and the current Vite+ formatter setup; complete normalization after T1J–T1L.
+
+    T1H
+        title       Parse and format task label arrays.
+        status      done
+        priority    medium
+        blocked_by  [@task.WorkflowSystem.T1A, @task.WorkflowSystem.T1B]
+        satisfies   [@plan.WorkflowSystem.O1]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1H. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Require the one-line task syntax labels [value1, value2]; reject repeated label value fields and preserve 
+            label order and values.
+            - **TDD/acceptance:** Add red-first input/expected cases for a missing labels field, one label, multiple 
+            labels, and repeated singular label fields. Assert rejection of repeated fields, one-line canonical output, 
+            label order preservation, and formatter idempotence. Keep this core parser/formatter task separate from 
+            extension hover behavior.
+            - **Depends/contracts:** T1A, T1B, and BUILD_PLAN.md “Task model”.
+
+    T5A
+        title       Share one document analysis across VS Code features.
+        status      done
+        priority    medium
+        blocked_by  [@T1J, @T1K, @T1L, @task.WorkflowSystem.T2D, @task.WorkflowSystem.T2E, @T1G]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5.8. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Build a versioned `DocumentAnalysis` from T2D's artifact codec and source ranges. Definition, hover, 
+            semantic tokens, diagnostics, and reference styling consume the same document analysis; cross-file 
+            resolution uses T2E's checked repository view. The VS Code client registers editor contributions and does 
+            not parse workflow documents.
+            - **TDD/acceptance:** Instrument analysis generation to prove one versioned `DocumentAnalysis` wrapper per 
+            document version and one codec projection per distinct URI/path/source; edits invalidate version-specific 
+            analysis. Assert definition, hover, token, and diagnostic ranges refer to the same symbols and source 
+            lines; cover LF/CRLF and same-basename distributed specs. Extension-client styling must not construct a 
+            competing semantic model.
+            - **Verification receipt:** Integrated `nub run test` passed 519/519; `nub run check` found no formatting, 
+            lint, or type errors across 251/98 files; `nub run fmt:check`, `nub run vscode:bundle`, and `git diff 
+            --check` passed. Independent review approved the stale-definition-origin repair. The Extension Development 
+            Host suite remains blocked by the cached `fs-ext` addon ABI mismatch (ABI 137 versus host ABI 148).
+            - **Packaging regression resolution (0.1.5):** The production 0.1.4 log showed `dist/server.js` importing 
+            missing `fs-ext` during startup. `repository-lock.ts` now lazy-loads that module only when a lock is 
+            acquired; the built and packaged server contains no `fs-ext` reference. The Host suite passed 10/10, 
+            including navigation, and the 0.1.5 VSIX installed successfully in production VS Code.
+            - **Depends/contracts:** T1J–T1L, T2D, T2E, T5.2–T5.3, and BUILD_PLAN.md “Shared repository and application 
+            architecture”. Do not begin before the artifact formatting migration and full T1G formatter normalization 
+            pass.
+
+    T5B
+        title       Navigate bare same-file references in VS Code.
+        status      done
+        priority    medium
+        blocked_by  [@T1D, @T1E, @T1F, @T5A]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5.4. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Extend the definition provider so a bare @<logical-id> opens its declaration in the current source file; 
+            retain existing qualified cross-file navigation.
+            - **TDD/acceptance:** In the Extension Development Host, test bare @T1 and @R1 from multiple cursor 
+            positions and assert the exact source URI, line, and identifier range. Exercise @plan.RebuildWorkflow.D2 as 
+            a qualified cross-file target, plus a qualified same-file input and a missing local ID. Bare IDs must never 
+            trigger repository-wide lookup. Plan artifacts currently declare objects but have no reference-bearing 
+            fields, so do not invent bare references in plan prose.
+            - **Depends/contracts:** T1D, T1E, T1F, T5.3, T5.8, and the local-reference contract in BUILD_PLAN.md.
+            - **Verification receipt:** Integrated commits `ea77251` and `6bfae6a`; the Extension Development Host 
+            navigation test passed 1/1 using an isolated Electron 43.6.0 ABI-compatible `fs-ext` build. No shared Nub 
+            package was modified.
+
+    T5C
+        title       Preserve syntax-aware styling with theme-native presentation.
+        status      done
+        priority    medium
+        blocked_by  [@T1D, @T1E, @T1F, @T1G, @T1J, @T1K, @T1L, @T5A]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5.5. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Keep dedicated TextMate scopes and semantic declaration/reference tokens. Bold declaration IDs, section 
+            labels, and title values; keep references regular; mute attribute keys with the active theme's comment 
+            color; and leave prose values at the theme's editor foreground. Preserve the 0.1.3 resolved foregrounds for 
+            titles and references without defining extension-owned foreground colors. Use an unparented 
+            `workflowReference` semantic type with TextMate reference-scope fallback.
+            - **TDD/acceptance:** Assert semantic token mappings and resolved TextMate font styles/colors across the 
+            installed light and dark themes, including Atom One Light and Tokyo Night Light. Compare title/reference 
+            foregrounds against the installed 0.1.3 extension. Verify prose matches `editor.foreground`, attribute keys 
+            use the theme's muted comment color, and references are regular. The Extension Development Host confirms 
+            extension activation and theme registration; VS Code exposes no public API for reading the final rendered 
+            semantic-token color.
+            - **Depends/contracts:** T1D–T1G, T1J–T1L, T5.2, T5.8, and design/vscode-extension-proposal.md (deleted; in git at 140b5b8) “Styling
+            model”.
+            - **Verification receipt:** The 0.1.5 slice restores the 0.1.3 `markup.heading.title.workflow` title scope, 
+            removes extension-owned foreground/font overrides, and preserves semantic declaration/reference mappings 
+            plus canonical priority scopes. The old palette-based Host assertion failed as expected; focused 
+            style/TextMate tests passed 2/2. The Extension Development Host suite passed 10/10, rotating Light+, Dark+, 
+            High Contrast, High Contrast Light, and all 19 installed contributed themes in one host and restoring the 
+            initial theme. The final repository suite passed 657/657; `nub run check` found no warnings, lint, or type 
+            errors in 132 files and confirmed all 285 formatted files; `nub run fmt:check`, `nub run vscode:bundle`, 
+            and `git diff --check` passed. VSIX `artifacts/workflow-language-support-0.1.5.vsix` was installed, and VS 
+            Code reports version 0.1.5.
+
+            Accepted update (0.1.6; 2026-09-28): Restore the 0.1.3 field-value scopes and use theme-native foreground 
+            colors; apply only fontStyle bold to title and reference roles, with no extension-owned foreground palette. 
+            This supersedes the conflicting T5.5 styling wording in task.md (deleted; in git at 140b5b8) and BUILD_PLAN.md; both legacy files remain 
+            unchanged.
+
+            Accepted styling follow-up (2026-09-28): The explicit role weights, muted attribute keys, and 
+            editor-foreground prose contract above supersede the 0.1.6 styling update. task.md (deleted; in git at 140b5b8) and BUILD_PLAN.md now 
+            carry this contract. The theme regression compares resolved TextMate colors against the installed 0.1.3 
+            extension for the exact 18 installed contributed themes.
+
+    T5D
+        title       Highlight inline code like Markdown.
+        status      done
+        priority    medium
+        blocked_by  [@T5C, @T5A]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5.6. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Apply the built-in VS Code Markdown extension's inline-code tokenization and TextMate scopes to 
+            backtick-delimited code within artifact prose.
+            - **TDD/acceptance:** Verify inline-code spans in description and algorithm prose use the Markdown 
+            extension's inline-code scope behavior; delimiters and code content remain intact; an @ID inside an 
+            inline-code span is styled as code, while the same reference outside a span retains its reference role. 
+            Cover LF/CRLF and unmatched delimiters.
+            - **Depends/contracts:** T5.5, T5.8, and design/vscode-extension-proposal.md (deleted; in git at 140b5b8) “Styling model”.
+            - **Verification receipt:** Commits `092a39b` and `bb2a918`; the merged Extension Development Host test 
+            loads VS Code's installed Markdown grammar and passed 1/1. Integrated `nub run test` passed 548/548; `nub 
+            run check` found no formatting, lint, or type errors across 259 files/104 files; `nub run fmt:check`, `nub 
+            run vscode:bundle`, and `git diff --check` passed. TextMate cases cover LF/CRLF, escaped/unmatched/double 
+            backticks, and references inside/outside code spans.
+
+    T5E
+        title       Add standard VS Code hovers.
+        status      done
+        priority    medium
+        blocked_by  [@T1D, @T1E, @T1J, @task.WorkflowSystem.T2A, @T5A]
+        satisfies   [@plan.WorkflowSystem.O6]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T5.7. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            A reference hover shows the resolved target's content in VS Code's standard hover surface. Hovering an 
+            enum-valued attribute documents its allowed values and their meanings.
+            - **TDD/acceptance:** Use the Extension Development Host to assert reference hovers contain the resolved 
+            spec/plan/task target content for bare local and qualified references. Assert enum hovers use approved 
+            task-status help exactly (draft=being prepared; open=not started, readiness depends on dependencies; 
+            in_progress=active; review=awaiting review; done=complete; tombstone=deleted but retained for 
+            references/cleanup) and task-priority help for the accepted values in increasing urgency order: low, 
+            medium, high, max. Spec status values are proposed, accepted, and superseded, with UI help copy 
+            proposed=under consideration; accepted=adopted/current; superseded=replaced by a newer spec. These 
+            descriptions are help text, not a schema-rule change. This extension task remains separate from T1H's core 
+            label parser/formatter task.
+            - **Depends/contracts:** T1D, T1E, T1J, T2A, T5.3, T5.8, and BUILD_PLAN.md task-status/priority meanings 
+            plus the enum-help copy in design/vscode-extension-proposal.md (deleted; in git at 140b5b8).
+            - **Verification receipt:** `nub run build` passed; the focused hover, definition, and shared-analysis 
+            tests passed 10/10. `nub run check` found no warnings, lint, or type errors in 106 files and confirmed 
+            formatting in 261 files; `nub run fmt:check`, `nub run vscode:bundle`, `node --check 
+            vscode/test/suite/extension.test.js`, and `git diff --check` passed. The filtered Extension Development 
+            Host test passed 1/1 (356 ms, exit 0), covering resolved references, enum help, and grouped-member 
+            Hover/Definition ranges. The scratch VS Code 1.139.1 / Electron 43.6.0 addon metadata reports ABI 148; its 
+            `fs_ext.node` checksum remained `e8d43a6c35aca861a1c69c26b26719305dfede913430e3c99554c34957ec0984`.
+
+    T1I
+        title       Confirm the alternate artifact syntax.
+        status      done
+        priority    medium
+        satisfies   [@plan.WorkflowSystem.O1]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1I. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            The user approved the before/after examples for .plan, .task, and .spec; the confirmed syntax and 
+            formatting contract is recorded in BUILD_PLAN.md.
+            - **Completed gate:** The examples covered lowercase keywords, task-priority values and unchanged phase 
+            IDs, shared-prefix reference braces, disambiguating indentation, root-level singleton fields, and aligned 
+            key/value attributes.
+            - **Implementation boundary:** T1J–T1L implement the approved changes in separate slices and migrate 
+            repository-owned fixtures and examples.
+
+    T1J
+        title       Lowercase syntax keywords and migrate task priorities.
+        status      done
+        priority    medium
+        blocked_by  [@T1I, @task.WorkflowSystem.T1A, @task.WorkflowSystem.T1B, @task.WorkflowSystem.T1C]
+        satisfies   [@plan.WorkflowSystem.O1]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1J. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Use lowercase snake_case for every serialized keyword and field key; accept only low, medium, high, and max 
+            in the `priority` field. For repository-owned fixtures/examples only, translate historical priority values 
+            as P0=max, P1=high, P2=medium, and P3/P4=low. P-prefixed phase IDs such as P1 and P1A remain unchanged.
+            - **TDD/migration acceptance:** Add parser, validator, and formatter cases for the approved lowercase 
+            fields and four priority values; assert old uppercase/hyphenated field spellings and P0–P4 in the 
+            `priority` field are rejected, while P1/P1A phase IDs remain valid and unchanged. Assert `task next` 
+            ordering is max, high, medium, low, then stable task key. Update only repository-owned paired fixtures, 
+            documentation/artifact examples, and stress-repository records; do not add runtime aliases. Verify 
+            relationship semantics, authored prose, and task/phase identities are preserved.
+            - **Slices:** Migrate `.spec` field keys and workflow task/Epic fields plus priority in separate 
+            parser/formatter slices. Migrate each side's paired repository fixtures with its parser slice; finish with 
+            the workflow examples, grammar notes, and repository-owned fixture audit. Defer VS Code extension code and 
+            presentation fixtures to T5 after T1L, but migrate `.spec` documents used as shared repository fixtures 
+            with the core parser.
+            - **Depends/contracts:** T1I, T1A–T1C, and BUILD_PLAN.md “Approved artifact syntax and formatting”.
+
+    T1K
+        title       Expand shared-prefix reference groups as arrays.
+        status      done
+        priority    medium
+        blocked_by  [@T1I, @T1D, @T1E, @T1F]
+        satisfies   [@plan.WorkflowSystem.O1]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1K. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Parse approved brace groups such as `derives_from @plan.RebuildWorkflow.{D1,C1}` into the ordered semantic 
+            reference array they represent.
+            - **TDD/migration acceptance:** Assert brace groups and their expanded arrays resolve and validate to the 
+            same ordered targets, preserve relationship direction/cardinality, and format idempotently. Cover malformed 
+            groups and migrate paired fixtures, documentation/artifact examples, and stress-repository references to 
+            the approved compact form.
+            - **Depends/contracts:** T1I, T1D-T1F, and BUILD_PLAN.md “References and graph behavior”.
+
+    T1L
+        title       Format with disambiguating indentation and aligned attributes.
+        status      done
+        priority    medium
+        blocked_by  [@T1I, @task.WorkflowSystem.T1A, @task.WorkflowSystem.T1B, @task.WorkflowSystem.T1C]
+        satisfies   [@plan.WorkflowSystem.O2]
+        description
+            Imported from task.md (deleted; in git at 140b5b8). Original source ID: T1L. Source checkbox was [x]; native status is done. The source 
+            did not assign urgency, so medium is a required neutral format default, not inferred priority.
+
+            Indent only where sibling or section boundaries need disambiguation; flatten singleton direct fields at the 
+            true file root. Keep Epic metadata and phase `title`/`tasks` at column zero; indent task IDs four spaces, 
+            task fields eight spaces, and multiline task bodies twelve spaces. Titled ID headings use exactly two 
+            spaces between ID and title, child content uses the approved title alignment, and task IDs keep their 
+            separate `title` field. Align sibling key/value attributes in the approved gofmt-style layout. `.spec` may 
+            declare multiple root-level `owner <service>` sections; each names a service and scopes its `lifetime`, 
+            `state`, and nested `invariants` to that service. Owner fields and invariant records indent four and eight 
+            spaces.
+            - **TDD/migration acceptance:** Add exact parse/format whitespace pairs for the approved .plan, .task, and 
+            .spec examples. Verify Epic and phase root flattening, task ID/field/body indentation, two distinct 
+            root-level service owners with independent nested invariants, and operation-owned `argument` content. The 
+            `.spec` example must show the `ExecutionRun` owner shape and permit additional service owners. Verify `    
+            R1  Stable claim identity` followed by `        must ...` and sibling attribute alignment. Reject 
+            standalone top-level invariants and arguments. Migrate paired fixtures, documentation/artifact examples, 
+            and stress-repository records; preserve multiline text and authored trailing blank lines, including the 
+            existing RebuildWorkflow plan newline.
+            - **Depends/contracts:** T1I, T1A–T1C, and BUILD_PLAN.md “Grammar and examples”.

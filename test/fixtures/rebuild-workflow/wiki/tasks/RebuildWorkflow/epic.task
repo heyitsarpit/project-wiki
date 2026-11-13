@@ -1,0 +1,4 @@
+epic         RebuildWorkflow
+title        Rebuild the workflow and spec system
+status       active
+derives_from @plan.RebuildWorkflow.{O1,O2}

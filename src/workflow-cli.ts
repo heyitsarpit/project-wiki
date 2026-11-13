@@ -87,7 +87,7 @@ function workflowCommand(
     Command.withDescription("Inspect and manage workflow repositories."),
     Command.withHandler((options) => rootHandler(options, state)),
     Command.withSubcommands([
-      makeInitCommand(state, applicationService),
+      makeInitCommand(state),
       makeCheckCommand(state, applicationService),
       makeLintCommand(state),
       makeStatusCommand(state, applicationService),
@@ -257,7 +257,6 @@ export async function runWorkflowCli(
   args: readonly string[],
   options: {
     readonly repairTransactionOptions?: RepairCommandServices["transactionOptions"];
-    readonly repairIndexSnapshot?: RepairCommandServices["assertIndexReadSnapshot"];
     readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
     readonly applicationService?: WorkflowApplicationService;
     readonly stdinHasData?: boolean;
@@ -271,9 +270,6 @@ export async function runWorkflowCli(
       ...(options.repairTransactionOptions === undefined
         ? {}
         : { repairTransactionOptions: options.repairTransactionOptions }),
-      ...(options.repairIndexSnapshot === undefined
-        ? {}
-        : { repairIndexSnapshot: options.repairIndexSnapshot }),
       ...(options.workflowArtifactCodecObserver === undefined
         ? {}
         : {

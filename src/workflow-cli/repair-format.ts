@@ -1,4 +1,3 @@
-import { lstat, readFile } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 
 import {
@@ -49,6 +48,7 @@ import {
 } from "../workflow-artifacts.js";
 import { formatMarkdownTables } from "../markdown-table-formatter.js";
 import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
+import { RECORDS_DIR } from "../records-dir.js";
 
 export interface WorkflowFormatDiagnostic {
   readonly code: string;
@@ -155,11 +155,14 @@ function validateWorkflowCandidate(
   const extension = extname(path);
   let kind: "plan" | "epic" | "phase-tasks";
   let diagnostics: ReturnType<typeof parsePlan>["diagnostics"];
-  if (path.startsWith("workflow/plans/") && extension === ".plan") {
+  if (path.startsWith(`${RECORDS_DIR}/plans/`) && extension === ".plan") {
     kind = "plan";
     observer?.onLayoutParse?.(kind);
     diagnostics = parsePlan(source, path).diagnostics;
-  } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
+  } else if (
+    path.startsWith(`${RECORDS_DIR}/tasks/`) &&
+    extension === ".task"
+  ) {
     const fileKind = workflowTaskFileKind(path);
     kind = fileKind === "phase-tasks" ? "phase-tasks" : "epic";
     observer?.onLayoutParse?.(kind);
@@ -219,7 +222,7 @@ function formatCandidate(
       }
     } else if (extension === ".md") {
       const fencedSpec = /^```spec[ \t]*$/m.test(source);
-      if (path.startsWith("workflow/") && !fencedSpec) {
+      if (path.startsWith(`${RECORDS_DIR}/`) && !fencedSpec) {
         if (render) formatted = formatMarkdownTables(source);
       } else if (!fencedSpec) {
         return { path, source, diagnostics: [] };
@@ -246,7 +249,10 @@ function formatCandidate(
             throw new SpecValidationError(analysis.diagnostics);
         }
       }
-    } else if (path.startsWith("workflow/plans/") && extension === ".plan") {
+    } else if (
+      path.startsWith(`${RECORDS_DIR}/plans/`) &&
+      extension === ".plan"
+    ) {
       if (!render) return validateWorkflowCandidate(path, source, observer);
       const analysis = analyzePlanArtifact(source, path, observer, {
         indentationWidth,
@@ -254,7 +260,10 @@ function formatCandidate(
       if (analysis.diagnostics.length)
         throw new WorkflowArtifactFormatError(analysis.diagnostics);
       formatted = analysis.formatted!;
-    } else if (path.startsWith("workflow/tasks/") && extension === ".task") {
+    } else if (
+      path.startsWith(`${RECORDS_DIR}/tasks/`) &&
+      extension === ".task"
+    ) {
       if (!render) return validateWorkflowCandidate(path, source, observer);
       const fileKind = workflowTaskFileKind(path);
       const analysis =
@@ -437,40 +446,7 @@ async function validateProposedRepository(
     proposed,
     previousCheckedSnapshot,
   );
-  return checked.result.diagnostics.filter(
-    ({ code }) => !code.startsWith("SPEC_INDEX_"),
-  );
-}
-
-async function assertCheckedIndexUnchanged(
-  root: string,
-  checkedSnapshot: ReturnType<typeof readCheckedRepositorySnapshot>,
-): Promise<void> {
-  const indexState = checkedSnapshot?.specIndex;
-  if (!indexState) {
-    throw new Error("Mutation coordinator received an unchecked index state.");
-  }
-  const indexPath = resolve(root, "workflow/spec.index");
-  let details;
-  try {
-    details = await lstat(indexPath);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      if (indexState.entryType === "missing") return;
-      throw new Error("File changed after preflight: workflow/spec.index");
-    }
-    throw error;
-  }
-  if (
-    indexState.entryType !== "regular" ||
-    details.isSymbolicLink() ||
-    !details.isFile()
-  ) {
-    throw new Error("File changed after preflight: workflow/spec.index");
-  }
-  if ((await readFile(indexPath, "utf8")) !== indexState.actualContents) {
-    throw new Error("File changed after preflight: workflow/spec.index");
-  }
+  return checked.result.diagnostics;
 }
 
 function diagnosticKey(diagnostic: RepositoryDiagnostic): string {
@@ -490,7 +466,6 @@ function newRepositoryDiagnostics(
 ): WorkflowFormatDiagnostic[] {
   const previousKeys = new Set(
     previous
-      .filter(({ code }) => !code.startsWith("SPEC_INDEX_"))
       .map(diagnosticKey),
   );
   return current
@@ -543,10 +518,9 @@ async function formatRepositoryMutation(
       return {
         changes,
         transactionOptions: options.transactionOptions,
-        assertReadSnapshot: async () => {
-          await options.assertReadSnapshot?.();
-          await assertCheckedIndexUnchanged(root, checkedData);
-        },
+        ...(options.assertReadSnapshot
+          ? { assertReadSnapshot: options.assertReadSnapshot }
+          : {}),
         validate: async (_mutationContext, proposed) => {
           const current = await validateProposedRepository(
             root,

@@ -9,12 +9,13 @@ import type {
   RepositoryDiscovery,
 } from "./repository-discovery.js";
 import type { WorkflowLink } from "./workflow-links.js";
+import { RECORDS_DIR } from "./records-dir.js";
 
 /** The repository-relative path of the workflow project config. */
-export const workflowConfigPath = "workflow/config.json";
+export const workflowConfigPath = (): string => `${RECORDS_DIR}/config.json`;
 
 /**
- * The workflow project config, `workflow/config.json`.
+ * The workflow project config, `RECORDS_DIR/config.json`.
  *
  * Details: `skills` is the ordered array of skill-library roots, each relative
  * to the repository root or absolute, such as `.agents/skills` or a suite
@@ -46,19 +47,19 @@ const decodeConfig = Schema.decodeUnknownResult(WorkflowProjectConfigSchema);
 
 const skillNamePattern = /^[a-z0-9][a-z0-9-]*$/;
 
-/** Read and decode `workflow/config.json`; a missing file is an empty config. */
+/** Read and decode `RECORDS_DIR/config.json`; a missing file is an empty config. */
 export async function readWorkflowProjectConfig(root: string): Promise<{
   readonly config: WorkflowProjectConfig;
   readonly diagnostics: readonly RepositoryDiagnostic[];
 }> {
   let text: string;
   try {
-    text = await readFile(join(root, workflowConfigPath), "utf8");
+    text = await readFile(join(root, workflowConfigPath()), "utf8");
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT")
       return { config: {}, diagnostics: [] };
     return invalid(
-      `workflow/config.json cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+      `${RECORDS_DIR}/config.json cannot be read: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
   return parseWorkflowProjectConfig(text);
@@ -72,7 +73,7 @@ function invalid(message: string): {
     config: {},
     diagnostics: [
       {
-        filePath: workflowConfigPath,
+        filePath: workflowConfigPath(),
         line: 1,
         code: "WORKFLOW_CONFIG",
         message,
@@ -90,14 +91,14 @@ function parseWorkflowProjectConfig(text: string): {
     value = JSON.parse(text);
   } catch (error) {
     return invalid(
-      `workflow/config.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+      `${RECORDS_DIR}/config.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
   const decoded = decodeConfig(value);
   return Result.isSuccess(decoded)
     ? { config: decoded.success, diagnostics: [] }
     : invalid(
-        'workflow/config.json must look like {"skills": ["<skill library root>"]}.',
+        `${RECORDS_DIR}/config.json must look like {"skills": ["<skill library root>"]}.`,
       );
 }
 
@@ -280,7 +281,7 @@ export async function resolveLinkTargets(
   for (const skillsRoot of roots)
     if (!(await isDirectory(resolve(repository, skillsRoot))))
       diagnostics.push({
-        filePath: workflowConfigPath,
+        filePath: workflowConfigPath(),
         line: 1,
         code: "WORKFLOW_CONFIG",
         message: `Skills root ${skillsRoot} is not a directory.`,
@@ -309,7 +310,7 @@ export async function resolveLinkTargets(
         "UNRESOLVED_SKILL_LINK",
         roots.length
           ? `Skill link ${link.target}: no skill ${match[1]} under ${roots.join(", ")}.`
-          : `Skill link ${link.target}: no skills are configured in ${workflowConfigPath}.`,
+          : `Skill link ${link.target}: no skills are configured in ${workflowConfigPath()}.`,
       );
     else if (match[2] !== undefined && !skill.headings.has(match[2]))
       fail(

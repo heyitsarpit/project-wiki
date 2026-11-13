@@ -39,22 +39,6 @@ const usage = usageLine(
 );
 const identifierPattern = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
-type IndexSnapshot =
-  | { readonly kind: "missing" }
-  | { readonly kind: "other" }
-  | {
-      readonly kind: "file";
-      readonly device: number;
-      readonly inode: number;
-      readonly mode: number;
-      readonly bytes: Buffer;
-    };
-
-interface IndexInspection {
-  readonly snapshot: IndexSnapshot;
-  readonly diagnostics: readonly RepositoryDiagnostic[];
-}
-
 const listFields: ReadonlySet<string> = new Set(["derives_from"]);
 
 function stringFlag(
@@ -138,109 +122,6 @@ async function pathExists(path: string): Promise<boolean> {
   }
 }
 
-async function inspectIndex(
-  root: string,
-  discovery: RepositoryDiscovery,
-): Promise<IndexInspection> {
-  const path = `${root}/workflow/spec.index`;
-  let snapshot: IndexSnapshot;
-  try {
-    const details = await lstat(path);
-    snapshot =
-      details.isSymbolicLink() || !details.isFile()
-        ? { kind: "other" }
-        : {
-            kind: "file",
-            device: details.dev,
-            inode: details.ino,
-            mode: details.mode & 0o777,
-            bytes: await readFile(path),
-          };
-  } catch (error) {
-    if (!isNodeError(error, "ENOENT")) throw error;
-    snapshot = { kind: "missing" };
-  }
-  const expected = Buffer.from(
-    discovery.specs.length
-      ? `${discovery.specs.map(({ path: specPath }) => specPath).join("\n")}\n`
-      : "",
-    "utf8",
-  );
-  let diagnostic: RepositoryDiagnostic | undefined;
-  if (snapshot.kind === "missing") {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_MISSING",
-      message: `workflow/spec.index is missing; run ${cmd("index")}.`,
-    };
-  } else if (snapshot.kind === "other") {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_NOT_REGULAR",
-      message: "workflow/spec.index must be a regular file.",
-    };
-  } else if (!snapshot.bytes.equals(expected)) {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_STALE",
-      message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
-    };
-  }
-  return { snapshot, diagnostics: diagnostic ? [diagnostic] : [] };
-}
-
-function sameIndexSnapshot(
-  actual: IndexSnapshot,
-  expected: IndexSnapshot,
-): boolean {
-  if (actual.kind !== expected.kind) return false;
-  if (actual.kind !== "file" || expected.kind !== "file") return true;
-  return (
-    actual.device === expected.device &&
-    actual.inode === expected.inode &&
-    actual.mode === expected.mode &&
-    actual.bytes.equals(expected.bytes)
-  );
-}
-
-async function assertIndexState(
-  root: string,
-  expected: IndexSnapshot,
-  updated: string,
-): Promise<void> {
-  const path = `${root}/workflow/spec.index`;
-  let actual: IndexSnapshot;
-  try {
-    const details = await lstat(path);
-    actual =
-      details.isSymbolicLink() || !details.isFile()
-        ? { kind: "other" }
-        : {
-            kind: "file",
-            device: details.dev,
-            inode: details.ino,
-            mode: details.mode & 0o777,
-            bytes: await readFile(path),
-          };
-  } catch (error) {
-    if (!isNodeError(error, "ENOENT")) throw error;
-    actual = { kind: "missing" };
-  }
-  const isUpdatedIndex =
-    expected.kind === "file" &&
-    actual.kind === "file" &&
-    actual.mode === expected.mode &&
-    actual.bytes.toString("utf8") === updated;
-  if (!sameIndexSnapshot(actual, expected) && !isUpdatedIndex) {
-    throw new Error(
-      "Repository source changed after preflight: workflow/spec.index",
-    );
-  }
-}
-
 function artifactDiagnostics(
   discovery: RepositoryDiscovery,
   extra: readonly RepositoryDiagnostic[] = [],
@@ -287,9 +168,15 @@ async function transactionDirectory(
   const parent = dirname(targetPath).replaceAll("\\", "/");
   const segments = parent === "." ? [] : parent.split("/");
   let current = root;
-  let missing: string | undefined;
+  let relativeCurrent = "";
+  const missing: string[] = [];
   for (const segment of segments) {
     current = `${current}/${segment}`;
+    relativeCurrent = relativeCurrent ? `${relativeCurrent}/${segment}` : segment;
+    if (missing.length > 0) {
+      missing.push(relativeCurrent);
+      continue;
+    }
     try {
       const details = await lstat(current);
       if (details.isSymbolicLink() || !details.isDirectory()) {
@@ -297,15 +184,10 @@ async function transactionDirectory(
       }
     } catch (error) {
       if (!isNodeError(error, "ENOENT")) throw error;
-      if (missing !== undefined || segment !== segments.at(-1)) {
-        throw new Error(
-          `Cannot create ${targetPath}: parent directory ${parent} must exist before the transaction.`,
-        );
-      }
-      missing = parent;
+      missing.push(relativeCurrent);
     }
   }
-  return missing ? [missing] : [];
+  return missing;
 }
 
 export async function createSpec(
@@ -325,11 +207,7 @@ export async function createSpec(
           context.checkedSnapshot.result.diagnostics,
         );
       }
-      const index = await inspectIndex(root, discovery);
-      const currentDiagnostics = artifactDiagnostics(
-        discovery,
-        index.diagnostics,
-      );
+      const currentDiagnostics = artifactDiagnostics(discovery);
       if (currentDiagnostics.length) {
         throw new CreateRefusal(undefined, currentDiagnostics);
       }
@@ -375,26 +253,10 @@ export async function createSpec(
       };
       const proposedDiagnostics = artifactDiagnostics(proposed);
 
-      if (index.snapshot.kind !== "file") {
-        throw new Error("workflow/spec.index changed after preflight.");
-      }
-      const indexContent = Buffer.from(
-        `${proposed.specs.map(({ path: specPath }) => specPath).join("\n")}\n`,
-        "utf8",
-      ).toString("utf8");
       const createDirectories = await transactionDirectory(root, path);
       return {
-        changes: [
-          { path, expected: null, content },
-          {
-            path: "workflow/spec.index",
-            expected: index.snapshot.bytes.toString("utf8"),
-            content: indexContent,
-          },
-        ],
+        changes: [{ path, expected: null, content }],
         transactionOptions: { createDirectories },
-        assertReadSnapshot: () =>
-          assertIndexState(root, index.snapshot, indexContent),
         validate: async () => {
           if (proposedDiagnostics.length) {
             throw new CreateRefusal(undefined, proposedDiagnostics);
@@ -404,12 +266,7 @@ export async function createSpec(
           const createdSpec = transaction.preview.some(
             (change) => change.path === path && change.action === "create",
           );
-          const updatedIndex = transaction.preview.some(
-            (change) =>
-              change.path === "workflow/spec.index" &&
-              change.action === "update",
-          );
-          if (!createdSpec || !updatedIndex) {
+          if (!createdSpec) {
             throw new Error(`Create postcondition failed for ${path}.`);
           }
           return { cleanupWarnings: transaction.cleanupWarnings };
@@ -606,7 +463,7 @@ export function makeCreateSpecCommand(
       }),
   ).pipe(
     Command.withDescription(
-      "Create one specification file and update workflow/spec.index atomically.",
+      `Create one specification file.`,
     ),
     Command.withExamples([
       {

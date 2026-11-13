@@ -1,3 +1,4 @@
+import {RECORDS_DIR} from "./records-dir.js";
 import { extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -167,9 +168,10 @@ function isEditorPath(path: string): boolean {
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     return false;
-  if (path === "workflow/spec.index" || path.endsWith(".spec")) return true;
-  if (path.startsWith("workflow/plans/") && path.endsWith(".plan")) return true;
-  return path.startsWith("workflow/tasks/") && path.endsWith(".task");
+  if (path.endsWith(".spec")) return true;
+  if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
+    return true;
+  return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
 }
 
 function formatArtifact(source: string, path: string, tabSize: number): string {
@@ -180,9 +182,15 @@ function formatArtifact(source: string, path: string, tabSize: number): string {
   let formatted: string | undefined;
   if (extension === ".spec") {
     formatted = formatSpec(source, undefined, options);
-  } else if (extension === ".plan" && path.startsWith("workflow/plans/")) {
+  } else if (
+    extension === ".plan" &&
+    path.startsWith(`${RECORDS_DIR}/plans/`)
+  ) {
     formatted = formatPlan(source, path, options);
-  } else if (extension === ".task" && path.startsWith("workflow/tasks/")) {
+  } else if (
+    extension === ".task" &&
+    path.startsWith(`${RECORDS_DIR}/tasks/`)
+  ) {
     formatted =
       workflowTaskFileKind(path) === "epic"
         ? formatEpicTask(source, path, options)
@@ -400,7 +408,7 @@ export class SpecdEditorSession {
     readonly analysis: DocumentAnalysis;
     readonly documentVersion?: number;
   } {
-    if (!isEditorPath(path) || path === "workflow/spec.index")
+    if (!isEditorPath(path))
       throw new SpecdRpcError(-32602, "Invalid editor artifact path.");
     const overlay = this.overlays.get(path);
     if (version !== undefined && (!overlay || overlay.version !== version))
@@ -462,12 +470,10 @@ export class SpecdEditorSession {
         "specd checked repository data is unavailable.",
       );
     const overlays = [...this.overlays];
-    const specIndexContents = this.overlays.get("workflow/spec.index")?.text;
     const root = this.workspace.snapshot.root;
     const checked = (async () => {
       let sourceSnapshot: RepositorySourceSnapshot = data.sourceSnapshot;
       for (const [path, document] of overlays) {
-        if (path === "workflow/spec.index") continue;
         // Keep the repository candidate inventory disk-backed. Open buffers replace
         // captured sources but do not silently add files that have not been saved.
         if (!data.sourceSnapshot.contents.has(path)) continue;
@@ -482,7 +488,6 @@ export class SpecdEditorSession {
         root,
         sourceSnapshot,
         undefined,
-        specIndexContents === undefined ? {} : { specIndexContents },
       );
     })();
     this.checkedCache = {

@@ -3,6 +3,7 @@ import type {
   RepositoryDiscovery,
 } from "./repository-discovery.js";
 import type { EpicNote } from "./workflow-schema.js";
+import { RECORDS_DIR } from "./records-dir.js";
 
 /** An Epic note with the file it is written in: `epic.task` or `log.task`. */
 export interface LocatedEpicNote extends EpicNote {
@@ -76,7 +77,7 @@ export function validateEpicLogs(
         filePath: log.path,
         line: log.model.line,
         code: "EPIC_LOG_WITHOUT_EPIC",
-        message: `Log ${log.model.epicId} has no Epic: expected workflow/tasks/${log.model.epicId}/epic.task.`,
+        message: `Log ${log.model.epicId} has no Epic: expected ${RECORDS_DIR}/tasks/${log.model.epicId}/epic.task.`,
       });
       continue;
     }

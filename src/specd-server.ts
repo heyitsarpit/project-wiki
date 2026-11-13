@@ -1,3 +1,4 @@
+import { configureRecordsDir } from "./records-dir.js";
 import { createHash } from "node:crypto";
 import { chmod, lstat, unlink } from "node:fs/promises";
 import {
@@ -655,6 +656,7 @@ export function startSpecdServer(
   rootDirectory: string,
   options: SpecdServerOptions = {},
 ): Promise<SpecdServer> {
+  configureRecordsDir(rootDirectory);
   return startSpecdServerWithDependencies(
     rootDirectory,
     options,

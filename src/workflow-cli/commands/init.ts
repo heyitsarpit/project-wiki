@@ -1,13 +1,9 @@
-import { lstat, mkdir } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 import { Effect, Option } from "effect";
-import { Command } from "effect/unstable/cli";
+import { Command, Flag } from "effect/unstable/cli";
 
-import type {
-  WorkflowApplicationService,
-  WorkflowRequest,
-} from "../../workflow-application.js";
 import {
   usageError,
   versionOrHelp,
@@ -17,9 +13,17 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { cmd, usage as usageLine } from "../program.js";
+import {
+  DEFAULT_RECORDS_DIR,
+  PROJECT_CONFIG_FILE,
+  RECORDS_DIR,
+  configureRecordsDir,
+  readRecordsDir,
+  recordsDirProblem,
+} from "../../records-dir.js";
 
-const initUsage = usageLine("init [--root DIR] [--json]");
-const directories = ["workflow", "workflow/plans", "workflow/tasks"] as const;
+const initUsage = usageLine("init [--dir NAME] [--root DIR] [--json]");
+const directories = (): string[] => [RECORDS_DIR, `${RECORDS_DIR}/plans`, `${RECORDS_DIR}/tasks`];
 
 function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
@@ -65,7 +69,7 @@ async function ensureWorkflowDirectories(root: string): Promise<string[]> {
   }
 
   const created: string[] = [];
-  for (const relativePath of directories) {
+  for (const relativePath of directories()) {
     if (await ensureDirectory(join(root, relativePath), relativePath)) {
       created.push(relativePath);
     }
@@ -84,10 +88,57 @@ function initHelp(
   );
 }
 
+/**
+ * Decide the records folder for init: an existing wk.config.json wins and must agree with --dir;
+ * otherwise --dir (default "wiki") is used, and written to wk.config.json only when non-default.
+ */
+async function resolveInitDir(
+  root: string,
+  requested: string | undefined,
+): Promise<{ readonly dir: string; readonly wroteConfig: boolean }> {
+  if (requested !== undefined) {
+    const problem = recordsDirProblem(requested);
+    if (problem) throw new Error(`--dir: ${problem}`);
+  }
+  const rootDetails = await lstat(root);
+  if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
+    throw new Error(`Repository root must be a real directory: ${root}`);
+  }
+  const configured = readRecordsDir(root);
+  let hasConfig = true;
+  try {
+    await lstat(join(root, PROJECT_CONFIG_FILE));
+  } catch (error) {
+    if (!isNodeError(error, "ENOENT")) throw error;
+    hasConfig = false;
+  }
+  if (hasConfig) {
+    if (requested !== undefined && requested !== configured) {
+      throw new Error(
+        `${PROJECT_CONFIG_FILE} resolves dir to "${configured}"; refusing --dir ${requested}. Edit the file to change it.`,
+      );
+    }
+    configureRecordsDir(root);
+    return { dir: configured, wroteConfig: false };
+  }
+  const dir = requested ?? DEFAULT_RECORDS_DIR;
+  if (dir === DEFAULT_RECORDS_DIR) {
+    configureRecordsDir(root);
+    return { dir, wroteConfig: false };
+  }
+  await writeFile(
+    join(root, PROJECT_CONFIG_FILE),
+    `${JSON.stringify({ dir }, null, 2)}\n`,
+    { flag: "wx" },
+  );
+  configureRecordsDir(root);
+  return { dir, wroteConfig: true };
+}
+
 function initHandler(
+  input: { readonly dir: Option.Option<string> },
   options: WorkflowOptions,
   state: CliExecutionState,
-  applicationService: WorkflowApplicationService,
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => initHelp(options, state)))
     return Effect.void;
@@ -102,22 +153,12 @@ function initHandler(
 
   return Effect.tryPromise({
     try: async () => {
-      const createdDirectories = await ensureWorkflowDirectories(root);
-      const request: Extract<
-        WorkflowRequest,
-        { readonly op: "repair.index" }
-      > = {
-        version: 1,
-        op: "repair.index",
+      const { dir, wroteConfig } = await resolveInitDir(
         root,
-        input: {},
-      };
-      const result = await applicationService.execute(request);
-      if (result.op !== request.op) {
-        throw new Error("Workflow index service returned a mismatched result.");
-      }
-      if ("error" in result) throw new Error(result.error.message);
-      return { createdDirectories, result };
+        Option.getOrUndefined(input.dir),
+      );
+      const createdDirectories = await ensureWorkflowDirectories(root);
+      return { dir, wroteConfig, createdDirectories };
     },
     catch: (error) => error,
   }).pipe(
@@ -128,72 +169,64 @@ function initHandler(
         );
         state.exitCode = 1;
       },
-      onSuccess: ({ createdDirectories, result }) => {
-        const warnings = result.data.cleanupWarnings;
-        if (!options.json) {
-          for (const warning of warnings) {
-            process.stderr.write(`Warning: ${warning}\n`);
-          }
-        }
-        const diagnostics = result.data.diagnostics.map(
-          ({ filePath, line, code, message }) =>
-            `${filePath}:${line}: ${code}: ${message}`,
-        );
-        const ok = result.ok && diagnostics.length === 0;
+      onSuccess: ({ dir, wroteConfig, createdDirectories }) => {
         const directoryStatus =
           createdDirectories.length > 0
             ? `Created: ${createdDirectories.join(", ")}.`
             : "Workflow directories already existed.";
-        const indexStatus = result.data.written
-          ? `Indexed ${result.data.paths.length} Spec${result.data.paths.length === 1 ? "" : "s"} in workflow/spec.index.`
-          : diagnostics.length > 0
-            ? `workflow/spec.index was not updated; ${result.data.paths.length} Spec${result.data.paths.length === 1 ? " was" : "s were"} discovered.`
-            : `workflow/spec.index is current (${result.data.paths.length} Spec${result.data.paths.length === 1 ? "" : "s"}).`;
         const human = [
-          ok
-            ? `Workflow repository ready at ${root}.`
-            : `Workflow initialization found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:`,
+          `Workflow repository ready at ${root}.`,
           directoryStatus,
-          indexStatus,
-          ...(diagnostics.length > 0 ? diagnostics : []),
+          ...(wroteConfig ? [`Saved ${PROJECT_CONFIG_FILE} (dir: ${dir}).`] : []),
           "",
         ].join("\n");
         writeWorkflowResult(
           {
-            ok,
+            ok: true,
             command: "init",
             root,
+            dir,
             createdDirectories,
-            indexedSpecs: result.data.paths,
-            indexWritten: result.data.written,
-            ...(diagnostics.length > 0 ? { diagnostics } : {}),
-            ...(warnings.length > 0 ? { warnings } : {}),
+            configWritten: wroteConfig,
           },
           { json: options.json, human },
         );
-        state.exitCode = ok ? 0 : 1;
+        state.exitCode = 0;
       },
     }),
   );
 }
 
-export function makeInitCommand(
-  state: CliExecutionState,
-  applicationService: WorkflowApplicationService,
-) {
-  return Command.make("init", {}, () =>
+export function makeInitCommand(state: CliExecutionState) {
+  return Command.make(
+    "init",
+    {
+      dir: Flag.string("dir").pipe(
+        Flag.withDescription(
+          `Records folder name for a new repository (default ${DEFAULT_RECORDS_DIR}); saved in ${PROJECT_CONFIG_FILE}.`,
+        ),
+        Flag.withMetavar("NAME"),
+        Flag.atMost(1),
+        Flag.map((values) => Option.fromNullishOr(values[0])),
+      ),
+    },
+    (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* initHandler(options, state, applicationService);
+      yield* initHandler(input, options, state);
     }),
   ).pipe(
     Command.withDescription(
-      "Prepare an existing repository by creating workflow directories and rebuilding workflow/spec.index without creating artifacts.",
+      `Prepare an existing repository by creating the records folder and its plans/ and tasks/ directories, without creating artifacts.`,
     ),
     Command.withExamples([
       {
         command: cmd("init"),
         description: "Initialize workflow files in the current repository.",
+      },
+      {
+        command: cmd("init --dir docs-wiki"),
+        description: "Initialize with a custom records folder name.",
       },
       {
         command: cmd("init --root ./another-repository"),

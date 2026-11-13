@@ -1,6 +1,7 @@
 import { lstat, readFile, readdir, rmdir } from "node:fs/promises";
 import { basename, extname, join, posix, resolve } from "node:path";
 
+import {RECORDS_DIR} from "./records-dir.js";
 import {
   analyzeSpecArtifact,
   analyzeSpecDocument,
@@ -182,37 +183,6 @@ function resultProposal<Result extends MutationResult>(
   };
 }
 
-async function assertCheckedSpecIndex(
-  context: RepositoryMutationContext,
-): Promise<void> {
-  const indexPath = join(context.root, "workflow/spec.index");
-  let details;
-  try {
-    details = await lstat(indexPath);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      throw new Error(
-        "Repository source changed after preflight: workflow/spec.index",
-      );
-    }
-    throw error;
-  }
-  if (details.isSymbolicLink() || !details.isFile()) {
-    throw new Error(
-      "Repository source changed after preflight: workflow/spec.index",
-    );
-  }
-  const expectedPaths = context.checkedSnapshot.discovery.specs
-    .map(({ path }) => path)
-    .sort(compareRepositoryText);
-  const expected = expectedPaths.length ? `${expectedPaths.join("\n")}\n` : "";
-  if ((await readFile(indexPath, "utf8")) !== expected) {
-    throw new Error(
-      "Repository source changed after preflight: workflow/spec.index",
-    );
-  }
-}
-
 function coordinatedMutationProposal<Result extends MutationResult>(
   context: RepositoryMutationContext,
   outcome: MutationOutcome<Result>,
@@ -225,7 +195,6 @@ function coordinatedMutationProposal<Result extends MutationResult>(
       ? {}
       : { transactionOptions: outcome.transactionOptions }),
     assertReadSnapshot: async () => {
-      await assertCheckedSpecIndex(context);
       await outcome.assertReadSnapshot?.();
     },
     validate: outcome.validate,
@@ -839,7 +808,7 @@ function replaceProposedArtifacts(
   for (const change of changes.values()) {
     if (
       change.content === null ||
-      !change.path.startsWith("workflow/plans/") ||
+      !change.path.startsWith(`${RECORDS_DIR}/plans/`) ||
       !change.path.endsWith(".plan") ||
       seenPlanPaths.has(change.path)
     ) {
@@ -882,7 +851,7 @@ function replaceProposedArtifacts(
   for (const change of changes.values()) {
     if (
       change.content === null ||
-      !change.path.startsWith("workflow/tasks/") ||
+      !change.path.startsWith(`${RECORDS_DIR}/tasks/`) ||
       !change.path.endsWith(".task") ||
       workflowTaskFileKind(change.path) !== "phase-tasks" ||
       seenPhasePaths.has(change.path)
@@ -926,7 +895,7 @@ function replaceProposedArtifacts(
   for (const change of changes.values()) {
     if (
       change.content === null ||
-      !change.path.startsWith("workflow/tasks/") ||
+      !change.path.startsWith(`${RECORDS_DIR}/tasks/`) ||
       workflowTaskFileKind(change.path) !== "epic" ||
       seenEpicPaths.has(change.path)
     ) {
@@ -1011,7 +980,7 @@ function replaceProposedArtifacts(
   for (const change of changes.values()) {
     if (
       change.content === null ||
-      !change.path.startsWith("workflow/tasks/") ||
+      !change.path.startsWith(`${RECORDS_DIR}/tasks/`) ||
       workflowTaskFileKind(change.path) !== "epic-log" ||
       seenLogPaths.has(change.path)
     )
@@ -1184,7 +1153,7 @@ async function renamePlanId(
       diagnostics: [
         {
           code: "INVALID_PLAN_RENAME",
-          filePath: `workflow/plans/${request.oldId}.plan`,
+          filePath: `${RECORDS_DIR}/plans/${request.oldId}.plan`,
           line: 1,
           message:
             "Plan rename requires one existing Plan and a different valid Plan ID.",
@@ -1199,7 +1168,7 @@ async function renamePlanId(
       diagnostics: [
         {
           code: "CASE_ONLY_PLAN_RENAME",
-          filePath: `workflow/plans/${request.oldId}.plan`,
+          filePath: `${RECORDS_DIR}/plans/${request.oldId}.plan`,
           line: 1,
           message:
             "Case-only Plan ID renames are unsupported because repository filesystems may be case-insensitive.",
@@ -1214,7 +1183,7 @@ async function renamePlanId(
       diagnostics: [
         {
           code: "PLAN_RENAME_COLLISION",
-          filePath: `workflow/plans/${request.oldId}.plan`,
+          filePath: `${RECORDS_DIR}/plans/${request.oldId}.plan`,
           line: 1,
           message: `Plan ID ${request.newId} already exists.`,
         },
@@ -1328,7 +1297,7 @@ async function renamePlanObjectId(
       diagnostics: [
         {
           code: "INVALID_PLAN_OBJECT_RENAME",
-          filePath: `workflow/plans/${request.planId}.plan`,
+          filePath: `${RECORDS_DIR}/plans/${request.planId}.plan`,
           line: 1,
           message:
             "Plan object rename requires a different ID with the same O/D/C/Q/V kind.",
@@ -1510,8 +1479,8 @@ async function renameEpicId(
   }
 
   const root = resolve(rootDirectory);
-  const sourceDirectoryRelative = `workflow/tasks/${request.oldId}`;
-  const destinationDirectoryRelative = `workflow/tasks/${request.newId}`;
+  const sourceDirectoryRelative = `${RECORDS_DIR}/tasks/${request.oldId}`;
+  const destinationDirectoryRelative = `${RECORDS_DIR}/tasks/${request.newId}`;
   const sourceDirectory = join(root, sourceDirectoryRelative);
   const destinationDirectory = join(root, destinationDirectoryRelative);
   let sourceDirectoryMode: number | undefined;
@@ -1776,7 +1745,7 @@ async function renamePhaseId(
     ({ model }) =>
       model.epicId === request.epicId && model.id === request.oldId,
   );
-  const sourcePath = `workflow/tasks/${request.epicId}/${request.oldId}.task`;
+  const sourcePath = `${RECORDS_DIR}/tasks/${request.epicId}/${request.oldId}.task`;
   if (
     !identityPattern.test(request.oldId) ||
     !identityPattern.test(request.newId) ||
@@ -1834,7 +1803,7 @@ async function renamePhaseId(
 
   const root = resolve(rootDirectory);
   const sourceAbsolutePath = join(root, sourcePath);
-  const destinationPath = `workflow/tasks/${request.epicId}/${request.newId}.task`;
+  const destinationPath = `${RECORDS_DIR}/tasks/${request.epicId}/${request.newId}.task`;
   const destinationAbsolutePath = join(root, destinationPath);
   let sourceMode: number;
   try {
@@ -1974,7 +1943,7 @@ async function renameLogicalIdUnlocked(
       diagnostics: [
         {
           code: "INVALID_TASK_RENAME",
-          filePath: `workflow/tasks/${request.epicId}`,
+          filePath: `${RECORDS_DIR}/tasks/${request.epicId}`,
           line: 1,
           message: "Task rename requires a different valid T-prefixed ID.",
         },
@@ -1996,7 +1965,7 @@ async function renameLogicalIdUnlocked(
       diagnostics: [
         {
           code: "TASK_RENAME_TARGET",
-          filePath: `workflow/tasks/${request.epicId}`,
+          filePath: `${RECORDS_DIR}/tasks/${request.epicId}`,
           line: 1,
           message: `Expected one task @task.${request.epicId}.${request.oldId}; found ${matchingTasks.length}.`,
         },
@@ -2015,7 +1984,7 @@ async function renameLogicalIdUnlocked(
       diagnostics: [
         {
           code: "TASK_RENAME_COLLISION",
-          filePath: `workflow/tasks/${request.epicId}`,
+          filePath: `${RECORDS_DIR}/tasks/${request.epicId}`,
           line: 1,
           message: `Task ID ${request.newId} already exists in Epic ${request.epicId}.`,
         },
@@ -2103,7 +2072,8 @@ async function renameLogicalIdUnlocked(
     {
       pattern: proseMention(`@${request.oldId}`),
       replacement: `@${request.newId}`,
-      paths: (path) => path.startsWith(`workflow/tasks/${request.epicId}/`),
+      paths: (path) =>
+        path.startsWith(`${RECORDS_DIR}/tasks/${request.epicId}/`),
     },
   ]);
 

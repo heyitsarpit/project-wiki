@@ -13,6 +13,7 @@ import {
 } from "./formatting-options.js";
 import { expandReferenceArraySyntax } from "./spec-references.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
+import { RECORDS_DIR, escapeRegExp } from "./records-dir.js";
 import type {
   EpicLogModel,
   EpicModel,
@@ -684,7 +685,7 @@ export function planIdFromRepositoryPath(filePath: string): string | undefined {
   if (
     filePath.includes("\\") ||
     filePath.includes("\0") ||
-    !filePath.startsWith("workflow/plans/")
+    !filePath.startsWith(`${RECORDS_DIR}/plans/`)
   )
     return undefined;
   const segments = filePath.split("/");
@@ -728,7 +729,7 @@ function parsePlanInternal(
       filePath,
       "PLAN_PATH",
       1,
-      "Expected a canonical repository path under workflow/plans/ ending in <plan-id>.plan.",
+      `Expected a canonical repository path under ${RECORDS_DIR}/plans/ ending in <plan-id>.plan.`,
     );
   }
 
@@ -2014,21 +2015,23 @@ function parseNote(
   return block.next;
 }
 
-const epicLogPathPattern =
-  /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/log\.task$/;
+const epicLogPathPattern = (): RegExp =>
+  new RegExp(
+    `^${escapeRegExp(RECORDS_DIR)}/tasks/([A-Za-z][A-Za-z0-9_-]*)/log\\.task$`,
+  );
 
 /** The repository path of an Epic's log file. */
 export function epicLogPath(epicId: string): string {
-  return `workflow/tasks/${epicId}/log.task`;
+  return `${RECORDS_DIR}/tasks/${epicId}/log.task`;
 }
 
 /** The repository path of an Epic's file. */
 export function epicFilePath(epicId: string): string {
-  return `workflow/tasks/${epicId}/epic.task`;
+  return `${RECORDS_DIR}/tasks/${epicId}/epic.task`;
 }
 
 /**
- * Which codec reads a `.task` file under `workflow/tasks/`: `epic.task` is an
+ * Which codec reads a `.task` file under `RECORDS_DIR/tasks/`: `epic.task` is an
  * Epic, `log.task` an Epic's log, any other name a phase.
  */
 export function workflowTaskFileKind(
@@ -2064,14 +2067,14 @@ function internalEpicLog(
   const formatRoles = new Map<number, FormatRole>();
   const sourceFields: WorkflowArtifactSourceField[] = [];
   const suppressedLines = new Set<number>();
-  const pathId = epicLogPathPattern.exec(filePath)?.[1];
+  const pathId = epicLogPathPattern().exec(filePath)?.[1];
   if (!pathId || isPrunedDirectory(filePath))
     diagnostic(
       diagnostics,
       filePath,
       "EPIC_LOG_PATH",
       1,
-      "Expected a repository path shaped like workflow/tasks/<epic-id>/log.task.",
+      `Expected a repository path shaped like ${RECORDS_DIR}/tasks/<epic-id>/log.task.`,
     );
   const firstIndex = lines.findIndex((line) => !isBlank(line));
   const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;
@@ -2190,8 +2193,9 @@ function internalEpicTask(
   const formatRoles = new Map<number, FormatRole>();
   const sourceFields: WorkflowArtifactSourceField[] = [];
   const suppressedLines = new Set<number>();
-  const pathMatch =
-    /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/epic\.task$/.exec(filePath);
+  const pathMatch = new RegExp(
+    `^${escapeRegExp(RECORDS_DIR)}/tasks/([A-Za-z][A-Za-z0-9_-]*)/epic\\.task$`,
+  ).exec(filePath);
   const pathId = pathMatch?.[1];
   if (!pathId || isPrunedDirectory(filePath))
     diagnostic(
@@ -2199,7 +2203,7 @@ function internalEpicTask(
       filePath,
       "EPIC_PATH",
       1,
-      "Expected a repository path shaped like workflow/tasks/<epic-id>/epic.task.",
+      `Expected a repository path shaped like ${RECORDS_DIR}/tasks/<epic-id>/epic.task.`,
     );
   const firstIndex = lines.findIndex((line) => !isBlank(line));
   const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;
@@ -3212,10 +3216,9 @@ function internalPhaseTasks(
   const orderedFieldGroups = includeFormattingProjection
     ? ([] as OrderedFieldGroup[])
     : undefined;
-  const pathMatch =
-    /^workflow\/tasks\/([A-Za-z][A-Za-z0-9_-]*)\/([A-Za-z][A-Za-z0-9_-]*)\.task$/.exec(
-      filePath,
-    );
+  const pathMatch = new RegExp(
+    `^${escapeRegExp(RECORDS_DIR)}/tasks/([A-Za-z][A-Za-z0-9_-]*)/([A-Za-z][A-Za-z0-9_-]*)\\.task$`,
+  ).exec(filePath);
   const epicId = pathMatch?.[1] ?? "";
   const phaseId = pathMatch?.[2] ?? "";
   if (
@@ -3228,7 +3231,7 @@ function internalPhaseTasks(
       filePath,
       "PHASE_PATH",
       1,
-      "Expected workflow/tasks/<epic-id>/<phase-id>.task with a P-prefixed phase ID.",
+      `Expected ${RECORDS_DIR}/tasks/<epic-id>/<phase-id>.task with a P-prefixed phase ID.`,
     );
   const firstIndex = lines.findIndex((line) => !isBlank(line));
   const headerLine = firstIndex >= 0 ? lines[firstIndex]! : undefined;

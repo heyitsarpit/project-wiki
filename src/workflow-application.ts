@@ -1,3 +1,4 @@
+import { configureRecordsDir } from "./records-dir.js";
 import { resolve } from "node:path";
 
 import { Result, Schema } from "effect";
@@ -5,7 +6,6 @@ import { Result, Schema } from "effect";
 import type { FileTransactionOptions } from "./file-transaction.js";
 import { formatWorkflowRepository } from "./workflow-cli/repair-format.js";
 import { migrateSpecReferences } from "./spec-reference-migration.js";
-import { repairSpecIndex } from "./repository.js";
 import { readCheckedRepositoryLinks } from "./checked-repository.js";
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type { RepositoryArtifactCodecObserver } from "./repository-check.js";
@@ -199,16 +199,6 @@ const WorkflowRepairFormatRequestSchema = Schema.Struct({
   }),
 });
 
-const WorkflowRepairIndexRequestSchema = Schema.Struct({
-  version: Schema.Literal(1),
-  op: Schema.Literal("repair.index"),
-  root: Schema.NonEmptyString,
-  requestId: Schema.optionalKey(Schema.String),
-  input: Schema.Struct({
-    dryRun: Schema.optionalKey(Schema.Boolean),
-  }),
-});
-
 const WorkflowRepairCleanupRequestSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("repair.cleanup"),
@@ -343,7 +333,6 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowQueryStatusRequestSchema,
   WorkflowQueryBriefRequestSchema,
   WorkflowRepairFormatRequestSchema,
-  WorkflowRepairIndexRequestSchema,
   WorkflowRepairCleanupRequestSchema,
   WorkflowRepairMigrateSpecRefsRequestSchema,
   WorkflowDataExportRequestSchema,
@@ -558,14 +547,6 @@ const WorkflowFileChangePreviewSchema = Schema.Struct({
   action: Schema.Literals(["create", "update", "delete"]),
   before: Schema.NullOr(Schema.String),
   after: Schema.NullOr(Schema.String),
-});
-
-const WorkflowRepairIndexDataSchema = Schema.Struct({
-  paths: Schema.Array(Schema.String),
-  diagnostics: Schema.Array(WorkflowRepairDiagnosticSchema),
-  written: Schema.Boolean,
-  preview: Schema.Array(WorkflowFileChangePreviewSchema),
-  cleanupWarnings: Schema.Array(Schema.String),
 });
 
 const WorkflowRepairCleanupDataSchema = Schema.Struct({
@@ -790,33 +771,6 @@ const WorkflowRepairFormatErrorSchema = Schema.Struct({
   error: WorkflowErrorSchema,
 });
 
-const WorkflowRepairIndexSuccessSchema = Schema.Struct({
-  version: Schema.Literal(1),
-  op: Schema.Literal("repair.index"),
-  root: Schema.String,
-  requestId: Schema.optionalKey(Schema.String),
-  ok: Schema.Literal(true),
-  data: WorkflowRepairIndexDataSchema,
-});
-
-const WorkflowRepairIndexInvalidSchema = Schema.Struct({
-  version: Schema.Literal(1),
-  op: Schema.Literal("repair.index"),
-  root: Schema.String,
-  requestId: Schema.optionalKey(Schema.String),
-  ok: Schema.Literal(false),
-  data: WorkflowRepairIndexDataSchema,
-});
-
-const WorkflowRepairIndexErrorSchema = Schema.Struct({
-  version: Schema.Literal(1),
-  op: Schema.Literal("repair.index"),
-  root: Schema.String,
-  requestId: Schema.optionalKey(Schema.String),
-  ok: Schema.Literal(false),
-  error: WorkflowErrorSchema,
-});
-
 const WorkflowRepairCleanupSuccessSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("repair.cleanup"),
@@ -1034,9 +988,6 @@ export const WorkflowResultSchema = Schema.Union([
   WorkflowRepairFormatSuccessSchema,
   WorkflowRepairFormatCheckFailureSchema,
   WorkflowRepairFormatErrorSchema,
-  WorkflowRepairIndexSuccessSchema,
-  WorkflowRepairIndexInvalidSchema,
-  WorkflowRepairIndexErrorSchema,
   WorkflowRepairCleanupSuccessSchema,
   WorkflowRepairCleanupInvalidSchema,
   WorkflowRepairCleanupErrorSchema,
@@ -1076,10 +1027,6 @@ export type WorkflowQueryResult = Extract<
 export type WorkflowRepairFormatResult = Extract<
   WorkflowResult,
   { readonly op: "repair.format" }
->;
-export type WorkflowRepairIndexResult = Extract<
-  WorkflowResult,
-  { readonly op: "repair.index" }
 >;
 export type WorkflowRepairCleanupResult = Extract<
   WorkflowResult,
@@ -1121,7 +1068,6 @@ export interface WorkflowApplicationServiceOptions {
     FileTransactionOptions,
     "removeBackup"
   >;
-  readonly repairIndexSnapshot?: () => Promise<void>;
   readonly workflowArtifactCodecObserver?: WorkflowArtifactCodecObserver;
 }
 
@@ -1221,6 +1167,7 @@ export function createWorkflowApplicationService(
       request: Request,
     ): Promise<WorkflowResultForRequest<Request>> {
       const root = resolve(request.root);
+      configureRecordsDir(root);
       const envelope = {
         version: 1 as const,
         op: "check" as const,
@@ -1339,40 +1286,6 @@ export function createWorkflowApplicationService(
             ...requestIdFields(request.requestId),
             ok: request.input.mode === "write" || formatted.files.length === 0,
             data,
-          });
-        } catch (error) {
-          return checkedWorkflowResultFor(request, {
-            ...envelope,
-            op: request.op,
-            ...requestIdFields(request.requestId),
-            ok: false,
-            error: { code: "REPAIR_FAILED", message: errorMessage(error) },
-          });
-        }
-      }
-      if (request.op === "repair.index") {
-        try {
-          const repaired = await repairSpecIndex(root, {
-            dryRun: request.input.dryRun ?? false,
-            ...(options.repairTransactionOptions === undefined
-              ? {}
-              : { transactionOptions: options.repairTransactionOptions }),
-            ...(options.repairIndexSnapshot === undefined
-              ? {}
-              : { assertReadSnapshot: options.repairIndexSnapshot }),
-          });
-          return checkedWorkflowResultFor(request, {
-            ...envelope,
-            op: request.op,
-            ...requestIdFields(request.requestId),
-            ok: repaired.diagnostics.length === 0,
-            data: {
-              paths: repaired.paths,
-              diagnostics: repaired.diagnostics,
-              written: repaired.written,
-              preview: repaired.preview,
-              cleanupWarnings: repaired.cleanupWarnings,
-            },
           });
         } catch (error) {
           return checkedWorkflowResultFor(request, {
@@ -1711,7 +1624,6 @@ export async function runWorkflowJsonProtocol(
     value.op !== "query.status" &&
     value.op !== "query.brief" &&
     value.op !== "repair.format" &&
-    value.op !== "repair.index" &&
     value.op !== "repair.cleanup" &&
     value.op !== "repair.migrate.spec-refs" &&
     value.op !== "data.export" &&

@@ -7,7 +7,7 @@ export const CLI_NAME = "wk";
 /** Human-facing title in the help banner. */
 export const CLI_TITLE = "wk CLI — Plans, Tasks, Specs";
 
-/** Render a command line for help, usage and error text: `cmd("index")` -> `<name> index`. */
+/** Render a command line for help, usage and error text: `cmd("check")` -> `<name> check`. */
 export function cmd(rest: string): string {
   return `${CLI_NAME} ${rest}`;
 }

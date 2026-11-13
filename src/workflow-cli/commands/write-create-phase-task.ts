@@ -27,6 +27,7 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import { recordsPath } from "../../records-dir.js";
 import { cmd, usage as usageLine } from "../program.js";
 import { parseSourceFields } from "../field-values.js";
 import type {
@@ -49,17 +50,6 @@ const phaseIdPattern = /^P\d+(?:[A-Za-z]\d*)*$/;
 const taskIdPattern = /^T\d+(?:[A-Za-z]\d*)*$/;
 
 type Kind = "phase" | "task";
-type IndexSnapshot =
-  | { readonly kind: "missing" }
-  | { readonly kind: "other" }
-  | {
-      readonly kind: "file";
-      readonly device: number;
-      readonly inode: number;
-      readonly mode: number;
-      readonly bytes: Buffer;
-    };
-
 interface CreateOptions {
   readonly epic: Option.Option<string>;
   readonly phase: Option.Option<string>;
@@ -72,11 +62,6 @@ interface CreateResult {
   readonly id: string;
   readonly path: string;
   readonly cleanupWarnings: readonly string[];
-}
-
-interface SpecIndexInspection {
-  readonly diagnostics: readonly RepositoryDiagnostic[];
-  readonly assertUnchanged: () => Promise<void>;
 }
 
 const listFields: ReadonlySet<string> = new Set([
@@ -135,84 +120,6 @@ function artifactDiagnostics(
 ): readonly RepositoryDiagnostic[] {
   return buildRepositoryCheckResult(discovery, repositoryDiagnostics)
     .diagnostics;
-}
-
-async function indexPathSnapshot(path: string): Promise<IndexSnapshot> {
-  try {
-    const details = await lstat(path);
-    if (details.isSymbolicLink() || !details.isFile()) return { kind: "other" };
-    return {
-      kind: "file",
-      device: details.dev,
-      inode: details.ino,
-      mode: details.mode & 0o777,
-      bytes: await readFile(path),
-    };
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) return { kind: "missing" };
-    throw error;
-  }
-}
-
-function sameIndexSnapshot(
-  actual: IndexSnapshot,
-  expected: IndexSnapshot,
-): boolean {
-  if (actual.kind !== expected.kind) return false;
-  if (actual.kind !== "file" || expected.kind !== "file") return true;
-  return (
-    actual.device === expected.device &&
-    actual.inode === expected.inode &&
-    actual.mode === expected.mode &&
-    actual.bytes.equals(expected.bytes)
-  );
-}
-
-async function inspectSpecIndex(
-  root: string,
-  discovery: RepositoryDiscovery,
-): Promise<SpecIndexInspection> {
-  const path = `${root}/workflow/spec.index`;
-  const expected = Buffer.from(
-    discovery.specs.length
-      ? `${discovery.specs.map(({ path }) => path).join("\n")}\n`
-      : "",
-    "utf8",
-  );
-  const snapshot = await indexPathSnapshot(path);
-  let diagnostic: RepositoryDiagnostic | undefined;
-  if (snapshot.kind === "missing") {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_MISSING",
-      message: `workflow/spec.index is missing; run ${cmd("index")}.`,
-    };
-  } else if (snapshot.kind === "other") {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_NOT_REGULAR",
-      message: "workflow/spec.index must be a regular file.",
-    };
-  } else if (!snapshot.bytes.equals(expected)) {
-    diagnostic = {
-      filePath: "workflow/spec.index",
-      line: 1,
-      code: "SPEC_INDEX_STALE",
-      message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
-    };
-  }
-  return {
-    diagnostics: diagnostic ? [diagnostic] : [],
-    assertUnchanged: async () => {
-      if (!sameIndexSnapshot(await indexPathSnapshot(path), snapshot)) {
-        throw new Error(
-          "Repository source changed after preflight: workflow/spec.index",
-        );
-      }
-    },
-  };
 }
 
 function parsedPhaseEntry(
@@ -354,11 +261,8 @@ function refuseWithDiagnostics(
   throw new CreateRefusal(undefined, diagnostics);
 }
 
-function existingDiagnostics(
-  discovery: RepositoryDiscovery,
-  indexDiagnostics: readonly RepositoryDiagnostic[],
-): void {
-  const diagnostics = artifactDiagnostics(discovery, indexDiagnostics);
+function existingDiagnostics(discovery: RepositoryDiscovery): void {
+  const diagnostics = artifactDiagnostics(discovery);
   if (diagnostics.length) refuseWithDiagnostics(diagnostics);
 }
 
@@ -377,8 +281,7 @@ export async function createPhase(
       if (!context.checkedSnapshot.result.ok) {
         refuseWithDiagnostics(context.checkedSnapshot.result.diagnostics);
       }
-      const index = await inspectSpecIndex(root, discovery);
-      existingDiagnostics(discovery, index.diagnostics);
+      existingDiagnostics(discovery);
 
       if (!discovery.epics.some(({ model }) => model.id === epicId)) {
         throw new CreateRefusal(`Conflict: Epic ${epicId} does not exist.`);
@@ -396,13 +299,13 @@ export async function createPhase(
         );
       }
 
-      const path = `workflow/tasks/${epicId}/${id}.task`;
+      const path = recordsPath("tasks", epicId, `${id}.task`);
       const target = resolve(root, ...path.split("/"));
       const parent = dirname(target);
       const parentDetails = await lstat(parent);
       if (parentDetails.isSymbolicLink() || !parentDetails.isDirectory()) {
         throw new Error(
-          `Mutation parent must be a real directory: workflow/tasks/${epicId}`,
+          `Mutation parent must be a real directory: ${recordsPath("tasks", epicId)}`,
         );
       }
       if (await pathExists(target)) {
@@ -415,11 +318,10 @@ export async function createPhase(
       const { parsed, entry } = parsedPhaseEntry(path, source, observer);
       const content = parsed.formatted ?? source;
       const proposed = { ...discovery, phases: [...discovery.phases, entry] };
-      const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
+      const diagnostics = artifactDiagnostics(proposed);
 
       return {
         changes: [{ path, expected: null, content }],
-        assertReadSnapshot: index.assertUnchanged,
         validate: async () => {
           if (parsed.diagnostics.length) {
             refuseWithDiagnostics(entry.diagnostics);
@@ -459,8 +361,7 @@ export async function createTask(
       if (!context.checkedSnapshot.result.ok) {
         refuseWithDiagnostics(context.checkedSnapshot.result.diagnostics);
       }
-      const index = await inspectSpecIndex(root, discovery);
-      existingDiagnostics(discovery, index.diagnostics);
+      existingDiagnostics(discovery);
 
       if (!discovery.epics.some(({ model }) => model.id === epicId)) {
         throw new CreateRefusal(`Conflict: Epic ${epicId} does not exist.`);
@@ -546,11 +447,10 @@ export async function createTask(
           candidate.path === path ? entry : candidate,
         ),
       };
-      const diagnostics = artifactDiagnostics(proposed, index.diagnostics);
+      const diagnostics = artifactDiagnostics(proposed);
 
       return {
         changes: [{ path, expected: originalContent, content }],
-        assertReadSnapshot: index.assertUnchanged,
         validate: async () => {
           if (parsed.diagnostics.length) {
             refuseWithDiagnostics(entry.diagnostics);

@@ -1,0 +1,4 @@
+epic Outside
+    title External reference
+    status active
+    blocked_by [@task.Demo.T3]

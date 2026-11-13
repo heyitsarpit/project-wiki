@@ -2,15 +2,8 @@ import { watch, type FSWatcher } from "node:fs";
 import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 
-import {
-  checkRepositoryWithSourceSnapshot,
-  freezeCheckedRepositoryValue,
-  readCheckedRepositorySnapshot,
-  updateRepositoryWithSourceSnapshot,
-  type CheckedRepositorySnapshot,
-  type RepositoryArtifactCodecObserver,
-  type RepositoryCheckResult,
-} from "./checked-repository.js";
+import {RECORDS_DIR} from "./records-dir.js";
+import {checkRepositoryWithSourceSnapshot, freezeCheckedRepositoryValue, updateRepositoryWithSourceSnapshot, type CheckedRepositorySnapshot, type RepositoryArtifactCodecObserver, type RepositoryCheckResult} from "./checked-repository.js";
 import {
   captureRepositorySourceSnapshot,
   isPrunedDirectory,
@@ -177,8 +170,8 @@ function isSourceCandidate(path: string): boolean {
   return (
     extension === ".spec" ||
     extension === ".md" ||
-    (path.startsWith("workflow/plans/") && extension === ".plan") ||
-    (path.startsWith("workflow/tasks/") && extension === ".task")
+    (path.startsWith(`${RECORDS_DIR}/plans/`) && extension === ".plan") ||
+    (path.startsWith(`${RECORDS_DIR}/tasks/`) && extension === ".task")
   );
 }
 
@@ -1030,12 +1023,7 @@ export class WorkflowWorkspace {
 
   get snapshot(): WorkflowWorkspaceSnapshot {
     if (!this.currentSnapshot) {
-      const diagnostics = [
-        ...this.validator.diagnostics,
-        ...this.checked.result.diagnostics.filter(
-          (diagnostic) => diagnostic.filePath === "workflow/spec.index",
-        ),
-      ].sort(
+      const diagnostics = [...this.validator.diagnostics].sort(
         (left, right) =>
           compareRepositoryText(left.filePath, right.filePath) ||
           left.line - right.line ||
@@ -1088,7 +1076,7 @@ export class WorkflowWorkspace {
     return this.enqueue(() => this.updateFilesNow(paths));
   }
 
-  /** Reconcile source files and workflow/spec.index from disk before serving a fresh check. */
+  /** Reconcile source files from disk before serving a fresh check. */
   async reconcileFromDisk(): Promise<void> {
     await this.reconcileCheckedRepositorySnapshot();
   }
@@ -1101,7 +1089,6 @@ export class WorkflowWorkspace {
     this.assertOpen();
     return this.enqueue(async () => {
       await this.reconcileSnapshotContents();
-      await this.updateFilesNow(["workflow/spec.index"]);
       return { version: this.version, checked: this.checked };
     });
   }
@@ -1168,35 +1155,9 @@ export class WorkflowWorkspace {
     const createdPaths: string[] = [];
     const updatedPaths: string[] = [];
     const deletedPaths: string[] = [];
-    const checkedData = readCheckedRepositorySnapshot(this.checked);
-    if (!checkedData)
-      throw new Error("Workspace lost its checked repository snapshot.");
 
     for (const path of uniquePaths) {
       this.assertOpen();
-      if (path === "workflow/spec.index") {
-        let contents: string | null = null;
-        try {
-          const details = await lstat(resolve(this.root, path));
-          if (details.isSymbolicLink() || !details.isFile()) {
-            changedPaths.push(path);
-            updatedPaths.push(path);
-            continue;
-          }
-          contents = await readFile(resolve(this.root, path), "utf8");
-        } catch (error) {
-          if (!isMissingPathError(error)) throw error;
-        }
-        this.assertOpen();
-        const previous = checkedData.specIndex.actualContents ?? null;
-        if (contents === previous) continue;
-        changedPaths.push(path);
-        if (contents === null) deletedPaths.push(path);
-        else if (previous === null) createdPaths.push(path);
-        else updatedPaths.push(path);
-        continue;
-      }
-
       if (!isCandidatePath(path)) continue;
       const previous = candidate.contents.get(path);
       const contents = await readCandidateFile(this.root, path);
@@ -1265,28 +1226,15 @@ export class WorkflowWorkspace {
     if (!nextIndexes || !impact || !validationUpdate)
       throw new Error("Workspace validation did not produce an updated index.");
     const completedIndexes = nextIndexes;
-    const specMembershipChanged = [...createdPaths, ...deletedPaths].some(
-      (path) => extname(path) === ".spec",
-    );
     const affectedPaths = [
       ...new Set([
         ...impact.paths,
         ...validationUpdate.identityPaths,
-        ...(specMembershipChanged ? ["workflow/spec.index"] : []),
       ]),
     ].sort(compareRepositoryText);
     const diagnosticsByPath = new Map(
       validationUpdate.validator.diagnosticsForPaths(affectedPaths),
     );
-    for (const diagnostic of nextChecked.result.diagnostics) {
-      if (diagnostic.filePath !== "workflow/spec.index") continue;
-      if (!diagnosticsByPath.has(diagnostic.filePath)) continue;
-      const diagnostics = [
-        ...(diagnosticsByPath.get(diagnostic.filePath) ?? []),
-        diagnostic,
-      ];
-      diagnosticsByPath.set(diagnostic.filePath, diagnostics);
-    }
     const referencesBySource = new Map(
       affectedPaths.map((path) => [
         path,
@@ -1426,7 +1374,7 @@ export class WorkflowWorkspace {
             reconcileContents = true;
             continue;
           }
-          if (path === "workflow/spec.index" || isCandidatePath(path)) {
+          if (isCandidatePath(path)) {
             filePaths.push(path);
             continue;
           }

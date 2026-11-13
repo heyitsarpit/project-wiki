@@ -7,6 +7,7 @@ import {
 } from "./repository-discovery.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import { markdownTableRows } from "./markdown-table-formatter.js";
+import { RECORDS_DIR } from "./records-dir.js";
 
 export interface WorkflowLintFinding {
   readonly code:
@@ -97,10 +98,10 @@ export function lintWorkflowSources(
 ): readonly WorkflowLintFinding[] {
   const findings: WorkflowLintFinding[] = [];
   for (const { path, content } of sources) {
-    if (path.startsWith("workflow/plans/") && extname(path) === ".plan") {
+    if (path.startsWith(`${RECORDS_DIR}/plans/`) && extname(path) === ".plan") {
       findings.push(...planFindings(path, content));
     }
-    if (path.startsWith("workflow/") && extname(path) === ".md") {
+    if (path.startsWith(`${RECORDS_DIR}/`) && extname(path) === ".md") {
       for (const row of markdownTableRows(content)) {
         const longest = Math.max(0, ...row.cells.map((cell) => cell.length));
         if (longest <= markdownTableCellLimit) continue;

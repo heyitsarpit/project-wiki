@@ -12,7 +12,6 @@ import { formatWorkflowError } from "../repair-format.js";
 import {
   cleanupRepairUsage,
   formatRepairUsage,
-  indexRepairUsage,
   migrateRepairUsage,
   usageError,
   versionOrHelp,
@@ -39,18 +38,6 @@ const formatExamples = [
     description: "Write formatted artifacts with two-space indentation.",
   },
 ] as const;
-const indexDescription =
-  "Rebuild workflow/spec.index from repository artifacts.";
-const indexExamples = [
-  {
-    command: cmd("index --dry-run --root ./repo"),
-    description: "Preview the index changes.",
-  },
-  {
-    command: cmd("index --root ./repo"),
-    description: "Write the rebuilt index.",
-  },
-] as const;
 const cleanupDescription = "Remove eligible tombstone task artifacts.";
 const cleanupExamples = [
   {
@@ -70,7 +57,6 @@ const migrateSpecRefsExamples = [
 
 export interface RepairCommandServices {
   readonly transactionOptions?: Pick<FileTransactionOptions, "removeBackup">;
-  readonly assertIndexReadSnapshot?: () => Promise<void>;
 }
 
 function cleanupWarningFields(
@@ -105,15 +91,6 @@ function formatHelp(options: WorkflowOptions, state: CliExecutionState): void {
     { ok: true, command: "format help", usage },
     options,
     `${formatRepairUsage}\n`,
-  );
-}
-
-function indexHelp(options: WorkflowOptions, state: CliExecutionState): void {
-  const usage = indexRepairUsage.slice("Usage: ".length);
-  state.exitCode = writeHelpResult(
-    { ok: true, command: "index help", usage },
-    options,
-    `${indexRepairUsage}\n`,
   );
 }
 
@@ -410,84 +387,6 @@ function formatRepairHandler(
   );
 }
 
-function indexRepairHandler(
-  input: { readonly dryRun: boolean },
-  options: WorkflowOptions,
-  state: CliExecutionState,
-  applicationService: WorkflowApplicationService,
-): Effect.Effect<void> {
-  if (versionOrHelp(options, state, () => indexHelp(options, state)))
-    return Effect.void;
-  const rootFlag = Option.getOrUndefined(options.root);
-  if (rootFlag === "") {
-    return Effect.sync(() => {
-      state.exitCode = usageError("--root requires a directory path.");
-    });
-  }
-
-  const rootDirectory = resolve(rootFlag ?? process.cwd());
-  const request: Extract<WorkflowRequest, { readonly op: "repair.index" }> = {
-    version: 1,
-    op: "repair.index",
-    root: rootDirectory,
-    input: { dryRun: input.dryRun },
-  };
-  return Effect.tryPromise({
-    try: async () => {
-      const result = await applicationService.execute(request);
-      if (result.op !== "repair.index") {
-        throw new Error(
-          "Workflow repair service returned a mismatched result.",
-        );
-      }
-      if ("error" in result) throw new Error(result.error.message);
-      return { ...result.data, ok: result.ok };
-    },
-    catch: (error) => error,
-  }).pipe(
-    Effect.match({
-      onFailure: (error) => {
-        process.stderr.write(`${formatWorkflowError(error)}\n`);
-        state.exitCode = 1;
-      },
-      onSuccess: (result) => {
-        const ok = result.diagnostics.length === 0;
-        const warningFields = cleanupWarningFields(
-          result.cleanupWarnings,
-          options,
-        );
-        const human = ok
-          ? result.written
-            ? `Updated workflow/spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
-            : input.dryRun && result.preview.length > 0
-              ? `Would ${result.preview[0]!.action === "create" ? "create" : "update"} workflow/spec.index with ${result.paths.length} ${result.paths.length === 1 ? "path" : "paths"}.\n`
-              : "workflow/spec.index is up to date.\n"
-          : `Index repair found ${result.diagnostics.length} ${result.diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${result.diagnostics
-              .map(
-                ({ filePath, line, code, message }) =>
-                  `${filePath}:${line}: ${code}: ${message}`,
-              )
-              .join("\n")}\n`;
-        writeWorkflowResult(
-          {
-            ok,
-            command: "index",
-            paths: result.paths,
-            written: result.written,
-            ...(input.dryRun ? { preview: result.preview } : {}),
-            ...(result.diagnostics.length > 0
-              ? { diagnostics: result.diagnostics }
-              : {}),
-            ...warningFields,
-          },
-          { json: options.json, human },
-        );
-        state.exitCode = ok ? 0 : 1;
-      },
-    }),
-  );
-}
-
 export function makeRepairCommands(
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
@@ -527,24 +426,6 @@ export function makeRepairCommands(
   ).pipe(
     Command.withDescription(formatDescription),
     Command.withExamples(formatExamples),
-  );
-
-  const repairIndex = Command.make(
-    "index",
-    {
-      dryRun: Flag.boolean("dry-run").pipe(
-        Flag.withDescription("Show planned index changes without writing."),
-        Flag.withDefault(false),
-      ),
-    },
-    (input) =>
-      Effect.gen(function* () {
-        const options = yield* workflow;
-        yield* indexRepairHandler(input, options, state, applicationService);
-      }),
-  ).pipe(
-    Command.withDescription(indexDescription),
-    Command.withExamples(indexExamples),
   );
 
   const repairCleanup = Command.make(
@@ -603,5 +484,5 @@ export function makeRepairCommands(
     Command.withSubcommands([repairMigrateSpecRefs]),
   );
 
-  return [repairFormat, repairIndex, repairCleanup, repairMigrate] as const;
+  return [repairFormat, repairCleanup, repairMigrate] as const;
 }

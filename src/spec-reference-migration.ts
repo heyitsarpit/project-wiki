@@ -1,5 +1,4 @@
-import { lstat, readFile } from "node:fs/promises";
-import { extname, join } from "node:path";
+import {extname} from "node:path";
 
 import {
   checkProposedRepositoryWithSourceSnapshot,
@@ -75,37 +74,6 @@ class MigrationAdmissionError extends Error {
   }
 }
 
-async function assertCheckedIndexUnchanged(
-  root: string,
-  snapshot: ReturnType<typeof readCheckedRepositorySnapshot>,
-): Promise<void> {
-  const indexState = snapshot?.specIndex;
-  if (!indexState) {
-    throw new Error("Mutation coordinator received an unchecked index state.");
-  }
-  const indexPath = join(root, "workflow/spec.index");
-  let details;
-  try {
-    details = await lstat(indexPath);
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      if (indexState.entryType === "missing") return;
-      throw new Error("File changed after preflight: workflow/spec.index");
-    }
-    throw error;
-  }
-  if (
-    indexState.entryType !== "regular" ||
-    details.isSymbolicLink() ||
-    !details.isFile()
-  ) {
-    throw new Error("File changed after preflight: workflow/spec.index");
-  }
-  if ((await readFile(indexPath, "utf8")) !== indexState.actualContents) {
-    throw new Error("File changed after preflight: workflow/spec.index");
-  }
-}
-
 async function validateProposedRepository(
   root: string,
   snapshot: RepositorySourceSnapshot,
@@ -127,9 +95,7 @@ async function validateProposedRepository(
     proposed,
     previousCheckedSnapshot,
   );
-  return checked.result.diagnostics.filter(
-    ({ code }) => !code.startsWith("SPEC_INDEX_"),
-  );
+  return checked.result.diagnostics;
 }
 
 function diagnostic(
@@ -880,10 +846,9 @@ async function migrateSpecReferencesUnlocked(
           changes: uniqueDiagnostics.length === 0 ? changes : [],
           dryRun: options.dryRun,
           transactionOptions: options.transactionOptions,
-          assertReadSnapshot: async () => {
-            await options.assertReadSnapshot?.();
-            await assertCheckedIndexUnchanged(root, checkedData);
-          },
+          ...(options.assertReadSnapshot
+            ? { assertReadSnapshot: options.assertReadSnapshot }
+            : {}),
           validate: async (_context, proposed) => {
             if (uniqueDiagnostics.length > 0) return;
             const proposedDiagnostics = await validateProposedRepository(
@@ -894,7 +859,6 @@ async function migrateSpecReferencesUnlocked(
             );
             const priorDiagnostics = new Set(
               context.checkedSnapshot.result.diagnostics
-                .filter(({ code }) => !code.startsWith("SPEC_INDEX_"))
                 .map((issue) =>
                   JSON.stringify([
                     issue.code,

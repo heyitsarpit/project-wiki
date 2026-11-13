@@ -1,4 +1,5 @@
 import { CLI_TITLE, cmd, usage as usageLine } from "./program.js";
+import { RECORDS_DIR } from "../records-dir.js";
 
 const helpDescriptionColumn = 36;
 
@@ -21,9 +22,9 @@ export const helpText = [
   usageLine("COMMAND [ARGS] [OPTIONS]"),
   "",
   "Start",
-  helpRow("init", "Prepare dirs and rebuild workflow/spec.index."),
+  helpRow("init", `Create the records folder.`),
   helpRow("check [PATH]", "Validate artifacts and references."),
-  helpNote("Also checks graph and index."),
+  helpNote("Also checks the reference graph."),
   helpNote("Resolves @ links in prose, code:PATH[:LINE][#TEXT]"),
   helpNote("and skill:NAME[#heading] links; fails on dangling."),
   helpNote("PATH cannot combine with --root."),
@@ -131,13 +132,11 @@ export const helpText = [
   helpRow("--check", "Report diffs; do not write.", 4),
   helpRow("--write", "Write formatted artifacts.", 4),
   helpRow("--indent-width 2|4", "Choose indentation width (default: 4).", 4),
-  helpNote("Aligns tables in ordinary Markdown under workflow/."),
+  helpNote(`Aligns tables in ordinary Markdown under ${RECORDS_DIR}/.`),
   helpNote(
     "Fenced code stays unchanged; fenced-Spec Markdown keeps its formatter.",
   ),
   helpNote("Choose exactly one of --check or --write."),
-  helpRow("index", "Rebuild workflow/spec.index."),
-  helpRow("--dry-run", "Show planned index changes without writing.", 4),
   helpRow("cleanup", "Remove eligible tombstones."),
   helpRow("--dry-run", "Preview eligible tombstones.", 4),
   helpRow("migrate spec-refs", "Migrate legacy Spec references."),

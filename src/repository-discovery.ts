@@ -1,3 +1,4 @@
+import { RECORDS_DIR, configureRecordsDir, hasRecordsFolder } from "./records-dir.js";
 import { isPrunedDirectory } from "./repository-path-policy.js";
 export { isPrunedDirectory } from "./repository-path-policy.js";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
@@ -41,7 +42,7 @@ export interface DiscoveredArtifact<T> {
 export interface RepositoryDiscovery {
   readonly plans: readonly DiscoveredArtifact<PlanModel>[];
   readonly epics: readonly DiscoveredArtifact<EpicModel>[];
-  /** Epic logs (`workflow/tasks/<ID>/log.task`): the notes of their Epic. */
+  /** Epic logs (`<records>/tasks/<ID>/log.task`): the notes of their Epic. */
   readonly logs: readonly DiscoveredArtifact<EpicLogModel>[];
   readonly phases: readonly DiscoveredArtifact<PhaseTasksModel>[];
   readonly specs: readonly DiscoveredArtifact<SpecModel>[];
@@ -79,17 +80,9 @@ function isNodeError(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-/** A nested directory with its own `workflow/spec.index` is a separate repository; the outer one does not read it. */
-async function isNestedRepository(absoluteDirectory: string): Promise<boolean> {
-  try {
-    return (
-      await stat(join(absoluteDirectory, "workflow/spec.index"))
-    ).isFile();
-  } catch (error) {
-    if (isNodeError(error, "ENOENT") || isNodeError(error, "ENOTDIR"))
-      return false;
-    throw error;
-  }
+/** A nested directory with its own records folder is a separate repository; the outer one does not read it. */
+function isNestedRepository(absoluteDirectory: string): boolean {
+  return hasRecordsFolder(absoluteDirectory);
 }
 
 async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
@@ -121,7 +114,7 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
       if (entry.isDirectory()) {
         if (
           !isPrunedDirectory(relativePath) &&
-          !(await isNestedRepository(absolutePath))
+          !isNestedRepository(absolutePath)
         )
           await visit(absolutePath, relativePath);
       } else if (entry.isFile()) {
@@ -141,6 +134,7 @@ export async function listRepositoryFiles(
   rootDirectory: string,
 ): Promise<readonly RepositoryFile[]> {
   const root = resolve(rootDirectory);
+  configureRecordsDir(root);
   const rootDetails = await lstat(root);
   if (rootDetails.isSymbolicLink() || !rootDetails.isDirectory()) {
     throw new Error(
@@ -155,8 +149,8 @@ function isSourceCandidate(path: string): boolean {
     !isPrunedDirectory(path) &&
     (extname(path) === ".spec" ||
       extname(path) === ".md" ||
-      (path.startsWith("workflow/plans/") && extname(path) === ".plan") ||
-      (path.startsWith("workflow/tasks/") && extname(path) === ".task"))
+      (path.startsWith(`${RECORDS_DIR}/plans/`) && extname(path) === ".plan") ||
+      (path.startsWith(`${RECORDS_DIR}/tasks/`) && extname(path) === ".task"))
   );
 }
 
@@ -680,7 +674,7 @@ async function discoverRepositoryInternal(
     }
 
     if (
-      file.path.startsWith("workflow/plans/") &&
+      file.path.startsWith(`${RECORDS_DIR}/plans/`) &&
       extname(file.path) === ".plan"
     ) {
       const source = await readSource();
@@ -707,7 +701,7 @@ async function discoverRepositoryInternal(
     }
 
     if (
-      file.path.startsWith("workflow/tasks/") &&
+      file.path.startsWith(`${RECORDS_DIR}/tasks/`) &&
       extname(file.path) === ".task"
     ) {
       const source = await readSource();

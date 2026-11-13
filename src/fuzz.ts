@@ -1,3 +1,4 @@
+import { RECORDS_DIR, recordsPath } from "./records-dir.js";
 import assert from "node:assert/strict";
 import {
   chmod,
@@ -431,7 +432,7 @@ function schemaScenarioForCase(
   const invalidLine = mode < 2 ? 23 : mode < 4 ? 29 : 41;
 
   if (mode < 2) {
-    const filePath = `workflow/plans/${id}.plan`;
+    const filePath = `${RECORDS_DIR}/plans/${id}.plan`;
     return {
       kind: "plan",
       filePath,
@@ -478,7 +479,7 @@ function schemaScenarioForCase(
 
   if (mode < 4) {
     const epicId = id;
-    const filePath = `workflow/tasks/${epicId}/epic.task`;
+    const filePath = `${RECORDS_DIR}/tasks/${epicId}/epic.task`;
     return {
       kind: "epic",
       filePath,
@@ -527,7 +528,7 @@ function schemaScenarioForCase(
 
   const epicId = `Epic${random.int(100_000)}`;
   const phaseId = "P1";
-  const filePath = `workflow/tasks/${epicId}/${phaseId}.task`;
+  const filePath = `${RECORDS_DIR}/tasks/${epicId}/${phaseId}.task`;
   const commentLine = invalidLine;
   return {
     kind: "phase-tasks",
@@ -1619,11 +1620,11 @@ function artifactCodecPath(kind: ArtifactCodecKind): string {
     case "spec":
       return "specs/FuzzSpec.spec";
     case "plan":
-      return "workflow/plans/FuzzPlan.plan";
+      return recordsPath("plans/FuzzPlan.plan");
     case "epic":
-      return "workflow/tasks/FuzzEpic/epic.task";
+      return recordsPath("tasks/FuzzEpic/epic.task");
     case "phase-tasks":
-      return "workflow/tasks/FuzzEpic/P1.task";
+      return recordsPath("tasks/FuzzEpic/P1.task");
   }
 }
 
@@ -2344,13 +2345,13 @@ function parseGraphSources(
   }[],
 ): RepositoryDiscovery {
   const epics = epicSources.map(({ id, source }) => {
-    const path = `workflow/tasks/${id}/epic.task`;
+    const path = `${RECORDS_DIR}/tasks/${id}/epic.task`;
     const parsed = parseEpicTask(source, path);
     assert.deepEqual(parsed.diagnostics, []);
     return { path, model: parsed.model, diagnostics: [] };
   });
   const phases = phaseSources.map(({ epic, id, source }) => {
-    const path = `workflow/tasks/${epic}/${id}.task`;
+    const path = `${RECORDS_DIR}/tasks/${epic}/${id}.task`;
     const parsed = parsePhaseTasks(source, path);
     assert.deepEqual(parsed.diagnostics, []);
     return { path, model: parsed.model, diagnostics: [] };
@@ -2363,7 +2364,7 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
     assert.equal(typeof scenario.phase, "string");
     const parsed = parsePhaseTasks(
       scenario.phase as string,
-      "workflow/tasks/FuzzEpic/P1.task",
+      recordsPath("tasks/FuzzEpic/P1.task"),
     );
     assert.deepEqual(
       parsed.diagnostics.map(({ code }) => code).sort(),
@@ -2377,7 +2378,7 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
       readonly id: string;
       readonly source: string;
     };
-    const planPath = `workflow/plans/${plan.id}.plan`;
+    const planPath = `${RECORDS_DIR}/plans/${plan.id}.plan`;
     const parsedPlan = parsePlan(plan.source, planPath);
     assert.deepEqual(parsedPlan.diagnostics, []);
     const epicSources = scenario.epics as {
@@ -2418,7 +2419,7 @@ function assertGraphScenario(scenario: Record<string, unknown>): void {
     assert.deepEqual(validateRepository(withPlan), []);
 
     for (const phase of phaseSources) {
-      const path = `workflow/tasks/${phase.epic}/${phase.id}.task`;
+      const path = `${RECORDS_DIR}/tasks/${phase.epic}/${phase.id}.task`;
       const formatted = formatPhaseTasks(phase.source, path);
       assert.equal(formatPhaseTasks(formatted, path), formatted);
     }
@@ -2608,12 +2609,12 @@ function graphScenarioStillFails(candidate: string): boolean {
       if (
         epicSources.some(
           ({ id, source }) =>
-            parseEpicTask(source, `workflow/tasks/${id}/epic.task`).diagnostics
-              .length > 0,
+            parseEpicTask(source, `${RECORDS_DIR}/tasks/${id}/epic.task`)
+              .diagnostics.length > 0,
         ) ||
         phaseSources.some(
           ({ epic, id, source }) =>
-            parsePhaseTasks(source, `workflow/tasks/${epic}/${id}.task`)
+            parsePhaseTasks(source, `${RECORDS_DIR}/tasks/${epic}/${id}.task`)
               .diagnostics.length > 0,
         )
       ) {
@@ -2797,13 +2798,12 @@ async function assertCheckedReferenceGraphScenario(
   );
   const { epic, phase } = checkedReferenceGraphSources(tasks, isInvalid);
   const root = join(sandboxRoot, "checked-reference-graph-repository");
-  const epicPath = join(root, "workflow", "tasks", "FuzzEpic", "epic.task");
-  const phasePath = join(root, "workflow", "tasks", "FuzzEpic", "P1.task");
+  const epicPath = join(root, RECORDS_DIR, "tasks", "FuzzEpic", "epic.task");
+  const phasePath = join(root, RECORDS_DIR, "tasks", "FuzzEpic", "P1.task");
   await mkdir(dirname(epicPath), { recursive: true });
   await writeFile(epicPath, epic, "utf8");
   await writeFile(phasePath, phase, "utf8");
-  await mkdir(join(root, "workflow"), { recursive: true });
-  await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+  await mkdir(join(root, RECORDS_DIR), { recursive: true });
 
   const layoutParses: string[] = [];
   const schemaDecodes: string[] = [];
@@ -2832,7 +2832,7 @@ async function assertCheckedReferenceGraphScenario(
       })),
       [
         {
-          filePath: "workflow/tasks/FuzzEpic/P1.task",
+          filePath: recordsPath("tasks/FuzzEpic/P1.task"),
           line: diagnosticLine,
           code: "UNRESOLVED_TASK_REFERENCE",
           message: "Task reference @task.Missing.T9 does not resolve.",
@@ -3453,7 +3453,6 @@ function assertEffectHelpDoc(
       "link",
       "unlink",
       "format",
-      "index",
       "cleanup",
       "migrate",
       "export",
@@ -3866,8 +3865,7 @@ async function prepareTransactionScenario(
 ): Promise<void> {
   await prepareTransactionSentinels(root);
   if (coordinator) {
-    await mkdir(join(root, "workflow"), { recursive: true });
-    await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+    await mkdir(join(root, RECORDS_DIR), { recursive: true });
   }
   const changes = scenario.changes as FileChange[];
   const parents = new Set(changes.map(({ path }) => dirname(join(root, path))));
@@ -4276,8 +4274,7 @@ async function transactionFaultCase(
   try {
     await prepareTransactionSentinels(caseRoot);
     if (coordinator) {
-      await mkdir(join(caseRoot, "workflow"), { recursive: true });
-      await writeFile(join(caseRoot, "workflow/spec.index"), "", "utf8");
+      await mkdir(join(caseRoot, RECORDS_DIR), { recursive: true });
     }
     // The three routine seed windows span all ten operation/fault modes.
     const routineSeedIndex = ROUTINE_SEEDS.indexOf(
@@ -4593,8 +4590,7 @@ async function withBoundarySandbox<T>(
     if (boundary === "cli-argv-path") {
       const root = join(sandboxRoot, "repo space Ω");
       await mkdir(root);
-      await mkdir(join(root, "workflow"), { recursive: true });
-      await writeFile(join(root, "workflow/spec.index"), "", "utf8");
+      await mkdir(join(root, RECORDS_DIR), { recursive: true });
     }
     if (
       boundary === "repository-lock" ||

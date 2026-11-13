@@ -36,6 +36,7 @@ import {
 import { epicFilePath, epicLogPath } from "./workflow-artifacts.js";
 import { epicNoteTarget } from "./workflow-epic-log.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
+import { RECORDS_DIR } from "./records-dir.js";
 
 const WorkflowLogicalIdSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]*$/),
@@ -597,7 +598,7 @@ async function editPlan(
         throw new WorkflowEditRefusal([
           {
             code: "EDIT_TARGET_NOT_FOUND",
-            filePath: `workflow/plans/${request.input.planId}.plan`,
+            filePath: `${RECORDS_DIR}/plans/${request.input.planId}.plan`,
             line: 1,
             message: `Plan ${request.input.planId} does not exist.`,
           },
@@ -807,7 +808,7 @@ async function editPhase(
         throw new WorkflowEditRefusal([
           {
             code: "EDIT_TARGET_NOT_FOUND",
-            filePath: `workflow/tasks/${request.input.epicId}/${request.input.phaseId}.task`,
+            filePath: `${RECORDS_DIR}/tasks/${request.input.epicId}/${request.input.phaseId}.task`,
             line: 1,
             message: `Phase ${request.input.epicId}.${request.input.phaseId} does not exist.`,
           },
@@ -899,7 +900,7 @@ async function editTask(
         throw new WorkflowEditRefusal([
           {
             code: "EDIT_TARGET_NOT_FOUND",
-            filePath: `workflow/tasks/${request.input.epicId}`,
+            filePath: `${RECORDS_DIR}/tasks/${request.input.epicId}`,
             line: 1,
             message: `Task ${request.input.epicId}.${request.input.taskId} does not exist.`,
           },

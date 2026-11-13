@@ -1,6 +1,7 @@
-import { lstat, readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { lstat } from "node:fs/promises";
+import { resolve } from "node:path";
 
+import { configureRecordsDir } from "./records-dir.js";
 import { validateRepository } from "./repository-graph.js";
 import {
   discoverRepositoryPaths,
@@ -27,7 +28,6 @@ import {
   workflowLinks,
   type WorkflowLink,
 } from "./workflow-links.js";
-import { cmd } from "./workflow-cli/program.js";
 
 export type { RepositoryArtifactCodecObserver } from "./repository-discovery.js";
 
@@ -50,7 +50,6 @@ interface CheckedRepositorySnapshotData {
   readonly discovery: RepositoryDiscovery;
   readonly result: RepositoryCheckResult;
   readonly sourceSnapshot: RepositorySourceSnapshot;
-  readonly specIndex: CheckedSpecIndexState;
   readonly links?: CheckedRepositoryLinks;
 }
 
@@ -63,24 +62,6 @@ export interface CheckedRepositoryLinks {
   readonly warnings: readonly RepositoryDiagnostic[];
   /** The warnings that are dangling links in Epic notes; an edit may not add one. */
   readonly noteLinkWarnings: readonly RepositoryDiagnostic[];
-}
-
-interface CheckedSpecIndexState {
-  readonly status: "valid" | "stale" | "missing" | "not-regular";
-  readonly entryType:
-    | "regular"
-    | "missing"
-    | "symbolic-link"
-    | "directory"
-    | "other";
-  readonly expectedPaths: readonly string[];
-  readonly expectedContents: string;
-  readonly actualContents?: string;
-}
-
-interface CheckedSpecIndexResult {
-  readonly state: CheckedSpecIndexState;
-  readonly diagnostic?: RepositoryDiagnostic;
 }
 
 const checkedSnapshots = new WeakMap<object, CheckedRepositorySnapshotData>();
@@ -221,7 +202,7 @@ function compareDiagnostics(
 
 /**
  * Aggregate artifact and graph validation with diagnostics supplied by repository-level checks,
- * such as the filesystem-backed workflow/spec.index check.
+ * such as the project config and link-target checks.
  */
 export function buildRepositoryCheckResult(
   discovery: RepositoryDiscovery,
@@ -270,120 +251,10 @@ async function assertRootDirectory(root: string): Promise<void> {
   }
 }
 
-async function checkSpecIndex(
-  root: string,
-  discoveredPaths: readonly string[],
-  overlayContents?: string,
-): Promise<CheckedSpecIndexResult> {
-  const indexPath = join(root, "workflow/spec.index");
-  const expectedPaths = [...discoveredPaths].sort(compareRepositoryText);
-  const expectedContents = expectedPaths.length
-    ? `${expectedPaths.join("\n")}\n`
-    : "";
-  let details;
-  let invalidParent = false;
-  try {
-    const parent = await lstat(join(root, "workflow"));
-    invalidParent = parent.isSymbolicLink() || !parent.isDirectory();
-    details = invalidParent ? parent : await lstat(indexPath);
-  } catch (error) {
-    if (isNodeError(error, "ENOENT")) {
-      if (overlayContents !== undefined) {
-        const status = overlayContents === expectedContents ? "valid" : "stale";
-        return {
-          state: {
-            status,
-            entryType: "missing",
-            expectedPaths,
-            expectedContents,
-            actualContents: overlayContents,
-          },
-          ...(status === "valid"
-            ? {}
-            : {
-                diagnostic: {
-                  filePath: "workflow/spec.index",
-                  line: 1,
-                  code: "SPEC_INDEX_STALE",
-                  message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
-                },
-              }),
-        };
-      }
-      return {
-        state: {
-          status: "missing",
-          entryType: "missing",
-          expectedPaths,
-          expectedContents,
-        },
-        diagnostic: {
-          filePath: "workflow/spec.index",
-          line: 1,
-          code: "SPEC_INDEX_MISSING",
-          message: `workflow/spec.index is missing; run ${cmd("index")}.`,
-        },
-      };
-    }
-    throw error;
-  }
-  if (invalidParent || details.isSymbolicLink() || !details.isFile()) {
-    const entryType = details.isSymbolicLink()
-      ? "symbolic-link"
-      : details.isDirectory()
-        ? "directory"
-        : "other";
-    return {
-      state: {
-        status: "not-regular",
-        entryType,
-        expectedPaths,
-        expectedContents,
-      },
-      diagnostic: {
-        filePath: "workflow/spec.index",
-        line: 1,
-        code: "SPEC_INDEX_NOT_REGULAR",
-        message: "workflow/spec.index must be a regular file.",
-      },
-    };
-  }
-
-  const currentContents =
-    overlayContents ?? (await readFile(indexPath, "utf8"));
-  if (currentContents !== expectedContents) {
-    return {
-      state: {
-        status: "stale",
-        entryType: "regular",
-        expectedPaths,
-        expectedContents,
-        actualContents: currentContents,
-      },
-      diagnostic: {
-        filePath: "workflow/spec.index",
-        line: 1,
-        code: "SPEC_INDEX_STALE",
-        message: `workflow/spec.index does not match discovered .spec paths; run ${cmd("index")}.`,
-      },
-    };
-  }
-  return {
-    state: {
-      status: "valid",
-      entryType: "regular",
-      expectedPaths,
-      expectedContents,
-      actualContents: currentContents,
-    },
-  };
-}
-
 function registerCheckedRepositorySnapshot(
   discovery: RepositoryDiscovery,
   result: RepositoryCheckResult,
   sourceSnapshot: RepositorySourceSnapshot,
-  specIndex: CheckedSpecIndexState,
   links?: CheckedRepositoryLinks,
 ): CheckedRepositorySnapshot {
   const stableDiscovery = freezeCheckedRepositoryValue(discovery);
@@ -391,7 +262,6 @@ function registerCheckedRepositorySnapshot(
   // Captured source snapshots are already opaque and deeply immutable; preserving identity is
   // required for the repository-discovery registry to verify the snapshot's origin.
   const stableSourceSnapshot = sourceSnapshot;
-  const stableSpecIndex = freezeCheckedRepositoryValue(specIndex);
   const snapshot = Object.freeze({
     discovery: stableDiscovery,
     result: stableResult,
@@ -402,7 +272,6 @@ function registerCheckedRepositorySnapshot(
       discovery: stableDiscovery,
       result: stableResult,
       sourceSnapshot: stableSourceSnapshot,
-      specIndex: stableSpecIndex,
       ...(links === undefined ? {} : { links }),
     }),
   );
@@ -423,16 +292,16 @@ export function readCheckedRepositoryLinks(
   return checkedSnapshots.get(checked)?.links;
 }
 
-/** Check a caller-captured source snapshot and its filesystem-backed workflow/spec.index. */
+/** Check a caller-captured source snapshot. */
 export async function checkRepositoryWithSourceSnapshot(
   rootDirectory: string,
   sourceSnapshot: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
   options: {
-    readonly specIndexContents?: string;
     readonly validate?: RepositorySnapshotValidator;
   } = {},
 ): Promise<CheckedRepositorySnapshot> {
+  configureRecordsDir(rootDirectory);
   return checkRepositoryWithSourceSnapshotInternal(
     rootDirectory,
     sourceSnapshot,
@@ -446,11 +315,11 @@ async function checkRepositoryWithSourceSnapshotInternal(
   sourceSnapshot: RepositorySourceSnapshot,
   observer?: RepositoryArtifactCodecObserver,
   options: {
-    readonly specIndexContents?: string;
     readonly validate?: RepositorySnapshotValidator;
   } = {},
   reuse?: CheckedRepositorySnapshotData,
 ): Promise<CheckedRepositorySnapshot> {
+  configureRecordsDir(rootDirectory);
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
   const discovery = reuse
@@ -462,11 +331,6 @@ async function checkRepositoryWithSourceSnapshotInternal(
         observer,
       )
     : await discoverRepository(root, sourceSnapshot, observer);
-  const specIndex = await checkSpecIndex(
-    root,
-    discovery.specs.map(({ path }) => path),
-    options.specIndexContents,
-  );
   const projectConfig = await readWorkflowProjectConfig(root);
   const records = workflowLinks(discovery);
   const linkTargets = await resolveLinkTargets(
@@ -487,7 +351,6 @@ async function checkRepositoryWithSourceSnapshotInternal(
   const inNote = ({ filePath, line }: RepositoryDiagnostic) =>
     noteLines.has(`${filePath}\u0000${line}`);
   const repositoryDiagnostics = [
-    ...(specIndex.diagnostic ? [specIndex.diagnostic] : []),
     ...projectConfig.diagnostics,
     ...linkTargets.diagnostics.filter((diagnostic) => !inNote(diagnostic)),
     ...pins.diagnostics,
@@ -510,7 +373,6 @@ async function checkRepositoryWithSourceSnapshotInternal(
     discovery,
     result,
     sourceSnapshot,
-    specIndex.state,
     {
       records,
       targets: linkTargets,
@@ -528,10 +390,10 @@ export async function checkProposedRepositoryWithSourceSnapshot(
   previousCheckedSnapshot: CheckedRepositorySnapshot,
   observer?: RepositoryArtifactCodecObserver,
   options: {
-    readonly specIndexContents?: string;
     readonly validate?: RepositorySnapshotValidator;
   } = {},
 ): Promise<CheckedRepositorySnapshot> {
+  configureRecordsDir(rootDirectory);
   const previous = readCheckedRepositorySnapshot(previousCheckedSnapshot);
   return checkRepositoryWithSourceSnapshotInternal(
     rootDirectory,
@@ -561,10 +423,10 @@ export async function updateRepositoryWithSourceSnapshot(
   changedPaths: readonly string[],
   observer?: RepositoryArtifactCodecObserver,
   options: {
-    readonly specIndexContents?: string;
     readonly validate?: RepositorySnapshotValidator;
   } = {},
 ): Promise<CheckedRepositorySnapshot> {
+  configureRecordsDir(rootDirectory);
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
   const previous = readCheckedRepositorySnapshot(previousCheckedSnapshot);
@@ -602,34 +464,7 @@ export async function updateRepositoryWithSourceSnapshot(
       changed,
     ),
   };
-  const specMembershipChanged = changedPaths.some(
-    (path) =>
-      path.endsWith(".spec") &&
-      previous.sourceSnapshot.contents.has(path) !==
-        sourceSnapshot.contents.has(path),
-  );
-  const specIndexChanged = changedPaths.includes("workflow/spec.index");
-  let specIndexState = previous.specIndex;
-  let repositoryDiagnostics = previous.result.diagnostics.filter(
-    (diagnostic) => diagnostic.filePath === "workflow/spec.index",
-  );
-  if (specMembershipChanged || specIndexChanged) {
-    const expectedSpecs = new Set(previous.specIndex.expectedPaths);
-    if (specMembershipChanged) {
-      for (const path of changedPaths) {
-        if (!path.endsWith(".spec")) continue;
-        if (sourceSnapshot.contents.has(path)) expectedSpecs.add(path);
-        else expectedSpecs.delete(path);
-      }
-    }
-    const specIndex = await checkSpecIndex(
-      root,
-      [...expectedSpecs],
-      options.specIndexContents,
-    );
-    specIndexState = specIndex.state;
-    repositoryDiagnostics = specIndex.diagnostic ? [specIndex.diagnostic] : [];
-  }
+  const repositoryDiagnostics: readonly RepositoryDiagnostic[] = [];
   const result = options.validate
     ? buildRepositoryCheckResultFromValidation(
         discovery,
@@ -641,22 +476,22 @@ export async function updateRepositoryWithSourceSnapshot(
     discovery,
     result,
     sourceSnapshot,
-    specIndexState,
   );
 }
 
-/** Discover and check one repository snapshot, including its filesystem-backed workflow/spec.index. */
+/** Discover and check one repository snapshot. */
 export async function checkRepositoryWithDiscovery(
   rootDirectory: string,
   observer?: RepositoryArtifactCodecObserver,
 ): Promise<CheckedRepositorySnapshot> {
+  configureRecordsDir(rootDirectory);
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
   const sourceSnapshot = await captureRepositorySourceSnapshot(root);
   return checkRepositoryWithSourceSnapshot(root, sourceSnapshot, observer);
 }
 
-/** Discover and check a repository, including its filesystem-backed workflow/spec.index. */
+/** Discover and check a repository. */
 export async function checkRepository(
   rootDirectory: string,
   observer?: RepositoryArtifactCodecObserver,
