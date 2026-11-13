@@ -514,7 +514,7 @@ function canonicalize(
       setLine(
         node,
         fieldIndent,
-        `${field.key}${" ".repeat(width - field.key.length + 2)}${value}`,
+        `${field.key}${" ".repeat(width - field.key.length + 2)}${value}`.trimEnd(),
       );
       valueColumn.set(node.line, valueIndent);
       sourceContinuationColumn.set(node.line, sourceValueIndent);
@@ -585,7 +585,7 @@ function canonicalize(
       setLine(
         root,
         0,
-        `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${value}`,
+        `${field.key}${" ".repeat(metadataWidth - field.key.length + 2)}${value}`.trimEnd(),
       );
       let previous = root;
       for (const child of root.children) {
@@ -951,7 +951,7 @@ function canonicalize(
           setLine(
             entry,
             indentationWidth,
-            `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value.trimEnd()}`,
+            `${item.key}${" ".repeat(width - item.key.length + 2)}${item.value.trimEnd()}`.trimEnd(),
           );
           valueColumn.set(entry.line, valueIndent);
           sourceContinuationColumn.set(

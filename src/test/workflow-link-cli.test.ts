@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { Console, Effect } from "effect";
 import { Command, CliConfig } from "effect/unstable/cli";
@@ -11,6 +13,7 @@ import type {
 } from "../workflow-link-application.js";
 import { makeWriteLinkCommands } from "../workflow-cli/commands/write-link.js";
 import { workflow } from "../workflow-cli/context.js";
+import { cmd } from "../workflow-cli/program.js";
 import type { CliExecutionState } from "../workflow-cli/context.js";
 
 const silentCliConsole: Console.Console = Object.assign(
@@ -188,18 +191,17 @@ test("write link command accepts all compact endpoint forms and emits typed JSON
   }
 });
 
-test("link help shows the accepted relationship types and compact syntax", async () => {
-  const service: WorkflowLinkApplicationService = {
-    async execute(request) {
-      return successfulResult(request);
-    },
-  };
-  const result = await runLinkCommand(["link", "--help"], service);
+test("link help shows the accepted relationship types and compact syntax", () => {
+  // Run the real entry point: the dispatcher renders help, which the bare Effect command cannot.
+  const cli = fileURLToPath(new URL("../workflow-cli.js", import.meta.url));
+  const result = spawnSync(process.execPath, [cli, "link", "--help"], {
+    encoding: "utf8",
+  });
 
   assert.equal(result.status, 0);
-  assert.match(result.stdout, /workflow link SOURCE TARGET/);
+  assert.ok(result.stdout.includes(cmd("link [flags] <source> <target>")));
   assert.match(
     result.stdout,
-    /<parent\|blocked-by\|derives-from\|satisfies\|spec-trace>/,
+    /<parent\|blocked-by\|derives-from\|satisfies\|spec-trace>|choices: parent, blocked-by, derives-from, satisfies, spec-trace/,
   );
 });
