@@ -203,18 +203,24 @@ function formatArtifact(source: string, path: string, tabSize: number): string {
   return formatted.replace(/\n/g, "\r\n");
 }
 
+type CheckKind = "lookup" | "diagnostics";
+
+interface CheckedCache {
+  readonly workspaceVersion: number;
+  readonly overlayRevision: number;
+  readonly checked: Promise<CheckedRepositorySnapshot>;
+}
+
 /** Owns one connection's unsaved buffers and semantic editor requests. */
 export class SpecdEditorSession {
   private readonly overlays = new Map<string, OverlayDocument>();
   private readonly analyses = new WorkflowDocumentAnalysisService();
   private overlayRevision = 0;
-  private checkedCache:
-    | {
-        readonly workspaceVersion: number;
-        readonly overlayRevision: number;
-        readonly checked: Promise<CheckedRepositorySnapshot>;
-      }
-    | undefined;
+  /**
+   * "lookup" serves definition and hover from the incrementally checked view (discovery only).
+   * "diagnostics" serves analyze from a full proposed check, which also carries link diagnostics.
+   */
+  private readonly checkedCaches = new Map<CheckKind, CheckedCache>();
 
   constructor(private readonly workspace: WorkflowWorkspace) {}
 
@@ -236,13 +242,13 @@ export class SpecdEditorSession {
     if (!current || version < current.version) return;
     this.overlays.delete(path);
     this.overlayRevision += 1;
-    this.checkedCache = undefined;
+    this.checkedCaches.clear();
     this.analyses.invalidate(this.uri(path));
   }
 
   async analyze(path: string, version?: number): Promise<SpecdEditorAnalysis> {
     const { analysis, documentVersion } = this.analysis(path, version);
-    const checked = await this.checkedRepository();
+    const checked = await this.checkedRepository("diagnostics");
     const checkedData = readCheckedRepositorySnapshot(checked);
     const diagnostics = [...analysis.diagnostics];
     for (const diagnostic of checkedData?.result.diagnostics ?? []) {
@@ -290,7 +296,7 @@ export class SpecdEditorSession {
       input.path,
       input.version,
     );
-    const checked = await this.checkedRepository();
+    const checked = await this.checkedRepository("lookup");
     const target = await resolveWorkflowDefinitionFromAnalysis(
       this.workspace.snapshot.root,
       analysis,
@@ -318,7 +324,7 @@ export class SpecdEditorSession {
     const target = analysis.hoverAt(input.position);
     if (target) {
       if (target.kind === "reference") {
-        const checked = await this.checkedRepository();
+        const checked = await this.checkedRepository("lookup");
         const resolved = await resolveWorkflowHoverFromAnalysis(
           this.workspace.snapshot.root,
           analysis,
@@ -398,7 +404,7 @@ export class SpecdEditorSession {
     }
     this.overlays.set(input.path, { version: input.version, text: input.text });
     this.overlayRevision += 1;
-    this.checkedCache = undefined;
+    this.checkedCaches.clear();
   }
 
   private analysis(
@@ -435,8 +441,8 @@ export class SpecdEditorSession {
     };
   }
 
-  private checkedRepository(): Promise<CheckedRepositorySnapshot> {
-    const cached = this.checkedCache;
+  private checkedRepository(kind: CheckKind): Promise<CheckedRepositorySnapshot> {
+    const cached = this.checkedCaches.get(kind);
     if (
       cached &&
       cached.workspaceVersion === this.workspace.snapshot.version &&
@@ -447,13 +453,15 @@ export class SpecdEditorSession {
     // Provider requests can arrive before the filesystem watcher has delivered a
     // create/delete event. Refresh the disk-owned view before applying this
     // connection's overlays; this never includes any unsaved buffer.
-    return this.refreshCheckedRepository();
+    return this.refreshCheckedRepository(kind);
   }
 
-  private async refreshCheckedRepository(): Promise<CheckedRepositorySnapshot> {
+  private async refreshCheckedRepository(
+    kind: CheckKind,
+  ): Promise<CheckedRepositorySnapshot> {
     await this.workspace.reconcileFromDisk();
     const workspaceVersion = this.workspace.snapshot.version;
-    const cached = this.checkedCache;
+    const cached = this.checkedCaches.get(kind);
     if (
       cached &&
       cached.workspaceVersion === workspaceVersion &&
@@ -461,19 +469,29 @@ export class SpecdEditorSession {
     )
       return cached.checked;
 
-    const workspaceChecked = this.workspace.getCheckedRepositorySnapshot();
-    if (this.overlays.size === 0) {
-      // No unsaved buffers: the workspace's admitted view is already the disk-owned view.
-      const checked = Promise.resolve(workspaceChecked);
-      this.checkedCache = {
-        workspaceVersion,
-        overlayRevision: this.overlayRevision,
-        checked,
-      };
-      return workspaceChecked;
-    }
+    const checked =
+      kind === "lookup"
+        ? this.workspace.checkWithOverlays(this.overlayTexts())
+        : this.fullProposedCheck();
+    this.checkedCaches.set(kind, {
+      workspaceVersion,
+      overlayRevision: this.overlayRevision,
+      checked,
+    });
+    return checked;
+  }
 
-    const data = readCheckedRepositorySnapshot(workspaceChecked);
+  private overlayTexts(): ReadonlyMap<string, string> {
+    return new Map(
+      [...this.overlays].map(([path, document]) => [path, document.text]),
+    );
+  }
+
+  /** Whole-repository proposed check: the only path whose diagnostics include link checks. */
+  private async fullProposedCheck(): Promise<CheckedRepositorySnapshot> {
+    const data = readCheckedRepositorySnapshot(
+      this.workspace.getCheckedRepositorySnapshot(),
+    );
     if (!data)
       throw new SpecdRpcError(
         -32603,
@@ -481,33 +499,23 @@ export class SpecdEditorSession {
       );
     const overlays = [...this.overlays];
     const root = this.workspace.snapshot.root;
-    const checked = (async () => {
-      let sourceSnapshot: RepositorySourceSnapshot = data.sourceSnapshot;
-      for (const [path, document] of overlays) {
-        // Keep the repository candidate inventory disk-backed. Open buffers replace
-        // captured sources but do not silently add files that have not been saved.
-        if (!data.sourceSnapshot.contents.has(path)) continue;
-        sourceSnapshot = await overlayRepositorySourceSnapshot(
-          root,
-          sourceSnapshot,
-          path,
-          document.text,
-        );
-      }
-      // Unchanged records are reused from the workspace's admitted snapshot, so an overlay
-      // costs the edited file plus validation, not a re-parse of the whole repository.
-      return checkProposedRepositoryWithSourceSnapshot(
+    let sourceSnapshot: RepositorySourceSnapshot = data.sourceSnapshot;
+    for (const [path, document] of overlays) {
+      // Keep the repository candidate inventory disk-backed. Open buffers replace
+      // captured sources but do not silently add files that have not been saved.
+      if (!data.sourceSnapshot.contents.has(path)) continue;
+      sourceSnapshot = await overlayRepositorySourceSnapshot(
         root,
         sourceSnapshot,
-        this.workspace.getCheckedRepositorySnapshot(),
+        path,
+        document.text,
       );
-    })();
-    this.checkedCache = {
-      workspaceVersion,
-      overlayRevision: this.overlayRevision,
-      checked,
-    };
-    return checked;
+    }
+    return checkProposedRepositoryWithSourceSnapshot(
+      root,
+      sourceSnapshot,
+      this.workspace.getCheckedRepositorySnapshot(),
+    );
   }
 
   private uri(path: string): string {

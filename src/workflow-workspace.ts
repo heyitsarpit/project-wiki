@@ -1162,6 +1162,85 @@ export class WorkflowWorkspace {
     return pending;
   }
 
+  /**
+   * Checked view with unsaved buffers applied through the same incremental path as disk edits.
+   * Nothing is committed: the workspace keeps its disk-owned state.
+   */
+  checkWithOverlays(
+    overlays: ReadonlyMap<string, string>,
+  ): Promise<CheckedRepositorySnapshot> {
+    this.assertOpen();
+    return this.enqueue(async () => {
+      this.assertOpen();
+      let candidate = this.sourceSnapshot;
+      const changedPaths: string[] = [];
+      for (const [path, text] of overlays) {
+        // Buffers only replace files the repository already captured; they never add candidates.
+        if (!candidate.contents.has(path)) continue;
+        if (candidate.contents.get(path) === text) continue;
+        candidate = await overlayRepositorySourceSnapshot(
+          this.root,
+          candidate,
+          path,
+          text,
+        );
+        changedPaths.push(path);
+      }
+      if (changedPaths.length === 0) return this.checked;
+      this.assertOpen();
+      return (await this.revalidate(candidate, changedPaths)).checked;
+    });
+  }
+
+  private async revalidate(
+    candidate: RepositorySourceSnapshot,
+    changedPaths: readonly string[],
+  ): Promise<{
+    readonly checked: CheckedRepositorySnapshot;
+    readonly indexes: WorkspaceIndexes;
+    readonly impact: WorkspaceImpact;
+    readonly validationUpdate: ReturnType<IncrementalWorkspaceValidator["update"]>;
+  }> {
+    let nextIndexes: WorkspaceIndexes | undefined;
+    let impact: WorkspaceImpact | undefined;
+    let validationUpdate:
+      | ReturnType<IncrementalWorkspaceValidator["update"]>
+      | undefined;
+    const checked = await updateRepositoryWithSourceSnapshot(
+      this.root,
+      candidate,
+      this.checked,
+      changedPaths,
+      this.options.artifactObserver,
+      {
+        validate: (_discovery, changedArtifacts) => {
+          const changed = changedArtifacts ?? {
+            plans: [],
+            epics: [],
+            logs: [],
+            phases: [],
+            specs: [],
+          };
+          nextIndexes = updateWorkspaceIndexes(
+            this.indexes,
+            changed,
+            changedPaths,
+          );
+          impact = workspaceImpact(changedPaths, this.indexes, nextIndexes);
+          validationUpdate = this.validator.update(
+            changedPaths,
+            impact,
+            changed,
+          );
+          return validationUpdate.validator.diagnostics;
+        },
+      },
+    );
+    if (!nextIndexes || !impact || !validationUpdate)
+      throw new Error("Workspace validation did not produce an updated index.");
+    return { checked, indexes: nextIndexes, impact, validationUpdate };
+  }
+
   private async updateFilesNow(
     paths: readonly string[],
   ): Promise<WorkflowWorkspaceChange | undefined> {
@@ -1210,45 +1289,13 @@ export class WorkflowWorkspace {
       return undefined;
     }
     this.assertOpen();
-    let nextIndexes: WorkspaceIndexes | undefined;
-    let impact: WorkspaceImpact | undefined;
-    let validationUpdate:
-      | ReturnType<IncrementalWorkspaceValidator["update"]>
-      | undefined;
-    const nextChecked = await updateRepositoryWithSourceSnapshot(
-      this.root,
-      candidate,
-      this.checked,
-      changedPaths,
-      this.options.artifactObserver,
-      {
-        validate: (_discovery, changedArtifacts) => {
-          const changed = changedArtifacts ?? {
-            plans: [],
-            epics: [],
-            logs: [],
-            phases: [],
-            specs: [],
-          };
-          nextIndexes = updateWorkspaceIndexes(
-            this.indexes,
-            changed,
-            changedPaths,
-          );
-          impact = workspaceImpact(changedPaths, this.indexes, nextIndexes);
-          validationUpdate = this.validator.update(
-            changedPaths,
-            impact,
-            changed,
-          );
-          return validationUpdate.validator.diagnostics;
-        },
-      },
-    );
+    const {
+      checked: nextChecked,
+      indexes: completedIndexes,
+      impact,
+      validationUpdate,
+    } = await this.revalidate(candidate, changedPaths);
     this.assertOpen();
-    if (!nextIndexes || !impact || !validationUpdate)
-      throw new Error("Workspace validation did not produce an updated index.");
-    const completedIndexes = nextIndexes;
     const affectedPaths = [
       ...new Set([
         ...impact.paths,
