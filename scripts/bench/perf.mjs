@@ -120,7 +120,8 @@ function timeCli(argv, cwd, runs = 7) {
 
 async function startDaemon(root) {
   const t0 = now();
-  const child = spawn(process.execPath, [MAIN, root], { stdio: ["ignore", "pipe", "pipe"] });
+  // Same young-generation cap the extension passes when it spawns the daemon (specd-adapter.ts).
+  const child = spawn(process.execPath, ["--max-semi-space-size=2", MAIN, root], { stdio: ["ignore", "pipe", "pipe"] });
   children.add(child);
   let stderr = "";
   child.stderr.on("data", (d) => (stderr += d));

@@ -1003,7 +1003,14 @@ export class SpecdEditorAdapter implements vscode.Disposable {
         "dist",
         "specd-main.js",
       );
-      const args = [entrypoint, "--extension-child", root];
+      // V8 grows the young generation to tens of MB during the first full check and never
+      // returns those pages, so a small cap keeps the daemon's idle RSS near its live heap.
+      const args = [
+        "--max-semi-space-size=2",
+        entrypoint,
+        "--extension-child",
+        root,
+      ];
       const child = spawn(process.execPath, args, {
         stdio: ["ignore", "ignore", "pipe"],
         env: {
