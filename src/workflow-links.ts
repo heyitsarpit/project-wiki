@@ -113,6 +113,21 @@ function planObjects(model: RepositoryDiscovery["plans"][number]["model"]) {
 export function declaredObjects(
   discovery: RepositoryDiscovery,
 ): ReadonlyMap<string, DeclaredObject> {
+  const cached = declaredObjectsCache.get(discovery);
+  if (cached) return cached;
+  const objects = computeDeclaredObjects(discovery);
+  declaredObjectsCache.set(discovery, objects);
+  return objects;
+}
+
+const declaredObjectsCache = new WeakMap<
+  RepositoryDiscovery,
+  ReadonlyMap<string, DeclaredObject>
+>();
+
+function computeDeclaredObjects(
+  discovery: RepositoryDiscovery,
+): Map<string, DeclaredObject> {
   const objects = new Map<string, DeclaredObject>();
   const declare = (id: string, filePath: string, line: number) => {
     if (!objects.has(id)) objects.set(id, { id, filePath, line });
@@ -233,6 +248,23 @@ function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
     }
   }
   return links;
+}
+
+/** The prose texts of one discovery and the links each holds, computed once per discovery. */
+interface ProseIndex {
+  readonly texts: readonly ProseText[];
+  readonly links: readonly (readonly WorkflowLink[])[];
+}
+
+const proseIndexCache = new WeakMap<RepositoryDiscovery, ProseIndex>();
+
+function proseIndex(discovery: RepositoryDiscovery): ProseIndex {
+  const cached = proseIndexCache.get(discovery);
+  if (cached) return cached;
+  const texts = proseTexts(discovery);
+  const index = { texts, links: texts.map(proseLinks) };
+  proseIndexCache.set(discovery, index);
+  return index;
 }
 
 function proseTexts(discovery: RepositoryDiscovery): ProseText[] {
@@ -583,7 +615,7 @@ function proseLinks(text: ProseText): WorkflowLink[] {
 export function workflowLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
   return [
     ...structuralLinks(discovery),
-    ...proseTexts(discovery).flatMap(proseLinks),
+    ...proseIndex(discovery).links.flat(),
   ];
 }
 
@@ -622,9 +654,8 @@ export function proseLinksIn(prose: {
  * tombstone, and telling a note's dangling links (warnings) from others.
  */
 export function epicNoteLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
-  return proseTexts(discovery)
-    .filter((text) => text.note)
-    .flatMap(proseLinks);
+  const { texts, links } = proseIndex(discovery);
+  return texts.flatMap((text, index) => (text.note ? links[index]! : []));
 }
 
 /**
@@ -669,9 +700,10 @@ function proseReferenceDiagnostics(
   const declared = declaredObjects(discovery);
   const diagnostics: RepositoryDiagnostic[] = [];
   const reported = new Set<string>();
-  for (const link of proseTexts(discovery)
-    .filter(include)
-    .flatMap(proseLinks)) {
+  const { texts, links } = proseIndex(discovery);
+  for (const link of texts.flatMap((text, index) =>
+    include(text) ? links[index]! : [],
+  )) {
     if (link.kind !== "record") continue;
     if (!link.malformed && declared.has(link.target)) continue;
     const key = `${link.filePath}\u0000${link.line}\u0000${link.written}`;
@@ -745,7 +777,7 @@ export function proseDecisions(
   discovery: RepositoryDiscovery,
 ): ProseDecision[] {
   const decisions: ProseDecision[] = [];
-  for (const text of proseTexts(discovery)) {
+  for (const text of proseIndex(discovery).texts) {
     if (text.structuralLinesSkipped) continue;
     let cursor = text.line - 1;
     let open: { paragraph: string } | undefined;
