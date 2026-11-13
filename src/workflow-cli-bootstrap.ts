@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 
 import { readFileSync, realpathSync } from "node:fs";
+import { enableCompileCache as enableNodeCompileCache } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -63,7 +65,20 @@ export async function runWorkflowCli(
   return run(args, options);
 }
 
+function enableCompileCache(): void {
+  try {
+    const userSuffix =
+      typeof process.getuid === "function" ? `-${process.getuid()}` : "";
+    enableNodeCompileCache(
+      join(tmpdir(), `workflow-cli-compile-cache${userSuffix}`),
+    );
+  } catch {
+    // Unsupported Node or an unwritable cache directory only costs warm-up time.
+  }
+}
+
 async function runEffectCli(args: readonly string[]): Promise<void> {
+  enableCompileCache();
   const normalized = args[0] === "--" ? args.slice(1) : args;
   const stdinHasData =
     normalized.length === 0 && !process.stdin.isTTY
