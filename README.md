@@ -100,7 +100,7 @@ before returning results. Run `wk COMMAND --help` for options and examples.
 | Find and inspect | `list task`, `list epic`, `list spec`, `next`, `show REF` (`--tree`, `--why`, `--notes`), `refs`, `brief @task.EPIC.T1` (`--check`) |
 | Create           | `create plan`, `create epic`, `create phase`, `create task`, `create spec`                                                          |
 | Change           | `edit REF`, `open @phase.EPIC.P1`, `link`, `unlink`                                                                                 |
-| Maintain         | `format [PATH]`, `cleanup`, `migrate spec-refs`                                                                            |
+| Maintain         | `format [PATH]`, `cleanup`, `migrate spec-refs`                                                                                     |
 | Transfer data    | `export`, `import`                                                                                                                  |
 
 ```sh
@@ -114,9 +114,10 @@ wk brief @task.V3.T16         # what a lead needs for one Task
 ```
 
 `status` summarizes Epics (in-progress Tasks, loop, latest notes), agent decisions, ready work, dangling links and
-orphans. `open` opens every draft Task of a phase. `brief` prints a Task, its phase card, the Specs and Plan items it
-links in full, the Epic's constraints whose scope covers its phase, and the notes that link them. An Epic's notes may
-live in `wiki/tasks/ID/log.task` beside it ([the log file](docs/workflow-cli.md#the-log-file)).
+orphans. `open` opens every draft Task of a phase. `brief` prints a Task's phase card and the Task, one line per Spec or Plan item it
+links (open one with `wk show @spec.ID.R1`), the Epic's constraints whose scope covers its phase, and one line per note
+that links them. An Epic's notes may
+live in `wiki/tasks/ID/ID.log` beside it, or still in `log.task` ([the `.log` file](docs/workflow-cli.md#the-log-file)); `wk log add|show|migrate` works on them.
 
 ## Formatting
 

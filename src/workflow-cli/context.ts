@@ -37,6 +37,7 @@ export const workflowCommands = [
   "lint",
   "status",
   "brief",
+  "log",
   "format",
   "list",
   "next",

@@ -383,7 +383,7 @@ function observedRepositoryPaths(
   const skillNames = new Set<string>();
   for (const link of records) {
     if (link.kind === "code") {
-      const file = /^code:([^#:]+)/.exec(link.target)?.[1];
+      const file = /^code:([^#:?]+)/.exec(link.target)?.[1];
       if (file !== undefined) paths.add(file);
     } else if (link.kind === "skill") {
       const name = /^skill:([^#]+)/.exec(link.target)?.[1];
@@ -395,8 +395,7 @@ function observedRepositoryPaths(
     if (name) skillNames.add(name);
   }
   for (const skillsRoot of config.skills ?? [])
-    for (const name of skillNames)
-      paths.add(`${skillsRoot}/${name}/SKILL.md`);
+    for (const name of skillNames) paths.add(`${skillsRoot}/${name}/SKILL.md`);
   // Absolute, so a skills root outside the repository is observed too.
   return [...new Set([...paths].map((path) => resolve(root, path)))].sort(
     compareRepositoryText,
@@ -584,9 +583,14 @@ export async function checkRepositoryOnce(
   const root = resolve(rootDirectory);
   await assertRootDirectory(root);
   const sourceSnapshot = await captureRepositorySourceSnapshot(root);
-  return checkRepositoryWithSourceSnapshotInternal(root, sourceSnapshot, observer, {
-    oneShot: true,
-  });
+  return checkRepositoryWithSourceSnapshotInternal(
+    root,
+    sourceSnapshot,
+    observer,
+    {
+      oneShot: true,
+    },
+  );
 }
 
 /** Discover and check one repository snapshot. */

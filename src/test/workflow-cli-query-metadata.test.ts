@@ -120,7 +120,7 @@ test("query human help documents required values and JSON help stays stable", as
     },
     {
       verb: "show",
-      usage: `Usage: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]")}`,
+      usage: `Usage: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why] [--notes N|all]")}`,
     },
     {
       verb: "refs",

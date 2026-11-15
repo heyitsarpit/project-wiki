@@ -22,7 +22,8 @@ import type {
  * Details: `target` is canonical. Record links are fully qualified
  * (`@plan.Road.O1`, `@spec.Turn.I15`, `@task.V3.T7`, `@epic.V3`, `@spec.Turn`)
  * whatever the author wrote; `written` keeps the author's spelling. Code links
- * are `code:PATH` or `code:PATH#TEXT`; skill links are `skill:NAME` or
+ * are `code:PATH`, `code:PATH#TEXT` or `code:PATH?` (a file not yet written);
+ * skill links are `skill:NAME` or
  * `skill:NAME#heading-slug`. A record token that does not parse is kept with
  * `malformed: true` and its written text as the target.
  */
@@ -84,7 +85,7 @@ const recordTokenPattern =
   /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}|@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*/g;
 
 const codeTokenPattern =
-  /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?::(\d+)\b)?(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?/g;
+  /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:\?|(?::(\d+)\b)?(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?)/g;
 
 const skillTokenPattern =
   /skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?))?/g;
@@ -175,7 +176,10 @@ function taskTarget(reference: WorkflowTaskReference): string {
  * the artifact object. An incremental update keeps unchanged artifact objects, so it re-extracts only
  * what changed.
  */
-const structuralLinksByArtifact = new WeakMap<object, readonly WorkflowLink[]>();
+const structuralLinksByArtifact = new WeakMap<
+  object,
+  readonly WorkflowLink[]
+>();
 
 function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
   return [
@@ -268,25 +272,13 @@ function phaseStructuralLinks(
       ["blocked_by", task.blockedBy],
     ] as const)
       for (const reference of references)
-        add(
-          path,
-          reference.line,
-          via,
-          taskTarget(reference),
-          reference.value,
-        );
+        add(path, reference.line, via, taskTarget(reference), reference.value);
     for (const [via, references] of [
       ["derives_from", task.derivesFrom],
       ["satisfies", task.satisfies],
     ] as const)
       for (const reference of references)
-        add(
-          path,
-          reference.line,
-          via,
-          planTarget(reference),
-          reference.value,
-        );
+        add(path, reference.line, via, planTarget(reference), reference.value);
   }
   return links;
 }
@@ -318,9 +310,7 @@ function specStructuralLinks(
       path,
       reference.line,
       reference.field,
-      qualified
-        ? canonical(qualified)
-        : `@spec.${model.name}.${reference.id}`,
+      qualified ? canonical(qualified) : `@spec.${model.name}.${reference.id}`,
       reference.target,
     );
   }
@@ -405,7 +395,10 @@ function planProseTexts(
   artifact: RepositoryDiscovery["plans"][number],
 ): ProseText[] {
   const { path, model, source: text } = artifact;
-  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const { texts, add } = textCollector(
+    path,
+    sourceIndex(new Map(), path, text),
+  );
   const context = { artifactKind: "plan", artifactId: model.id } as const;
   add(model.line, context, model.title);
   add(model.line, context, model.goal);
@@ -420,12 +413,16 @@ function epicProseTexts(
   artifact: RepositoryDiscovery["epics"][number],
 ): ProseText[] {
   const { path, model, source: text } = artifact;
-  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const { texts, add } = textCollector(
+    path,
+    sourceIndex(new Map(), path, text),
+  );
   const context = { artifactKind: "task", artifactId: model.id } as const;
   add(model.line, context, model.title);
   add(model.line, context, model.description);
   for (const name of epicLoopTextFields) add(model.line, context, model[name]);
-  for (const note of model.notes ?? []) add(note.line, context, note.text, true);
+  for (const note of model.notes ?? [])
+    add(note.line, context, note.text, true);
   return texts;
 }
 
@@ -433,9 +430,14 @@ function logProseTexts(
   artifact: RepositoryDiscovery["logs"][number],
 ): ProseText[] {
   const { path, model, source: text } = artifact;
-  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const { texts, add } = textCollector(
+    path,
+    sourceIndex(new Map(), path, text),
+  );
   const context = { artifactKind: "task", artifactId: model.epicId } as const;
-  for (const note of model.notes) add(note.line, context, note.text, true);
+  // A `.log` note's links must resolve (errors); a `log.task` note records what was true then (warnings).
+  const isNote = !path.endsWith(".log");
+  for (const note of model.notes) add(note.line, context, note.text, isNote);
   return texts;
 }
 
@@ -443,17 +445,22 @@ function phaseProseTexts(
   artifact: RepositoryDiscovery["phases"][number],
 ): ProseText[] {
   const { path, model, source: text } = artifact;
-  const { texts, add } = textCollector(path, sourceIndex(new Map(), path, text));
+  const { texts, add } = textCollector(
+    path,
+    sourceIndex(new Map(), path, text),
+  );
   const context = { artifactKind: "task", artifactId: model.epicId } as const;
   add(model.line, context, model.title);
   add(model.line, context, model.description);
-  for (const comment of model.comments ?? []) add(comment.line, context, comment.text);
+  for (const comment of model.comments ?? [])
+    add(comment.line, context, comment.text);
   for (const task of model.tasks) {
     add(task.line, context, task.title);
     add(task.line, context, task.description);
     add(task.line, context, task.acceptance);
     add(task.line, context, task.deletionReason);
-    for (const comment of task.comments) add(comment.line, context, comment.text);
+    for (const comment of task.comments)
+      add(comment.line, context, comment.text);
   }
   return texts;
 }
@@ -740,10 +747,7 @@ function proseLinks(text: ProseText): WorkflowLink[] {
  * is written in.
  */
 export function workflowLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
-  return [
-    ...structuralLinks(discovery),
-    ...proseIndex(discovery).links.flat(),
-  ];
+  return [...structuralLinks(discovery), ...proseIndex(discovery).links.flat()];
 }
 
 /**

@@ -3,8 +3,8 @@ title        This Epic verifies that long inline fields and arrays are wrapped a
              their prose.
 status       active
 description
-    The formatter must keep this prose readable while emitting continuation lines that remain within the containing 
-    field.
+    The formatter must keep this prose readable while emitting continuation lines that remain within the 
+    containing field.
 blocked_by   [
              @task.Other.T1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA,
              @task.Other.T1BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB,

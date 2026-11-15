@@ -501,6 +501,14 @@ const WorkflowQueryShowDataSchema = Schema.Union([
   }),
   Schema.Struct({ task: WorkflowTaskProjectionSchema }),
   Schema.Struct({ plan: WorkflowPlanProjectionSchema }),
+  Schema.Struct({
+    item: Schema.Struct({
+      id: Schema.String,
+      filePath: Schema.String,
+      line: Schema.Number,
+      text: Schema.String,
+    }),
+  }),
   Schema.Struct({ tree: WorkflowTaskTreeSchema }),
   Schema.Struct({
     epic: WorkflowEpicProjectionSchema,

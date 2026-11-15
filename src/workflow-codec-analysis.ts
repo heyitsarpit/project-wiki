@@ -1,7 +1,8 @@
 import { extname } from "node:path";
 
 import { analyzeSpecArtifact } from "./formatter.js";
-import type { ParsedLayout } from "./parser.js";
+import { parseLayout, type ParsedLayout } from "./parser.js";
+import { analyzeLogFile } from "./workflow-log-file.js";
 import type { SpecModel } from "./spec-model.js";
 import type { Diagnostic as SpecDiagnostic } from "./validator.js";
 import {
@@ -119,6 +120,16 @@ function decodeArtifact(
       ...(result.sourceFields === undefined
         ? {}
         : { sourceFields: result.sourceFields }),
+    };
+  }
+  if (extension === ".log") {
+    const result = analyzeLogFile(source, path);
+    return {
+      artifactKind: "epic-log",
+      path,
+      model: result.model,
+      layout: parseLayout(source),
+      diagnostics: result.diagnostics,
     };
   }
   if (extension === ".task" && workflowTaskFileKind(path) === "epic-log") {

@@ -9,6 +9,14 @@ import { phaseIdPattern, taskReferencePattern } from "./workflow-artifacts.js";
 import { cmd } from "./workflow-cli/program.js";
 import { epicNotes } from "./workflow-epic-log.js";
 import {
+  excerpt,
+  firstSentence,
+  itemTitle,
+  oneLine,
+  recordOf,
+  sourceOf,
+} from "./workflow-item-text.js";
+import {
   declaredObjects,
   proseLinksIn,
   workflowLinks,
@@ -43,7 +51,7 @@ const BriefItemSchema = Schema.Struct({
   via: Schema.Literals(["derives_from", "satisfies", "prose", "spec-trace"]),
   filePath: Schema.String,
   line: Schema.Number,
-  text: Schema.String,
+  title: Schema.String,
 });
 
 const BriefMissingSchema = Schema.Struct({
@@ -213,52 +221,36 @@ export function constraintBullets(
   });
 }
 
-function sourceOf(
+const declarationNames = {
+  R: ["requirement", "requirements"],
+  I: ["invariant", "invariants"],
+  T: ["test", "tests"],
+} as const;
+
+/** A whole Spec in one line: its location and how many requirements, invariants and tests it holds. */
+function specSummary(
   discovery: RepositoryDiscovery,
-  path: string,
+  id: string,
+  filePath: string,
 ): string | undefined {
-  const spec = discovery.specs.find((artifact) => artifact.path === path);
-  if (spec)
-    return (
-      spec.source ??
-      spec.model.lines
-        .map(({ indentation, content }) => `${indentation}${content}`)
-        .join("\n")
-    );
-  return [
-    ...discovery.plans,
-    ...discovery.epics,
-    ...discovery.logs,
-    ...discovery.phases,
-  ].find((artifact) => artifact.path === path)?.source;
-}
-
-/**
- * The object's lines, dedented: its first line and every blank or deeper line
- * after it.
- */
-function excerpt(source: string, line: number): string {
-  const lines = source.split("\n");
-  const first = lines[line - 1];
-  if (first === undefined) return "";
-  const indentation = /^\s*/.exec(first)![0].length;
-  let end = line;
-  while (
-    end < lines.length &&
-    (!lines[end]!.trim() || /^\s*/.exec(lines[end]!)![0].length > indentation)
-  )
-    end += 1;
-  while (end > line && !lines[end - 1]!.trim()) end -= 1;
-  return lines
-    .slice(line - 1, end)
-    .map((text) =>
-      text.slice(Math.min(indentation, /^\s*/.exec(text)![0].length)),
-    )
-    .join("\n");
-}
-
-function recordOf(id: string): string {
-  return id.split(".").slice(0, 2).join(".");
+  if (!id.startsWith("@spec.") || recordOf(id) !== id) return undefined;
+  const model = discovery.specs.find(({ path }) => path === filePath)?.model;
+  if (!model) return undefined;
+  const counts = (
+    Object.entries(declarationNames) as [
+      keyof typeof declarationNames,
+      readonly [string, string],
+    ][]
+  ).flatMap(([kind, [one, many]]) => {
+    const count = model.declarations.filter(
+      (item) => item.kind === kind,
+    ).length;
+    return count > 0 ? [`${count} ${count === 1 ? one : many}`] : [];
+  });
+  return oneLine(
+    [...model.header.location.slice(0, 1), ...counts].join(", "),
+    100,
+  );
 }
 
 function physicalLine(
@@ -278,14 +270,15 @@ function physicalLine(
 /**
  * Assemble the brief for one Task from a discovered repository.
  *
- * Details: the Task as `show` reports it; its phase card; every Spec or Plan
- * item the Task links (relationship fields and prose) and every Spec whose
- * relationship field links the Task (`spec-trace`), each in full with its
- * place; the Epic's `## Constraints` bullets whose scope covers the Task's
- * phase; and the Epic notes that link the Task or a listed item. An object
- * inside a listed whole record is not listed again, and a note linking one
- * counts. Record links from the Task that resolve to nothing are `missing`.
- * Returns a message when the reference names no Task.
+ * Details: the Task as `show` reports it; its phase card; one pointer per Spec
+ * or Plan item the Task links (relationship fields and prose) and per Spec
+ * whose relationship field links the Task (`spec-trace`): id, place, how it is
+ * linked and a short title, never its body (`show` opens it); the Epic's
+ * `## Constraints` bullets whose scope covers the Task's phase; and one line
+ * (time, place, first sentence) per Epic note that links the Task or a listed
+ * item. An object inside a listed whole record is not listed again, and a note
+ * linking one counts. Record links from the Task that resolve to nothing are
+ * `missing`. Returns a message when the reference names no Task.
  */
 export function workflowBrief(
   discovery: RepositoryDiscovery,
@@ -408,10 +401,12 @@ export function workflowBrief(
         via,
         filePath: place.filePath,
         line: place.line,
-        text:
-          recordOf(id) === id
-            ? source.replace(/\n$/, "")
-            : excerpt(source, place.line),
+        title:
+          specSummary(discovery, id, place.filePath) ??
+          itemTitle(
+            id,
+            recordOf(id) === id ? source : excerpt(source, place.line),
+          ),
       };
     });
   const listedIds = new Set(specs.map(({ id }) => id));
@@ -453,7 +448,7 @@ export function workflowBrief(
       timestamp,
       filePath,
       line,
-      text,
+      text: oneLine(firstSentence(text), 120),
     }));
 
   return {
@@ -533,7 +528,7 @@ function section(title: string, lines: readonly string[]): string[] {
   return [title, ...(lines.length ? lines : ["  None."]), ""];
 }
 
-/** The human view of a brief: Task, phase, Specs, constraints, notes. */
+/** The human view of a brief: phase card, Task, links, constraints, notes. */
 export function renderWorkflowBrief(brief: WorkflowBrief): string {
   const task = Schema.decodeUnknownSync(Schema.JsonObject)({
     ...brief.task,
@@ -547,19 +542,17 @@ export function renderWorkflowBrief(brief: WorkflowBrief): string {
           `Repository check failed (run ${cmd("check")}); brief built anyway.`,
           "",
         ]),
-    ...section("Task", humanTaskLines(task)),
     ...section("Phase", [
       ...humanPhaseCardLines(phase).slice(0, 1),
       `  File: ${escapeTerminalControls(`${brief.phase.filePath}:${brief.phase.line}`)}`,
       ...humanPhaseCardLines(phase).slice(1),
     ]),
+    ...section("Task", humanTaskLines(task)),
     ...section(
-      "Specs",
-      brief.specs.flatMap(({ id, via, filePath, line, text }) => [
-        escapeTerminalControls(`${id} ${filePath}:${line} (${via})`),
-        ...indented(text),
-        "",
-      ]),
+      "Links",
+      brief.specs.map(({ id, via, filePath, line, title }) =>
+        escapeTerminalControls(`${id} ${filePath}:${line} (${via}) ${title}`),
+      ),
     ),
     ...section(
       "Constraints",
@@ -572,10 +565,9 @@ export function renderWorkflowBrief(brief: WorkflowBrief): string {
     ),
     ...section(
       "Notes",
-      brief.notes.flatMap(({ timestamp, filePath, line, text }) => [
-        escapeTerminalControls(`${timestamp} ${filePath}:${line}`),
-        ...indented(text),
-      ]),
+      brief.notes.map(({ timestamp, filePath, line, text }) =>
+        escapeTerminalControls(`${timestamp} ${filePath}:${line} ${text}`),
+      ),
     ),
     ...(brief.missing.length
       ? section(

@@ -5,6 +5,7 @@ import { applySourceEdits } from "./source-edits.js";
 import type { SourceLine } from "./parser.js";
 import type { FileChange } from "./file-transaction.js";
 import { parseReferenceArray } from "./spec-references.js";
+import { analyzeLogFile, appendLogNote } from "./workflow-log-file.js";
 import {
   analyzeEpicArtifact,
   analyzeEpicLogArtifact,
@@ -378,7 +379,6 @@ export function proposeEpicLogAppend(
   epicId: string,
   note: { readonly timestamp: string; readonly text: string },
 ): WorkflowArtifactEditProposal<EpicLogModel> {
-  const noteLines = multilineLines(`note ${note.timestamp}`, note.text);
   const empty: EpicLogModel = {
     kind: "epic-log",
     epicId,
@@ -386,6 +386,22 @@ export function proposeEpicLogAppend(
     filePath,
     notes: [],
   };
+  if (filePath.endsWith(".log")) {
+    const appended = appendLogNote(source, filePath, note);
+    if (!appended.ok)
+      return refuse(filePath, empty, [
+        editDiagnostic(filePath, "EDIT_LOG_NOTE", appended.message),
+      ]);
+    return {
+      accepted: true,
+      changes: [
+        { path: filePath, expected: source ?? null, content: appended.content },
+      ],
+      diagnostics: [],
+      model: analyzeLogFile(appended.content, filePath).model,
+    };
+  }
+  const noteLines = multilineLines(`note ${note.timestamp}`, note.text);
   if (/[\r\n]/.test(note.timestamp))
     return refuse(filePath, empty, [
       editDiagnostic(

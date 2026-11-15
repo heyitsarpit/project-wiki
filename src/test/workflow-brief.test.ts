@@ -342,7 +342,8 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
       via: string;
       filePath: string;
       line: number;
-      text: string;
+      title: string;
+      text?: string;
     }[];
     constraints: { line: number; scope?: string; text: string }[];
     notes: { timestamp: string; filePath: string; line: number }[];
@@ -390,15 +391,17 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
       },
     ],
   );
-  assert.equal(
-    brief.specs[0]!.text,
-    "O1  The road is open.\n    It carries traffic both ways.",
+  assert.deepEqual(
+    brief.specs.map(({ title }) => title),
+    [
+      "The road is open.",
+      "A turn returns work as data.",
+      "A turn is synchronous.",
+      "src, 1 requirement, 1 test",
+    ],
+    "a link carries one short line, never its body",
   );
-  assert.equal(
-    brief.specs[1]!.text,
-    "R2\n    source  The design.\n    must    A turn returns work as data.",
-  );
-  assert.equal(brief.specs[3]!.text, compile.trimEnd());
+  assert.ok(brief.specs.every((item) => item.text === undefined));
   assert.deepEqual(
     brief.constraints.map(({ line, scope }) => ({ line, scope })),
     [
@@ -445,19 +448,29 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
     .split("\n")
     .filter((line) => /^[A-Z][a-z]+$/.test(line));
   assert.deepEqual(headings, [
-    "Task",
     "Phase",
-    "Specs",
+    "Task",
+    "Links",
     "Constraints",
     "Notes",
   ]);
+  assert.match(
+    human.stdout,
+    /^@spec\.Turn\.R2 wiki\/specs\/Turn\.spec:9 \(prose\) A turn returns work as data\.$/m,
+  );
+  assert.doesNotMatch(human.stdout, /source {2}The design|Compiled is data/);
+  assert.match(
+    human.stdout,
+    /^2026-11-09T13:51:00Z wiki\/tasks\/V3\/log\.task:10 \*\*Decision \(agent, 2026-11-09\):\*\* @spec\.Turn\.R2 holds for every turn\.$/m,
+  );
+  assert.doesNotMatch(human.stdout, /Why:|Reverse:/);
   assert.match(
     human.stdout,
     /^@task\.V3\.T16 \[open high\] The Pay path end to end on production \(P4\)\n {2}File: wiki\/tasks\/V3\/P4\.task:12$/m,
   );
   assert.match(
     human.stdout,
-    /^@spec\.Compile wiki\/specs\/Compile\.spec:1 \(spec-trace\)$/m,
+    /^@spec\.Compile wiki\/specs\/Compile\.spec:1 \(spec-trace\) src, 1 requirement, 1 test$/m,
   );
   assert.match(
     human.stdout,
@@ -467,10 +480,30 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
     human.stdout,
     /Conformance code stays plain|Docs live|Commit locally/,
   );
-  assert.match(
-    human.stdout,
-    /^2026-11-09T13:51:00Z wiki\/tasks\/V3\/log\.task:10$/m,
+});
+
+test("show opens one Spec or Plan item with its place", async (t) => {
+  const root = await repository(t);
+  const spec = await cli(["show", "@spec.Turn.R2", "--root", root]);
+  assert.equal(spec.status, 0, spec.stderr);
+  assert.equal(
+    spec.stdout,
+    "@spec.Turn.R2 wiki/specs/Turn.spec:9\n  R2\n      source  The design.\n      must    A turn returns work as data.\n",
   );
+  const plan = await cli(["show", "@plan.Road.O1", "--root", root]);
+  assert.equal(plan.status, 0, plan.stderr);
+  assert.equal(
+    plan.stdout,
+    "@plan.Road.O1 wiki/plans/Road.plan:7\n  O1  The road is open.\n      It carries traffic both ways.\n",
+  );
+  const json = await cli(["show", "@spec.Turn.R1", "--json", "--root", root]);
+  assert.equal(json.status, 0, json.stderr);
+  assert.equal(JSON.parse(json.stdout).item.line, 6);
+  const gone = await cli(["show", "@spec.Turn.R9", "--root", root]);
+  assert.equal(gone.status, 1);
+  assert.match(gone.stdout + gone.stderr, /does not resolve/);
+  const tree = await cli(["show", "@spec.Turn.R2", "--tree", "--root", root]);
+  assert.equal(tree.status, 2, "--tree is a usage error on an item");
 });
 
 test("a whole linked Spec absorbs its objects, and a note linking an object of it counts", async (t) => {
@@ -486,7 +519,7 @@ test("a whole linked Spec absorbs its objects, and a note linking an object of i
     result.data.specs.map(({ id }) => id),
     ["@plan.Road.O1", "@spec.Turn", "@spec.Compile"],
   );
-  assert.equal(result.data.specs[1]!.text, turn.trimEnd());
+  assert.equal(result.data.specs[1]!.title, "src, 2 requirements, 1 test");
   assert.deepEqual(
     result.data.notes.map(({ timestamp }) => timestamp),
     ["2026-11-09T13:50:00Z", "2026-11-09T13:51:00Z", "2026-11-09T13:53:00Z"],

@@ -1880,6 +1880,22 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
     first = false;
   }
 
+  // A last line of one word reads as an orphan: bring the word before it down.
+  const widow = remaining.join("");
+  const previous = output.at(-1);
+  if (previous !== undefined && !/\s/u.test(widow) && /\s$/u.test(previous)) {
+    const body = previous.trimEnd();
+    const boundary = body.lastIndexOf(" ");
+    const moved = body.slice(boundary + 1);
+    if (
+      boundary + 1 > /^ */.exec(previous)![0].length &&
+      !proseBlockStart.test(moved) &&
+      lineIndentation + moved.length + 1 + widow.length <= artifactPrintWidth
+    ) {
+      output[output.length - 1] = body.slice(0, boundary + 1);
+      remaining = Array.from(`${moved} ${widow}`);
+    }
+  }
   output.push(`${" ".repeat(lineIndentation)}${remaining.join("")}`);
   return output;
 }

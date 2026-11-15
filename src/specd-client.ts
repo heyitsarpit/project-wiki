@@ -226,7 +226,14 @@ export class SpecdClient {
     readonly root: string;
     readonly endpoint: string;
     readonly protocolVersion: number;
-    readonly build?: { readonly entrypoint: string; readonly mtimeMs: number } | null;
+    readonly build?: {
+      readonly entrypoint: string;
+      readonly mtimeMs: number;
+    } | null;
+    readonly source?: {
+      readonly path: string;
+      readonly mtimeMs: number;
+    } | null;
     readonly watching: boolean;
     readonly workspaceVersion: number;
     readonly indexedArtifacts: number;
@@ -245,7 +252,14 @@ export class SpecdClient {
       readonly root: string;
       readonly endpoint: string;
       readonly protocolVersion: number;
-      readonly build?: { readonly entrypoint: string; readonly mtimeMs: number } | null;
+      readonly build?: {
+        readonly entrypoint: string;
+        readonly mtimeMs: number;
+      } | null;
+      readonly source?: {
+        readonly path: string;
+        readonly mtimeMs: number;
+      } | null;
       readonly watching: boolean;
       readonly workspaceVersion: number;
       readonly indexedArtifacts: number;

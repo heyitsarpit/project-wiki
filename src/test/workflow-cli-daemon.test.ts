@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -273,8 +280,8 @@ test("workflow check runs one-shot even beside a compatible specd", async (t) =>
   assert.deepEqual(oldDaemonQuery, oneShotQuery);
   assert.deepEqual(
     methods,
-    ["initialize"],
-    "an older compatible daemon leaves query projection to one-shot",
+    ["initialize", "health"],
+    "a daemon of another build is asked its build, then ignored; the query runs one-shot",
   );
 });
 

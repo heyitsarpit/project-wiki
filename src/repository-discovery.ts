@@ -116,9 +116,7 @@ async function repositoryFiles(root: string): Promise<RepositoryFile[]> {
         continue;
       }
       if (entry.isDirectory()) {
-        if (
-          !isPrunedDirectory(relativePath)
-        )
+        if (!isPrunedDirectory(relativePath))
           await visit(absolutePath, relativePath);
       } else if (entry.isFile()) {
         files.push({ absolutePath, path: relativePath });
@@ -722,11 +720,15 @@ async function discoverRepositoryInternal(
     }
 
     if (
-      file.path.startsWith(`${RECORDS_DIR}/tasks/`) &&
-      extname(file.path) === ".task"
+      (file.path.startsWith(`${RECORDS_DIR}/tasks/`) ||
+        file.path.startsWith(`${RECORDS_DIR}/specs/`)) &&
+      (extname(file.path) === ".task" || extname(file.path) === ".log")
     ) {
       const source = await readSource();
-      const fileKind = workflowTaskFileKind(file.path);
+      const fileKind =
+        extname(file.path) === ".log"
+          ? "epic-log"
+          : workflowTaskFileKind(file.path);
       if (fileKind === "epic-log") {
         const reused = reusedArtifact(file, source, reusableLogs);
         if (reused) {

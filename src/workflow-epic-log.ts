@@ -26,17 +26,39 @@ export function epicNotes(
   epicId: string,
 ): readonly LocatedEpicNote[] {
   const epic = discovery.epics.find(({ model }) => model.id === epicId);
-  const log = discovery.logs.find(({ model }) => model.epicId === epicId);
   return [
     ...(epic?.model.notes ?? []).map((note) => ({
       ...note,
       filePath: epic!.path,
     })),
-    ...(log?.model.notes ?? []).map((note) => ({
-      ...note,
-      filePath: log!.path,
-    })),
+    ...epicLogs(discovery, epicId).flatMap((log) =>
+      log.model.notes.map((note) => ({ ...note, filePath: log.path })),
+    ),
   ];
+}
+
+/**
+ * The files holding an Epic's log: `<EPIC>.log` and, until it is migrated,
+ * `log.task`; `<EPIC>.log` first.
+ */
+export function epicLogs(
+  discovery: Pick<RepositoryDiscovery, "logs">,
+  epicId: string,
+): RepositoryDiscovery["logs"] {
+  return discovery.logs
+    .filter(({ model }) => model.epicId === epicId)
+    .sort(
+      (left, right) =>
+        +right.path.endsWith(".log") - +left.path.endsWith(".log"),
+    );
+}
+
+/** The log a new note of the Epic is appended to: its `.log` when it exists, else its `log.task`. */
+export function epicLogFile(
+  discovery: Pick<RepositoryDiscovery, "logs">,
+  epicId: string,
+): RepositoryDiscovery["logs"][number] | undefined {
+  return epicLogs(discovery, epicId)[0];
 }
 
 /**
@@ -50,9 +72,10 @@ export function epicNoteTarget(
   discovery: Pick<RepositoryDiscovery, "epics" | "logs">,
   epicId: string,
 ): "epic" | "log" | "new-log" {
-  const log = discovery.logs.find(({ model }) => model.epicId === epicId);
+  const log = epicLogFile(discovery, epicId);
   const epic = discovery.epics.find(({ model }) => model.id === epicId);
   const epicHasNotes = (epic?.model.notes?.length ?? 0) > 0;
+  if (log?.path.endsWith(".log")) return "log";
   if (log && (log.model.notes.length > 0 || !epicHasNotes)) return "log";
   return epicHasNotes ? "epic" : "new-log";
 }
@@ -69,6 +92,7 @@ export function validateEpicLogs(
 ): RepositoryDiagnostic[] {
   const diagnostics: RepositoryDiagnostic[] = [];
   for (const log of discovery.logs) {
+    if (!log.path.startsWith(`${RECORDS_DIR}/tasks/`)) continue;
     const epic = discovery.epics.find(
       ({ model }) => model.id === log.model.epicId,
     );
@@ -88,6 +112,19 @@ export function validateEpicLogs(
         line: first.line,
         code: "EPIC_NOTES_IN_BOTH",
         message: `Epic ${log.model.epicId} has notes in both ${epic.path} and ${log.path}; move the Epic file's notes to the top of the log.`,
+      });
+    const current = epicLogFile(discovery, log.model.epicId);
+    if (
+      first &&
+      current &&
+      current.path !== log.path &&
+      current.model.notes.length > 0
+    )
+      diagnostics.push({
+        filePath: log.path,
+        line: first.line,
+        code: "EPIC_NOTES_IN_BOTH",
+        message: `Epic ${log.model.epicId} has notes in both ${current.path} and ${log.path}; once ${current.path} exists, move this log's notes into it and delete ${log.path}.`,
       });
   }
   return diagnostics;

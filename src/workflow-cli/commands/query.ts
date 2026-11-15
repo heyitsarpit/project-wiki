@@ -26,12 +26,12 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 export const queryUsage =
   `${usageLine("<list|show|refs|next> ...")}\n` +
   `List: ${cmd("list <task|epic|spec> [filters]")}\n` +
-  `Show: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why]")}\n` +
+  `Show: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why]")}\n` +
   `References: ${cmd("refs <ID|code:PATH|skill:NAME> [--links]")} | ${cmd("refs --dangling|--orphans")}\n` +
   `Next: ${cmd("next [--epic <id>]")}\n`;
 
 export const queryListUsage = `${usageLine("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]")}\n`;
-export const queryShowUsage = `${usageLine("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID|@spec.ID> [--tree|--why] [--notes N|all]")}\n`;
+export const queryShowUsage = `${usageLine("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why] [--notes N|all]")}\n`;
 export const queryNextUsage = `${usageLine("next [--epic <id>]")}\n`;
 export const queryReferencesUsage =
   `${usageLine("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]")}\n` +
@@ -195,6 +195,7 @@ function runQuery(
 }
 
 type ShowSelector =
+  | { readonly kind: "item" }
   | { readonly kind: "spec"; readonly id: string }
   | { readonly kind: "plan"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
@@ -203,6 +204,10 @@ type ShowSelector =
 
 function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
+  if (
+    new RegExp(`^@(?:spec|plan)\\.${identifier}\\.${identifier}$`).test(value)
+  )
+    return { kind: "item" };
   const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
   if (spec) return { kind: "spec", id: spec[1]! };
   const plan = new RegExp(`^@plan\\.${identifier}$`).exec(value);
@@ -401,7 +406,12 @@ function showHandler(
       );
     });
   }
-  if (input.tree && (selector.kind === "spec" || selector.kind === "plan")) {
+  if (
+    input.tree &&
+    (selector.kind === "spec" ||
+      selector.kind === "plan" ||
+      selector.kind === "item")
+  ) {
     return Effect.sync(() => {
       state.exitCode = usageError(
         "--tree requires a task, Epic, or phase reference.",

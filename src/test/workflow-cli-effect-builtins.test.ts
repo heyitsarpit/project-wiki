@@ -96,7 +96,9 @@ test("workflow CLI built-ins expose version and native shell completions", () =>
   assert.ok(rootHelp.stdout.includes("for standard input."));
   assert.ok(rootHelp.stdout.includes("Relationship types: parent|blocked-by|"));
   assert.ok(rootHelp.stdout.includes("REF: @task.Epic.T1, @phase.Epic.P1,"));
-  assert.ok(rootHelp.stdout.includes("@epic.Epic, or @spec.ID."));
+  assert.ok(
+    rootHelp.stdout.includes("@epic.Epic, @spec.ID or @plan.ID, or one item:"),
+  );
   assert.ok(rootHelp.stdout.includes(cmd("export --root ./repo")));
   assert.ok(
     rootHelp.stdout.includes(`cat backup.json | ${cmd("import --dry-run")}`),
@@ -123,7 +125,7 @@ test("workflow CLI JSON help preserves the application output contract", () => {
   assert.equal(help.status, 0);
   assert.equal(
     help.stdout,
-    '{"ok":true,"command":"help","commands":["init","check","lint","status","brief","format","list","next","show","edit","open","create","refs","link","unlink","cleanup","migrate","export","import"]}\n',
+    '{"ok":true,"command":"help","commands":["init","check","lint","status","brief","log","format","list","next","show","edit","open","create","refs","link","unlink","cleanup","migrate","export","import"]}\n',
   );
   assert.equal(help.stderr, "");
 });

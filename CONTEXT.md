@@ -23,7 +23,7 @@ A local or cross-file reference written inside prose (a description, comment, no
 A reference to an object, a file or a skill, stored once where it is written: in a relationship field or in prose. Backlinks are derived, never stored. A link that resolves to nothing is dangling; an object nothing links to is an orphan.
 
 **Code link**:
-`code:PATH`, `code:PATH:LINE` or `code:PATH#TEXT`, a link to a repository file, a line of it, or text in it.
+`code:PATH`, `code:PATH:LINE` or `code:PATH#TEXT`, a link to a repository file, a line of it, or text in it. `code:PATH?` names a file not yet written: the path is checked to be inside the repository, not to exist.
 
 **Skill link**:
 `skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `wiki/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
@@ -40,11 +40,14 @@ The part of an Epic that says how its work is run: `skill` (its pin, `LIBRARY@RE
 **Note**:
 An append-only, timestamped plain-text entry at the end of an Epic, recording a ruling, call, stop or event of the run. A correction is a new note linking the old one. Per-task notes stay Task comments.
 
+**Log file (`.log`)**:
+`NAME.log`, headed `log NAME`: timestamped notes of 1 to 3 lines, append-only, every link resolving. An Epic's is `tasks/ID/ID.log`; `wk log` adds to, shows and migrates them, and `wk format` keeps them canonical. It replaces `log.task`, which is still read.
+
 **Log**:
 An Epic's `log.task`, beside its `epic.task` and headed `log <ID>`, holding only that Epic's notes. When it holds notes the Epic file holds none, and new notes are appended to it. A dangling link in any Epic note is a warning, since a note records what was true when it was written.
 
 **Brief**:
-What a lead needs for one Task, derived by `wk brief`: the Task, its phase card, the Spec and Plan items it links in full, the Epic's constraints whose scope covers its phase, and the notes that link any of them (its Notes section). Never stored.
+What a lead needs for one Task, derived by `wk brief`: its phase card, the Task, one line per Spec or Plan item it links (opened with `wk show`), the Epic's constraints whose scope covers its phase, and one line per note that links any of them. Never stored.
 
 **Phase**:
 An ordered grouping of tasks within an Epic; it is not a task hierarchy level. Its optional description is the phase card (purpose, class, gates, budget), and dated comments record what happened to the phase as a whole.

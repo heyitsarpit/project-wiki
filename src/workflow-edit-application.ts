@@ -14,7 +14,7 @@ import type {
   RepositoryDiagnostic,
 } from "./repository.js";
 import {
-  executeRepositoryMutation,
+  executeRepositoryMutation as executeUnwrappedMutation,
   type RepositoryMutationContext,
   type RepositoryMutationObserver,
 } from "./repository-mutation.js";
@@ -34,9 +34,35 @@ import {
   proposePlanEdit,
 } from "./workflow-plan-epic-edit.js";
 import { epicFilePath, epicLogPath } from "./workflow-artifacts.js";
-import { epicNoteTarget } from "./workflow-epic-log.js";
+import { epicLogFile, epicNoteTarget } from "./workflow-epic-log.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 import { RECORDS_DIR } from "./records-dir.js";
+import { wrapLongLines } from "./workflow-format-source.js";
+
+/** `executeRepositoryMutation`, with every changed record wrapped when the edit left a long line. */
+const executeRepositoryMutation: typeof executeUnwrappedMutation = (
+  root,
+  propose,
+  options,
+) =>
+  executeUnwrappedMutation(
+    root,
+    async (context) => {
+      const proposal = await propose(context);
+      return {
+        ...proposal,
+        changes: proposal.changes.map((change) =>
+          change.content === null
+            ? change
+            : {
+                ...change,
+                content: wrapLongLines(change.content, change.path),
+              },
+        ),
+      };
+    },
+    options,
+  );
 
 const WorkflowLogicalIdSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z][A-Za-z0-9_-]*$/),
@@ -713,7 +739,9 @@ async function editEpic(
       if (!proposal.accepted) {
         throw new WorkflowEditRefusal(proposal.diagnostics);
       }
-      const logPath = epicLogPath(target.model.id);
+      const logPath =
+        epicLogFile(context.checkedSnapshot.discovery, target.model.id)?.path ??
+        epicLogPath(target.model.id);
       const logChanges = (() => {
         if (note === undefined || noteTarget === "epic") return [];
         const logSource = context.sourceSnapshot.contents.get(logPath);

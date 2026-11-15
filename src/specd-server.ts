@@ -1,4 +1,5 @@
 import { configureRecordsDir } from "./records-dir.js";
+import { sourceOfModule } from "./specd-build.js";
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { chmod, lstat, unlink } from "node:fs/promises";
@@ -525,9 +526,7 @@ async function definitionAt(
   if (source === undefined) return undefined;
   const service = new WorkflowDocumentAnalysisService();
   const analysis = service.analyze({
-    uri: pathToFileURL(
-      resolve(workspace.root, ...path.split("/")),
-    ).toString(),
+    uri: pathToFileURL(resolve(workspace.root, ...path.split("/"))).toString(),
     path,
     version: workspace.version,
     source,
@@ -603,6 +602,9 @@ const daemonBuild = (() => {
   }
 })();
 
+/** This daemon's module as it was when the daemon started; the CLI compares it with the file on disk. */
+const daemonSource = sourceOfModule(import.meta.url);
+
 function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
   const snapshot = workspace.snapshot;
   const memory = process.memoryUsage();
@@ -613,6 +615,7 @@ function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
     endpoint,
     protocolVersion: SPEC_D_PROTOCOL_VERSION,
     build: daemonBuild,
+    source: daemonSource,
     watching:
       workspace.activeWatcherCount > 0 &&
       workspace.lastWatcherError === undefined,

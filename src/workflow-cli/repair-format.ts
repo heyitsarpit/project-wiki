@@ -47,6 +47,7 @@ import {
   WorkflowArtifactFormatError,
 } from "../workflow-artifacts.js";
 import { formatMarkdownTables } from "../markdown-table-formatter.js";
+import { formatLogFile } from "../workflow-log-file.js";
 import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
 import { RECORDS_DIR } from "../records-dir.js";
 
@@ -220,6 +221,8 @@ function formatCandidate(
         if (analysis.diagnostics.length)
           throw new SpecValidationError(analysis.diagnostics);
       }
+    } else if (extension === ".log") {
+      if (render) formatted = formatLogFile(source, path);
     } else if (extension === ".md") {
       const fencedSpec = /^```spec[ \t]*$/m.test(source);
       if (path.startsWith(`${RECORDS_DIR}/`) && !fencedSpec) {
@@ -464,10 +467,7 @@ function newRepositoryDiagnostics(
   previous: readonly RepositoryDiagnostic[],
   current: readonly RepositoryDiagnostic[],
 ): WorkflowFormatDiagnostic[] {
-  const previousKeys = new Set(
-    previous
-      .map(diagnosticKey),
-  );
+  const previousKeys = new Set(previous.map(diagnosticKey));
   return current
     .filter((diagnostic) => !previousKeys.has(diagnosticKey(diagnostic)))
     .map((diagnostic) => ({

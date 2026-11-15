@@ -14,7 +14,9 @@ export interface WorkflowLintFinding {
     | "PLAN_DECISION_WITHOUT_REASON"
     | "PLAN_SESSION_RESIDUE"
     | "PLAN_OBJECT_ORDER"
-    | "MARKDOWN_TABLE_LONG_CELL";
+    | "MARKDOWN_TABLE_LONG_CELL"
+    | "LINE_TOO_LONG"
+    | "LINK_ITEM_IDS_AFTER_RECORD";
   readonly file: string;
   readonly line: number;
   readonly message: string;
@@ -35,6 +37,49 @@ const planSessionResiduePatterns = [
   { label: "as discussed", pattern: /\bas discussed\b/iu },
   { label: "per your request", pattern: /\bper your request\b/iu },
 ] as const;
+
+/** The line length `wk format` wraps records to. */
+const recordLineLimit = 120;
+
+/**
+ * A Plan or Spec link, optionally to an item, followed by item ids written as
+ * plain words: `@spec.Restore (R3)`, `@plan.Testing.O1 to O4`, `@plan.Pending D8`.
+ * Only the link counts as a link, so the ids link nothing.
+ */
+const itemIdsAfterLink =
+  /(@(?:spec|plan)\.[A-Za-z][A-Za-z0-9_-]*)(\.[A-Z]\d+)?(?:\s+\(|\s+to\s+|\s+and\s+|,\s+|\s+)([A-OQ-Z]\d+)\b/gu;
+
+function recordStyleFindings(
+  path: string,
+  content: string,
+): WorkflowLintFinding[] {
+  const findings: WorkflowLintFinding[] = [];
+  const lines = content.split(/\r\n|\r|\n/u);
+  for (const [index, line] of lines.entries()) {
+    if (line.length > recordLineLimit)
+      findings.push({
+        code: "LINE_TOO_LONG",
+        file: path,
+        line: index + 1,
+        message: `Line is ${line.length} characters long; records wrap at ${recordLineLimit}; shorten it, or run the formatter if it wraps it.`,
+      });
+    for (const match of line.matchAll(itemIdsAfterLink)) {
+      const [, record, item = "", id] = match as unknown as [
+        string,
+        string,
+        string | undefined,
+        string,
+      ];
+      findings.push({
+        code: "LINK_ITEM_IDS_AFTER_RECORD",
+        file: path,
+        line: index + 1,
+        message: `${record}${item} is followed by ${id}, which links nothing; write ${record}.${id}.`,
+      });
+    }
+  }
+  return findings;
+}
 
 function planFindings(path: string, content: string): WorkflowLintFinding[] {
   const { model } = parsePlan(content, path);
@@ -101,6 +146,11 @@ export function lintWorkflowSources(
     if (path.startsWith(`${RECORDS_DIR}/plans/`) && extname(path) === ".plan") {
       findings.push(...planFindings(path, content));
     }
+    if (
+      path.startsWith(`${RECORDS_DIR}/`) &&
+      [".plan", ".task", ".spec"].includes(extname(path))
+    )
+      findings.push(...recordStyleFindings(path, content));
     if (path.startsWith(`${RECORDS_DIR}/`) && extname(path) === ".md") {
       for (const row of markdownTableRows(content)) {
         const longest = Math.max(0, ...row.cells.map((cell) => cell.length));

@@ -132,12 +132,13 @@ export function makeBriefCommand(
     Command.withShortDescription("Print what a lead needs for one Task."),
     Command.withDescription(
       "Print what a lead needs for one Task, in order:\n" +
-        "  the Task as show prints it; its phase card; every Spec or Plan item it\n" +
-        "  links, and every Spec whose relationship field links it, each in full\n" +
-        "  with file:line; the Epic's ## Constraints bullets whose scope (after the\n" +
-        "  last ; of the final parenthesis: whole run, P4, P3 to P10) covers the\n" +
-        "  phase, unreadable scopes included; and the Epic notes that link the Task\n" +
-        "  or a listed item. Read-only; --check exits 1 when a linked record is missing.",
+        "  its phase card; the Task as show prints it; one line (id, file:line, how\n" +
+        "  linked, title) per Spec or Plan item it links and per Spec whose\n" +
+        "  relationship field links it, with no body text (open one with show);\n" +
+        "  the Epic's ## Constraints bullets whose scope (after the last ; of the\n" +
+        "  final parenthesis: whole run, P4, P3 to P10) covers the phase, unreadable\n" +
+        "  scopes included; and one line per Epic note that links the Task or a\n" +
+        "  listed item. Read-only; --check exits 1 when a linked record is missing.",
     ),
     Command.withExamples([
       {

@@ -346,7 +346,8 @@ function displayPath(root: string, path: string): string {
  * When to use: at the repository edge of `wk check`, `wk refs`
  * and `wk status`; record links are resolved purely elsewhere.
  *
- * Details: `code:PATH` must name a file inside the repository and
+ * Details: `code:PATH?` marks a file not yet written: the path must stay inside
+ * the repository, and the file need not exist. `code:PATH` must name a file inside the repository and
  * `code:PATH#TEXT` must also contain TEXT. `skill:NAME` resolves through the
  * config's ordered `skills` array, the first root that has `NAME/SKILL.md`
  * winning, and `skill:NAME#slug` must match a heading slug of that skill. The
@@ -377,9 +378,12 @@ export async function resolveLinkTargets(
     return readTexts.get(path)!;
   };
   for (const link of links.filter(({ kind }) => kind === "code")) {
-    const match = /^code:([^#:]+)(?::(\d+))?(?:#(.+))?$/.exec(link.target)!;
-    const lineNumber = match[2] === undefined ? undefined : Number(match[2]);
-    const needle = match[3];
+    const match = /^code:([^#:?]+)(\?)?(?::(\d+))?(?:#(.+))?$/.exec(
+      link.target,
+    )!;
+    const planned = match[2] !== undefined;
+    const lineNumber = match[3] === undefined ? undefined : Number(match[3]);
+    const needle = match[4];
     const path = resolve(repository, match[1]!);
     const inside = relative(repository, path);
     if (!inside || inside.startsWith("..") || isAbsolute(match[1]!)) {
@@ -391,6 +395,7 @@ export async function resolveLinkTargets(
       continue;
     }
     const text = await readCode(path);
+    if (planned) continue;
     if (text === undefined)
       fail(
         link,

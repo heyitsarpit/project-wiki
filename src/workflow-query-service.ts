@@ -26,6 +26,8 @@ import type {
   RepositoryDiscovery,
 } from "./repository.js";
 import { epicNotes } from "./workflow-epic-log.js";
+import { excerpt, sourceOf } from "./workflow-item-text.js";
+import { declaredObjects } from "./workflow-links.js";
 import type {
   EpicModel,
   EpicNote,
@@ -391,6 +393,12 @@ function listQuery(
 }
 
 type ShowSelector =
+  | {
+      readonly kind: "item";
+      readonly record: "spec" | "plan";
+      readonly id: string;
+      readonly objectId: string;
+    }
   | { readonly kind: "spec"; readonly id: string }
   | { readonly kind: "plan"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
@@ -399,6 +407,16 @@ type ShowSelector =
 
 function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
+  const item = new RegExp(
+    `^@(spec|plan)\\.${identifier}\\.${identifier}$`,
+  ).exec(value);
+  if (item)
+    return {
+      kind: "item",
+      record: item[1] as "spec" | "plan",
+      id: item[2]!,
+      objectId: item[3]!,
+    };
   const spec = new RegExp(`^@spec\\.${identifier}$`).exec(value);
   if (spec) return { kind: "spec", id: spec[1]! };
   const plan = new RegExp(`^@plan\\.${identifier}$`).exec(value);
@@ -480,7 +498,12 @@ export function validateWorkflowQueryRequest(
     if (input.why && selector.kind !== "task") {
       return "--why requires a task reference.";
     }
-    if (input.tree && (selector.kind === "spec" || selector.kind === "plan")) {
+    if (
+      input.tree &&
+      (selector.kind === "spec" ||
+        selector.kind === "plan" ||
+        selector.kind === "item")
+    ) {
       return "--tree requires a task, Epic, or phase reference.";
     }
   }
@@ -495,6 +518,24 @@ function showQuery(
   const selector = parseShowSelector(input.reference);
   if (!selector)
     return { notFound: `Invalid query reference: ${input.reference}` };
+
+  if (selector.kind === "item") {
+    const place = declaredObjects(discovery).get(input.reference);
+    if (!place)
+      return {
+        notFound: `Item reference ${input.reference} does not resolve.`,
+      };
+    return {
+      data: {
+        item: {
+          id: input.reference,
+          filePath: place.filePath,
+          line: place.line,
+          text: excerpt(sourceOf(discovery, place.filePath) ?? "", place.line),
+        },
+      },
+    };
+  }
 
   if (selector.kind === "spec") {
     const artifact = discovery.specs.find(
@@ -1202,6 +1243,16 @@ export function renderWorkflowQueryHuman(
   const phase = record(data.phase);
   const spec = record(data.spec);
   const plan = record(data.plan);
+  const item = record(data.item);
+  if (item)
+    return `${[
+      escapeTerminalControls(
+        `${stringField(item, "id")} ${stringField(item, "filePath")}:${jsonScalar(item.line)}`,
+      ),
+      ...stringField(item, "text")
+        .split("\n")
+        .map((line) => (line ? `  ${escapeTerminalControls(line)}` : "")),
+    ].join("\n")}\n`;
   if (plan) return `${humanPlan(plan).join("\n")}\n`;
   if (spec)
     return `${[humanSpecLine(spec), ...humanSpecFields(spec)].join("\n")}\n`;

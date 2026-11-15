@@ -35,6 +35,8 @@ export function isRecordSourcePath(path: string): boolean {
   return (
     (rest.startsWith("plans/") && extension === ".plan") ||
     (rest.startsWith("tasks/") && extension === ".task") ||
+    ((rest.startsWith("tasks/") || rest.startsWith("specs/")) &&
+      extension === ".log") ||
     (rest.startsWith("specs/") &&
       (extension === ".spec" || extension === ".md"))
   );
@@ -90,7 +92,9 @@ export function readRecordsDir(root: string): string {
     );
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed))
-    throw new Error(`${PROJECT_CONFIG_FILE} must be a JSON object like {"dir": "wiki"}.`);
+    throw new Error(
+      `${PROJECT_CONFIG_FILE} must be a JSON object like {"dir": "wiki"}.`,
+    );
   const dir = (parsed as { dir?: unknown }).dir;
   if (dir === undefined) return DEFAULT_RECORDS_DIR;
   const problem = recordsDirProblem(dir);

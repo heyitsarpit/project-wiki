@@ -181,7 +181,10 @@ test("lint is advisory by default, strict on request, and leaves check unchanged
   });
 
   const beforePlan = await readFile(join(root, planPath), "utf8");
-  const beforeMarkdown = await readFile(join(root, "wiki/specs/research.md"), "utf8");
+  const beforeMarkdown = await readFile(
+    join(root, "wiki/specs/research.md"),
+    "utf8",
+  );
   const advisory = invoke(["lint", "--root", root, "--json"], root);
   assert.equal(advisory.status, 0, advisory.stderr);
   assert.equal(advisory.stderr, "");
@@ -225,4 +228,66 @@ test("lint rejects combining a positional repository with --root", async (t) => 
 
   assert.equal(result.status, 2);
   assert.ok(result.stderr.includes(`Usage: ${cmd("lint [path]")}`));
+});
+
+test("lint reports record lines over 120 characters, and only in plans, tasks and Specs", () => {
+  const long = `    ${"word ".repeat(30)}end`;
+  const findings = lintWorkflowSources([
+    {
+      path: "wiki/tasks/V3/log.task",
+      content: `log V3\nnote 2026-11-15T10:00:00Z\n${long}\n`,
+    },
+    { path: "wiki/specs/Turn.spec", content: `spec Turn\n${long}\n` },
+    { path: "wiki/plans/Road.plan", content: `plan Road\n${long}\n` },
+    { path: "wiki/specs/notes.md", content: `${long}\n` },
+    {
+      path: "wiki/tasks/V3/short.task",
+      content: `log V3\n${"x".repeat(120)}\n`,
+    },
+  ]);
+  assert.deepEqual(
+    findings
+      .filter(({ code }) => code === "LINE_TOO_LONG")
+      .map(({ file, line }) => ({ file, line })),
+    [
+      { file: "wiki/plans/Road.plan", line: 2 },
+      { file: "wiki/specs/Turn.spec", line: 2 },
+      { file: "wiki/tasks/V3/log.task", line: 3 },
+    ],
+  );
+});
+
+test("lint warns when item ids follow a whole-record link in prose, and suggests the item links", () => {
+  const findings = lintWorkflowSources([
+    {
+      path: "wiki/tasks/V3/log.task",
+      content: [
+        "log V3",
+        "note 2026-11-15T10:00:00Z",
+        "    Read @spec.Restore (R3) and @plan.Testing.O1 to O4, then @plan.Pending D8.",
+        "    Fine: @spec.Restore.R3, @plan.Testing.O1 to @plan.Testing.O4, @plan.Pending.D8 and @task.V3.T16 first.",
+        "",
+      ].join("\n"),
+    },
+  ]).filter(({ code }) => code === "LINK_ITEM_IDS_AFTER_RECORD");
+  assert.deepEqual(
+    findings.map(({ line, message }) => ({ line, message })),
+    [
+      {
+        line: 3,
+        message:
+          "@spec.Restore is followed by R3, which links nothing; write @spec.Restore.R3.",
+      },
+      {
+        line: 3,
+        message:
+          "@plan.Testing.O1 is followed by O4, which links nothing; write @plan.Testing.O4.",
+      },
+      {
+        line: 3,
+        message:
+          "@plan.Pending is followed by D8, which links nothing; write @plan.Pending.D8.",
+      },
+    ],
+  );
 });
