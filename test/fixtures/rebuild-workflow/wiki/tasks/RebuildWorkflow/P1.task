@@ -10,12 +10,11 @@ tasks
         satisfies    [@plan.RebuildWorkflow.O1]
         labels       [artifact-model, references]
         description
-            Define stable artifact IDs and the allowed reference directions.
-            Keep the source files readable and directly editable by humans.
-            The CLI resolves relationships by logical ID, not by path.
+            Define stable artifact IDs and the allowed reference directions. Keep the source files readable and directly
+            editable by humans. The CLI resolves relationships by logical ID, not by path.
         acceptance
-            Plans, Epics, tasks, and specs have stable addressable IDs.
-            Validation enforces the allowed reference directions.
+            Plans, Epics, tasks, and specs have stable addressable IDs. Validation enforces the allowed
+            reference directions.
     T1A
         title        Specify stable object IDs and local/cross-file references
         status       done
@@ -32,5 +31,5 @@ tasks
         blocked_by   [@T1A]
         derives_from @plan.RebuildWorkflow.{C1,C2}
         description
-            Report dangling references, forbidden directions, and dependency cycles.
-            Keep each diagnostic connected to its file and line.
+            Report dangling references, forbidden directions, and dependency cycles. Keep each diagnostic connected to
+            its file and line.

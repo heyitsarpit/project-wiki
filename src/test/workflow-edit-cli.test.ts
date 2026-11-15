@@ -208,6 +208,6 @@ test("write edit reads multiline files and preserves ordered set values", async 
   assert.match(updatedTask, /labels \[first, second\]\n/);
   assert.match(
     updatedTask,
-    /comment 2026-09-28T10:00:00Z\n                First comment line\.\n                Second comment line\.\n/,
+    /comment 2026-09-28T10:00:00Z\n                First comment line\. Second comment line\.\n/,
   );
 });

@@ -631,7 +631,9 @@ function tokenLocator(text: ProseText) {
   const first = text.text
     .split("\n")
     .map((line) => line.trim())
-    .find((line) => line.length > 0);
+    .find((line) => line.length > 0)
+    // Prose wraps at any space, so only the first word is certain to share a line with the start.
+    ?.split(/\s+/u)[0];
   let start: number | undefined;
   if (source && first)
     for (let index = text.line - 1; index < source.lines.length; index += 1)

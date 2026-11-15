@@ -55,7 +55,7 @@ test("a plan file projects addressable objects and preserves multiline goal text
   assert.deepEqual(result.model.verification, []);
   assert.equal(
     result.model.goal,
-    "Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations.\n" +
+    "Keep artifacts human-editable while giving agents stable IDs, graph queries, and safe CLI mutations. " +
       "Preserve the existing line-oriented feel while adding graph and CLI features.",
   );
   assert.deepEqual(
@@ -117,7 +117,7 @@ test("Plan verification objects preserve titles, descriptions, and formatting", 
         id: "V1",
         title: "Run focused workflow checks.",
         description:
-          "Check parser, schema, and formatter behavior.\n" +
+          "Check parser, schema, and formatter behavior. " +
           "Keep the authored line break.",
       },
       {
@@ -226,10 +226,10 @@ test("a plan formatter soft-wraps long block lines without changing authored bre
     `  title ${longTitle}\n` +
     "      status proposed\n" +
     "      goal\n" +
-    `            ${longLine}\n` +
+    `            ${longLine}\n\n` +
     String.raw`            A literal terminal backslash pair stays literal \\` +
-    "\n" +
-    "            A second authored line stays separate.\n" +
+    "\n\n" +
+    "            A second authored paragraph stays separate.\n" +
     "\n" +
     "            A second paragraph stays separate too.\n";
   const path = "wiki/plans/WrapWidth.plan";
@@ -370,7 +370,7 @@ test("authored aligned continuations preserve hard breaks in Plan and Task field
     "      continues on the next line",
     "status  active",
     "goal",
-    "    First authored hard line.",
+    "    First authored hard line.\\",
     "    Second authored hard line.",
     "outcomes",
     "    O1  Outcome.",
@@ -387,7 +387,7 @@ test("authored aligned continuations preserve hard breaks in Plan and Task field
   );
   assert.equal(
     planBefore.model.goal,
-    "First authored hard line.\nSecond authored hard line.",
+    "First authored hard line.\\\nSecond authored hard line.",
   );
   assert.deepEqual(
     workflowSemantics(parsePlan(formattedPlan, planPath).model),
@@ -788,8 +788,8 @@ test("implicit O1 title continuations preserve uncued authored hard breaks", () 
   );
 });
 
-test("authored hard breaks after exact-width alphanumeric and slash lines stay hard", () => {
-  const firstLine = `${"A".repeat(112)}word`;
+test("a trailing backslash is a hard break after near-full-width lines, and nothing else is", () => {
+  const firstLine = `${"A".repeat(110)}word`;
   const secondLine = "Next, this authored hard break remains separate.";
   const slashLine = `${"A".repeat(115)}\\`;
   const source = [
@@ -797,7 +797,7 @@ test("authored hard breaks after exact-width alphanumeric and slash lines stay h
     "title Exact width",
     "status active",
     "goal",
-    `    ${firstLine}`,
+    `    ${firstLine}\\`,
     `    ${secondLine}`,
     `    ${slashLine}`,
     `    ${secondLine}`,
@@ -808,12 +808,11 @@ test("authored hard breaks after exact-width alphanumeric and slash lines stay h
   const path = "wiki/plans/ExactWidthBlockBreak.plan";
   const before = parsePlan(source, path);
 
-  assert.equal(source.split("\n")[4]?.length, 120);
   assert.equal(source.split("\n")[6]?.length, 120);
   assert.deepEqual(before.diagnostics, []);
   assert.equal(
     before.model.goal,
-    `${firstLine}\n${secondLine}\n${slashLine}\n${secondLine}`,
+    `${firstLine}\\\n${secondLine} ${slashLine}\n${secondLine}`,
   );
 });
 
@@ -1778,13 +1777,13 @@ test("Epic and phase identities come from workflow paths and typed references st
   );
   assert.equal(
     phase.model.tasks[0]?.description,
-    "Define stable artifact IDs and the allowed reference directions.\n" +
+    "Define stable artifact IDs and the allowed reference directions. " +
       "Keep the source files readable and directly editable by humans.\n\n" +
       "The CLI resolves relationships by logical ID, not by path.",
   );
   assert.equal(
     phase.model.tasks[0]?.acceptance,
-    "Plans, Epics, tasks, and specs have stable addressable IDs.\n" +
+    "Plans, Epics, tasks, and specs have stable addressable IDs. " +
       "Validation enforces the allowed reference directions.",
   );
 });

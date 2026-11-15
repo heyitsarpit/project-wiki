@@ -40,6 +40,9 @@ The part of an Epic that says how its work is run: `skill` (its pin, `LIBRARY@RE
 **Note**:
 An append-only, timestamped plain-text entry at the end of an Epic, recording a ruling, call, stop or event of the run. A correction is a new note linking the old one. Per-task notes stay Task comments.
 
+**Prose block**:
+The text of a description, goal, comment or note in a `.plan` or `.task` file. It reads like Markdown: a newline inside a paragraph is a space, a blank line ends a paragraph, a trailing `\` is a visible line break, and nothing is stored in trailing whitespace.
+
 **Log file (`.log`)**:
 `NAME.log`, headed `log NAME`: timestamped notes of 1 to 3 lines, append-only, every link resolving. An Epic's is `tasks/ID/ID.log`; `wk log` adds to, shows and migrates them, and `wk format` keeps them canonical. It replaces `log.task`, which is still read.
 

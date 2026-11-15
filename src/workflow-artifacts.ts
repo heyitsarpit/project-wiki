@@ -329,6 +329,49 @@ function advanceProseFence(
     : { fence: undefined, inside: false };
 }
 
+/**
+ * Block text as the codec reads it back once written: inside prose a newline is a
+ * space, unless a blank line, a block start (list item, heading, table row, quote,
+ * fence), a fenced line, a different indentation or a trailing `\` line break
+ * separates the lines.
+ */
+export function foldProseNewlines(text: string): string {
+  const out: string[] = [];
+  let fence: string | undefined;
+  let previous:
+    | {
+        readonly indent: number;
+        readonly hanging: number;
+        readonly open: boolean;
+      }
+    | undefined;
+  for (const line of text.split("\n")) {
+    if (!line.trim()) {
+      out.push(line);
+      previous = undefined;
+      continue;
+    }
+    const indent = /^ */.exec(line)![0].length;
+    const body = line.slice(indent);
+    const state = advanceProseFence(fence, body);
+    fence = state.fence;
+    const verbatim = state.inside || isVerbatimProseLine(body);
+    const joins =
+      previous?.open === true &&
+      !verbatim &&
+      !proseBlockStart.test(body) &&
+      (indent === previous.indent || indent === previous.hanging);
+    if (joins) out[out.length - 1] = `${out.at(-1)!.trimEnd()} ${body}`;
+    else out.push(line);
+    previous = {
+      indent: joins ? previous!.indent : indent,
+      hanging: joins ? previous!.hanging : indent + proseHangingWidth(body),
+      open: !verbatim && !endsWithHardBreak(body),
+    };
+  }
+  return out.join("\n");
+}
+
 function blockText(
   lines: readonly SourceLine[],
   start: number,
@@ -350,6 +393,7 @@ function blockText(
   let index = start;
   let pendingText: string | undefined;
   let pendingAlignedWrap = false;
+  let pendingJoinSpace = false;
   let pendingLineNumber: number | undefined;
   let pendingContinuationLineNumbers: number[] = [];
   let pendingIndentation = minimumIndent;
@@ -409,7 +453,6 @@ function blockText(
       legacyWrapMode,
     );
     const decodedText = decoded.text;
-    const trailingSeparator = /\s+$/.exec(decodedText)?.[0] ?? "";
     const previousLine = lines[index - 1];
     const continuingToken =
       tokenContinuationIndentation !== undefined &&
@@ -420,7 +463,9 @@ function blockText(
     if (pendingText === undefined) {
       startPending(line, decodedText);
     } else if (pendingAlignedWrap || continuingToken) {
-      pendingText += decodedText;
+      pendingText = pendingJoinSpace
+        ? `${pendingText.trimEnd()} ${decodedText.trimStart()}`
+        : pendingText + decodedText;
       pendingContinuationLineNumbers.push(line.number);
       firstPhysicalLine = false;
     } else {
@@ -440,19 +485,27 @@ function blockText(
       continuingToken &&
       isAtArtifactPrintWidth(line) &&
       nextLine?.indentation.length === tokenContinuationIndentation;
-    const softWrapsToNext =
+    // A newline inside prose is a space: the next line continues this one when it is
+    // aligned with it and does not start a block. A trailing `\` is the visible line
+    // break; two trailing spaces, the old one, read as that marker once.
+    const alignedNext =
       !pendingVerbatim &&
       nextLine !== undefined &&
-      trailingSeparator.length > 0 &&
-      !endsWithSpaceHardBreak(decodedText) &&
+      !isBlank(nextLine) &&
+      !proseBlockStart.test(nextLine.content) &&
       (nextLine.indentation.length === line.indentation.length ||
-        (nextLine.indentation.length === wrapColumn &&
-          !proseBlockStart.test(nextLine.content)));
-    pendingAlignedWrap =
-      decoded.softWrap ||
-      softWrapsToNext ||
-      startsTokenContinuation ||
-      continuesTokenContinuation;
+        nextLine.indentation.length === wrapColumn);
+    const hardBreak = alignedNext && endsWithHardBreak(decodedText);
+    const softWrapsToNext = alignedNext && !hardBreak;
+    const tokenOrMarked =
+      decoded.softWrap || startsTokenContinuation || continuesTokenContinuation;
+    pendingAlignedWrap = tokenOrMarked || softWrapsToNext;
+    pendingJoinSpace = softWrapsToNext && !tokenOrMarked;
+    if (!pendingVerbatim && !tokenOrMarked) {
+      if (hardBreak && / {2,}$/.test(pendingText!))
+        pendingText = pendingText!.replace(/ {2,}$/, "\\");
+      else if (!hardBreak) pendingText = pendingText!.trimEnd();
+    }
     tokenContinuationIndentation = startsTokenContinuation
       ? nextLine!.indentation.length
       : continuesTokenContinuation
@@ -1545,8 +1598,7 @@ function markBlockRoles(
 function formatProseLine(role: FormatRole): string[] {
   const rendered = `${" ".repeat(role.indentation)}${role.content}`;
   const trimmed = rendered.trimEnd();
-  if (role.prose?.hardBreak)
-    return [endsWithSpaceHardBreak(rendered) ? `${trimmed}  ` : trimmed];
+  if (role.prose?.hardBreak) return [trimmed];
   if (role.prose?.verbatim) return [trimmed];
   return wrapBlockTextLine(
     trimmed,
@@ -1851,18 +1903,25 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
   let remaining = Array.from(line.slice(firstIndentation));
   let lineIndentation = firstIndentation;
   let first = true;
+  let lastCutAtWord = false;
 
   while (lineIndentation + remaining.join("").length > artifactPrintWidth) {
     const available = artifactPrintWidth - lineIndentation;
     let bestCut = 0;
     let wordCut = 0;
     let looseWordCut = 0;
-    const maxCut = Math.min(remaining.length - 1, available);
+    // A word wrap leaves no trailing whitespace, so the space at the cut needs no column.
+    const maxCut = Math.min(remaining.length - 1, available + 1);
     for (let cut = 1; cut <= maxCut; cut += 1) {
       const chunk = remaining.slice(0, cut).join("");
-      if (lineIndentation + chunk.length > artifactPrintWidth) continue;
+      if (lineIndentation + chunk.trimEnd().length > artifactPrintWidth)
+        continue;
       bestCut = cut;
-      if (/\s/u.test(remaining[cut - 1]!)) looseWordCut = cut;
+      if (
+        /\s/u.test(remaining[cut - 1]!) &&
+        !proseBlockStart.test(remaining.slice(cut, cut + 12).join(""))
+      )
+        looseWordCut = cut;
       if (isProseWordCut(remaining, cut)) wordCut = cut;
     }
     wordCut ||= looseWordCut;
@@ -1873,8 +1932,12 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
       return [line];
     }
     const chunk = remaining.slice(0, cut).join("");
-    output.push(`${" ".repeat(lineIndentation)}${chunk}`);
+    const cutAtWord = /\s$/u.test(chunk);
+    output.push(
+      `${" ".repeat(lineIndentation)}${cutAtWord ? chunk.trimEnd() : chunk}`,
+    );
     remaining = remaining.slice(cut);
+    lastCutAtWord = cutAtWord;
     if (!wordCut) lineIndentation = continuation + 1;
     else if (first) lineIndentation = continuation;
     first = false;
@@ -1883,16 +1946,15 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
   // A last line of one word reads as an orphan: bring the word before it down.
   const widow = remaining.join("");
   const previous = output.at(-1);
-  if (previous !== undefined && !/\s/u.test(widow) && /\s$/u.test(previous)) {
-    const body = previous.trimEnd();
-    const boundary = body.lastIndexOf(" ");
-    const moved = body.slice(boundary + 1);
+  if (previous !== undefined && lastCutAtWord && !/\s/u.test(widow)) {
+    const boundary = previous.lastIndexOf(" ");
+    const moved = previous.slice(boundary + 1);
     if (
-      boundary + 1 > /^ */.exec(previous)![0].length &&
+      boundary > /^ */.exec(previous)![0].length &&
       !proseBlockStart.test(moved) &&
       lineIndentation + moved.length + 1 + widow.length <= artifactPrintWidth
     ) {
-      output[output.length - 1] = body.slice(0, boundary + 1);
+      output[output.length - 1] = previous.slice(0, boundary).trimEnd();
       remaining = Array.from(`${moved} ${widow}`);
     }
   }

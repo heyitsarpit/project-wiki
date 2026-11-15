@@ -266,7 +266,7 @@ test("Task edit maps snake_case fields and appends an authored dated comment", a
   assert.match(updated, /            labels \[feature, urgent\]\n/);
   assert.match(
     updated,
-    /            comment 2026-09-28T10:00:00Z\n                First line\.\n                Second line\.\n/,
+    /            comment 2026-09-28T10:00:00Z\n                First line\. Second line\.\n/,
   );
   assert.equal(
     updated.slice(0, updated.indexOf("        T1")),

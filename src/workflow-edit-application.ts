@@ -33,7 +33,8 @@ import {
   proposeEpicLogAppend,
   proposePlanEdit,
 } from "./workflow-plan-epic-edit.js";
-import { epicFilePath, epicLogPath } from "./workflow-artifacts.js";
+import { epicFilePath } from "./workflow-artifacts.js";
+import { epicDotLogPath } from "./workflow-log-file.js";
 import { epicLogFile, epicNoteTarget } from "./workflow-epic-log.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 import { RECORDS_DIR } from "./records-dir.js";
@@ -741,7 +742,7 @@ async function editEpic(
       }
       const logPath =
         epicLogFile(context.checkedSnapshot.discovery, target.model.id)?.path ??
-        epicLogPath(target.model.id);
+        epicDotLogPath(target.model.id);
       const logChanges = (() => {
         if (note === undefined || noteTarget === "epic") return [];
         const logSource = context.sourceSnapshot.contents.get(logPath);

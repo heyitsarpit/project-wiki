@@ -414,7 +414,7 @@ test("brief prints the Task, its phase card, linked Specs, constraints in scope 
   );
   assert.equal(
     brief.constraints[1]!.text,
-    "- The suite and the core are written cleanly, with the prototype open beside them; prototype\n  code never moves into the package (session, 2026-11-04; P3, P4).",
+    "- The suite and the core are written cleanly, with the prototype open beside them; prototype code never moves into the package (session, 2026-11-04; P3, P4).",
   );
   assert.deepEqual(
     brief.notes.map(({ timestamp, filePath, line }) => ({

@@ -1,14 +1,26 @@
 import { readFile, writeFile } from "node:fs/promises";
 
-import { embeddedLanguages, workflowGrammar } from "./workflow-grammar.js";
+import {
+  embeddedLanguages,
+  workflowGrammar,
+  workflowLogGrammar,
+} from "./workflow-grammar.js";
 
 const grammarUrl = new URL(
   "../../vscode/syntaxes/workflow.tmLanguage.json",
   import.meta.url,
 );
+const logGrammarUrl = new URL(
+  "../../vscode/syntaxes/workflow-log.tmLanguage.json",
+  import.meta.url,
+);
 const manifestUrl = new URL("../../vscode/package.json", import.meta.url);
 
 await writeFile(grammarUrl, `${JSON.stringify(workflowGrammar(), null, 2)}\n`);
+await writeFile(
+  logGrammarUrl,
+  `${JSON.stringify(workflowLogGrammar(), null, 2)}\n`,
+);
 
 const manifest = JSON.parse(await readFile(manifestUrl, "utf8")) as {
   contributes: { grammars: { embeddedLanguages?: Record<string, string> }[] };

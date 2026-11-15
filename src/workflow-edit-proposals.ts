@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
+import { foldProseNewlines } from "./workflow-artifacts.js";
 import { type TaskStatus } from "./workflow-schema.js";
 
 import {
@@ -99,7 +100,7 @@ function withoutSourceLines(value: unknown): unknown {
 }
 
 function normalizedBlockText(value: string): string {
-  return value.replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+  return foldProseNewlines(value.replace(/\r\n?/g, "\n").replace(/\n+$/, ""));
 }
 
 function singleLineFailure(

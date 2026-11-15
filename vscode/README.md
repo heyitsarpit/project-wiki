@@ -1,7 +1,9 @@
 # Workflow and Spec for VS Code
 
-A local VS Code extension (version 0.2.0) for `.spec`, `.plan` and `.task` files: syntax scopes, semantic tokens,
-navigation, hovers, formatting and diagnostics. It needs VS Code 1.91 or newer.
+A local VS Code extension (version 0.3.0) for `.spec`, `.plan` and `.task` files: syntax scopes, semantic tokens,
+navigation, hovers, formatting and diagnostics. It needs VS Code 1.91 or newer. Workflow `.log` files get syntax scopes
+only: the extension claims a `.log` file only under `wiki/tasks/<ID>/` or `wiki/specs/`, or when its first line is
+`log NAME`, never every `*.log` file. Its bundled daemon reports the same build id as the `wk` CLI, so `wk` accepts it.
 
 ## Features
 
@@ -12,8 +14,10 @@ navigation, hovers, formatting and diagnostics. It needs VS Code 1.91 or newer.
   text) gets headings, emphasis, strikethrough, inline and fenced code (with the fence language embedded), links,
   lists, quotes and tables. They use VS Code's Markdown grammar scopes, so any theme colours them like `.md` files. The
   field's indent is the base: deeper lines are prose, never indented code.
-- **Links:** `@` record links, `code:PATH`, `code:PATH:LINE`, `code:PATH#TEXT`, `skill:NAME` and `skill:NAME#heading`
-  have their own scopes, follow the CLI's token boundaries, and are never read inside code.
+- **Line breaks:** a newline inside prose is a space, so a wrapped paragraph needs no marker; a trailing `\` is the one
+  visible line break and has its own scope.
+- **Links:** `@` record links, `code:PATH`, `code:PATH:LINE`, `code:PATH#TEXT`, `code:PATH?` (a file not yet written),
+  `skill:NAME` and `skill:NAME#heading` have their own scopes, follow the CLI's token boundaries, and are never read inside code.
 - **Diagnostics:** the same check as `wk check`, at the line and on the link they are about, including
   unresolved prose, code and skill links.
 

@@ -289,6 +289,7 @@ export function workflowGrammar(): Rule {
         include("md-separator"),
         include("md-list-unnumbered"),
         include("md-list-numbered"),
+        include("hard-break"),
         include("prose-inline"),
       ],
     },
@@ -307,6 +308,11 @@ export function workflowGrammar(): Rule {
         include("md-url"),
       ],
     },
+    // Inside prose a newline is a space; a trailing backslash is the one visible line break.
+    "hard-break": {
+      name: "constant.character.escape.line-break.workflow",
+      match: String.raw`(?<!\\)\\$`,
+    },
     "workflow-link": {
       patterns: [
         include("reference"),
@@ -320,8 +326,9 @@ export function workflowGrammar(): Rule {
     },
     "code-link": {
       name: "meta.link.code.workflow",
-      match: String.raw`(?<![\w/-])(code:)([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:(:)([0-9]+)\b)?(?:(#)([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?`,
+      match: String.raw`(?<![\w/-])(code:)([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:(:)([0-9]+)\b)?(?:(#)([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?(\?)?`,
       captures: {
+        7: { name: "punctuation.definition.planned.workflow" },
         1: { name: "keyword.other.link.code.workflow" },
         2: { name: "string.other.link.path.workflow" },
         3: { name: "punctuation.separator.line.workflow" },
@@ -675,6 +682,61 @@ export function workflowGrammar(): Rule {
         ],
       },
       ...proseRepository,
+    },
+  };
+}
+
+/**
+ * The `source.workflow-log` TextMate grammar for workflow `.log` files.
+ *
+ * Details: `log NAME` first, then `note TIMESTAMP` entries whose indented body
+ * is prose with the same Markdown and link scopes as record prose. It is
+ * registered only for workflow logs (a records-folder path or a `log NAME` first
+ * line), never for other `*.log` files.
+ */
+export function workflowLogGrammar(): Rule {
+  const {
+    prose,
+    "prose-inline": proseInline,
+    "workflow-link": link,
+    ...rest
+  } = workflowGrammar().repository as Record<string, Rule>;
+  const keep = Object.fromEntries(
+    Object.entries(rest).filter(
+      ([name]) =>
+        name.startsWith("md-") ||
+        name.startsWith("fenced-code-") ||
+        ["reference", "code-link", "skill-link", "hard-break"].includes(name),
+    ),
+  );
+  return {
+    $schema:
+      "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    name: "Workflow Log",
+    scopeName: "source.workflow-log",
+    patterns: [include("header"), include("note")],
+    repository: {
+      header: {
+        match: String.raw`^(log)([ \t]+)([A-Za-z][A-Za-z0-9_-]*)[ \t]*$`,
+        captures: {
+          1: { name: "keyword.control.declaration.workflow" },
+          3: { name: "entity.name.identifier.workflow" },
+        },
+      },
+      note: {
+        name: "meta.comment.entry.workflow",
+        begin: String.raw`^(note)([ \t]+)([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)[ \t]*$`,
+        beginCaptures: {
+          1: { name: "keyword.other.comment.workflow" },
+          3: { name: "constant.other.timestamp.workflow" },
+        },
+        while: String.raw`^(?:[ \t]{4}|[ \t]*$)`,
+        patterns: [include("prose")],
+      },
+      prose,
+      "prose-inline": proseInline,
+      "workflow-link": link,
+      ...keep,
     },
   };
 }

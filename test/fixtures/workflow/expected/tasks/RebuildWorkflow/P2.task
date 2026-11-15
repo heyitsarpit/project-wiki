@@ -11,5 +11,5 @@ tasks
         satisfies    [@plan.RebuildWorkflow.O2]
         description  Map the command boundary for all artifact operations.
         acceptance
-            Read commands expose stable human-readable and JSON output.
-            Mutations update all affected references atomically.
+            Read commands expose stable human-readable and JSON output. Mutations update all affected
+            references atomically.

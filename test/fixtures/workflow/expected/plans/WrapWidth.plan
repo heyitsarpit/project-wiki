@@ -4,8 +4,8 @@ title   This plan proves that long inline text and multiline prose can be wrappe
         XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX
 status  active
 goal
-    The goal paragraph is deliberately long so the formatter must place continuation text within the value indent while 
-    keeping every output line at or below one hundred columns 
+    The goal paragraph is deliberately long so the formatter must place continuation text within the value indent while
+    keeping every output line at or below one hundred columns
     GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.
 outcomes
     O1  An outcome heading title that is deliberately long enough to require continuation lines and prove that the 

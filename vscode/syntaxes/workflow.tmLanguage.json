@@ -454,6 +454,9 @@
           "include": "#md-list-numbered"
         },
         {
+          "include": "#hard-break"
+        },
+        {
           "include": "#prose-inline"
         }
       ]
@@ -495,6 +498,10 @@
         }
       ]
     },
+    "hard-break": {
+      "name": "constant.character.escape.line-break.workflow",
+      "match": "(?<!\\\\)\\\\$"
+    },
     "workflow-link": {
       "patterns": [
         {
@@ -514,7 +521,7 @@
     },
     "code-link": {
       "name": "meta.link.code.workflow",
-      "match": "(?<![\\w/-])(code:)([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:(:)([0-9]+)\\b)?(?:(#)([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?",
+      "match": "(?<![\\w/-])(code:)([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:(:)([0-9]+)\\b)?(?:(#)([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?(\\?)?",
       "captures": {
         "1": {
           "name": "keyword.other.link.code.workflow"
@@ -533,6 +540,9 @@
         },
         "6": {
           "name": "entity.name.function.symbol.workflow"
+        },
+        "7": {
+          "name": "punctuation.definition.planned.workflow"
         }
       }
     },

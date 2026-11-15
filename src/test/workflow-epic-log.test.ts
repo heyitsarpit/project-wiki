@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -156,7 +163,10 @@ test("an Epic's notes in log.task are its notes in show, status and decisions", 
   );
   assert.equal(
     analyzeEpicLogArtifact(log(firstNotes), "wiki/tasks/V3/log.task").formatted,
-    log(firstNotes),
+    log(firstNotes).replace(
+      "reset per record.\n    Why: no data lost.\n    Reverse: reset every record.",
+      "reset per record. Why: no data lost. Reverse: reset every record.",
+    ),
   );
 });
 
@@ -271,8 +281,8 @@ test("edit appends a note to the log, creates one, or keeps a legacy Epic's note
   ]);
   assert.equal(created.status, 0, created.stderr);
   assert.equal(
-    await readFile(join(fresh, "wiki/tasks/V3/log.task"), "utf8"),
-    log(["note 2026-11-09T05:00:00Z", "    First note."]),
+    await readFile(join(fresh, "wiki/tasks/V3/V3.log"), "utf8"),
+    "log V3\n\nnote 2026-11-09T05:00:00Z\n    First note.\n",
   );
   assert.match(
     await readFile(join(fresh, "wiki/tasks/V3/epic.task"), "utf8"),

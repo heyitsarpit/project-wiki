@@ -260,7 +260,7 @@ function physicalLine(
 ): number {
   if (source === undefined) return fallback;
   const lines = source.split("\n");
-  const key = (text.split("\n")[0] ?? "").trim().slice(0, 60);
+  const key = (text.split("\n")[0] ?? "").trim().slice(0, 24);
   const found = lines.findIndex(
     (line, index) => index >= fallback - 1 && line.includes(key),
   );

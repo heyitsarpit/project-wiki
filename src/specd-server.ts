@@ -1,5 +1,5 @@
 import { configureRecordsDir } from "./records-dir.js";
-import { sourceOfModule } from "./specd-build.js";
+import { specdBuildId } from "./specd-build.js";
 import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { chmod, lstat, unlink } from "node:fs/promises";
@@ -602,9 +602,6 @@ const daemonBuild = (() => {
   }
 })();
 
-/** This daemon's module as it was when the daemon started; the CLI compares it with the file on disk. */
-const daemonSource = sourceOfModule(import.meta.url);
-
 function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
   const snapshot = workspace.snapshot;
   const memory = process.memoryUsage();
@@ -615,7 +612,7 @@ function healthOf(workspace: WorkflowWorkspace, endpoint: string) {
     endpoint,
     protocolVersion: SPEC_D_PROTOCOL_VERSION,
     build: daemonBuild,
-    source: daemonSource,
+    buildId: specdBuildId,
     watching:
       workspace.activeWatcherCount > 0 &&
       workspace.lastWatcherError === undefined,

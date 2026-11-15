@@ -17,8 +17,8 @@ tasks
                     physical line must stay within one hundred columns, with each continuation aligned under the field 
                     value.
         acceptance
-            The formatter keeps canonical output stable after a second format pass while preserving this longer 
-            acceptance prose inside the indented field block 
+            The formatter keeps canonical output stable after a second format pass while preserving this longer
+            acceptance prose inside the indented field block
             YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY
              YY.
     T2C

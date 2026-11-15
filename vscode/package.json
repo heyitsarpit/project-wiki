@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -59,6 +59,22 @@
         "extensions": [
           ".task"
         ],
+        "icon": {
+          "light": "./icons/task-dark.svg",
+          "dark": "./icons/task-dark.svg"
+        },
+        "configuration": "./language-configuration.json"
+      },
+      {
+        "id": "code-log",
+        "aliases": [
+          "Workflow Log"
+        ],
+        "filenamePatterns": [
+          "**/wiki/tasks/*/*.log",
+          "**/wiki/specs/*.log"
+        ],
+        "firstLine": "^log [A-Za-z][A-Za-z0-9_-]*[ \\t]*$",
         "icon": {
           "light": "./icons/task-dark.svg",
           "dark": "./icons/task-dark.svg"
@@ -160,6 +176,41 @@
       }
     ],
     "grammars": [
+      {
+        "language": "code-log",
+        "scopeName": "source.workflow-log",
+        "path": "./syntaxes/workflow-log.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.typescriptreact": "typescriptreact",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.jsonc": "jsonc",
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.scss": "scss",
+          "meta.embedded.block.sql": "sql",
+          "meta.embedded.block.markdown": "markdown",
+          "meta.embedded.block.diff": "diff",
+          "meta.embedded.block.rust": "rust",
+          "meta.embedded.block.go": "go",
+          "meta.embedded.block.java": "java",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.cpp": "cpp",
+          "meta.embedded.block.csharp": "csharp",
+          "meta.embedded.block.ruby": "ruby",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.lua": "lua",
+          "meta.embedded.block.xml": "xml",
+          "meta.embedded.block.ini": "ini",
+          "meta.embedded.block.dockerfile": "dockerfile",
+          "meta.embedded.block.makefile": "makefile",
+          "meta.embedded.block.powershell": "powershell"
+        }
+      },
       {
         "language": "code-spec",
         "scopeName": "source.workflow-artifact",
@@ -268,6 +319,7 @@
     ]
   },
   "activationEvents": [
+    "onLanguage:code-log",
     "onLanguage:code-plan",
     "onLanguage:code-spec",
     "onLanguage:code-task"

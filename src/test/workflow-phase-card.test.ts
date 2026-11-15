@@ -34,7 +34,7 @@ test("a phase carries its description and comments", () => {
   assert.deepEqual(result.diagnostics, []);
   assert.equal(
     result.model.description,
-    "Class: build. Gates: suite and lock.\nBudget: 2 builder rounds.",
+    "Class: build. Gates: suite and lock. Budget: 2 builder rounds.",
   );
   assert.deepEqual(result.model.comments, [
     {

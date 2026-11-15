@@ -24,8 +24,7 @@ const nestedBody = [
   "- A top bullet",
   "  - A nested bullet",
   "    - A third level bullet",
-  "  - A nested bullet whose text runs on",
-  "    to a continuation line under the item",
+  "  - A nested bullet whose text runs on to a continuation line under the item",
   "1. A numbered item",
   "   1. A nested numbered item",
   "   2. A second nested numbered item",
@@ -46,8 +45,9 @@ const nestedBody = [
   "",
   `### A heading ${words(1, 18)}`,
   "",
-  "A line ending in two spaces  ",
+  "A line ending in a visible marker\\",
   "breaks here.",
+  "",
   `A long line with a backslash hard break ${words(1, 16)}\\`,
   "breaks here too.",
 ];
@@ -59,9 +59,8 @@ function greedyWrap(base: number, marker: string, hanging: string): string[] {
   let line = marker;
   for (const word of words(1, 30).split(" ")) {
     const empty = line === marker || line === hanging;
-    const trailing = word === "word30" ? 0 : 1;
-    if (!empty && base + line.length + 1 + word.length + trailing > 120) {
-      lines.push(`${line} `);
+    if (!empty && base + line.length + 1 + word.length > 120) {
+      lines.push(line);
       line = `${hanging}${word}`;
     } else line = empty ? `${line}${word}` : `${line} ${word}`;
   }
@@ -125,7 +124,7 @@ test("record prose keeps nested lists, fences, tables, headings and hard breaks"
 
 test("record prose rewraps paragraphs and list items at 120 with a hanging indent", () => {
   assert.deepEqual(wrappedExpected(4).slice(0, 2), [
-    `${words(1, 16)} `,
+    words(1, 16),
     words(17, 30),
   ]);
   const source = phase(wrappedBody, wrappedBody);

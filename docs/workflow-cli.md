@@ -211,7 +211,7 @@ its items.
 For an Epic, `status`, `brief`, `show @epic.ID --notes` and `edit @epic.ID --now --text note=...` use
 `ID.log` once it exists. While `log.task` is being migrated, both files are read, and new notes
 are written only to the `.log`; `wk check` fails when both hold notes (`EPIC_NOTES_IN_BOTH`).
-An Epic with neither file still gets a `log.task` from `edit`.
+An Epic with neither file gets a `ID.log` from `edit`.
 
 `wk log migrate FILE [--name LOG] [--dry-run]` converts a `log.task` (to `ID.log`) or a Markdown log
 whose `## ` headings carry a date (to `NAME.log`, each such section a note stamped at that date's
@@ -234,8 +234,8 @@ note 2026-11-09T04:00:00Z
 ```
 
 The log's notes are the Epic's notes everywhere: `show @epic.V3` and `--notes`, `status`, JSON
-output, agent decisions and `brief`. `edit @epic.V3 --now --text note=...` appends to the log
-when it holds notes or the Epic file holds none (creating the log if needed), and to the Epic
+output, agent decisions and `brief`. `edit @epic.V3 --now --text note=...` appends to `V3.log` when it exists, else to
+the log when it holds notes or the Epic file holds none (creating `V3.log` if needed), and to the Epic
 file when that still holds notes and the log holds none (a legacy Epic). To move a legacy Epic's
 notes, cut every `note` block from `epic.task` into `log.task` under its `log ID` line.
 
@@ -532,7 +532,17 @@ The Spec create operation writes the Spec file. The edit
 operation changes metadata; editing declarations and body text is done in the
 Spec file itself.
 
-Formatter continuations carry parser cues without a visible marker. Trailing separator
+**Prose in `.plan` and `.task` blocks** (descriptions, goals, comments, notes) reads like Markdown:
+inside a paragraph a newline is a space, so a wrapped line needs no marker and no trailing space.
+A paragraph ends at a blank line; a line that starts a block (a list item, heading, table row, quote
+or fence) and a line indented differently stay on their own lines. A line that must end where it
+ends carries a visible trailing `\`. `wk format` wraps at 120 columns with no trailing whitespace
+and is a pure function of the text, so editors and tools that strip trailing spaces lose nothing.
+Old wraps still read once: a trailing space is just a newline, and a two-space line break is read
+as `\`; `wk format --write` rewrites them. Inline values (a title wrapped over lines) and `.spec`
+files keep the older cue below.
+
+In `.spec` files, formatter continuations carry parser cues without a visible marker. Trailing separator
 whitespace before a same-indent continuation marks a soft word wrap and is preserved as
 parser data. An exactly 120-column line followed by a continuation indented one column
 deeper marks a hard token split; that one-column-deeper layout is reserved for token

@@ -9,14 +9,14 @@ tasks
         derives_from @plan.RebuildWorkflow.{D1,C1}
         satisfies    [@plan.RebuildWorkflow.O1]
         description
-            Define stable artifact IDs and the allowed reference directions.
-            Keep the source files readable and directly editable by humans.
+            Define stable artifact IDs and the allowed reference directions. Keep the source files readable and directly
+            editable by humans.
 
             The CLI resolves relationships by logical ID, not by path.
 
         acceptance
-            Plans, Epics, tasks, and specs have stable addressable IDs.
-            Validation enforces the allowed reference directions.
+            Plans, Epics, tasks, and specs have stable addressable IDs. Validation enforces the allowed
+            reference directions.
 
     T1A
         title        Specify stable object IDs and qualified references
@@ -35,8 +35,8 @@ tasks
         blocked_by   [@T1A]
         derives_from @plan.RebuildWorkflow.{C1,C2}
         description
-            Report dangling references, forbidden directions, and dependency cycles.
-            Keep each diagnostic connected to its file and line.
+            Report dangling references, forbidden directions, and dependency cycles. Keep each diagnostic connected to
+            its file and line.
 
     T1A1A2B
         title    Accept a stable deep insertion key

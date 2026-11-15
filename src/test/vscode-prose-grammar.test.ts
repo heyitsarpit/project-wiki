@@ -9,6 +9,7 @@ import type { IGrammar, StateStack } from "vscode-textmate";
 import {
   embeddedLanguages,
   workflowGrammar,
+  workflowLogGrammar,
 } from "../vscode/workflow-grammar.js";
 
 const require = createRequire(import.meta.url);
@@ -152,6 +153,41 @@ test("the checked-in grammar and manifest are generated from workflow-grammar.ts
     !/indented_code|raw_block/.test(text),
     "prose has no indented code rule",
   );
+});
+
+test("the checked-in log grammar is generated, and .log is registered only for workflow logs", async () => {
+  assert.deepEqual(
+    JSON.parse(
+      await readFile(
+        new URL("vscode/syntaxes/workflow-log.tmLanguage.json", root),
+        "utf8",
+      ),
+    ),
+    workflowLogGrammar(),
+  );
+  const manifest = JSON.parse(
+    await readFile(new URL("vscode/package.json", root), "utf8"),
+  ) as {
+    version: string;
+    contributes: {
+      languages: {
+        id: string;
+        extensions?: string[];
+        filenamePatterns?: string[];
+        firstLine?: string;
+      }[];
+    };
+    activationEvents: string[];
+  };
+  assert.equal(manifest.version, "0.3.0");
+  const log = manifest.contributes.languages.find(
+    ({ id }) => id === "code-log",
+  )!;
+  assert.equal(log.extensions, undefined, "no claim on every *.log file");
+  assert.ok(log.filenamePatterns!.every((pattern) => /wiki\//.test(pattern)));
+  assert.match("log V3", new RegExp(log.firstLine!));
+  assert.doesNotMatch("2026-11-15 12:00 started", new RegExp(log.firstLine!));
+  assert.ok(manifest.activationEvents.includes("onLanguage:code-log"));
 });
 
 for (const fixture of fixtures) {

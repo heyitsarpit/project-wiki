@@ -6,7 +6,7 @@ import {
   type WorkflowRequest,
   type WorkflowResultForRequest,
 } from "./workflow-application.js";
-import { daemonIsCurrent, ownDaemonSource } from "./specd-build.js";
+import { daemonIsCurrent } from "./specd-build.js";
 import { SpecdClient } from "./specd-client.js";
 
 function closeQuietly(client: SpecdClient): void {
@@ -18,14 +18,14 @@ function closeQuietly(client: SpecdClient): void {
  * semantics, and `check` always runs one-shot because the daemon's incremental
  * validation does not resolve links or report warnings.
  *
- * Gotchas: only a daemon running this build's own module, not rebuilt since it
- * started, answers; any other daemon is ignored and the query runs in-process.
+ * Gotchas: only a daemon reporting this build's id (`specdBuildId`, shared by the CLI and
+ * the editor extension's bundled daemon) answers; any other daemon is ignored and the
+ * query runs in-process.
  * `WK_NO_SPECD=1` skips daemons altogether.
  */
 export function createSpecdWorkflowApplicationService(
   fallback: WorkflowApplicationService,
 ): WorkflowApplicationService {
-  const own = ownDaemonSource(import.meta.url);
   return {
     async execute<Request extends WorkflowRequest>(
       request: Request,
@@ -47,7 +47,7 @@ export function createSpecdWorkflowApplicationService(
           requestTimeoutMs: 300,
           reconnectAttempts: 1,
         });
-        if (!daemonIsCurrent((await client.health()).source, own))
+        if (!daemonIsCurrent((await client.health()).buildId))
           throw new Error("specd runs another build.");
         const result = validateWorkflowResult(
           await client.query({ ...request, root: client.root }),

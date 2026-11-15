@@ -104,14 +104,14 @@ test("task edit updates requested fields and preserves references, comments, IDs
       { timestamp: "2026-09-26T12:00:00Z", text: "Existing comment." },
       {
         timestamp: "2026-09-28T08:30:00+05:30",
-        text: "New dated note.\nSecond comment line.",
+        text: "New dated note. Second comment line.",
       },
     ],
   );
   assert.equal(task.deletedAt, "2026-09-28T03:00:00Z");
   assert.equal(
     task.deletionReason,
-    "Retired after replacement.\nKeep for references.",
+    "Retired after replacement. Keep for references.",
   );
   assert.equal(task.cleanupWhenUnreferenced, true);
   assert.deepEqual(
@@ -230,7 +230,10 @@ for (const width of [2, 4]) {
       });
       assert.equal(proposal.ok, true);
       if (!proposal.ok) return;
-      assert.equal(proposal.model.tasks[0]!.description, description);
+      assert.equal(
+        proposal.model.tasks[0]!.description,
+        "Recovered description via two named files. Second line.",
+      );
       assert.equal(proposal.model.tasks[0]!.acceptance, acceptance);
       assert.deepEqual(proposal.model.tasks[0]!.comments, [
         {

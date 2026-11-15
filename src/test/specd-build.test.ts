@@ -1,30 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { daemonIsCurrent, ownDaemonSource } from "../specd-build.js";
+import { daemonIsCurrent, specdBuildId } from "../specd-build.js";
 
-test("a daemon answers only when it runs this build's daemon module, not rebuilt since", () => {
-  const own = ownDaemonSource(import.meta.url);
-  assert.ok(own, "this build ships a daemon module");
-  assert.equal(daemonIsCurrent({ ...own }, own), true);
+test("a daemon answers only when it reports this build's id", () => {
+  assert.equal(daemonIsCurrent(specdBuildId), true);
+  assert.equal(daemonIsCurrent("an-older-build"), false);
   assert.equal(
-    daemonIsCurrent({ ...own, mtimeMs: own.mtimeMs - 1 }, own),
+    daemonIsCurrent(undefined),
     false,
-    "rebuilt since the daemon started",
+    "an older daemon reports none",
   );
-  assert.equal(
-    daemonIsCurrent(
-      { path: "/elsewhere/dist/specd-server.js", mtimeMs: own.mtimeMs },
-      own,
-    ),
-    false,
-    "another install",
-  );
-  assert.equal(
-    daemonIsCurrent(undefined, own),
-    false,
-    "an older daemon reports no source",
-  );
-  assert.equal(daemonIsCurrent(null, own), false);
-  assert.equal(daemonIsCurrent({ ...own }, null), false);
+  assert.equal(daemonIsCurrent(null), false);
 });

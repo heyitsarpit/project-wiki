@@ -288,7 +288,12 @@ test("status derives loops, pending reads, the ready queue and link health", asy
   );
   assert.deepEqual(
     status.agentDecisions.map(({ text, line }) => ({ text, line })),
-    [{ text: "reset per record.", line: 8 }],
+    [
+      {
+        text: "reset per record. Why: no data lost. Reverse: reset every record; one rule.",
+        line: 8,
+      },
+    ],
   );
   assert.deepEqual(status.ready, [
     { id: "@task.V3.T1", title: "Admit records" },

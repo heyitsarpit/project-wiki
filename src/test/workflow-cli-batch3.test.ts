@@ -133,7 +133,7 @@ test("edit appends an Epic note from --text stamped with --now", async (t) => {
     root,
   ]);
   assert.equal(result.status, 0, result.stderr);
-  const source = await read(root, "wiki/tasks/V3/log.task");
+  const source = await read(root, "wiki/tasks/V3/V3.log");
   const stamp =
     /note (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\n {4}Paused for @task\.V3\.T1\.\n/.exec(
       source,
@@ -158,7 +158,7 @@ test("edit appends a Task comment and sets a description from --text", async (t)
   ]);
   assert.equal(result.status, 0, result.stderr);
   const source = await read(root, "wiki/tasks/V3/P1.task");
-  assert.match(source, /description\n {12}Line one\.\n {12}Line two\./);
+  assert.match(source, /description\n {12}Line one\. Line two\./);
   assert.match(source, /comment\s+2026-11-09T05:00:00Z\n {12}Started\./);
 });
 
@@ -201,7 +201,7 @@ test("a refused edit names the flag at fault and no line the file lacks", async 
   assert.equal(
     note.stderr,
     "Workflow edit was refused.\n" +
-      "wiki/tasks/V3/log.task (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
+      "wiki/tasks/V3/V3.log (--set note, --text note): UNRESOLVED_PROSE_REFERENCE: Prose reference @task.V3.T99 does not resolve.\n",
   );
   const relation = await cli([
     "edit",
@@ -243,6 +243,7 @@ const decisionEpic = [
   "status       active",
   "note 2026-11-09T01:00:00Z",
   "    Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
+  "",
   "    Reverse: split it.",
   "note 2026-11-09T02:00:00Z",
   "    **Decision (agent, 2026-11-09):** one queue.",
@@ -272,7 +273,7 @@ test("status counts the decisions agents made, plain or bold, and there is no re
     ),
     [
       { line: 5, text: "keep the lane. Why: it is simpler." },
-      { line: 8, text: "one queue." },
+      { line: 9, text: "one queue." },
     ],
   );
 
@@ -425,8 +426,8 @@ test("--now stamps the injected clock's time exactly", async (t) => {
   );
   assert.equal(result.status, 0, result.stderr);
   assert.match(
-    await read(root, "wiki/tasks/V3/log.task"),
-    /^log V3\nnote 2020-01-02T03:04:05Z\n {4}Stamped\.\n$/,
+    await read(root, "wiki/tasks/V3/V3.log"),
+    /^log V3\n\nnote 2020-01-02T03:04:05Z\n {4}Stamped\.\n$/,
   );
 });
 
@@ -612,7 +613,7 @@ test("status --decisions prints each agent decision in full, with its Why paragr
       "  Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
       "  Reverse: split it.",
       "",
-      "wiki/tasks/V3/epic.task:8",
+      "wiki/tasks/V3/epic.task:9",
       "  **Decision (agent, 2026-11-09):** one queue.",
       "  **Why:** order.",
       "",
