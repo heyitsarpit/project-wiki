@@ -741,6 +741,72 @@ suite("Workflow language support", () => {
     }
   });
 
+  test("a workflow .log has definition, hover and diagnostics, and is claimed only as a workflow log", async () => {
+    const extension = vscode.extensions.getExtension(
+      "workflow-spec.workflow-language-support",
+    );
+    assert.ok(extension);
+    await extension.activate();
+    const workspace = vscode.workspace.workspaceFolders?.[0];
+    assert.ok(workspace);
+    const logPath = path.join(
+      workspace.uri.fsPath,
+      "wiki/tasks/RebuildWorkflow/RebuildWorkflow.log",
+    );
+    const source = [
+      "log RebuildWorkflow",
+      "",
+      "note 2026-11-15T10:00:00Z",
+      "    Opened @epic.RebuildWorkflow and code:src/planned.ts?.",
+      "",
+      "note 2026-11-15T11:00:00Z",
+      "    one",
+      "    two",
+      "    three",
+      "    four",
+      "",
+    ].join("\n");
+    await writeFile(logPath, source);
+    try {
+      const document = await vscode.workspace.openTextDocument(logPath);
+      assert.equal(document.languageId, "code-log");
+      await vscode.window.showTextDocument(document);
+      const character = document.lineAt(3).text.indexOf("@epic.") + 4;
+      const definitions = await vscode.commands.executeCommand(
+        "vscode.executeDefinitionProvider",
+        document.uri,
+        new vscode.Position(3, character),
+      );
+      assert.ok(Array.isArray(definitions) && definitions.length === 1);
+      assert.match(
+        definitionUriString(definitions[0]),
+        /wiki\/tasks\/RebuildWorkflow\/epic\.task$/,
+      );
+      const hovers = await vscode.commands.executeCommand(
+        "vscode.executeHoverProvider",
+        document.uri,
+        new vscode.Position(3, character),
+      );
+      assert.ok(Array.isArray(hovers) && hovers.length >= 1);
+      const diagnostics = await waitForDiagnostics(document.uri, (found) =>
+        found.some(({ code }) => String(code?.value ?? code) === "LOG_BODY_LINES"),
+      );
+      assert.ok(diagnostics.length >= 1);
+
+      const other = path.join(workspace.uri.fsPath, "unrelated.log");
+      await writeFile(other, "2026-11-15 12:00 started\n");
+      try {
+        const unrelated = await vscode.workspace.openTextDocument(other);
+        assert.notEqual(unrelated.languageId, "code-log");
+      } finally {
+        await rm(other, { force: true });
+      }
+    } finally {
+      await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+      await rm(logPath, { force: true });
+    }
+  });
+
   test("activates and navigates a discovered @spec reference to its declaration", async () => {
     const extension = vscode.extensions.getExtension(
       "workflow-spec.workflow-language-support",

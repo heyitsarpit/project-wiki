@@ -1,8 +1,8 @@
 # Workflow and Spec for VS Code
 
-A local VS Code extension (version 0.3.0) for `.spec`, `.plan` and `.task` files: syntax scopes, semantic tokens,
-navigation, hovers, formatting and diagnostics. It needs VS Code 1.91 or newer. Workflow `.log` files get syntax scopes
-only: the extension claims a `.log` file only under `wiki/tasks/<ID>/` or `wiki/specs/`, or when its first line is
+A local VS Code extension (version 0.3.1) for `.spec`, `.plan` and `.task` files: syntax scopes, semantic tokens,
+navigation, hovers, formatting and diagnostics. It needs VS Code 1.91 or newer. Workflow `.log` files get the same features
+(scopes, go to definition and hover on `@` and `code:` links, diagnostics, formatting): the extension claims a `.log` file only under `wiki/tasks/<ID>/` or `wiki/specs/`, or when its first line is
 `log NAME`, never every `*.log` file. Its bundled daemon reports the same build id as the `wk` CLI, so `wk` accepts it.
 
 ## Features

@@ -2,9 +2,21 @@ import { watch, type FSWatcher } from "node:fs";
 import { lstat, readFile, readdir, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 
-import {RECORDS_DIR, isRecordSourcePath} from "./records-dir.js";
-import {checkRepositoryWithSourceSnapshot, freezeCheckedRepositoryValue, readCheckedRepositoryLinks, updateRepositoryWithSourceSnapshot, type CheckedRepositorySnapshot, type RepositoryArtifactCodecObserver, type RepositoryCheckResult} from "./checked-repository.js";
-import {createLinkTargetCache, noteObservedSignature, type LinkTargetCache} from "./workflow-link-targets.js";
+import { RECORDS_DIR, isRecordSourcePath } from "./records-dir.js";
+import {
+  checkRepositoryWithSourceSnapshot,
+  freezeCheckedRepositoryValue,
+  readCheckedRepositoryLinks,
+  updateRepositoryWithSourceSnapshot,
+  type CheckedRepositorySnapshot,
+  type RepositoryArtifactCodecObserver,
+  type RepositoryCheckResult,
+} from "./checked-repository.js";
+import {
+  createLinkTargetCache,
+  noteObservedSignature,
+  type LinkTargetCache,
+} from "./workflow-link-targets.js";
 import {
   captureRepositorySourceSnapshot,
   isPrunedDirectory,
@@ -1216,7 +1228,9 @@ export class WorkflowWorkspace {
     readonly checked: CheckedRepositorySnapshot;
     readonly indexes: WorkspaceIndexes;
     readonly impact: WorkspaceImpact;
-    readonly validationUpdate: ReturnType<IncrementalWorkspaceValidator["update"]>;
+    readonly validationUpdate: ReturnType<
+      IncrementalWorkspaceValidator["update"]
+    >;
   }> {
     let nextIndexes: WorkspaceIndexes | undefined;
     let impact: WorkspaceImpact | undefined;
@@ -1361,7 +1375,7 @@ export class WorkflowWorkspace {
         artifactPaths: changedPaths
           .filter(
             (path) =>
-              [".spec", ".plan", ".task"].includes(extname(path)) &&
+              [".spec", ".plan", ".task", ".log"].includes(extname(path)) &&
               !deletedPaths.includes(path),
           )
           .sort(),
@@ -1539,7 +1553,9 @@ export class WorkflowWorkspace {
   }
 
   /** Record signatures only after the snapshot that they describe has been admitted. */
-  private commitSignatures(pending: ReadonlyMap<string, string | undefined>): void {
+  private commitSignatures(
+    pending: ReadonlyMap<string, string | undefined>,
+  ): void {
     for (const [path, signature] of pending) {
       if (signature === undefined) this.signatures.delete(path);
       else this.signatures.set(path, signature);

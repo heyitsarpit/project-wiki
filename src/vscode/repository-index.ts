@@ -1,5 +1,5 @@
 import { RECORDS_DIR, isSpecPath } from "../records-dir.js";
-import {isAbsolute, relative, resolve, sep} from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { SimpleCache, URI } from "langium";
@@ -184,7 +184,10 @@ export class WorkflowRepositoryIndex {
           (file.path.startsWith(`${RECORDS_DIR}/plans/`) &&
             file.path.endsWith(".plan")) ||
           (file.path.startsWith(`${RECORDS_DIR}/tasks/`) &&
-            file.path.endsWith(".task"))
+            file.path.endsWith(".task")) ||
+          ((file.path.startsWith(`${RECORDS_DIR}/tasks/`) ||
+            file.path.startsWith(`${RECORDS_DIR}/specs/`)) &&
+            file.path.endsWith(".log"))
         ) {
           workflowDocumentAnalysisService(this.services.shared).analyze({
             uri,

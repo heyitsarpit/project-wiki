@@ -494,7 +494,7 @@ async function definitionAt(
   const path = requireString(params.path, "path");
   if (
     !validRelativePath(path) ||
-    ![".spec", ".plan", ".task"].includes(extname(path))
+    ![".spec", ".plan", ".task", ".log"].includes(extname(path))
   )
     throw new SpecdRpcError(
       -32602,

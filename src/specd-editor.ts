@@ -1,5 +1,6 @@
-import {RECORDS_DIR, isSpecPath} from "./records-dir.js";
-import { extname, resolve } from "node:path";
+import { RECORDS_DIR, isSpecPath } from "./records-dir.js";
+import { readFile } from "node:fs/promises";
+import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import {
@@ -8,6 +9,7 @@ import {
   type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
 import { formatSpec } from "./formatter.js";
+import { formatLogFile } from "./workflow-log-file.js";
 import {
   overlayRepositorySourceSnapshot,
   type RepositoryDiagnostic,
@@ -153,6 +155,66 @@ function linkRange(
   };
 }
 
+interface CodeLinkAt {
+  readonly range: DocumentRange;
+  readonly path: string;
+  readonly line: number;
+  readonly planned: boolean;
+  readonly exists: boolean;
+}
+
+/**
+ * The `code:` link under a position, resolved against the repository: the file it
+ * names, the line it points at (`:LINE`, or the first line holding `#TEXT`), and
+ * whether it is a planned file (`code:PATH?`) that need not exist yet.
+ */
+async function codeLinkAt(
+  root: string,
+  analysis: DocumentAnalysis,
+  position: DocumentPosition,
+): Promise<CodeLinkAt | undefined> {
+  const sourceLine = analysis.layout.lines[position.line];
+  if (!sourceLine) return undefined;
+  const text = sourceLine.indentation + sourceLine.content;
+  const token = proseLinkTokens(text).find(
+    ({ kind, start, end }) =>
+      kind === "code" &&
+      position.character >= start &&
+      position.character <= end,
+  );
+  if (!token) return undefined;
+  const match = /^code:([^#:?]+)(\?)?(?::(\d+))?(?:#(.+))?$/.exec(token.text);
+  if (!match) return undefined;
+  const absolute = resolve(root, match[1]!);
+  const inside = relative(root, absolute);
+  if (!inside || inside.startsWith("..") || isAbsolute(match[1]!))
+    return undefined;
+  let line = match[3] === undefined ? 1 : Number(match[3]);
+  let exists = false;
+  try {
+    const content = await readFile(absolute, "utf8");
+    exists = true;
+    if (match[4] !== undefined) {
+      const found = content
+        .split("\n")
+        .findIndex((row) => row.includes(match[4]!));
+      if (found >= 0) line = found + 1;
+    }
+  } catch {
+    exists = false;
+  }
+  return {
+    range: {
+      start: { line: position.line, character: token.start },
+      end: { line: position.line, character: token.end },
+    },
+    path: inside.split(sep).join("/"),
+    line,
+    planned: match[2] !== undefined,
+    exists,
+  };
+}
+
 interface OverlayDocument {
   readonly version: number;
   readonly text: string;
@@ -171,6 +233,12 @@ function isEditorPath(path: string): boolean {
   if (isSpecPath(path)) return true;
   if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
     return true;
+  if (
+    (path.startsWith(`${RECORDS_DIR}/tasks/`) ||
+      path.startsWith(`${RECORDS_DIR}/specs/`)) &&
+    path.endsWith(".log")
+  )
+    return true;
   return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
 }
 
@@ -180,7 +248,13 @@ function formatArtifact(source: string, path: string, tabSize: number): string {
   };
   const extension = extname(path).toLowerCase();
   let formatted: string | undefined;
-  if (extension === ".spec") {
+  if (extension === ".log") {
+    try {
+      formatted = formatLogFile(source, path);
+    } catch {
+      formatted = undefined;
+    }
+  } else if (extension === ".spec") {
     formatted = formatSpec(source, undefined, options);
   } else if (
     extension === ".plan" &&
@@ -296,6 +370,27 @@ export class SpecdEditorSession {
       input.path,
       input.version,
     );
+    const code = await codeLinkAt(
+      this.workspace.root,
+      analysis,
+      input.position,
+    );
+    if (code) {
+      if (!code.exists) return undefined;
+      return {
+        documentVersion: documentVersion ?? null,
+        workspaceVersion: this.workspace.version,
+        target: {
+          path: code.path,
+          line: code.line,
+          startCharacter: 0,
+          endCharacter: 0,
+          originLine: code.range.start.line + 1,
+          originStartCharacter: code.range.start.character,
+          originEndCharacter: code.range.end.character,
+        },
+      };
+    }
     const checked = await this.checkedRepository("lookup");
     const target = await resolveWorkflowDefinitionFromAnalysis(
       this.workspace.root,
@@ -321,6 +416,23 @@ export class SpecdEditorSession {
       input.path,
       input.version,
     );
+    const code = await codeLinkAt(
+      this.workspace.root,
+      analysis,
+      input.position,
+    );
+    if (code)
+      return {
+        documentVersion: documentVersion ?? null,
+        workspaceVersion: this.workspace.version,
+        range: code.range,
+        contents: code.exists
+          ? `\`${code.path}:${code.line}\``
+          : code.planned
+            ? `\`${code.path}\`: a file not yet written`
+            : `\`${code.path}\`: no such file`,
+        markdown: true,
+      };
     const target = analysis.hoverAt(input.position);
     if (target) {
       if (target.kind === "reference") {
@@ -445,7 +557,9 @@ export class SpecdEditorSession {
    * Read barrier: every editor read first reconciles the disk, so a save whose watcher event has
    * not been delivered yet is still seen. The reconcile is a stat pass; unchanged files are not read.
    */
-  private checkedRepository(kind: CheckKind): Promise<CheckedRepositorySnapshot> {
+  private checkedRepository(
+    kind: CheckKind,
+  ): Promise<CheckedRepositorySnapshot> {
     return this.refreshCheckedRepository(kind);
   }
 
@@ -512,8 +626,6 @@ export class SpecdEditorSession {
   }
 
   private uri(path: string): string {
-    return pathToFileURL(
-      resolve(this.workspace.root, path),
-    ).toString();
+    return pathToFileURL(resolve(this.workspace.root, path)).toString();
   }
 }

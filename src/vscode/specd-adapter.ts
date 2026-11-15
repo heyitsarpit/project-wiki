@@ -1,7 +1,19 @@
-import {RECORDS_DIR, configureRecordsDir, hasRecordsFolder, isSpecPath} from "../records-dir.js";
-import {statSync} from "node:fs";
-import {realpath} from "node:fs/promises";
-import {dirname, extname, isAbsolute, relative, resolve, sep} from "node:path";
+import {
+  RECORDS_DIR,
+  configureRecordsDir,
+  hasRecordsFolder,
+  isSpecPath,
+} from "../records-dir.js";
+import { statSync } from "node:fs";
+import { realpath } from "node:fs/promises";
+import {
+  dirname,
+  extname,
+  isAbsolute,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
 
 import * as vscode from "vscode";
@@ -81,7 +93,12 @@ interface AdapterOptions {
 // Diagnostics and semantic tokens for a document wait for typing to settle, so a burst of
 // keystrokes costs one editor/analysis round trip instead of two per keystroke.
 const analysisDebounceMs = 120;
-const artifactLanguages = ["code-spec", "code-plan", "code-task"] as const;
+const artifactLanguages = [
+  "code-spec",
+  "code-plan",
+  "code-task",
+  "code-log",
+] as const;
 const artifactSelector = artifactLanguages.map((language) => ({ language }));
 const semanticLegend = new vscode.SemanticTokensLegend(
   ["type", "workflowReference"],
@@ -109,6 +126,12 @@ function isArtifactPath(path: string): boolean {
   if (isSpecPath(path)) return true;
   if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
     return true;
+  if (
+    (path.startsWith(`${RECORDS_DIR}/tasks/`) ||
+      path.startsWith(`${RECORDS_DIR}/specs/`)) &&
+    path.endsWith(".log")
+  )
+    return true;
   return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
 }
 
@@ -118,7 +141,7 @@ async function contextForDocument(
   if (document.uri.scheme !== "file") return undefined;
   const documentPath = resolve(document.uri.fsPath);
   const extension = extname(documentPath).toLowerCase();
-  if (![".spec", ".plan", ".task"].includes(extension))
+  if (![".spec", ".plan", ".task", ".log"].includes(extension))
     return undefined;
 
   let directory = dirname(documentPath);
@@ -723,7 +746,8 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       });
     } catch (error) {
       // The daemon has not received the newest edit yet; the request for that edit runs later.
-      if (error instanceof SpecdRpcError && error.code === -32003) return undefined;
+      if (error instanceof SpecdRpcError && error.code === -32003)
+        return undefined;
       throw error;
     }
   }
@@ -899,7 +923,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
    * extension's entrypoint.
    */
   private isStaleDaemon(
-    build: { readonly entrypoint: string; readonly mtimeMs: number } | null | undefined,
+    build:
+      | { readonly entrypoint: string; readonly mtimeMs: number }
+      | null
+      | undefined,
   ): boolean {
     if (!build) return true;
     const ours = resolve(this.options.extensionPath, "dist", "specd-main.js");
@@ -949,7 +976,10 @@ export class SpecdEditorAdapter implements vscode.Disposable {
       if (!previousChild) {
         const existing = await client.health();
         if (this.isStaleDaemon(existing.build)) {
-          this.traceLifecycle({ type: "stale-daemon-replace", pid: existing.pid });
+          this.traceLifecycle({
+            type: "stale-daemon-replace",
+            pid: existing.pid,
+          });
           await client.shutdownIfConnected(existing.pid);
           await client.close();
           await this.waitForEndpointFree(root);

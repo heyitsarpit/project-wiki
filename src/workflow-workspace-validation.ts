@@ -177,7 +177,8 @@ function epicLogDiagnostics(
 function touchesEpicOrLog(paths: readonly string[]): boolean {
   return paths.some(
     (path) =>
-      path.endsWith(".task") && workflowTaskFileKind(path) !== "phase-tasks",
+      path.endsWith(".log") ||
+      (path.endsWith(".task") && workflowTaskFileKind(path) !== "phase-tasks"),
   );
 }
 
