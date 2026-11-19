@@ -816,3 +816,95 @@ test("spec trace edits a fenced Markdown Spec through document analysis", () => 
     ),
   );
 });
+
+test("link add and remove rewrite multi-line relationship lists", () => {
+  const phasePath = "wiki/tasks/Demo/P1.task";
+  const cases: readonly {
+    readonly field: string;
+    readonly kind: WorkflowLinkProposalRequest["kind"];
+    readonly items: readonly string[];
+    readonly added: WorkflowLinkProposalRequest["target"];
+    readonly addedText: string;
+  }[] = [
+    {
+      field: "blocked_by",
+      kind: "blocked-by",
+      items: ["@task.Demo.T3", "@task.Other.T9"],
+      added: { kind: "task", epicId: "Demo", taskId: "T2" },
+      addedText: "@T2",
+    },
+    {
+      field: "derives_from",
+      kind: "derives-from",
+      items: ["@plan.Roadmap.D1", "@plan.OtherPlan.D2"],
+      added: { kind: "plan", planId: "Roadmap", objectId: "V1" },
+      addedText: "@plan.Roadmap.V1",
+    },
+    {
+      field: "satisfies",
+      kind: "satisfies",
+      items: ["@plan.Roadmap.O1"],
+      added: { kind: "plan", planId: "OtherPlan", objectId: "O2" },
+      addedText: "@plan.OtherPlan.O2",
+    },
+  ];
+  for (const item of cases) {
+    const base = fixtureContext();
+    const list = `            ${item.field.padEnd(13)}[\n${item.items
+      .map((value) => `${" ".repeat(25)}${value}`)
+      .join(",\n")}\n${" ".repeat(25)}]\n`;
+    const edited = base.sources
+      .get(phasePath)!
+      .replace(
+        "            priority high\n",
+        `            priority high\n${list}`,
+      );
+    const context = fixtureContext(
+      new Map(base.sources).set(phasePath, edited),
+    );
+    const source = { kind: "task", epicId: "Demo", taskId: "T1" } as const;
+    const change = proposed(context, request(item.kind, source, item.added));
+    assert.ok(change.content!.includes(item.addedText), item.field);
+    for (const value of item.items)
+      assert.ok(
+        change.content!.includes(value),
+        `${item.field} keeps ${value}`,
+      );
+    const after = fixtureContext(
+      new Map(context.sources).set(change.path, change.content!),
+    );
+    const removed = buildWorkflowLinkProposal(
+      after,
+      request(item.kind, source, item.added, "remove"),
+    );
+    assert.equal(removed.kind, "proposed", `${item.field} remove`);
+  }
+});
+
+test("link add and remove rewrite multi-line Epic relationship lists", () => {
+  const epicPath = "wiki/tasks/Demo/epic.task";
+  const pad = " ".repeat(17);
+  const context = fixtureContext(
+    new Map([
+      [
+        "wiki/tasks/Other/P1.task",
+        "phase P1\n    title Other phase\n    tasks\n        T8\n            title Eight\n            status open\n            priority low\n        T9\n            title Other task\n            status open\n            priority medium\n",
+      ],
+      [
+        epicPath,
+        `epic Demo\n    title Demo\n    status active\n    blocked_by   [\n${pad}@task.Other.T9\n${pad}]\n`,
+      ],
+    ]),
+  );
+  const source = { kind: "epic", epicId: "Demo" } as const;
+  const target = { kind: "task", epicId: "Other", taskId: "T8" } as const;
+  const change = proposed(context, request("blocked-by", source, target));
+  assert.match(change.content!, /@task\.Other\.T9/);
+  assert.match(change.content!, /@task\.Other\.T8/);
+  const other = { kind: "task", epicId: "Other", taskId: "T9" } as const;
+  const removed = proposed(
+    context,
+    request("blocked-by", source, other, "remove"),
+  );
+  assert.doesNotMatch(removed.content!, /T9|\]/);
+});

@@ -724,13 +724,17 @@ function workflowFieldValueSpan(
   line: SourceLine,
   fieldName: string,
   value: string,
+  lastLine?: SourceLine,
 ): SourceSpan {
   const nameOffset = line.content.indexOf(fieldName);
   const afterName = nameOffset + fieldName.length;
   const separatorLength =
     /^[\t ]+/.exec(line.content.slice(afterName))?.[0].length ?? 0;
   const start = line.contentSpan.start + afterName + separatorLength;
-  return { start, end: start + value.length };
+  return {
+    start,
+    end: lastLine ? lastLine.contentSpan.end : start + value.length,
+  };
 }
 
 /** Return a Plan filename ID only for canonical, discoverable repository paths. */
@@ -1547,12 +1551,16 @@ function sourceValueSpan(
   line: SourceLine,
   name: string,
   value: string,
+  lastLine?: SourceLine,
 ): SourceSpan | undefined {
   if (!line.content.startsWith(name)) return undefined;
   let valueStart = name.length;
   while (/\s/.test(line.content[valueStart] ?? "")) valueStart += 1;
   const start = line.contentSpan.start + valueStart;
-  return { start, end: start + value.length };
+  return {
+    start,
+    end: lastLine ? lastLine.contentSpan.end : start + value.length,
+  };
 }
 
 function sourceValueIndentation(line: SourceLine, name: string): number {
@@ -2554,8 +2562,16 @@ function internalEpicTask(
           ownerId: id,
           name: "blocked_by",
           line: line.number,
-          span: line.span,
-          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
+          span: {
+            start: line.span.start,
+            end: lines[consumedNext - 1]!.span.end,
+          },
+          valueSpan: workflowFieldValueSpan(
+            line,
+            field.name,
+            field.value,
+            consumedNext > index + 1 ? lines[consumedNext - 1] : undefined,
+          ),
         });
       formatRoles.set(line.number, {
         indentation: 0,
@@ -2578,8 +2594,16 @@ function internalEpicTask(
           ownerId: id,
           name: "derives_from",
           line: line.number,
-          span: line.span,
-          valueSpan: workflowFieldValueSpan(line, field.name, field.value),
+          span: {
+            start: line.span.start,
+            end: lines[consumedNext - 1]!.span.end,
+          },
+          valueSpan: workflowFieldValueSpan(
+            line,
+            field.name,
+            field.value,
+            consumedNext > index + 1 ? lines[consumedNext - 1] : undefined,
+          ),
         });
       formatRoles.set(line.number, {
         indentation: 0,
@@ -2988,14 +3012,26 @@ function parseTaskRecord(
       ownerId: id,
       name: field.name === "label" ? "labels" : field.name,
       line: line.number,
-      ...(sourceValueSpan(line, field.name, field.value) === undefined
+      ...(sourceValueSpan(
+        line,
+        field.name,
+        field.value,
+        consumedNext > index + 1 ? lines[consumedNext - 1] : undefined,
+      ) === undefined
         ? {}
-        : { valueSpan: sourceValueSpan(line, field.name, field.value) }),
+        : {
+            valueSpan: sourceValueSpan(
+              line,
+              field.name,
+              field.value,
+              consumedNext > index + 1 ? lines[consumedNext - 1] : undefined,
+            ),
+          }),
       span: {
         start: line.span.start,
         end:
           consumedNext > index + 1
-            ? lines[consumedNext - 2]!.span.end
+            ? lines[consumedNext - 1]!.span.end
             : line.span.end,
       },
     });

@@ -270,3 +270,67 @@ test("appending a comment uses two-space field indentation after a text block", 
     proposal.content.includes("\n    comment 2026-10-01T09:17:00+05:30\n"),
   );
 });
+
+test("task edit rewrites relationship and label lists written over several lines", () => {
+  const source =
+    "phase P1\ntitle Delivery\n\ntasks\n" +
+    "    T1\n" +
+    "        title Wrapped\n" +
+    "        status open\n" +
+    "        priority low\n" +
+    "        parent       [\n" +
+    "                     @T2\n" +
+    "                     ]\n" +
+    "        blocked_by   [\n" +
+    "                     @task.Other.T9,\n" +
+    "                     @task.Other.T8\n" +
+    "                     ]\n" +
+    "        derives_from [\n" +
+    "                     @plan.Roadmap.D1,\n" +
+    "                     @plan.Roadmap.D2\n" +
+    "                     ]\n" +
+    "        satisfies    [\n" +
+    "                     @plan.Roadmap.O1,\n" +
+    "                     @plan.Roadmap.O2\n" +
+    "                     ]\n" +
+    "        labels       [\n" +
+    "                     keep,\n" +
+    "                     old\n" +
+    "                     ]\n" +
+    "    T2\n" +
+    "        title Sibling\n" +
+    "        status open\n" +
+    "        priority medium\n";
+  const sibling = source.slice(source.indexOf("    T2\n"));
+  const proposal = proposeTaskEdit(analyze(source), "T1", {
+    parent: ["@T2"],
+    blockedBy: ["@task.Other.T9"],
+    derivesFrom: ["@plan.Roadmap.D3"],
+    satisfies: ["@plan.Roadmap.O1", "@plan.Roadmap.O3"],
+    labels: ["keep", "new"],
+  });
+
+  assert.equal(proposal.ok, true, JSON.stringify(proposal));
+  if (!proposal.ok) return;
+  assert.equal(
+    proposal.content.slice(proposal.content.indexOf("    T2\n")),
+    sibling,
+  );
+  const updated = analyze(proposal.content);
+  assert.deepEqual(updated.diagnostics, []);
+  if (!("tasks" in updated.model)) return;
+  const task = updated.model.tasks[0]!;
+  assert.deepEqual(
+    task.blockedBy.map(({ value }) => value),
+    ["@task.Other.T9"],
+  );
+  assert.deepEqual(
+    task.derivesFrom.map(({ objectId }) => objectId),
+    ["D3"],
+  );
+  assert.deepEqual(
+    task.satisfies.map(({ objectId }) => objectId),
+    ["O1", "O3"],
+  );
+  assert.deepEqual(task.labels, ["keep", "new"]);
+});
