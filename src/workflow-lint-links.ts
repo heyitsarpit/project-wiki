@@ -22,8 +22,24 @@ type Contents = ReadonlyMap<string, string>;
 
 const documentTarget = (target: string): string => target.split("#")[0]!;
 
-/** A line that says the work was built, merged or accepted. */
-const builtClaim = /\b(?:built|merged|accepted)\b/i;
+const claimWord = /\b(?:built|merged|accepted)\b/giu;
+const negator = /\b(?:not|never|until|yet|unless)\b/iu;
+const waiting = /\b(?:waits|pending|owed)\b/iu;
+
+/**
+ * Whether a line says the work was built, merged or accepted.
+ *
+ * Details: a claim word does not count when a negator (not, never, until, yet, unless) comes before it in
+ * its sentence, or the sentence says it waits, is pending or is owed.
+ */
+export function saysBuilt(line: string): boolean {
+  return line.split(/(?<=[.;!?])\s+/u).some((sentence) => {
+    if (waiting.test(sentence)) return false;
+    for (const match of sentence.matchAll(claimWord))
+      if (!negator.test(sentence.slice(0, match.index))) return true;
+    return false;
+  });
+}
 
 const isWorkRecord = (path: string): boolean =>
   [".task", ".plan", ".spec"].includes(extname(path));
@@ -71,7 +87,7 @@ function statusDrift(
     if (!isWorkRecord(link.filePath)) continue;
     const text =
       contents.get(link.filePath)?.split(/\r\n|\r|\n/u)[link.line - 1] ?? "";
-    if (builtClaim.test(text))
+    if (saysBuilt(text))
       reasons.set(
         target,
         `${link.filePath}:${link.line} says it was built, merged or accepted; update its status.`,

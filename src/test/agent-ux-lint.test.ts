@@ -68,6 +68,44 @@ test("SD2 a proposed record another record supersedes is STATUS_DRIFT", async (t
   ]);
 });
 
+test("SD3 a negated or waiting claim is not STATUS_DRIFT", async (t) => {
+  const names = ["a", "b", "c", "d", "e", "f", "g"];
+  const root = await repo(t, {
+    ...Object.fromEntries(
+      names.map((name) => [
+        p(name),
+        proposal(name, "proposed 2026-11-19", "Body."),
+      ]),
+    ),
+    "wiki/tasks/Road/P1.task": [
+      "phase P1",
+      "title One",
+      "tasks",
+      "    T1",
+      "        title    Build it",
+      "        status   open",
+      "        priority high",
+      "        description",
+      "            Not built: @proposal.a waits.",
+      "            Never merged @proposal.b.",
+      "            @proposal.c is accepted only after the review.",
+      "            Accepted once the user signs @proposal.d off, which is pending.",
+      "            Unless the review objects, @proposal.e is merged.",
+      "            Not built yet. @proposal.f is built.",
+      "            @proposal.g is owed before it is merged.",
+      "",
+    ].join("\n"),
+  });
+  const found = (await lint(root)).findings.filter(
+    ({ code }) => code === "STATUS_DRIFT",
+  );
+  assert.deepEqual(
+    found.map(({ file }) => file),
+    [p("c"), p("f")],
+    "only a claim with no negation or waiting word in its sentence counts",
+  );
+});
+
 test("QM1 an open item a newer record links by slug is QUESTION_MAYBE_ANSWERED", async (t) => {
   const root = await repo(t, {
     [p("ask")]: proposal(
