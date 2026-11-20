@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 
 import { Effect, Option } from "effect";
-import { Argument, Command } from "effect/unstable/cli";
+import { Argument, Command, Flag } from "effect/unstable/cli";
 
 import {
   validateWorkflowResult,
@@ -17,13 +17,20 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import {
-  diagnosticLines,
   formatDiagnostic,
   uniqueDiagnostics,
 } from "../diagnostics.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import {
+  budgetFlags,
+  budgetProblem,
+  cutJson,
+  cutRows,
+  type RowBudget,
+} from "../../workflow-output-budget.js";
 import { cmd } from "../program.js";
 import { RECORDS_DIR } from "../../records-dir.js";
+import { checkCommitMessage } from "../../commit-check.js";
 
 function checkHelp(
   options: { readonly json: boolean },
@@ -37,8 +44,69 @@ function checkHelp(
   );
 }
 
+/** The diagnostics as text lines within the budget, each once, then the line for the rows left out. */
+function cutDiagnosticLines(
+  diagnostics: readonly Parameters<typeof formatDiagnostic>[0][],
+  budget: RowBudget,
+): string {
+  return cutRows(
+    uniqueDiagnostics(diagnostics).map(formatDiagnostic),
+    budget,
+  )
+    .map((line) => `${line}\n`)
+    .join("");
+}
+
+/** `wk check --commit FILE`: the area and `Refs:` links of a commit message, not the repository. */
+function commitCheckHandler(
+  file: string,
+  root: string,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+  budget: RowBudget,
+): Effect.Effect<void, never> {
+  return Effect.tryPromise({
+    try: () => checkCommitMessage(root, file),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        state.exitCode = 1;
+      },
+      onSuccess: (diagnostics) => {
+        const ok = diagnostics.length === 0;
+        const cut = cutJson(diagnostics, budget);
+        writeWorkflowResult(
+          {
+            ok,
+            command: "check",
+            root,
+            diagnostics: cut.rows,
+            ...(cut.total === undefined ? {} : { total: cut.total }),
+          },
+          {
+            json: options.json,
+            human: ok
+              ? "Commit message is valid.\n"
+              : `Commit message check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${cutDiagnosticLines(diagnostics, budget)}`,
+          },
+        );
+        state.exitCode = ok ? 0 : 1;
+      },
+    }),
+  );
+}
+
 function checkHandler(
-  input: { readonly path: Option.Option<string> },
+  input: {
+    readonly path: Option.Option<string>;
+    readonly commit: Option.Option<string>;
+    readonly limit: Option.Option<number>;
+    readonly all: boolean;
+  },
   options: WorkflowOptions,
   state: CliExecutionState,
   applicationService: WorkflowApplicationService,
@@ -59,7 +127,16 @@ function checkHandler(
     });
   }
 
+  const problem = budgetProblem(input);
+  if (problem !== undefined)
+    return Effect.sync(() => {
+      state.exitCode = usageError(problem, checkUsage);
+    });
+
   const rootDirectory = resolve(rootFlag ?? positionalPath ?? process.cwd());
+  const commitFile = Option.getOrUndefined(input.commit);
+  if (commitFile !== undefined)
+    return commitCheckHandler(commitFile, rootDirectory, options, state, input);
   return Effect.tryPromise({
     try: () =>
       applicationService.execute({
@@ -96,14 +173,16 @@ function checkHandler(
           for (const warning of warnings)
             process.stderr.write(`Warning: ${formatDiagnostic(warning)}\n`);
         const human = diagnostics.length
-          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${diagnosticLines(diagnostics)}`
+          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${cutDiagnosticLines(diagnostics, input)}`
           : "Repository is valid.\n";
+        const cut = cutJson(diagnostics, input);
         writeWorkflowResult(
           {
             ok: response.ok,
             command: "check",
             root: response.root,
-            diagnostics,
+            diagnostics: cut.rows,
+            ...(cut.total === undefined ? {} : { total: cut.total }),
             ...(warnings.length === 0 ? {} : { warnings }),
           },
           { json: options.json, human },
@@ -127,6 +206,15 @@ export function makeCheckCommand(
           Argument.withDescription("Repository directory to check."),
         ),
       ),
+      commit: Flag.string("commit").pipe(
+        Flag.withMetavar("FILE"),
+        Flag.withDescription(
+          "Check a commit message file (a commit-msg hook): area and Refs: links.",
+        ),
+        Flag.atMost(1),
+        Flag.map((values) => Option.fromNullishOr(values[0])),
+      ),
+      ...budgetFlags,
     },
     (input) =>
       Effect.gen(function* () {
@@ -143,7 +231,10 @@ export function makeCheckCommand(
         `  (the skills array in ${RECORDS_DIR}/config.json); fails on dangling links.\n` +
         "  Also checks Epic loop fields, note order and phase field order, and\n" +
         "  that an Epic's skill LIBRARY@REVISION names a skills root and one of\n" +
-        "  its commits (a library outside git is a warning on stderr).",
+        "  its commits (a library outside git is a warning on stderr).\n" +
+        "  --commit FILE checks a commit message instead: its subject starts\n" +
+        "  with an area listed in config.json (when it lists any) and every\n" +
+        "  Refs: trailer link resolves.",
     ),
     Command.withExamples([
       {
@@ -153,6 +244,10 @@ export function makeCheckCommand(
       {
         command: cmd("check ./other-repository"),
         description: "Check another repository.",
+      },
+      {
+        command: cmd("check --commit .git/COMMIT_EDITMSG"),
+        description: "Check a commit message in a commit-msg hook.",
       },
     ]),
   );

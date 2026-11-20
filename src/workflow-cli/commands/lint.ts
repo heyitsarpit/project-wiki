@@ -14,6 +14,13 @@ import {
   writeWorkflowResult,
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
+import {
+  budgetFlags,
+  budgetProblem,
+  cutJson,
+  cutRows,
+  type RowBudget,
+} from "../../workflow-output-budget.js";
 import { cmd } from "../program.js";
 
 function lintHelp(
@@ -35,17 +42,24 @@ function lintHuman(
     readonly line: number;
     readonly message: string;
   }[],
+  budget: RowBudget,
 ): string {
   if (findings.length === 0) return "No workflow lint findings.\n";
-  return `Workflow lint found ${findings.length} ${findings.length === 1 ? "finding" : "findings"}:\n${findings
-    .map(
+  return `Workflow lint found ${findings.length} ${findings.length === 1 ? "finding" : "findings"}:\n${cutRows(
+    findings.map(
       ({ file, line, code, message }) => `${file}:${line}: ${code}: ${message}`,
-    )
-    .join("\n")}\n`;
+    ),
+    budget,
+  ).join("\n")}\n`;
 }
 
 function lintHandler(
-  input: { readonly path: Option.Option<string>; readonly strict: boolean },
+  input: {
+    readonly path: Option.Option<string>;
+    readonly strict: boolean;
+    readonly limit: Option.Option<number>;
+    readonly all: boolean;
+  },
   options: WorkflowOptions,
   state: CliExecutionState,
 ): Effect.Effect<void> {
@@ -65,6 +79,12 @@ function lintHandler(
     });
   }
 
+  const problem = budgetProblem(input);
+  if (problem !== undefined)
+    return Effect.sync(() => {
+      state.exitCode = usageError(problem, lintUsage);
+    });
+
   const root = resolve(rootFlag ?? positionalPath ?? process.cwd());
   return Effect.tryPromise({
     try: () => lintWorkflowRepository(root),
@@ -79,14 +99,16 @@ function lintHandler(
       },
       onSuccess: (findings) => {
         const ok = !input.strict || findings.length === 0;
+        const cut = cutJson(findings, input);
         writeWorkflowResult(
           {
             ok,
             command: "lint",
             root,
-            findings,
+            findings: cut.rows,
+            ...(cut.total === undefined ? {} : { total: cut.total }),
           },
-          { json: options.json, human: lintHuman(findings) },
+          { json: options.json, human: lintHuman(findings, input) },
         );
         state.exitCode = ok ? 0 : 1;
       },
@@ -110,6 +132,7 @@ export function makeLintCommand(state: CliExecutionState) {
         Flag.map((values) => values.length > 0),
         Flag.withDefault(false),
       ),
+      ...budgetFlags,
     },
     (input) =>
       Effect.gen(function* () {

@@ -11,7 +11,7 @@ suite("Workflow prose navigation through the running extension", () => {
       "workflow-spec.workflow-language-support",
     );
     assert.ok(extension);
-    const api = await extension.activate();
+    await extension.activate();
     try {
       for (let i = 0; i < 80; i++) {
         await mkdir(path.join(root, `source/package-${i}/src`), {
@@ -63,7 +63,6 @@ suite("Workflow prose navigation through the running extension", () => {
         "registered provider returns target content",
       );
     } finally {
-      await api?.stopSpecdForTesting();
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       await rm(root, { recursive: true, force: true });
     }

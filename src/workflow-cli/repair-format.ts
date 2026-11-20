@@ -46,6 +46,7 @@ import {
   parsePlan,
   WorkflowArtifactFormatError,
 } from "../workflow-artifacts.js";
+import { formatMarkdownRecord } from "../markdown-record-format.js";
 import { formatMarkdownTables } from "../markdown-table-formatter.js";
 import { formatLogFile } from "../workflow-log-file.js";
 import type { RepositoryArtifactCodecObserver } from "../repository-discovery.js";
@@ -226,7 +227,8 @@ function formatCandidate(
     } else if (extension === ".md") {
       const fencedSpec = /^```spec[ \t]*$/m.test(source);
       if (path.startsWith(`${RECORDS_DIR}/`) && !fencedSpec) {
-        if (render) formatted = formatMarkdownTables(source);
+        if (render)
+          formatted = formatMarkdownTables(formatMarkdownRecord(source));
       } else if (!fencedSpec) {
         return { path, source, diagnostics: [] };
       } else {
@@ -287,6 +289,20 @@ function formatCandidate(
   } catch (error) {
     return { path, source, diagnostics: formatDiagnostics(path, error) };
   }
+}
+
+/**
+ * The text `wk format --write` would write for one record file, or the source itself when the file
+ * cannot be formatted.
+ *
+ * When to use: a command that writes record files and must leave them formatted, so `wk format
+ * --check` finds no new diff in what it changed.
+ */
+export function formatRecordSource(path: string, source: string): string {
+  const candidate = formatCandidate(path, source);
+  return candidate.diagnostics.length > 0
+    ? source
+    : (candidate.formatted ?? source);
 }
 
 function normalizedRelativePath(root: string, requestedPath: string): string {

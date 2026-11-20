@@ -73,9 +73,9 @@ export interface CliExecutionState {
 
 export { helpText };
 
-export const checkUsage = usage("check [path] [--json] [--root <dir>]");
+export const checkUsage = usage("check [path] [--limit <N>|--all] [--json] [--root <dir>]");
 export const statusUsage = usage(
-  "status [--decisions] [--json] [--root <dir>]",
+  "status [--decisions [--by <user|agent|all>] [--since <date>] [--about <ref>] [--limit <N>|--all]] [--json] [--root <dir>]",
 );
 
 export const briefUsage = usage(
@@ -83,7 +83,7 @@ export const briefUsage = usage(
 );
 
 export const lintUsage = usage(
-  "lint [path] [--json] [--root <dir>] [--strict]",
+  "lint [path] [--json] [--root <dir>] [--strict] [--limit <N>|--all]",
 );
 export const formatRepairUsage = usage(
   "format [path] [--check|--write] [--indent-width <2|4>] [--json] [--root <dir>]",
@@ -93,6 +93,9 @@ export const cleanupRepairUsage = usage(
 );
 export const migrateRepairUsage = usage(
   "migrate spec-refs [--dry-run] [--json] [--root <dir>]",
+);
+export const migrateDocsUsage = usage(
+  "migrate docs --kind <kind> <path>... [--dry-run] [--json] [--root <dir>]",
 );
 export const dataExportUsage = usage(
   "export [--output <file>] [--json] [--root <dir>]",

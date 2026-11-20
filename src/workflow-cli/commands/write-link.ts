@@ -13,6 +13,7 @@ import type {
   WorkflowLinkRequest,
   WorkflowLinkResult,
 } from "../../workflow-link-application.js";
+import { parseDocumentReference } from "../../workflow-document-query.js";
 import {
   usageError,
   versionOrHelp,
@@ -32,6 +33,7 @@ const linkKinds = [
   "derives-from",
   "satisfies",
   "spec-trace",
+  "supersedes",
 ] as const;
 
 function linkTypeFlag(jsonHelp: boolean) {
@@ -92,6 +94,13 @@ function parseEndpoint(value: string): WorkflowLinkEndpoint | undefined {
   }
   const spec = new RegExp(`^@spec\\.${logicalId}$`).exec(value);
   if (spec) return { kind: "spec", specId: spec[1]! };
+  const document = parseDocumentReference(value);
+  if (document && document.slug === undefined)
+    return {
+      kind: "document",
+      documentKind: document.kind,
+      name: document.name,
+    };
   return undefined;
 }
 

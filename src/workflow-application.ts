@@ -49,6 +49,13 @@ import {
   WorkflowQueryWikiResultSchemas,
 } from "./workflow-wiki.js";
 import {
+  executeWorkflowQueryDocument,
+  executeWorkflowQueryDocuments,
+  WorkflowQueryDocumentRequestSchema,
+  WorkflowQueryDocumentsRequestSchema,
+  WorkflowQueryDocumentResultSchemas,
+} from "./workflow-document-query.js";
+import {
   executeWorkflowQueryBrief,
   WorkflowQueryBriefRequestSchema,
   WorkflowQueryBriefResultSchemas,
@@ -331,6 +338,8 @@ export const WorkflowRequestSchema = Schema.Union([
   WorkflowQueryReferencesRequestSchema,
   WorkflowQueryLinksRequestSchema,
   WorkflowQueryStatusRequestSchema,
+  WorkflowQueryDocumentRequestSchema,
+  WorkflowQueryDocumentsRequestSchema,
   WorkflowQueryBriefRequestSchema,
   WorkflowRepairFormatRequestSchema,
   WorkflowRepairCleanupRequestSchema,
@@ -980,6 +989,7 @@ const WorkflowErrorResponseSchema = Schema.Struct({
 /** Result variants are added here as their application routes are integrated. */
 export const WorkflowResultSchema = Schema.Union([
   ...WorkflowQueryWikiResultSchemas,
+  ...WorkflowQueryDocumentResultSchemas,
   ...WorkflowQueryBriefResultSchemas,
   WorkflowCheckSuccessSchema,
   WorkflowCheckInvalidSchema,
@@ -1399,7 +1409,8 @@ export function createWorkflowApplicationService(
         request.op === "write.edit.epic" ||
         request.op === "write.edit.phase" ||
         request.op === "write.edit.task" ||
-        request.op === "write.edit.spec"
+        request.op === "write.edit.spec" ||
+        request.op === "write.edit.document"
       ) {
         return checkedWorkflowResultFor(
           request,
@@ -1416,6 +1427,18 @@ export function createWorkflowApplicationService(
         return checkedWorkflowResultFor(
           request,
           await executeWorkflowQueryStatus({ ...request, root }),
+        );
+      }
+      if (request.op === "query.document") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryDocument({ ...request, root }),
+        );
+      }
+      if (request.op === "query.documents") {
+        return checkedWorkflowResultFor(
+          request,
+          await executeWorkflowQueryDocuments({ ...request, root }),
         );
       }
       if (request.op === "query.brief") {
@@ -1630,6 +1653,8 @@ export async function runWorkflowJsonProtocol(
     value.op !== "query.references" &&
     value.op !== "query.links" &&
     value.op !== "query.status" &&
+    value.op !== "query.document" &&
+    value.op !== "query.documents" &&
     value.op !== "query.brief" &&
     value.op !== "repair.format" &&
     value.op !== "repair.cleanup" &&
@@ -1646,6 +1671,7 @@ export async function runWorkflowJsonProtocol(
     value.op !== "write.edit.phase" &&
     value.op !== "write.edit.task" &&
     value.op !== "write.edit.spec" &&
+    value.op !== "write.edit.document" &&
     value.op !== "write.link"
   ) {
     const response = protocolFailure(

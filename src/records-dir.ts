@@ -23,8 +23,8 @@ export function recordsPath(...segments: string[]): string {
 }
 
 /**
- * Whether a repository-relative path is a record source: a Plan under `plans/`, a Task under
- * `tasks/`, or a Spec (`.spec` or Markdown) under `specs/`, all inside the records folder.
+ * Whether a repository-relative path is a record source: a Plan under `plans/`, a Task or log under
+ * `tasks/`, a Spec under `specs/`, or a Markdown file anywhere, all inside the records folder.
  * Nothing outside the records folder is ever read.
  */
 export function isRecordSourcePath(path: string): boolean {
@@ -33,12 +33,12 @@ export function isRecordSourcePath(path: string): boolean {
   const rest = path.slice(prefix.length);
   const extension = extname(path);
   return (
+    extension === ".md" ||
     (rest.startsWith("plans/") && extension === ".plan") ||
     (rest.startsWith("tasks/") && extension === ".task") ||
     ((rest.startsWith("tasks/") || rest.startsWith("specs/")) &&
       extension === ".log") ||
-    (rest.startsWith("specs/") &&
-      (extension === ".spec" || extension === ".md"))
+    (rest.startsWith("specs/") && extension === ".spec")
   );
 }
 

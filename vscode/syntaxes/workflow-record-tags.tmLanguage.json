@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Workflow Record Tags",
+  "scopeName": "source.workflow-record-tags",
+  "injectionSelector": "L:(text.html.markdown | source.workflow-artifact | source.workflow-log) -markup.inline.raw -markup.fenced_code -fenced_code -meta.embedded -comment.block.html",
+  "patterns": [
+    {
+      "include": "#tag"
+    },
+    {
+      "include": "#document-link"
+    }
+  ],
+  "repository": {
+    "tag": {
+      "name": "meta.tag.record.workflow",
+      "match": "(\\[)(proposed|decided|accepted|rejected|deferred|reopened|answered|dropped|open)(:)[ \\t]*(?:((?:user|agent(?:[ \\t]+[^\\s\\[\\];]+)*))[ \\t]+)?(\\d{4}-\\d{2}-\\d{2})(?:(;)[ \\t]*([^\\[\\]\\n]*?))?[ \\t]*(\\])(?!\\()",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.workflow"
+        },
+        "2": {
+          "name": "keyword.other.tag-verb.workflow"
+        },
+        "3": {
+          "name": "punctuation.separator.tag.workflow"
+        },
+        "4": {
+          "name": "entity.name.tag.judge.workflow"
+        },
+        "5": {
+          "name": "constant.numeric.date.workflow"
+        },
+        "6": {
+          "name": "punctuation.separator.tag.workflow"
+        },
+        "7": {
+          "name": "string.unquoted.tag-detail.workflow"
+        },
+        "8": {
+          "name": "punctuation.definition.tag.end.workflow"
+        }
+      }
+    },
+    "document-link": {
+      "name": "variable.other.reference.workflow",
+      "match": "(?<![\\w@\\\\])@(?:(?!(?:spec|plan|task|epic|phase)\\.)[A-Za-z][A-Za-z0-9_-]*\\.[A-Za-z][A-Za-z0-9-]*(?:#[\\p{L}\\p{M}\\p{N}_-]+)?|#[\\p{L}\\p{M}\\p{N}_-]+)"
+    }
+  }
+}

@@ -600,7 +600,7 @@ test("a pin check git cannot run is a git failure, not a missing commit", async 
   }
 });
 
-test("status --decisions prints each agent decision in full, with its Why paragraph", async (t) => {
+test("status --decisions prints one line per agent decision: address, judge, date and the start of its text", async (t) => {
   const root = await phaseRepository(t, decisionEpic);
   const result = await cli(["status", "--decisions", "--root", root]);
   assert.equal(result.status, 0, result.stderr);
@@ -608,14 +608,8 @@ test("status --decisions prints each agent decision in full, with its Why paragr
     result.stdout,
     [
       "Agent decisions: 2",
-      "",
-      "wiki/tasks/V3/epic.task:5",
-      "  Decision (agent, 2026-11-09): keep the lane. Why: it is simpler.",
-      "  Reverse: split it.",
-      "",
-      "wiki/tasks/V3/epic.task:9",
-      "  **Decision (agent, 2026-11-09):** one queue.",
-      "  **Why:** order.",
+      "wiki/tasks/V3/epic.task@2026-11-09T01:00:00Z  agent  2026-11-09  keep the lane. Why: it is simpler.",
+      "wiki/tasks/V3/epic.task@2026-11-09T02:00:00Z  agent  2026-11-09  one queue.",
       "",
     ].join("\n"),
   );

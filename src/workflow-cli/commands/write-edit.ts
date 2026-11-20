@@ -11,6 +11,8 @@ import {
   type WorkflowEditResult,
   type WorkflowEditService,
 } from "../../workflow-edit-application.js";
+import { parseDocumentReference } from "../../workflow-document-query.js";
+import { tagVerbs, type TagVerb } from "../../record-tags.js";
 import { TaskPrioritySchema, TaskStatusSchema } from "../../workflow-schema.js";
 import {
   usageError,
@@ -25,7 +27,7 @@ import { cmd, usage as usageLine } from "../program.js";
 import { formatDiagnostic, refusalText } from "../diagnostics.js";
 import { parseFieldFlags } from "../field-values.js";
 
-export const writeEditUsage = `${usageLine("edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]")}\n`;
+export const writeEditUsage = `${usageLine("edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]")}\n  ${usageLine("edit <@kind.name> --status <value> [--by <judge>] [--into <link>]...")}\n  ${usageLine("edit <@kind.name#slug> --tag <verb> [--by <judge>] [--why <text>] [--reverse <text>] [--reopen-if <text>] [--recommend <text>] [--answer <text>]")}\n`;
 
 interface EditArguments {
   readonly target: string;
@@ -34,6 +36,15 @@ interface EditArguments {
   readonly text: readonly string[];
   readonly clear: readonly string[];
   readonly now: boolean;
+  readonly status: Option.Option<string>;
+  readonly by: Option.Option<string>;
+  readonly into: readonly string[];
+  readonly tag: Option.Option<TagVerb>;
+  readonly why: Option.Option<string>;
+  readonly reverse: Option.Option<string>;
+  readonly reopenIf: Option.Option<string>;
+  readonly recommend: Option.Option<string>;
+  readonly answer: Option.Option<string>;
 }
 
 type EditTarget =
@@ -437,6 +448,137 @@ function usage(state: CliExecutionState, message: string) {
   });
 }
 
+const documentFlagsGiven = (input: EditArguments): boolean =>
+  [
+    input.status,
+    input.by,
+    input.tag,
+    input.why,
+    input.reverse,
+    input.reopenIf,
+    input.recommend,
+    input.answer,
+  ].some(Option.isSome) || input.into.length > 0;
+
+const noFlags: EditFlags = {
+  set: new Map(),
+  file: new Map(),
+  text: new Map(),
+  clear: new Set(),
+  now: false,
+};
+
+/** Edit a Markdown document: a status step (`--status`) or one item's tag (`--tag`). */
+function handleDocumentEdit(
+  input: EditArguments,
+  document: NonNullable<ReturnType<typeof parseDocumentReference>>,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+  service: WorkflowEditService,
+  now: () => Date,
+): Effect.Effect<void> {
+  const status = Option.getOrUndefined(input.status);
+  const tag = Option.getOrUndefined(input.tag);
+  const by = Option.getOrUndefined(input.by);
+  const recommend = Option.getOrUndefined(input.recommend);
+  const answer = Option.getOrUndefined(input.answer);
+  const problem =
+    input.set.length + input.file.length + input.text.length + input.clear.length > 0 ||
+    input.now
+      ? "--set, --text, --file, --clear and --now edit records; a Markdown document takes --status or --tag."
+      : (status === undefined) === (tag === undefined)
+        ? "Give exactly one of --status and --tag."
+        : status !== undefined && document.slug !== undefined
+          ? "--status edits a whole document: drop the #slug."
+          : tag !== undefined && document.slug === undefined
+            ? "--tag edits one item: write @kind.name#slug."
+            : (input.into.length > 0 && status === undefined) ||
+                ([input.why, input.reverse, input.reopenIf, input.recommend, input.answer].some(Option.isSome) &&
+                  tag === undefined)
+              ? "--into belongs with --status; --why, --reverse, --reopen-if, --recommend and --answer with --tag."
+              : recommend !== undefined && tag !== "open"
+                ? "--recommend belongs with --tag open."
+                : answer !== undefined && tag !== "answered"
+                  ? "--answer belongs with --tag answered."
+                  : undefined;
+  if (problem) return Effect.sync(() => { state.exitCode = usageError(problem, writeEditUsage); });
+  const rootFlag = Option.getOrUndefined(options.root);
+  if (rootFlag === "")
+    return Effect.sync(() => { state.exitCode = usageError("--root requires a directory path.", writeEditUsage); });
+  const root = resolve(rootFlag ?? process.cwd());
+  const optional = (key: string, value: string | undefined) =>
+    value === undefined ? {} : { [key]: value };
+  const request = Schema.decodeUnknownSync(WorkflowEditRequestSchema)({
+    version: 1,
+    op: "write.edit.document",
+    root,
+    input: {
+      kind: document.kind,
+      name: document.name,
+      ...optional("slug", document.slug),
+      date: utcTimestamp(now()).slice(0, 10),
+      ...(status === undefined
+        ? {
+            tag: {
+              verb: tag,
+              ...optional("judge", by),
+              ...optional(
+                "detail",
+                recommend === undefined ? answer : `recommend ${recommend}`,
+              ),
+              ...optional("why", Option.getOrUndefined(input.why)),
+              ...optional("reverse", Option.getOrUndefined(input.reverse)),
+              ...optional("reopenIf", Option.getOrUndefined(input.reopenIf)),
+            },
+          }
+        : { status: { value: status, ...optional("judge", by), links: input.into } }),
+    },
+  });
+  return Effect.tryPromise({
+    try: () => service.execute(request),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        if (result.op !== request.op) {
+          process.stderr.write("Workflow edit service returned a mismatched result.\n");
+          state.exitCode = 1;
+          return;
+        }
+        if (!result.ok) {
+          writeFailure(
+            { ok: false, command: "edit", root, target: input.target, error: result.error },
+            { json: options.json, human: humanRefusal(result.error, noFlags) },
+          );
+          state.exitCode = 1;
+          return;
+        }
+        writeWorkflowResult(
+          {
+            ok: true,
+            command: "edit",
+            root,
+            target: input.target,
+            path: result.data.path,
+            written: result.data.written,
+          },
+          {
+            json: options.json,
+            human: result.data.written
+              ? `Edited ${input.target} at ${result.data.path}.\n`
+              : `No changes for ${input.target}.\n`,
+          },
+        );
+        state.exitCode = 0;
+      },
+    }),
+  );
+}
+
 function handleEdit(
   input: EditArguments,
   options: WorkflowOptions,
@@ -446,6 +588,13 @@ function handleEdit(
 ): Effect.Effect<void> {
   if (versionOrHelp(options, state, () => editHelp(options, state)))
     return Effect.void;
+  const document = parseDocumentReference(input.target);
+  if (document) return handleDocumentEdit(input, document, options, state, service, now);
+  if (documentFlagsGiven(input))
+    return usage(
+      state,
+      "--status, --by, --into, --tag, --why, --reverse, --reopen-if, --recommend and --answer edit a Markdown document: @kind.name or @kind.name#slug.",
+    );
   const target = parseTarget(input.target);
   if (!target) return usage(state, `Invalid edit target "${input.target}".`);
   const parsed = parseEditFlags(target.kind, input);
@@ -542,6 +691,12 @@ function handleEdit(
   );
 }
 
+const optionalFlag = <A>(flag: Flag.Flag<A>) =>
+  flag.pipe(
+    Flag.atMost(1),
+    Flag.map((values) => Option.fromNullishOr(values[0])),
+  );
+
 /** Create the write-edit command adapter without depending on the main application service. */
 export function makeWriteEditCommand(
   state: CliExecutionState,
@@ -588,6 +743,64 @@ export function makeWriteEditCommand(
       Flag.atMost(1),
       Flag.map((values) => values.length > 0),
     ),
+    status: optionalFlag(
+      Flag.string("status").pipe(
+        Flag.withMetavar("VALUE"),
+        Flag.withDescription(
+          "A Markdown document: write this as its new current status.",
+        ),
+      ),
+    ),
+    by: optionalFlag(
+      Flag.string("by").pipe(
+        Flag.withMetavar("JUDGE"),
+        Flag.withDescription(
+          "With --status or --tag: who decided it, user or agent <role>.",
+        ),
+      ),
+    ),
+    into: repeated(
+      "into",
+      "LINK",
+      "With --status: a record this status moved into (repeatable).",
+    ),
+    tag: optionalFlag(
+      Flag.choice("tag", tagVerbs).pipe(
+        Flag.withDescription(
+          "A Markdown item (@kind.name#slug): write this tag on it.",
+        ),
+      ),
+    ),
+    why: optionalFlag(
+      Flag.string("why").pipe(
+        Flag.withMetavar("TEXT"),
+        Flag.withDescription("With --tag: write a Why: label."),
+      ),
+    ),
+    reverse: optionalFlag(
+      Flag.string("reverse").pipe(
+        Flag.withMetavar("TEXT"),
+        Flag.withDescription("With --tag: write a Reverse: label."),
+      ),
+    ),
+    reopenIf: optionalFlag(
+      Flag.string("reopen-if").pipe(
+        Flag.withMetavar("TEXT"),
+        Flag.withDescription("With --tag deferred: write a Reopen if: label."),
+      ),
+    ),
+    recommend: optionalFlag(
+      Flag.string("recommend").pipe(
+        Flag.withMetavar("TEXT"),
+        Flag.withDescription("With --tag open: the recommendation."),
+      ),
+    ),
+    answer: optionalFlag(
+      Flag.string("answer").pipe(
+        Flag.withMetavar("TEXT"),
+        Flag.withDescription("With --tag answered: the answer."),
+      ),
+    ),
   };
   return Command.make("edit", fields, (input) =>
     Effect.gen(function* () {
@@ -607,6 +820,10 @@ export function makeWriteEditCommand(
         "  phase or Task comment appends: its time from --now (current UTC) or\n" +
         "  --set note|comment=TIMESTAMP (at most 5 minutes ahead), its text\n" +
         "  from --text or --file.\n" +
+        "  A Markdown document: --status VALUE [--by JUDGE] [--into LINK]... writes\n" +
+        "  the new current status and moves the old one into history;\n" +
+        "  @kind.name#slug --tag VERB [--by JUDGE] [--why T] [--reverse T]\n" +
+        "  [--reopen-if T] [--recommend T] [--answer T] writes or replaces that item's tag.\n" +
         "  Only check diagnostics the edit introduces refuse it, each named by\n" +
         "  the flags of the field it comes from; ones the repository already had\n" +
         "  are warnings.",
@@ -637,6 +854,14 @@ export function makeWriteEditCommand(
       {
         command: cmd("edit @task.V3.T4 --clear assignee"),
         description: "Remove a task's assignee.",
+      },
+      {
+        command: cmd("edit @proposal.rules --status accepted --by user"),
+        description: "Write a Markdown document's new status.",
+      },
+      {
+        command: cmd("edit @proposal.rules#two-rule-kinds --tag decided --by user"),
+        description: "Tag one item of a Markdown document.",
       },
     ]),
   );

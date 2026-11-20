@@ -23,8 +23,16 @@ import {
   workflowTaskFileKind,
 } from "./workflow-artifacts.js";
 import type { SpecModel } from "./spec-model.js";
+import { parseMarkdownRecord, type MarkdownModel } from "./markdown-records.js";
 
 export type RepositoryArtifactCodecObserver = WorkflowArtifactCodecObserver;
+
+/** The Markdown documents of a discovery; empty for a hand-built one that has none. */
+export function documentsOf(
+  discovery: RepositoryDiscovery,
+): readonly DiscoveredArtifact<MarkdownModel>[] {
+  return discovery.documents ?? [];
+}
 
 /** Discovery options; the default copies every model so callers may freeze the result. */
 export interface RepositoryDiscoveryOptions {
@@ -55,6 +63,11 @@ export interface RepositoryDiscovery {
   readonly logs: readonly DiscoveredArtifact<EpicLogModel>[];
   readonly phases: readonly DiscoveredArtifact<PhaseTasksModel>[];
   readonly specs: readonly DiscoveredArtifact<SpecModel>[];
+  /**
+   * Markdown files under the records folder; the model holds frontmatter and tagged items. Hand-built
+   * discoveries may leave it out: read it with `documentsOf`.
+   */
+  readonly documents?: readonly DiscoveredArtifact<MarkdownModel>[];
 }
 
 export interface RepositoryFile {
@@ -544,6 +557,25 @@ function discoverSpec(
   };
 }
 
+/** Parse one Markdown file into a discovered document. */
+export function discoverDocument(
+  path: string,
+  source: string,
+): DiscoveredArtifact<MarkdownModel> {
+  const { model, findings } = parseMarkdownRecord(source);
+  return {
+    path,
+    model,
+    source,
+    diagnostics: findings.map(({ code, line, message }) => ({
+      code,
+      filePath: path,
+      line,
+      message,
+    })),
+  };
+}
+
 export async function discoverRepository(
   rootDirectory: string,
   sourceSnapshot?: RepositorySourceSnapshot,
@@ -649,7 +681,14 @@ async function discoverRepositoryInternal(
   const logs: DiscoveredArtifact<EpicLogModel>[] = [];
   const phases: DiscoveredArtifact<PhaseTasksModel>[] = [];
   const specs: DiscoveredArtifact<SpecModel>[] = [];
+  const documents: DiscoveredArtifact<MarkdownModel>[] = [];
 
+  const reusableDocuments = new Map(
+    (reuse ? documentsOf(reuse.discovery) : []).map((artifact) => [
+      artifact.path,
+      artifact,
+    ]),
+  );
   const reusableLogs = new Map(
     (reuse?.discovery.logs ?? []).map((artifact) => [artifact.path, artifact]),
   );
@@ -683,6 +722,14 @@ async function discoverRepositoryInternal(
       sourceSnapshot
         ? sourceSnapshot.contents.get(file.path)!
         : await readFile(file.absolutePath, "utf8");
+    if (extname(file.path) === ".md") {
+      const source = await readSource();
+      documents.push(
+        reusedArtifact(file, source, reusableDocuments) ??
+          discoverDocument(file.path, source),
+      );
+      continue;
+    }
     if (extname(file.path) === ".spec") {
       const source = await readSource();
       specs.push(
@@ -797,5 +844,5 @@ async function discoverRepositoryInternal(
     }
   }
 
-  return { plans, epics, logs, phases, specs };
+  return { plans, epics, logs, phases, specs, documents };
 }

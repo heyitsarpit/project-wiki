@@ -1,5 +1,6 @@
 import { Result, Schema } from "effect";
 import { TaskStatusSchema } from "./workflow-schema.js";
+import { cutRows, everyRow, textRows, type RowBudget } from "./workflow-output-budget.js";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type {
@@ -895,6 +896,7 @@ function numberField(value: Schema.JsonObject, key: string): number {
 
 /** Show control characters as `\uXXXX` so record text cannot drive the terminal. */
 export function escapeTerminalControls(value: string): string {
+  if (!/\p{Cc}/u.test(value)) return value;
   return Array.from(value, (character) => {
     const codePoint = character.codePointAt(0)!;
     return codePoint <= 0x1f || (codePoint >= 0x7f && codePoint <= 0x9f)
@@ -1149,15 +1151,21 @@ function noReadyLines(why: Schema.JsonObject | undefined): string[] {
   return reasons;
 }
 
+/**
+ * The human text of a query result; a list of rows stops at the budget, then says how many it left out.
+ */
 export function renderWorkflowQueryHuman(
   request: WorkflowQueryRequest,
   value: unknown,
+  budget: RowBudget = everyRow,
 ): string {
   const data = Schema.decodeUnknownSync(Schema.JsonObject)(value);
   if (request.op === "query.references") {
     const lines = [
       `${escapeTerminalControls(stringField(data, "reference"))} ${escapeTerminalControls(stringField(data, "filePath"))}`,
     ];
+    let room = textRows(budget);
+    let left = 0;
     for (const [label, key] of [
       ["Incoming", "incoming"],
       ["Outgoing", "outgoing"],
@@ -1165,15 +1173,20 @@ export function renderWorkflowQueryHuman(
       lines.push(`${label}:`);
       const links = data[key];
       if (!Array.isArray(links) || links.length === 0) lines.push("  None.");
-      else
-        for (const link of links) {
+      else {
+        const shown = links.slice(0, room);
+        room -= shown.length;
+        left += links.length - shown.length;
+        for (const link of shown) {
           const value = record(link);
           if (value)
             lines.push(
               `  ${escapeTerminalControls(stringField(value, "sourcePath"))}:${numberField(value, "line")} ${stringField(value, "kind")} -> ${escapeTerminalControls(stringField(value, "target"))}`,
             );
         }
+      }
     }
+    if (left > 0) lines.push(`… and ${left} more (--limit N or --all)`);
     return `${lines.join("\n")}\n`;
   }
   if (request.op === "query.list") {
@@ -1193,27 +1206,32 @@ export function renderWorkflowQueryHuman(
           ? "No specs found.\n"
           : "No epics found.\n";
     }
-    const lines = rows.flatMap((row) => {
-      const value = record(row);
-      if (!value) return [];
-      return request.input.kind === "task"
-        ? [
-            humanTaskLine(value, 0, true),
-            ...(request.input.blocked
-              ? [
-                  `  Blocked by: ${stringArray(
-                    record(value.readiness) ?? {},
-                    "unresolvedBlockers",
-                  )
-                    .map(escapeTerminalControls)
-                    .join(", ")}`,
-                ]
-              : []),
-          ]
-        : request.input.kind === "spec"
-          ? [humanSpecLine(value)]
-          : [humanEpicLine(value)];
-    });
+    const lines = cutRows(
+      rows.flatMap((row) => {
+        const value = record(row);
+        if (!value) return [];
+        return request.input.kind === "task"
+          ? [
+              [
+                humanTaskLine(value, 0, true),
+                ...(request.input.blocked
+                  ? [
+                      `  Blocked by: ${stringArray(
+                        record(value.readiness) ?? {},
+                        "unresolvedBlockers",
+                      )
+                        .map(escapeTerminalControls)
+                        .join(", ")}`,
+                    ]
+                  : []),
+              ].join("\n"),
+            ]
+          : request.input.kind === "spec"
+            ? [humanSpecLine(value)]
+            : [humanEpicLine(value)];
+      }),
+      budget,
+    );
     const noun =
       request.input.kind === "task"
         ? ["task", "tasks"]

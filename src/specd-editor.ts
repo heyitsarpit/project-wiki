@@ -1,4 +1,4 @@
-import { RECORDS_DIR, isSpecPath } from "./records-dir.js";
+import { RECORDS_DIR } from "./records-dir.js";
 import { readFile } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -29,7 +29,14 @@ import {
   resolveWorkflowHoverFromAnalysis,
   type WorkflowDefinitionTarget,
 } from "./vscode/definition.js";
+import { isEditorPath, isMarkdownRecordPath } from "./vscode/editor-scope.js";
 import { formatDefinitionHover } from "./vscode/hover-format.js";
+import {
+  recordLinkAt,
+  recordLinkHover,
+  recordLinkIndex,
+  recordReferences,
+} from "./vscode/record-links.js";
 import {
   WorkflowDocumentAnalysisService,
   type DocumentAnalysis,
@@ -42,6 +49,7 @@ import {
   formatOpenEndedStatusHover,
   openEndedStatusHoverFieldAt,
 } from "./vscode/hover-values.js";
+import type { ReportedLink } from "./workflow-wiki.js";
 import type { WorkflowWorkspace } from "./workflow-workspace.js";
 import { SpecdRpcError } from "./specd-protocol.js";
 
@@ -78,6 +86,14 @@ export interface SpecdEditorHover {
   readonly range: DocumentRange;
   readonly contents: string;
   readonly markdown: boolean;
+}
+
+export interface SpecdEditorReferencesInput extends SpecdEditorDefinitionInput {}
+
+export interface SpecdEditorReferences {
+  readonly documentVersion: number | null;
+  readonly workspaceVersion: number;
+  readonly links: readonly ReportedLink[];
 }
 
 export interface SpecdEditorFormatInput {
@@ -132,14 +148,21 @@ function linkRange(
   analysis: DocumentAnalysis,
   diagnostic: RepositoryDiagnostic,
 ): DocumentRange | undefined {
+  const sourceLine = analysis.layout.lines[diagnostic.line - 1];
+  return sourceLine
+    ? linkRangeIn(sourceLine.indentation + sourceLine.content, diagnostic)
+    : undefined;
+}
+
+function linkRangeIn(
+  text: string,
+  diagnostic: RepositoryDiagnostic,
+): DocumentRange | undefined {
   if (
     !linkDiagnosticCodes.has(diagnostic.code) ||
     diagnostic.start !== undefined
   )
     return undefined;
-  const sourceLine = analysis.layout.lines[diagnostic.line - 1];
-  if (!sourceLine) return undefined;
-  const text = sourceLine.indentation + sourceLine.content;
   const token = proseLinkTokens(text)
     .filter(
       ({ text: written }) =>
@@ -148,11 +171,26 @@ function linkRange(
     )
     .sort((left, right) => right.text.length - left.text.length)[0];
   if (!token) return undefined;
-  const line = sourceLine.number - 1;
+  const line = diagnostic.line - 1;
   return {
     start: { line, character: token.start },
     end: { line, character: token.end },
   };
+}
+
+/** Where a finding of a Markdown record sits: on its link, else on its whole line. */
+function markdownRange(
+  lines: readonly string[],
+  diagnostic: RepositoryDiagnostic,
+): DocumentRange {
+  const text = (lines[diagnostic.line - 1] ?? "").replace(/\r$/, "");
+  const line = Math.max(0, diagnostic.line - 1);
+  return (
+    linkRangeIn(text, diagnostic) ?? {
+      start: { line, character: text.length - text.trimStart().length },
+      end: { line, character: text.trimEnd().length },
+    }
+  );
 }
 
 interface CodeLinkAt {
@@ -163,6 +201,31 @@ interface CodeLinkAt {
   readonly exists: boolean;
 }
 
+/** A hover for a declared record object: its declaration line and the lines indented under it. */
+async function declarationHover(
+  root: string,
+  declared: { readonly filePath: string; readonly line: number },
+): Promise<string | undefined> {
+  const text = await readFile(resolve(root, declared.filePath), "utf8").catch(
+    () => undefined,
+  );
+  const lines = text?.split(/\r?\n/u) ?? [];
+  const first = lines[declared.line - 1];
+  if (first === undefined) return undefined;
+  const indent = first.length - first.trimStart().length;
+  const block = [first];
+  for (const line of lines.slice(declared.line, declared.line + 11)) {
+    if (line.trim() !== "" && line.length - line.trimStart().length <= indent)
+      break;
+    block.push(line);
+  }
+  return formatDefinitionHover(
+    declared.filePath,
+    declared.line,
+    block.join("\n").trimEnd(),
+  );
+}
+
 /**
  * The `code:` link under a position, resolved against the repository: the file it
  * names, the line it points at (`:LINE`, or the first line holding `#TEXT`), and
@@ -170,12 +233,10 @@ interface CodeLinkAt {
  */
 async function codeLinkAt(
   root: string,
-  analysis: DocumentAnalysis,
+  text: string | undefined,
   position: DocumentPosition,
 ): Promise<CodeLinkAt | undefined> {
-  const sourceLine = analysis.layout.lines[position.line];
-  if (!sourceLine) return undefined;
-  const text = sourceLine.indentation + sourceLine.content;
+  if (text === undefined) return undefined;
   const token = proseLinkTokens(text).find(
     ({ kind, start, end }) =>
       kind === "code" &&
@@ -218,28 +279,6 @@ async function codeLinkAt(
 interface OverlayDocument {
   readonly version: number;
   readonly text: string;
-}
-
-function isEditorPath(path: string): boolean {
-  if (
-    !path ||
-    path.includes("\\") ||
-    path.includes("\0") ||
-    path.startsWith("/") ||
-    /^[A-Za-z]:/.test(path) ||
-    path.split("/").some((part) => !part || part === "." || part === "..")
-  )
-    return false;
-  if (isSpecPath(path)) return true;
-  if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
-    return true;
-  if (
-    (path.startsWith(`${RECORDS_DIR}/tasks/`) ||
-      path.startsWith(`${RECORDS_DIR}/specs/`)) &&
-    path.endsWith(".log")
-  )
-    return true;
-  return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
 }
 
 function formatArtifact(source: string, path: string, tabSize: number): string {
@@ -321,6 +360,7 @@ export class SpecdEditorSession {
   }
 
   async analyze(path: string, version?: number): Promise<SpecdEditorAnalysis> {
+    if (isMarkdownRecordPath(path)) return this.analyzeMarkdown(path, version);
     const { analysis, documentVersion } = this.analysis(path, version);
     const checked = await this.checkedRepository("diagnostics");
     const checkedData = readCheckedRepositorySnapshot(checked);
@@ -363,16 +403,69 @@ export class SpecdEditorSession {
     };
   }
 
+  /** A Markdown record has no codec analysis: its findings come from the check, placed on their lines. */
+  private async analyzeMarkdown(
+    path: string,
+    version?: number,
+  ): Promise<SpecdEditorAnalysis> {
+    const { source, documentVersion } = this.document(path, version);
+    const lines = source.split("\n");
+    const checked = readCheckedRepositorySnapshot(
+      await this.checkedRepository("diagnostics"),
+    );
+    return {
+      documentVersion: documentVersion ?? null,
+      workspaceVersion: this.workspace.version,
+      diagnostics: (checked?.result.diagnostics ?? [])
+        .filter(({ filePath }) => filePath === path)
+        .map((diagnostic) => ({
+          ...diagnostic,
+          severity: "error" as const,
+          range: markdownRange(lines, diagnostic),
+        })),
+      semanticTokens: [],
+    };
+  }
+
+  /** The text of one line of a file, for the link scanners. */
+  private lineText(
+    path: string,
+    source: string,
+    line: number,
+  ): string | undefined {
+    if (isMarkdownRecordPath(path))
+      return source.split("\n")[line]?.replace(/\r$/, "");
+    const sourceLine = this.analyses.analyze({
+      uri: this.uri(path),
+      path,
+      version: this.overlays.get(path)?.version,
+      source,
+    }).layout.lines[line];
+    return sourceLine && sourceLine.indentation + sourceLine.content;
+  }
+
+  /** The document or item link under a position, with the link index it was read from. */
+  private async linkAt(path: string, source: string, position: DocumentPosition) {
+    const checked = await this.checkedRepository("lookup");
+    const index = recordLinkIndex(checked);
+    const found =
+      index &&
+      recordLinkAt(index, path, source, position, {
+        records: isMarkdownRecordPath(path) || path.endsWith(".log"),
+      });
+    return found && { checked, index, found };
+  }
+
   async definition(
     input: SpecdEditorDefinitionInput,
   ): Promise<SpecdEditorDefinition | undefined> {
-    const { analysis, documentVersion } = this.analysis(
+    const { source, documentVersion } = this.document(
       input.path,
       input.version,
     );
     const code = await codeLinkAt(
       this.workspace.root,
-      analysis,
+      this.lineText(input.path, source, input.position.line),
       input.position,
     );
     if (code) {
@@ -391,6 +484,23 @@ export class SpecdEditorSession {
         },
       };
     }
+    const link = await this.linkAt(input.path, source, input.position);
+    if (link?.found.declared)
+      return {
+        documentVersion: documentVersion ?? null,
+        workspaceVersion: this.workspace.version,
+        target: {
+          path: link.found.declared.filePath,
+          line: link.found.declared.line,
+          startCharacter: 0,
+          endCharacter: 0,
+          originLine: link.found.range.start.line + 1,
+          originStartCharacter: link.found.range.start.character,
+          originEndCharacter: link.found.range.end.character,
+        },
+      };
+    if (isMarkdownRecordPath(input.path)) return undefined;
+    const { analysis } = this.analysis(input.path, input.version);
     const checked = await this.checkedRepository("lookup");
     const target = await resolveWorkflowDefinitionFromAnalysis(
       this.workspace.root,
@@ -412,13 +522,13 @@ export class SpecdEditorSession {
   async hover(
     input: SpecdEditorHoverInput,
   ): Promise<SpecdEditorHover | undefined> {
-    const { analysis, documentVersion } = this.analysis(
+    const { source, documentVersion } = this.document(
       input.path,
       input.version,
     );
     const code = await codeLinkAt(
       this.workspace.root,
-      analysis,
+      this.lineText(input.path, source, input.position.line),
       input.position,
     );
     if (code)
@@ -433,6 +543,22 @@ export class SpecdEditorSession {
             : `\`${code.path}\`: no such file`,
         markdown: true,
       };
+    const link = await this.linkAt(input.path, source, input.position);
+    const declared = link?.found.declared;
+    const contents =
+      declared &&
+      (recordLinkHover(link.checked, link.found.link.target) ??
+        (await declarationHover(this.workspace.root, declared)));
+    if (link && contents)
+      return {
+        documentVersion: documentVersion ?? null,
+        workspaceVersion: this.workspace.version,
+        range: link.found.range,
+        contents,
+        markdown: true,
+      };
+    if (isMarkdownRecordPath(input.path)) return undefined;
+    const { analysis } = this.analysis(input.path, input.version);
     const target = analysis.hoverAt(input.position);
     if (target) {
       if (target.kind === "reference") {
@@ -475,6 +601,26 @@ export class SpecdEditorSession {
       contents: formatOpenEndedStatusHover(status.artifact, status.value),
       markdown: true,
     };
+  }
+
+  /** Every link to what the position names, as `wk refs` lists them. */
+  async references(
+    input: SpecdEditorReferencesInput,
+  ): Promise<SpecdEditorReferences | undefined> {
+    const { source, documentVersion } = this.document(
+      input.path,
+      input.version,
+    );
+    const index = recordLinkIndex(await this.checkedRepository("lookup"));
+    const links =
+      index && recordReferences(index, input.path, source, input.position);
+    return links
+      ? {
+          documentVersion: documentVersion ?? null,
+          workspaceVersion: this.workspace.version,
+          links,
+        }
+      : undefined;
   }
 
   format(input: SpecdEditorFormatInput): SpecdEditorFormatResult {
@@ -526,6 +672,24 @@ export class SpecdEditorSession {
     readonly analysis: DocumentAnalysis;
     readonly documentVersion?: number;
   } {
+    const { source, documentVersion } = this.document(path, version);
+    const analysis = this.analyses.analyze({
+      uri: this.uri(path),
+      path,
+      version: documentVersion,
+      source,
+    });
+    return {
+      analysis,
+      ...(documentVersion === undefined ? {} : { documentVersion }),
+    };
+  }
+
+  /** The text of a served file: the open buffer when there is one, else the checked disk copy. */
+  private document(
+    path: string,
+    version?: number,
+  ): { readonly source: string; readonly documentVersion?: number } {
     if (!isEditorPath(path))
       throw new SpecdRpcError(-32602, "Invalid editor artifact path.");
     const overlay = this.overlays.get(path);
@@ -541,14 +705,8 @@ export class SpecdEditorSession {
       )?.sourceSnapshot.contents.get(path);
     if (source === undefined)
       throw new SpecdRpcError(-32004, "Editor document was not found.");
-    const analysis = this.analyses.analyze({
-      uri: this.uri(path),
-      path,
-      version: overlay?.version,
-      source,
-    });
     return {
-      analysis,
+      source,
       ...(overlay ? { documentVersion: overlay.version } : {}),
     };
   }

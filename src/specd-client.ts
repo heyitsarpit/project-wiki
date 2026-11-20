@@ -11,6 +11,8 @@ import type {
   SpecdEditorAnalysis,
   SpecdEditorDefinition,
   SpecdEditorDefinitionInput,
+  SpecdEditorReferences,
+  SpecdEditorReferencesInput,
   SpecdEditorDocumentInput,
   SpecdEditorFormatInput,
   SpecdEditorFormatResult,
@@ -205,6 +207,13 @@ export class SpecdClient {
   ): Promise<SpecdEditorHover | undefined> {
     const result = await this.request("editor/hover", input);
     return result === null ? undefined : (result as SpecdEditorHover);
+  }
+
+  async editorReferences(
+    input: SpecdEditorReferencesInput,
+  ): Promise<SpecdEditorReferences | undefined> {
+    const result = await this.request("editor/references", input);
+    return result === null ? undefined : (result as SpecdEditorReferences);
   }
 
   async editorFormat(

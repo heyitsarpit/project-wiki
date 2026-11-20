@@ -6,6 +6,8 @@ import { checkProposedRepositoryWithSourceSnapshot } from "./checked-repository.
 import { parseDocument } from "./document.js";
 import { analyzeSpecDocument } from "./formatter.js";
 import { overlayRepositorySourceSnapshot } from "./repository-discovery.js";
+import { proposeSupersedes, type DocumentEdit } from "./markdown-record-edit.js";
+import { applyDocumentEdit } from "./workflow-edit-application.js";
 import {
   executeRepositoryMutation,
   type ExecuteRepositoryMutationOptions,
@@ -48,6 +50,11 @@ export const WorkflowLinkEndpointSchema = Schema.Union([
     kind: Schema.Literal("spec"),
     specId: WorkflowLogicalIdSchema,
   }),
+  Schema.Struct({
+    kind: Schema.Literal("document"),
+    documentKind: WorkflowLogicalIdSchema,
+    name: WorkflowLogicalIdSchema,
+  }),
 ]);
 export type WorkflowLinkEndpoint = typeof WorkflowLinkEndpointSchema.Type;
 
@@ -59,6 +66,7 @@ const WorkflowLinkInputSchema = Schema.Struct({
     "derives-from",
     "satisfies",
     "spec-trace",
+    "supersedes",
   ]),
   source: WorkflowLinkEndpointSchema,
   target: WorkflowLinkEndpointSchema,
@@ -88,6 +96,7 @@ const WorkflowLinkDataSchema = Schema.Struct({
     "derives-from",
     "satisfies",
     "spec-trace",
+    "supersedes",
   ]),
   source: WorkflowLinkEndpointSchema,
   target: WorkflowLinkEndpointSchema,
@@ -253,13 +262,110 @@ function endpointLabel(endpoint: WorkflowLinkEndpoint): string {
       return `@plan.${endpoint.planId}${endpoint.objectId ? `.${endpoint.objectId}` : ""}`;
     case "spec":
       return `@spec.${endpoint.specId}`;
+    case "document":
+      return `@${endpoint.documentKind}.${endpoint.name}`;
   }
 }
 
 function asProposalEndpoint(
   endpoint: WorkflowLinkEndpoint,
 ): ProposalWorkflowLinkEndpoint {
+  if (endpoint.kind === "document")
+    throw new WorkflowLinkRefusal([
+      {
+        code: "LINK_ENDPOINT_KIND",
+        filePath: "",
+        line: 1,
+        message: `${endpointLabel(endpoint)} is a Markdown document; only --type supersedes links documents.`,
+      },
+    ]);
   return endpoint;
+}
+
+/** Why a document cannot supersede this target: itself, another kind, or no document at all. */
+function supersedesRefusal(
+  source: Extract<WorkflowLinkEndpoint, { readonly kind: "document" }>,
+  target: Extract<WorkflowLinkEndpoint, { readonly kind: "document" }>,
+  declared: ReadonlySet<string>,
+): DocumentEdit | undefined {
+  const refuse = (code: string, message: string): DocumentEdit => ({ ok: false, code, message });
+  const label = endpointLabel(target);
+  if (endpointLabel(source) === label)
+    return refuse("EDIT_SELF_LINK", `${label} cannot supersede itself.`);
+  if (source.documentKind !== target.documentKind)
+    return refuse(
+      "EDIT_KIND_MISMATCH",
+      `${endpointLabel(source)} is a ${source.documentKind} and ${label} a ${target.documentKind}; a document supersedes one of its own kind.`,
+    );
+  return declared.has(label)
+    ? undefined
+    : refuse("EDIT_TARGET_NOT_FOUND", `No document ${label} is declared.`);
+}
+
+/**
+ * Add or remove `supersedes` in a Markdown document's frontmatter.
+ *
+ * Details: the source and the target must both be Markdown documents; the file changes by one line.
+ */
+async function executeSupersedes(
+  request: WorkflowLinkRequest,
+  root: string,
+  options: WorkflowLinkExecutionOptions,
+): Promise<WorkflowLinkResult> {
+  const { source, target, operation } = request.input;
+  if (source.kind !== "document" || target.kind !== "document")
+    return failedResult(
+      request,
+      root,
+      "WRITE_REFUSED",
+      "supersedes links one Markdown document to another: @kind.name.",
+      [
+        {
+          code: "EDIT_TARGET_NOT_FOUND",
+          filePath: "",
+          line: 1,
+          message: `${endpointLabel(source)} and ${endpointLabel(target)} must both be Markdown records.`,
+        },
+      ],
+    );
+  const outcome = await applyDocumentEdit(
+    root,
+    { kind: source.documentKind, name: source.name },
+    (text, declared) =>
+      operation === "add"
+        ? supersedesRefusal(source, target, declared) ??
+          proposeSupersedes(text, endpointLabel(target), operation)
+        : proposeSupersedes(text, endpointLabel(target), operation),
+    {
+      ...(options.artifactObserver === undefined
+        ? {}
+        : { artifactObserver: options.artifactObserver }),
+    },
+  );
+  if (!outcome.ok)
+    return failedResult(
+      request,
+      root,
+      "WRITE_REFUSED",
+      outcome.diagnostics[0]?.message ?? "The workflow link was refused.",
+      outcome.diagnostics,
+    );
+  return checkedResult({
+    version: 1,
+    op: request.op,
+    root,
+    ...requestIdFields(request.requestId),
+    ok: true,
+    data: {
+      operation,
+      kind: request.input.kind,
+      source,
+      target,
+      path: outcome.data.path,
+      written: outcome.data.written,
+      cleanupWarnings: outcome.data.cleanupWarnings,
+    },
+  });
 }
 
 function failedResult(
@@ -292,6 +398,8 @@ export async function executeWorkflowLinkRequest(
   options: WorkflowLinkExecutionOptions = {},
 ): Promise<WorkflowLinkResult> {
   const root = resolve(rootDirectory);
+  const kind = request.input.kind;
+  if (kind === "supersedes") return executeSupersedes(request, root, options);
   try {
     const data = await executeRepositoryMutation(
       root,
@@ -311,7 +419,7 @@ export async function executeWorkflowLinkRequest(
           },
           {
             operation: request.input.operation,
-            kind: request.input.kind,
+            kind,
             source: asProposalEndpoint(request.input.source),
             target: asProposalEndpoint(request.input.target),
           },

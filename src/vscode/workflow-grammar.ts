@@ -1,3 +1,5 @@
+import { tagVerbs } from "../record-tags.js";
+
 type Rule = { readonly [key: string]: unknown };
 
 /** Field names that start a record field; a deeper line starting with one ends the open field. */
@@ -737,6 +739,51 @@ export function workflowLogGrammar(): Rule {
       "prose-inline": proseInline,
       "workflow-link": link,
       ...keep,
+    },
+  };
+}
+
+const tagVerbPattern = tagVerbs.join("|");
+
+/**
+ * The `source.workflow-record-tags` injection grammar: record tags and document links.
+ *
+ * When to use: it is injected into VS Code's Markdown grammar and into the record grammars, so a tag
+ * `[verb: judge date; detail]` and a link `@kind.name`, `@kind.name#slug` or `@#slug` are scoped
+ * wherever a record's prose is written.
+ *
+ * Details: the tag shape is the CLI's ({@link scanTags}); its brackets, verb, judge, date and detail
+ * each have their own scope. Inline code and fenced code are excluded by the injection selector, so
+ * they are never read. Links to the built-in kinds keep the host grammar's own rule.
+ */
+export function workflowRecordTagsGrammar(): Rule {
+  return {
+    $schema:
+      "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    name: "Workflow Record Tags",
+    scopeName: "source.workflow-record-tags",
+    injectionSelector:
+      "L:(text.html.markdown | source.workflow-artifact | source.workflow-log) -markup.inline.raw -markup.fenced_code -fenced_code -meta.embedded -comment.block.html",
+    patterns: [include("tag"), include("document-link")],
+    repository: {
+      tag: {
+        name: "meta.tag.record.workflow",
+        match: String.raw`(\[)(${tagVerbPattern})(:)[ \t]*(?:((?:user|agent(?:[ \t]+[^\s\[\];]+)*))[ \t]+)?(\d{4}-\d{2}-\d{2})(?:(;)[ \t]*([^\[\]\n]*?))?[ \t]*(\])(?!\()`,
+        captures: {
+          1: { name: "punctuation.definition.tag.begin.workflow" },
+          2: { name: "keyword.other.tag-verb.workflow" },
+          3: { name: "punctuation.separator.tag.workflow" },
+          4: { name: "entity.name.tag.judge.workflow" },
+          5: { name: "constant.numeric.date.workflow" },
+          6: { name: "punctuation.separator.tag.workflow" },
+          7: { name: "string.unquoted.tag-detail.workflow" },
+          8: { name: "punctuation.definition.tag.end.workflow" },
+        },
+      },
+      "document-link": {
+        name: "variable.other.reference.workflow",
+        match: String.raw`(?<![\w@\\])@(?:(?!(?:spec|plan|task|epic|phase)\.)[A-Za-z][A-Za-z0-9_-]*\.[A-Za-z][A-Za-z0-9-]*(?:#[\p{L}\p{M}\p{N}_-]+)?|#[\p{L}\p{M}\p{N}_-]+)`,
+      },
     },
   };
 }

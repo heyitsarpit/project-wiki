@@ -9,7 +9,10 @@ import type {
   RepositoryDiscovery,
 } from "./repository-discovery.js";
 import type { WorkflowLink } from "./workflow-links.js";
+import { headingSlug } from "./markdown-scan.js";
 import { RECORDS_DIR } from "./records-dir.js";
+
+export { headingSlug };
 
 /** The repository-relative path of the workflow project config. */
 export const workflowConfigPath = (): string => `${RECORDS_DIR}/config.json`;
@@ -21,9 +24,22 @@ export const workflowConfigPath = (): string => `${RECORDS_DIR}/config.json`;
  * to the repository root or absolute, such as `.agents/skills` or a suite
  * checkout. `skill:NAME` resolves to the first `<root>/NAME/SKILL.md` that
  * exists. A root that is not a directory is a `WORKFLOW_CONFIG` diagnostic.
+ *
+ * `kinds` declares the Markdown document kinds, each with an optional `status` list; a kind with no
+ * list is a living document. It replaces the default kinds. `areas` lists the commit areas. A kind
+ * named like a built-in record is a `WORKFLOW_CONFIG` diagnostic.
  */
 export const WorkflowProjectConfigSchema = Schema.Struct({
   skills: Schema.optionalKey(Schema.Array(Schema.String)),
+  kinds: Schema.optionalKey(
+    Schema.Record(
+      Schema.String,
+      Schema.Struct({
+        status: Schema.optionalKey(Schema.Array(Schema.String)),
+      }),
+    ),
+  ),
+  areas: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type WorkflowProjectConfig = typeof WorkflowProjectConfigSchema.Type;
 
@@ -42,6 +58,16 @@ export interface LinkTargetResolution {
   readonly appliesLinks: readonly WorkflowLink[];
   readonly dangling: readonly WorkflowLink[];
 }
+
+/** Names a document kind may not take: they are records with their own files. */
+export const builtinRecordKinds: ReadonlySet<string> = new Set([
+  "plan",
+  "epic",
+  "phase",
+  "task",
+  "spec",
+  "log",
+]);
 
 const decodeConfig = Schema.decodeUnknownResult(WorkflowProjectConfigSchema);
 
@@ -216,20 +242,19 @@ function parseWorkflowProjectConfig(text: string): {
     );
   }
   const decoded = decodeConfig(value);
-  return Result.isSuccess(decoded)
+  const kinds = (value as { kinds?: unknown } | null)?.kinds;
+  if (!Result.isSuccess(decoded) || Array.isArray(kinds))
+    return invalid(
+      `${RECORDS_DIR}/config.json must look like {"skills": ["<skill library root>"], "kinds": {"<kind>": {"status": ["<value>"]}}, "areas": ["<area>"]}.`,
+    );
+  const reserved = Object.keys(decoded.success.kinds ?? {}).find((kind) =>
+    builtinRecordKinds.has(kind),
+  );
+  return reserved === undefined
     ? { config: decoded.success, diagnostics: [] }
     : invalid(
-        `${RECORDS_DIR}/config.json must look like {"skills": ["<skill library root>"]}.`,
+        `${RECORDS_DIR}/config.json: kind "${reserved}" is a built-in record and cannot be a document kind.`,
       );
-}
-
-/** GitHub-style heading slug: lowercase, punctuation dropped, spaces to hyphens. */
-export function headingSlug(heading: string): string {
-  return heading
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .toLowerCase()
-    .replace(/[^\w\- ]/g, "")
-    .replace(/ /g, "-");
 }
 
 function frontmatterApplies(

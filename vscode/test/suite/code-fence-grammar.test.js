@@ -926,7 +926,7 @@ suite("Workflow fenced code grammar integration", () => {
         )
         .replace(
           "Keep referenced tombstones valid.",
-          `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3).trimEnd()}\n    An authored hard Plan line references @plan.Workflow.O1 and **plan-hard**.\n\n        A second paragraph remains inside the plan goal.`,
+          `Keep referenced tombstones valid while preserving parser-created multiline prose and all of its words. ${"Additional plan text follows the value indentation for syntax highlighting. ".repeat(3).trimEnd()}\\\n    An authored hard Plan line references @plan.Workflow.O1 and **plan-hard**.\n\n        A second paragraph remains inside the plan goal.`,
         );
       assert.ok(
         longPlanInput.includes("An authored hard Plan line"),
@@ -998,7 +998,7 @@ suite("Workflow fenced code grammar integration", () => {
           .trimEnd();
       for (const indentationWidth of [2, 4]) {
         const bodyIndent = indentationWidth * 2;
-        const descriptionToken = `${"b".repeat(100 - bodyIndent)}title${"b".repeat(24)}`;
+        const descriptionToken = `${"b".repeat(120 - bodyIndent)}title${"b".repeat(24)}`;
         const longPlanObjects = [
           ...new Set(planObjectCases.map(([section]) => section)),
         ]
@@ -1175,7 +1175,7 @@ suite("Workflow fenced code grammar integration", () => {
         }
       }
 
-      const planTitleLongToken = "u".repeat(110);
+      const planTitleLongToken = "u".repeat(130);
       const planWithHardSplitTitle = planInput.replace(
         "outcomes\n    O1  Cleanup preserves live references.",
         `outcomes\n    O1  ${planTitleLongToken} **split-bold** @plan.Workflow.O1`,

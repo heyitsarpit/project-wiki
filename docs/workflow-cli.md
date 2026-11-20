@@ -85,6 +85,13 @@ For most commands, `--json` selects JSON result output. `export` without
 without `--json`. A usage error exits 2. Repository validation failures
 generally exit 1, and a successful read or write exits 0.
 
+**Output budget.** Text listings (`check` and `lint` findings, `refs` links, `--dangling` and `--orphans`,
+`list`, `status --decisions` and `show --items`) print at most 50 rows, then one line
+`… and N more (--limit N or --all)`. `--limit N` sets the count and `--all` prints every row; the two
+cannot be combined, and `N` is 1 or more. Exit codes and counts (`Total:`, `N results`) come from the whole
+result. `--json` is complete unless `--limit N` is given: then the list is cut to N rows and `total` sits
+beside it (`incomingTotal` and `outgoingTotal` for a Spec's `refs`; `record.total` for `show --items`).
+
 ## Shell completions
 
 After installing the package so `wk` is on `PATH`, generate a static
@@ -329,14 +336,189 @@ Both report even when `wk check` fails. Editor diagnostics come from the increme
 workspace validator and do not include prose, code or skill links; `edit` checks every link it
 adds, code and skill links included.
 
+### Markdown records
+
+Every `.md` file under the records folder is read: its `@` links, `code:` links and `skill:` links
+resolve and dangle exactly as in `.plan` and `.task` prose, and code spans, fences and HTML comments (one line or several) are ignored; a `-->` with no open comment is prose.
+Markdown outside the records folder is never read. A file with frontmatter is a **Markdown record**:
+
+```md
+---
+proposal rules
+status merged 2026-11-20 [@plan.Road]
+    accepted user 2026-11-20
+    proposed 2026-11-19
+supersedes @proposal.old
+---
+# Rules on machines
+```
+
+- **Frontmatter** holds metadata only. The first line is `<kind> <name>` (name: a letter, then
+  letters, digits and hyphens); `status <value> [<judge>] <date> [<links>]` is the current status
+  with earlier steps indented under it, newest first; `supersedes @<kind>.<name>` names the record
+  it replaces (`check` reports a record that supersedes itself as `MARKDOWN_SUPERSEDES_SELF` and one of
+  another kind as `MARKDOWN_SUPERSEDES_KIND`). A leading byte-order mark is ignored when reading and kept
+  when writing. The title is the first H1. The file name never matters: moving a file breaks no link.
+  `MARKDOWN_FRONTMATTER` is an unknown line, a missing closing `---` or a first line that is not
+  `<kind> <name>`; `MARKDOWN_NAME_INVALID` a bad name; `MARKDOWN_NAME_DUPLICATE` a name used twice
+  within a kind (both files named; the same name under two kinds is fine).
+- **Kinds** are declared in `wiki/config.json`: `"kinds": {"proposal": {"status": ["draft", ...]},
+  "convention": {}}`. With no `kinds`, the defaults are `proposal` (draft, proposed, accepted,
+  partial, rejected, superseded, merged, withdrawn), `review` (open, resolved), `questions` (open,
+  answered), and the living kinds `revisit`, `convention` and `page`; with `kinds`, exactly those
+  exist. `areas` is the list of commit areas. A kind named `plan`, `epic`, `phase`, `task`, `spec`
+  or `log`, or `kinds` or `areas` of the wrong shape, is `WORKFLOW_CONFIG`. An undeclared kind is
+  `MARKDOWN_KIND_UNDECLARED`; a status outside the kind's list or a date that is not on the calendar
+  is `MARKDOWN_STATUS_VALUE`; a kind with a list and no `status` line is `MARKDOWN_STATUS_MISSING`;
+  a living kind with one is `MARKDOWN_STATUS_UNEXPECTED`; a step dated after the line above it is
+  `MARKDOWN_STATUS_ORDER`.
+- **Document links:** `@proposal.rules` links the record by kind and name, `@proposal.rules#two-rule-kinds`
+  one of its items, and `@#two-rule-kinds` an item of the same file (a bare `#fff` or `#123` is
+  prose). A `@kind.name` token is a link only when the kind is declared. A dangling one is
+  `UNRESOLVED_PROSE_REFERENCE`. `wk refs @proposal.rules` lists links to the record and to its
+  items; `wk refs @proposal.rules#slug` links to that item only. `wk refs --orphans` also lists
+  named records nothing links to, never items or unnamed files.
+- **Tags** mark a decision, deferral or question: `[<verb>: <judge>? <YYYY-MM-DD>(; <detail>)?]`
+  after a heading or a bold lead term (`- **Two rule kinds** [decided: user 2026-11-20]: text`). The
+  verbs are `proposed`, `decided`, `accepted`, `rejected`, `deferred`, `reopened`, `answered`,
+  `dropped` and `open`; the judge is `user` or `agent <role>` and may be left out only on `open` and
+  `proposed` (`TAG_JUDGE`). A tag is parsed only outside code spans, fences and HTML comments, with a known verb and
+  an ISO date, and with no `(` after the `]`; other brackets are prose. A date off the calendar is
+  `TAG_DATE`; a tag with no heading or bold term, or in a table row, is `TAG_NO_ITEM`; a second tag on
+  one item's line is `TAG_MULTIPLE_ON_ITEM`; an agent `decided` without `Why:` and
+  `Reverse:` in its paragraph, or a `deferred` without `Reopen if:`, is `TAG_LABEL_MISSING`; two items
+  with one slug in a file are `ITEM_SLUG_DUPLICATE`. A slug keeps Unicode letters and digits
+  (`**Ünï cödé**` is `#ünï-cödé`), as `skill:` heading anchors do. A tag on a heading is one item,
+  and its text is the heading and the first paragraph under it (not a list, table or fence); bullets
+  under it do not become items. In a `.log` note or a `.task` comment the whole note or comment is the item
+  (address `<file>@<timestamp>`), and a second tag in it is `TAG_MULTIPLE_IN_NOTE`.
+- **Items:** `wk show @proposal.rules` prints the record's kind, name, title and current status, then
+  one timeline, oldest first, of its status steps (of one date the step lower in the frontmatter is
+  the older) and the commits that name it (see Git), and the records linking to it; `--items` prints
+  one row per tagged item instead (address, verb, judge, date, detail, first line of text). Text
+  prints with its real line breaks; other terminal control characters are escaped. `wk show @proposal.rules#two-rule-kinds` prints one item: its tag, text,
+  `file:line`, its history across commits and its backlinks. With `--json` the payload key is
+  `record` (`kind`, `name`, `title`, `filePath`, `status`, `history`, `supersedes`, `items`,
+  `backlinks`, `commits`) or `item`. An unknown record is `QUERY_NOT_FOUND`, exit 1.
+  `wk show wiki/tasks/Road/Road.log@2026-11-09T04:02:00Z` takes the address `status --decisions` prints for a
+  decision in a `.log` note or `.task` comment and prints that note or comment as an item: its tag, text and
+  `file:line`, with `--json` under `item`. An address that names no tagged note or comment, or no `Decision (judge, date):` lead-in, is
+  `QUERY_NOT_FOUND`, exit 1.
+- **Lists:** `wk list proposal [--status S] [--since DATE] [--text T]` lists the records of a
+  declared kind (`--since` filters by the date of the current status, `--text` by name or title; a
+  `--status` the kind does not list is `MARKDOWN_STATUS_VALUE`, exit 1);
+  `--json` has the `records` payload (`kind`, `name`, `title`, `filePath`, `status`). `wk list defer`
+  lists every item whose tag is `deferred`, with its `Reopen if:` text, and `wk list question [--open]`
+  the `open` and `answered` items (only `open` with `--open`); both print each item's detail (a
+  recommendation or an answer), and `--text` filters by address, text and detail; `--json` has the
+  `items` payload. An
+  undeclared kind is `QUERY_NOT_FOUND`, exit 1. `wk status --decisions --about REF` keeps the decisions
+  whose paragraph links `REF`. `wk brief @task...` adds `Documents` (the `.md` records that link the
+  Task, each with its current status), `Decisions` and `Questions` (tagged items whose paragraph links it) when there are any.
+- **Writing:** `wk edit @proposal.rules --status accepted --by user [--into @plan.Road]` writes
+  `status accepted user <today>` (links in brackets) and moves the old `status` line under it as the
+  newest history step, byte for byte. `wk edit @proposal.rules#slug --tag decided --by user
+  [--why T] [--reverse T] [--reopen-if T] [--recommend T] [--answer T]` writes the tag after the
+  item's bold lead term (or at the end of its heading), or replaces the tag it has, dropping its
+  detail. A label given replaces the label the item's paragraph already has, else goes on a new line
+  after the item's own text, indented like its continuation lines; the tag's line is never reflowed.
+  Moving a tag off `deferred` removes `Reopen if:`, and off an agent `decided` removes `Why:` and
+  `Reverse:`. A `decided: user` item is changed only with `--by user` (`EDIT_USER_DECISION`); a
+  judge that is not `user` or `agent <role>` is `TAG_JUDGE`. `--recommend A` (with `--tag open`)
+  writes the detail `recommend A`, and `--answer A` (with `--tag answered --by user`) writes
+  `[answered: user <today>; A]`; `--tag answered` without `--answer` is `TAG_LABEL_MISSING`; an `--answer` or `--recommend` holding `[`,
+  `]` or a line break is `TAG_DETAIL_INVALID`.
+  `wk link @proposal.new @proposal.old --type supersedes` writes `supersedes @proposal.old` after the
+  last history line (else after `status`, else after the kind line), and `wk unlink` removes it; a
+  target that is not a declared Markdown record is `EDIT_TARGET_NOT_FOUND`, the record itself is
+  `EDIT_SELF_LINK`, a record of another kind is `EDIT_KIND_MISMATCH`, and a record that already
+  supersedes another is refused naming it (`unlink @proposal.x first`). Every write changes only those
+  lines and keeps the file's line endings;
+  an edit that would introduce a check diagnostic (a status outside the kind's list, a missing
+  `Why:`, a status on a living kind) is refused with that code and the file stays unchanged. Today is
+  the date of the command's clock.
+- **Lint and format:** `wk lint` adds `TAG_NEAR_MISS` (a bracket that starts like a tag and holds a
+  date-shaped word, such as `[decided user 2026-11-20]` or `[decided: user 20-11-2026]`),
+  `DECISION_LEAD_IN` (the old `Decision (judge, date):` spelling, in `.md`, `.log` and `.task` files) and
+  `STATUS_ITEMS_MISMATCH` (every tagged item accepted or decided while the document is `proposed`) and
+  `STATUS_IN_BODY` (a `**Status (date):**` line left in a record's body; status belongs in the
+  frontmatter).
+  `wk format` writes the canonical frontmatter (single spaces, history indented four spaces,
+  links joined by `, `) and tag spelling (`[decided: user 2026-11-20]`); text in code spans, fences
+  and table rows and files without frontmatter keep their bytes, apart from table alignment.
+- **Git:** `wk show @proposal.rules` lists the commits whose `Refs:` trailer names the record
+  (`record.commits`: `hash` (7 characters), `date`, `subject`, oldest first) among the status steps, by
+  date. The trailer is git's own: `wk` reads it with `git log` trailer formatting, so only the final
+  trailer paragraph counts and `#` comment lines never do; `Refs: @proposal.rules @plan.Road` or
+  comma-separated, an item link such as `@proposal.rules#slug` also names the record. `wk show
+  @proposal.rules#slug` adds `history`: each commit that changed any line of the item (found with
+  `git log -L` on the item's lines as committed, following the file across a rename), oldest
+  first, with the tag it carried there (`{ hash, date, tag }`). `wk lint` adds
+  `USER_DECISION_REWORDED` when a `decided: user` item has different text than in the oldest commit
+  of its history that carries the same tag (so a reword stays flagged after later unrelated
+  commits); whitespace is collapsed first, so rewrapping is not rewording, and a new tag date is a
+  new decision. Outside a git repository `show` prints no commits and no history and
+  warns (`warnings` in `--json`), exit 0. All git runs go through one module with a timeout and an
+  argument array, from the repository root, which may be a subdirectory of the git top level.
+- **Commit check:** `wk check --commit FILE` (for a commit-msg hook) checks one commit message instead
+  of the repository: when `wiki/config.json` has `areas`, the subject must start `<area>:` with a
+  listed area (`COMMIT_AREA`; subjects starting `Merge `, `Revert `, `fixup!`, `squash!` or `amend!`
+  are skipped), and every link of the `Refs:` trailer must name an existing record or item
+  (`UNRESOLVED_PROSE_REFERENCE`). Lines starting `#` are comments and are ignored. Without `areas`
+  any subject passes; a message with no `Refs:` passes. A message with nothing but blank and `#`
+  lines is `COMMIT_EMPTY`; a message file that does not exist is exit 1 with a one-line message.
+- **Migration:** `wk migrate docs --kind KIND [--dry-run] PATH...` converts old-style Markdown files
+  (files or folders under the records folder) that have no frontmatter into records of KIND. It is best
+  effort: what it cannot convert to a valid result it reports as `file:line: reason` and leaves
+  unchanged, the repository it leaves passes `wk check`, and a second run changes nothing. `--dry-run`
+  prints the plan and writes nothing; `--json` has `written`, `changes` (`path`, `from`, `edits`) and
+  `reports` (`filePath`, `line`, `message`).
+  - **Name and file:** `rules-2026-11-20.md` becomes `2026-11-20-rules.md` with `<kind> rules`; a file
+    with the date at the start or no date keeps its name; a date in the middle of the name, a name
+    that is not valid, or a name that would duplicate another (reported on every file that clashes)
+    is reported and not touched.
+  - **Status** (kinds with a status list only; a living kind never gets one): a title parenthetical
+    gives the first step (`(proposed, D)`, `(D, proposed)`, `(accepted, D)`; `(proposed)` takes the
+    file's date; words that are neither stay in the H1: `(2026-11-17, proposed, ideas only)` leaves
+    `(ideas only)`); a title with no status gives `proposed` (else the list's first value) with the
+    file's date. `**Status (D):** acted on: …` is read clause by clause (a clause ends at `;` or at a
+    comma before another verb): `superseded by NAME` (a record name, or an old file stem such as
+    `rules-revised-2026-11-19`, resolved to the record's name) becomes `superseded D` and the
+    successor gets `supersedes`; `adopted as`, `folded into`, `merged as`, `decided by`, `decided in`,
+    `built by` or `applied for` followed by words that hold links (`@` or `code:` links, or the file
+    name of a migrated record) becomes `merged D [links]` over the first step; `accepted as WORDS
+    (the user, D2)` or a trailing `(the user, D2)` adds an `accepted user D2` step. The converted line
+    is removed. Any other Status line, or sentence, is reported with its text quoted and kept.
+  - **Decisions:** `(the user, D)`, `(user, D)`, `(agent, D)`, `(agent: ROLE, D)` and `(orchestrator,
+    delegated by the user, D)` after a bold lead term or on a heading become `[decided: JUDGE D]`,
+    with text after the date going to the detail (`(the user, D: Q4 A)` and `(the user, D, Q16 B;
+    built by @task.X.T1)` give `; Q4 A` and `; Q16 B; built by @task.X.T1`). In a
+    `.log` note or a `.task` comment in the chosen paths, `Decision (user|agent, D): text` becomes
+    `[decided: JUDGE D] text`. Reported and kept: an agent decision without `Why:` and `Reverse:`, an
+    undated marker, a marker whose date is not a date (the report quotes it), a bold block marker such
+    as `**Decided (the user, D):**`, a marker with no bold term, a duplicate slug, a note with several
+    decisions.
+  - **Links:** `code:PATH.md` links to a migrated file become `@kind.name` in every `.task`, `.log`,
+    `.plan` and `.md` file under the records folder (not only the chosen paths), also in a status
+    bracket; relative Markdown links to a renamed file get its new path; a relative link to a missing
+    file is reported. A file whose old path a link that cannot be rewritten (an anchored `code:` link, a
+    `.spec`) still names is left unchanged and reported. Plain-text mentions of a renamed file's old
+    path or file name are reported, not rewritten.
+  - **Format:** every file the migration changes is written in `wk format`'s canonical form, and no
+    other file is touched, so `wk format --check` finds no new diff after it.
+- **Export and import:** `wk export` carries every Markdown file under the records folder with its
+  path and full text, and `wk import` recreates it byte for byte, line endings and a missing final
+  newline included.
+
 ## Status
 
 `wk status [--json] [--root DIR]` shows a derived home view, never stored: each Epic with its
 status, its in-progress Tasks first (`in progress: @task.V3.T4 ...`), its loop (`skill`) and its
 last three notes; warnings (such as an unverified Epic pin); the count of decisions agents made;
 the ready queue (when the repository checks clean); and counts of dangling links and orphans. A
-decision is prose written by the convention below; it is found, never checked. The lead-in may be
-bold, and `Why:` and `Reverse:` may be paragraphs of their own:
+decision is a `[decided: ...]` tag (see Markdown records) or prose written by the older convention
+below; the prose form is found, never checked. The lead-in may be bold, and `Why:` and `Reverse:`
+may be paragraphs of their own:
 
 ```text
 Decision (agent, 2026-11-09): reset per record, reported per definition.
@@ -345,6 +527,13 @@ Reverse: reset every record of the definition; one rule in the boot.
 ```
 
 Nothing tracks whether the user has read a decision: the user may overturn one at any time.
+
+`wk status --json` lists every agent decision in `agentDecisions` with its `address`, `verb` and
+`judge`, every `open` tag in `openQuestions`, and the proposals whose status is `accepted` or
+`partial` in `acceptedNotMerged`. `wk status --decisions` prints one line per agent decision (address,
+judge, date and the first line of its text cut to 100 characters; `wk show ADDRESS` prints the whole
+item); `--by user|agent|all` widens or narrows whose, and `--since DATE` keeps those dated on or after DATE.
+With `--json` the listing is the `decisions` payload.
 
 ## Briefing a lead
 
@@ -404,8 +593,8 @@ preserve fenced code blocks and do not apply table formatting to fenced-Spec
 Markdown. Table formatting uses the existing format validation and transaction
 behavior.
 
-`wk status --decisions` prints each agent decision in full, under the `file:line` of its
-lead.
+`wk status --decisions` prints one line per agent decision: its address, judge, date and the start
+of its text.
 
 ## Editing: lists, inline text and times
 
@@ -445,6 +634,8 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 
 ## What show, next, list and refs print
 
+- `show @proposal.rules` and `show @proposal.rules#slug`: a Markdown record or one of its items (see
+  Markdown records). `show FILE@TIMESTAMP`: one note or comment, by the address `status --decisions` prints.
 - `show @task...`: `@task.EPIC.T1 [status priority] title (phase)`, the file, each set field
   (assignee, work type, defer until, labels, deletion reason), then description, acceptance and
   comments. `show @epic...`: description, the loop (skill, run, instructions, cadence, stops) and
@@ -465,7 +656,7 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 | Command                                                                                                                                                                                       | Can do                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Cannot do / limits                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `wk init [--dir NAME] [--root DIR] [--json]`                                                                                                                                                  | Create missing `workflow/`, `wiki/plans/`, and `wiki/tasks/` directories. Reports which directories were created and whether `wk.config.json` was written.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Root must already exist as a real directory. Refuses symlinks and non-directory paths. Does not create Plans, Tasks, or Specs and does not overwrite authored artifacts.                                                                                                                                                                                                                                                                                                                                          |
-| `wk check [path] [--json] [--root DIR]`                                                                                                                                                       | Validate one repository, including artifact structure, references, graph rules; report diagnostics. The optional positional path is an alternative to `--root`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Read-only: it does not format files, or repair diagnostics. Positional path and `--root` cannot be combined. The root must already exist as a real directory.                                                                                                                                                                                                                                                                                                                                                     |
+| `wk check [path] [--commit FILE] [--json] [--root DIR]`                                                                                                                                                       | Validate one repository, including artifact structure, references, graph rules; report diagnostics. The optional positional path is an alternative to `--root`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Read-only: it does not format files, or repair diagnostics. Positional path and `--root` cannot be combined. The root must already exist as a real directory.                                                                                                                                                                                                                                                                                                                                                     |
 | `wk lint [path] [--json] [--root DIR] [--strict]`                                                                                                                                             | Report advisory Plan and Markdown findings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Read-only; `--strict` exits 1 when findings are present. Positional path and `--root` cannot be combined.                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `wk list task [filters]`                                                                                                                                                                      | List task summaries with their phase and a total; `--blocked` adds unresolved blockers; filter by `--text`, `--status`, `--epic`, `--phase`, `--assignee`, `--priority` (`low`, `medium`, `high`, `max`), `--label`, `--ready`, or `--blocked`.                                                                                                                                                                                                                                                                                                                                                                                            | No pagination or explicit sort controls. `--ready` and `--blocked` cannot be combined. Unknown `--epic` or `--status` values are errors. Every query first validates the full repository and returns no partial rows for an invalid repository.                                                                                                                                                                                                                                                                   |
 | `wk list epic [--text TEXT] [--status VALUE] [--epic ID]`                                                                                                                                     | List Epic summaries, optionally matching text, status, or Epic ID.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Task-only filters (`--phase`, `--assignee`, `--priority`, `--label`, `--ready`, `--blocked`) do not apply. No pagination or explicit sort controls.                                                                                                                                                                                                                                                                                                                                                               |
@@ -480,13 +671,14 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 | `wk create task --epic ID --phase Pn [--id Tn] --set title=... --set status=... --set priority=... [fields]`                                                                                  | Add a task to an existing phase. Optional `--set` fields: `labels`, `work_type`, `assignee`, `defer_until`, `parent`, `blocked_by`, `derives_from`, `satisfies`. Description and acceptance text can come from `--file`. IDs can be generated.                                                                                                                                                                                                                                                                                                                                                                                             | Cannot create a task comment or tombstone fields in the create operation. The phase and Epic must already exist.                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `wk create spec --id ID --path RELATIVE.spec --set status=... --set basis=... --set location=... [--set derives_from=...] [--set realized_by=...] [--set provides=...] [--file body=PATH\|-]` | Create a Spec; `status`, `basis`, and `location` are required. `derives_from`, `realized_by`, `provides`, and body are optional.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Cannot use absolute paths, traversal, backslashes, protected directories, or an existing target path. It creates only a `.spec` file; fenced Markdown Specs are not create targets.                                                                                                                                                                                                                                                                                                                               |
 | `wk edit REF [--set FIELD=VALUE] [--text FIELD=TEXT] [--file FIELD=PATH\|-] [--now]`                                                                                                          | Edit Plan fields `title`, `status`, `goal`; Epic `title`, `status`, `description`, `blocked_by`, `derives_from`, `skill`, `run`, `instructions`, `cadence`, `stops`, `note`; phase `title`, `description`, `comment`; task `title`, `status`, `priority`, `assignee`, `labels`, `defer_until`, `description`, `acceptance`, `comment`, `deleted_at`, `deletion_reason`, `cleanup_when_unreferenced`; Spec `status`, `basis`, `location`, `realized_by`, `derives_from`, `provides`. Multiline text can use `--text` or `--file`; list fields take repeated `--set`, `[a, b]` or `a,b`; nullable fields can be cleared with an empty value. | Does not edit Spec declaration/body text. It cannot change task relationship fields through the edit route; use `link`. `work_type` is create-only. Repeated values are limited to list fields. A comment needs a time (`--now` or `--set comment=TIMESTAMP`) and a body (`--text` or `--file`); so does an Epic note, which is always appended after the existing notes. A refused edit names the flag at fault. A missing Epic field is inserted in its fixed place.                                            |
-| `wk link SOURCE TARGET --type TYPE` / `wk unlink SOURCE TARGET --type TYPE`                                                                                                                   | Add or remove one `parent`, `blocked-by`, `derives-from`, `satisfies`, or `spec-trace` relationship. Validates endpoints, relation direction, cardinality, and the resulting repository; link removal also runs eligible tombstone cleanup.                                                                                                                                                                                                                                                                                                                                                                                                | One source-target pair per call; the CLI does not accept grouped-reference sugar such as `@plan.Name.{D1,C1}`. Relation kinds have specific endpoint rules: `satisfies` targets an existing Plan outcome; `spec-trace` links a Spec to a task or Plan.                                                                                                                                                                                                                                                            |
+| `wk link SOURCE TARGET --type TYPE` / `wk unlink SOURCE TARGET --type TYPE`                                                                                                                   | Add or remove one `parent`, `blocked-by`, `derives-from`, `satisfies`, `spec-trace`, or (between Markdown records) `supersedes` relationship. Validates endpoints, relation direction, cardinality, and the resulting repository; link removal also runs eligible tombstone cleanup.                                                                                                                                                                                                                                                                                                                                                                                                | One source-target pair per call; the CLI does not accept grouped-reference sugar such as `@plan.Name.{D1,C1}`. Relation kinds have specific endpoint rules: `satisfies` targets an existing Plan outcome; `spec-trace` links a Spec to a task or Plan.                                                                                                                                                                                                                                                            |
 | `wk open @phase.EPIC.P1`                                                                                                                                                                      | Turn every `draft` Task of the phase `open` in one checked write; report how many.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Refused unless the repository checks clean and the Epic is `active`. Other statuses are left alone.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `wk format [path] --check [--indent-width 2\|4]`                                                                                                                                              | Check canonical formatting for `.spec`, fenced-Spec Markdown, `.plan`, and `.task` artifacts, plus GFM tables in ordinary Markdown under `workflow/`; exit 1 when changes are needed. Optional path scopes the result to a discovered artifact. Indentation defaults to four spaces; `--indent-width` accepts `2` or `4`.                                                                                                                                                                                                                                                                                                                  | Every field can span multiple lines. Values wrap at 120 columns with indentation-aligned continuation lines and no visible trailing backslash marker. Blank lines preserve paragraph breaks, and authored hard line breaks remain. Only ordinary Markdown tables under `workflow/` are aligned. Fenced code stays unchanged, and fenced-Spec Markdown keeps its existing formatter path. It analyzes repository candidates before path selection, so unrelated invalid candidates may block a targeted operation. |
 | `wk format [path] --write [--indent-width 2\|4]`                                                                                                                                              | Format supported artifacts, validate the proposed repository, and transactionally write changed files with the selected indentation width.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Requires exactly one of `--check` or `--write`. It does not bypass validation or follow symlink targets.                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `wk cleanup [--dry-run]`                                                                                                                                                                      | Remove tombstone tasks marked `cleanup_when_unreferenced` after confirming no incoming references remain; dry-run previews.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Does not delete unmarked or still-referenced tombstones. Invalid graph/reference state prevents writes.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `wk migrate spec-refs [--dry-run]`                                                                                                                                                            | Migrate unambiguous legacy Spec references in `.spec` and fenced-Spec Markdown; default mode writes the validated proposal transactionally.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Does not migrate `.plan` or `.task`. Ambiguous/unmapped references (including legacy `implements`/`depends`) or invalid repository state refuse the write.                                                                                                                                                                                                                                                                                                                                                        |
-| `wk export [--output FILE]`                                                                                                                                                                   | Export validated `.spec`, `wiki/plans/*.plan`, and `wiki/tasks/*.task` content as a version-1 JSON envelope. Without `--output`, print the raw envelope to stdout regardless of `--json`. With `--output`, write the envelope to the file and print a status result (human or `--json`).                                                                                                                                                                                                                                                                                                                                                   | Does not export Markdown-wrapped Specs, or unrelated repository files. Invalid workflow artifacts block export;                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `wk migrate docs --kind KIND [--dry-run] PATH...`                                                                                                                                             | Convert old-style Markdown files under the records folder into Markdown records: name, status, tags and links; reports what it cannot convert with file and line.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Best effort: leaves `wk check` passing, changes nothing on a second run, and writes nothing with `--dry-run`. Takes the kind per run; skips files that already have frontmatter.                                                                                                                                                                                                                                                                                                                                  |
+| `wk export [--output FILE]`                                                                                                                                                                   | Export validated `.spec`, `wiki/plans/*.plan`, and `wiki/tasks/*.task` content as a version-1 JSON envelope. Without `--output`, print the raw envelope to stdout regardless of `--json`. With `--output`, write the envelope to the file and print a status result (human or `--json`).                                                                                                                                                                                                                                                                                                                                                   | Does not export Markdown-wrapped Specs, or unrelated repository files; Markdown records under the records folder are exported. Invalid workflow artifacts block export;                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `wk import < FILE [--dry-run]`                                                                                                                                                                | Read a version-1 JSON envelope from standard input, preview or create supported artifact files, validate the proposed repository.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | No input file flag, overwrite, or delete mode. Paths must be safe supported artifact paths. Existing differing content and conflicting duplicate paths are refused without partial writes.                                                                                                                                                                                                                                                                                                                        |
 
 `list`, `create`, and `migrate` without a leaf action show usage; they do not

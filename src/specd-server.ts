@@ -991,6 +991,7 @@ export async function startSpecdServerWithDependencies(
               "editor/analysis",
               "editor/definition",
               "editor/hover",
+              "editor/references",
               "editor/format",
               "shutdown",
             ],
@@ -1166,6 +1167,11 @@ export async function startSpecdServerWithDependencies(
         result =
           (await connection.editor.hover(editorHoverInput(request.params))) ??
           null;
+      } else if (request.method === "editor/references") {
+        result =
+          (await connection.editor.references(
+            editorDefinitionInput(request.params),
+          )) ?? null;
       } else if (request.method === "editor/format") {
         result = connection.editor.format(editorFormatInput(request.params));
       } else if (request.method === "status") {

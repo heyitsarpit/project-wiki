@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -315,6 +315,45 @@
           "meta.embedded.block.makefile": "makefile",
           "meta.embedded.block.powershell": "powershell"
         }
+      },
+      {
+        "scopeName": "source.workflow-record-tags",
+        "path": "./syntaxes/workflow-record-tags.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown",
+          "source.workflow-artifact",
+          "source.workflow-log"
+        ],
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.typescriptreact": "typescriptreact",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.jsonc": "jsonc",
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.scss": "scss",
+          "meta.embedded.block.sql": "sql",
+          "meta.embedded.block.markdown": "markdown",
+          "meta.embedded.block.diff": "diff",
+          "meta.embedded.block.rust": "rust",
+          "meta.embedded.block.go": "go",
+          "meta.embedded.block.java": "java",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.cpp": "cpp",
+          "meta.embedded.block.csharp": "csharp",
+          "meta.embedded.block.ruby": "ruby",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.lua": "lua",
+          "meta.embedded.block.xml": "xml",
+          "meta.embedded.block.ini": "ini",
+          "meta.embedded.block.dockerfile": "dockerfile",
+          "meta.embedded.block.makefile": "makefile",
+          "meta.embedded.block.powershell": "powershell"
+        }
       }
     ]
   },
@@ -322,7 +361,8 @@
     "onLanguage:code-log",
     "onLanguage:code-plan",
     "onLanguage:code-spec",
-    "onLanguage:code-task"
+    "onLanguage:code-task",
+    "onLanguage:markdown"
   ],
   "extensionKind": [
     "workspace"

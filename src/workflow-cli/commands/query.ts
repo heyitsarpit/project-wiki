@@ -9,10 +9,25 @@ import type {
   WorkflowResult,
 } from "../../workflow-application.js";
 import {
+  isNoteAddress,
+  parseDocumentReference,
+  renderDocumentHuman,
+  renderDocumentListHuman,
+} from "../../workflow-document-query.js";
+import { builtinRecordKinds } from "../../workflow-link-targets.js";
+import {
   escapeTerminalControls,
   renderWorkflowQueryHuman,
 } from "../../workflow-query-service.js";
 import type { ReportedLink } from "../../workflow-wiki.js";
+import {
+  budgetFlags,
+  budgetProblem,
+  cutJson,
+  cutRows,
+  everyRow,
+  type RowBudget,
+} from "../../workflow-output-budget.js";
 import { cmd, usage as usageLine } from "../program.js";
 import {
   usageError,
@@ -30,12 +45,12 @@ export const queryUsage =
   `References: ${cmd("refs <ID|code:PATH|skill:NAME> [--links]")} | ${cmd("refs --dangling|--orphans")}\n` +
   `Next: ${cmd("next [--epic <id>]")}\n`;
 
-export const queryListUsage = `${usageLine("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]")}\n`;
-export const queryShowUsage = `${usageLine("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why] [--notes N|all]")}\n`;
+export const queryListUsage = `${usageLine("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked] [--limit <N>|--all]")}\n`;
+export const queryShowUsage = `${usageLine("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why] [--notes N|all] [--items] [--limit <N>|--all]")}\n`;
 export const queryNextUsage = `${usageLine("next [--epic <id>]")}\n`;
 export const queryReferencesUsage =
-  `${usageLine("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]")}\n` +
-  `       ${cmd("refs --dangling | --orphans")}\n`;
+  `${usageLine("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links] [--limit <N>|--all]")}\n` +
+  `       ${cmd("refs --dangling | --orphans")} [--limit <N>|--all]\n`;
 
 const taskPriorityValues = ["low", "medium", "high", "max"] as const;
 
@@ -122,12 +137,39 @@ function isQueryResult(result: WorkflowResult): result is Extract<
   );
 }
 
+/** The result data with the list a `list` or spec `refs` query returns cut to `--limit`, and its total. */
+function cutResultJson(
+  request: WorkflowQueryRequest,
+  data: object,
+  budget: RowBudget,
+): object {
+  const lists =
+    request.op === "query.list"
+      ? [[request.input.kind === "task" ? "tasks" : request.input.kind === "spec" ? "specs" : "epics", "total"]]
+      : request.op === "query.references"
+        ? [
+            ["incoming", "incomingTotal"],
+            ["outgoing", "outgoingTotal"],
+          ]
+        : [];
+  const cut: Record<string, unknown> = { ...data };
+  for (const [key, totalKey] of lists as [string, string][]) {
+    const rows = cut[key];
+    if (!Array.isArray(rows)) continue;
+    const { rows: kept, total } = cutJson(rows, budget);
+    cut[key] = kept;
+    if (total !== undefined) cut[totalKey] = total;
+  }
+  return cut;
+}
+
 function runQuery(
   request: WorkflowQueryRequest,
   command: string,
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowApplicationService,
+  budget: RowBudget,
 ): Effect.Effect<void> {
   return Effect.tryPromise({
     try: async () => service.execute(request),
@@ -182,10 +224,15 @@ function runQuery(
           return;
         }
         writeWorkflowResult(
-          { ok: true, command, root: request.root, ...result.data },
+          {
+            ok: true,
+            command,
+            root: request.root,
+            ...cutResultJson(request, result.data, budget),
+          },
           {
             json: options.json,
-            human: renderWorkflowQueryHuman(request, result.data),
+            human: renderWorkflowQueryHuman(request, result.data, budget),
           },
         );
         state.exitCode = 0;
@@ -200,7 +247,8 @@ type ShowSelector =
   | { readonly kind: "plan"; readonly id: string }
   | { readonly kind: "task"; readonly epicId: string; readonly id: string }
   | { readonly kind: "epic"; readonly id: string }
-  | { readonly kind: "phase"; readonly epicId: string; readonly id: string };
+  | { readonly kind: "phase"; readonly epicId: string; readonly id: string }
+  | { readonly kind: "document" };
 
 function parseShowSelector(value: string): ShowSelector | undefined {
   const identifier = "([A-Za-z][A-Za-z0-9_-]*)";
@@ -222,14 +270,116 @@ function parseShowSelector(value: string): ShowSelector | undefined {
     `^@phase\\.${identifier}\\.(P\\d+(?:[A-Za-z]\\d*)*)$`,
   ).exec(value);
   if (phase) return { kind: "phase", epicId: phase[1]!, id: phase[2]! };
+  if (parseDocumentReference(value) || isNoteAddress(value))
+    return { kind: "document" };
   return undefined;
+}
+
+/** `wk list KIND` for a Markdown document kind, `defer` or `question`. */
+function listDocuments(
+  kind: string,
+  input: {
+    readonly text: Option.Option<string>;
+    readonly status: Option.Option<string>;
+    readonly since: Option.Option<string>;
+    readonly open: boolean;
+  },
+  root: string,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+  service: WorkflowApplicationService,
+  budget: RowBudget,
+): Effect.Effect<void> {
+  const itemList = kind === "defer" || kind === "question";
+  const since = Option.getOrUndefined(input.since);
+  const problem =
+    since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(since)
+      ? "--since takes a date: YYYY-MM-DD."
+      : itemList && Option.isSome(input.status)
+        ? "--status filters documents; defer and question list items."
+        : input.open && kind !== "question"
+          ? "--open belongs with list question."
+          : undefined;
+  if (problem)
+    return Effect.sync(() => {
+      state.exitCode = usageError(problem, queryListUsage);
+    });
+  return Effect.tryPromise({
+    try: async () =>
+      service.execute({
+        version: 1,
+        op: "query.documents",
+        root,
+        input: {
+          kind,
+          ...(Option.isSome(input.status) ? { status: input.status.value } : {}),
+          ...(since === undefined ? {} : { since }),
+          ...(Option.isSome(input.text) ? { text: input.text.value } : {}),
+          ...(input.open ? { open: true } : {}),
+        },
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        if (result.op !== "query.documents") {
+          process.stderr.write(
+            "Workflow query service returned a mismatched result.\n",
+          );
+          state.exitCode = 1;
+          return;
+        }
+        if (!result.ok) {
+          writeWorkflowResult(
+            { ok: false, command: "list", root, error: result.error },
+            { json: options.json, human: `${result.error.message}\n` },
+          );
+          state.exitCode = 1;
+          return;
+        }
+        const records = cutJson(result.data.records ?? [], budget);
+        const items = cutJson(result.data.items ?? [], budget);
+        writeWorkflowResult(
+          {
+            ok: true,
+            command: "list",
+            root,
+            ...result.data,
+            ...(result.data.records === undefined ? {} : { records: records.rows }),
+            ...(result.data.items === undefined ? {} : { items: items.rows }),
+            ...(result.data.records === undefined || records.total === undefined
+              ? {}
+              : { total: records.total }),
+            ...(result.data.items === undefined || items.total === undefined
+              ? {}
+              : { total: items.total }),
+          },
+          {
+            json: options.json,
+            human: renderDocumentListHuman(result.data, budget),
+          },
+        );
+        state.exitCode = 0;
+      },
+    }),
+  );
 }
 
 function listHandler(
   input: {
-    readonly kind: Option.Option<"task" | "epic" | "spec">;
+    readonly kind: Option.Option<string>;
     readonly text: Option.Option<string>;
     readonly status: Option.Option<string>;
+    readonly since: Option.Option<string>;
+    readonly open: boolean;
+    readonly limit: Option.Option<number>;
+    readonly all: boolean;
     readonly epic: Option.Option<string>;
     readonly phase: Option.Option<string>;
     readonly assignee: Option.Option<string>;
@@ -258,12 +408,43 @@ function listHandler(
     return Effect.void;
   }
 
+  const budgetUsage = budgetProblem(input);
+  if (budgetUsage !== undefined)
+    return Effect.sync(() => {
+      state.exitCode = usageError(budgetUsage, queryListUsage);
+    });
   const kind = Option.getOrUndefined(input.kind);
   if (kind === undefined) {
     // The legacy JSON-help command tree retains optional positionals so its
     // application-owned help handler can run without the normal input value.
     return Effect.sync(() => {
       state.exitCode = usageError(queryListUsage.trimEnd(), queryUsage);
+    });
+  }
+  if (kind !== "task" && kind !== "epic" && kind !== "spec") {
+    if (
+      input.ready ||
+      input.blocked ||
+      [input.epic, input.phase, input.assignee, input.priority, input.label].some(
+        Option.isSome,
+      )
+    )
+      return Effect.sync(() => {
+        state.exitCode = usageError(
+          "A document listing takes --status, --since and --text; --open with question.",
+          queryListUsage,
+        );
+      });
+    const root = queryRoot(options, state);
+    if (!root) return Effect.void;
+    return listDocuments(kind, input, root, options, state, service, input);
+  }
+  if (Option.isSome(input.since) || input.open) {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--since and --open list Markdown documents, defer and question.",
+        queryListUsage,
+      );
     });
   }
   if (kind === "epic" && (input.ready || input.blocked)) {
@@ -343,7 +524,81 @@ function listHandler(
       blocked: input.blocked,
     },
   };
-  return runQuery(request, "list", options, state, service);
+  return runQuery(request, "list", options, state, service, input);
+}
+
+function showDocument(
+  reference: string,
+  items: boolean,
+  root: string,
+  options: WorkflowOptions,
+  state: CliExecutionState,
+  service: WorkflowApplicationService,
+  budget: RowBudget,
+): Effect.Effect<void> {
+  return Effect.tryPromise({
+    try: async () =>
+      service.execute({
+        version: 1,
+        op: "query.document",
+        root,
+        input: { reference },
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        if (result.op !== "query.document") {
+          process.stderr.write(
+            "Workflow query service returned a mismatched result.\n",
+          );
+          state.exitCode = 1;
+          return;
+        }
+        if (!result.ok) {
+          writeWorkflowResult(
+            { ok: false, command: "show", root, error: result.error },
+            { json: options.json, human: `${result.error.message}\n` },
+          );
+          state.exitCode = 1;
+          return;
+        }
+        if (!options.json)
+          for (const warning of result.data.warnings ?? [])
+            process.stderr.write(`Warning: ${warning}\n`);
+        const record = result.data.record;
+        const cut = record ? cutJson(record.items, budget) : undefined;
+        writeWorkflowResult(
+          {
+            ok: true,
+            command: "show",
+            root,
+            ...result.data,
+            ...(record && cut
+              ? {
+                  record: {
+                    ...record,
+                    items: cut.rows,
+                    ...(cut.total === undefined ? {} : { total: cut.total }),
+                  },
+                }
+              : {}),
+          },
+          {
+            json: options.json,
+            human: renderDocumentHuman(result.data, { items, budget }),
+          },
+        );
+        state.exitCode = 0;
+      },
+    }),
+  );
 }
 
 function showHandler(
@@ -351,7 +606,10 @@ function showHandler(
     readonly reference: Option.Option<string>;
     readonly tree: boolean;
     readonly why: boolean;
+    readonly items: boolean;
     readonly notes: Option.Option<string>;
+    readonly limit: Option.Option<number>;
+    readonly all: boolean;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -373,6 +631,15 @@ function showHandler(
     return Effect.void;
   }
 
+  const budgetUsage =
+    budgetProblem(input) ??
+    (!input.items && (Option.isSome(input.limit) || input.all)
+      ? "--limit and --all cut the --items listing: use them with --items."
+      : undefined);
+  if (budgetUsage !== undefined)
+    return Effect.sync(() => {
+      state.exitCode = usageError(budgetUsage, queryShowUsage);
+    });
   const reference = Option.getOrUndefined(input.reference);
   if (!reference) {
     // The legacy JSON-help command tree retains optional positionals so its
@@ -394,6 +661,34 @@ function showHandler(
     return Effect.sync(() => {
       state.exitCode = usageError(
         `Invalid query reference: ${reference}`,
+        queryShowUsage,
+      );
+    });
+  }
+  if (selector.kind === "document") {
+    if (input.tree || input.why || Option.isSome(input.notes))
+      return Effect.sync(() => {
+        state.exitCode = usageError(
+          "--tree, --why and --notes do not apply to a Markdown document.",
+          queryShowUsage,
+        );
+      });
+    const root = queryRoot(options, state);
+    if (!root) return Effect.void;
+    return showDocument(
+      reference,
+      input.items,
+      root,
+      options,
+      state,
+      service,
+      input,
+    );
+  }
+  if (input.items) {
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--items requires a Markdown document reference such as @proposal.rules.",
         queryShowUsage,
       );
     });
@@ -447,7 +742,7 @@ function showHandler(
       ...(notes === undefined ? {} : { notes }),
     },
   };
-  return runQuery(request, "show", options, state, service);
+  return runQuery(request, "show", options, state, service, input);
 }
 
 function nextHandler(
@@ -480,7 +775,7 @@ function nextHandler(
     root,
     input: epic === undefined ? {} : { epic },
   };
-  return runQuery(request, "next", options, state, service);
+  return runQuery(request, "next", options, state, service, everyRow);
 }
 
 function linkLine(link: ReportedLink): string {
@@ -497,6 +792,7 @@ function linkReferences(
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowApplicationService,
+  budget: RowBudget,
 ): Effect.Effect<void> {
   return Effect.tryPromise({
     try: () =>
@@ -533,6 +829,7 @@ function linkReferences(
             );
         if (mode === "orphans") {
           const orphans = report.orphans ?? [];
+          const cutOrphans = cutJson(orphans, budget);
           writeWorkflowResult(
             {
               ok: true,
@@ -540,16 +837,20 @@ function linkReferences(
               root,
               valid: report.valid,
               configDiagnostics: report.configDiagnostics,
-              orphans,
+              orphans: cutOrphans.rows,
+              ...(cutOrphans.total === undefined
+                ? {}
+                : { total: cutOrphans.total }),
             },
             {
               json: options.json,
               human: orphans.length
-                ? `${orphans.length} ${orphans.length === 1 ? "object" : "objects"} with no links:\n${orphans
-                    .map(({ id, filePath, line }) =>
+                ? `${orphans.length} ${orphans.length === 1 ? "object" : "objects"} with no links:\n${cutRows(
+                    orphans.map(({ id, filePath, line }) =>
                       escapeTerminalControls(`${filePath}:${line} ${id}`),
-                    )
-                    .join("\n")}\n`
+                    ),
+                    budget,
+                  ).join("\n")}\n`
                 : "Every object has a link.\n",
             },
           );
@@ -557,6 +858,8 @@ function linkReferences(
           return;
         }
         const links = report.links ?? [];
+        const cutLinks = cutJson(links, budget);
+        const linkRows = () => cutRows(links.map(linkLine), budget).join("\n");
         writeWorkflowResult(
           {
             ok: mode === "links" || links.length === 0,
@@ -565,17 +868,18 @@ function linkReferences(
             valid: report.valid,
             configDiagnostics: report.configDiagnostics,
             ...(reference === undefined ? {} : { reference }),
-            links,
+            links: cutLinks.rows,
+            ...(cutLinks.total === undefined ? {} : { total: cutLinks.total }),
           },
           {
             json: options.json,
             human:
               mode === "dangling"
                 ? links.length
-                  ? `${links.length} dangling ${links.length === 1 ? "link" : "links"}:\n${links.map(linkLine).join("\n")}\n`
+                  ? `${links.length} dangling ${links.length === 1 ? "link" : "links"}:\n${linkRows()}\n`
                   : "No dangling links.\n"
                 : links.length
-                  ? `${escapeTerminalControls(reference!)} is linked from:\n${links.map(linkLine).join("\n")}\n`
+                  ? `${escapeTerminalControls(reference!)} is linked from:\n${linkRows()}\n`
                   : `Nothing links to ${escapeTerminalControls(reference!)}.\n`,
           },
         );
@@ -591,6 +895,8 @@ function referencesHandler(
     readonly links: boolean;
     readonly dangling: boolean;
     readonly orphans: boolean;
+    readonly limit: Option.Option<number>;
+    readonly all: boolean;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -610,6 +916,11 @@ function referencesHandler(
     })
   )
     return Effect.void;
+  const budgetUsage = budgetProblem(input);
+  if (budgetUsage !== undefined)
+    return Effect.sync(() => {
+      state.exitCode = usageError(budgetUsage, queryReferencesUsage);
+    });
   const reference = Option.getOrUndefined(input.reference);
   const reports = [input.dangling, input.orphans, input.links].filter(Boolean);
   if (
@@ -647,6 +958,7 @@ function referencesHandler(
       options,
       state,
       service,
+      input,
     );
   return runQuery(
     { version: 1, op: "query.references", root, input: { reference } },
@@ -654,6 +966,7 @@ function referencesHandler(
     options,
     state,
     service,
+    input,
   );
 }
 
@@ -662,14 +975,22 @@ export function makeQueryCommands(
   service: WorkflowApplicationService,
   jsonHelp = false,
 ) {
-  const listKindArgument = Argument.choice("kind", [
-    "task",
-    "epic",
-    "spec",
-  ] as const).pipe(
+  const listKindArgument = Argument.string("kind").pipe(
+    Argument.mapTryCatch(
+      (kind) => {
+        if (
+          (builtinRecordKinds.has(kind) &&
+            !["task", "epic", "spec"].includes(kind)) ||
+          !/^[A-Za-z][A-Za-z0-9-]*$/.test(kind)
+        )
+          throw new Error("task, epic, spec, a document kind, defer or question");
+        return kind;
+      },
+      (error) => (error instanceof Error ? error.message : String(error)),
+    ),
     Argument.withMetavar("KIND"),
     Argument.withDescription(
-      "Choose tasks, Epics, or Specs to list. Specs do not accept filters.",
+      "Choose tasks, Epics, or Specs to list (Specs do not accept filters), a Markdown document kind, defer or question.",
     ),
   );
   const showReferenceArgument = Argument.string("reference").pipe(
@@ -691,8 +1012,14 @@ export function makeQueryCommands(
       assignee: optionalStringFlag("assignee", "Match the assigned person."),
       priority: optionalPriorityFlag(),
       label: optionalStringFlag("label", "Match this task label."),
+      since: optionalStringFlag(
+        "since",
+        "For documents and items: dated on or after YYYY-MM-DD.",
+      ),
+      open: switchFlag("open", "With list question: only open questions."),
       ready: switchFlag("ready", "Show only ready tasks."),
       blocked: switchFlag("blocked", "Show only blocked tasks."),
+      ...budgetFlags,
     },
     (input) =>
       Effect.gen(function* () {
@@ -735,6 +1062,10 @@ export function makeQueryCommands(
           ),
       tree: switchFlag("tree", "Show the task relationship tree."),
       why: switchFlag("why", "Explain why a task is or is not ready."),
+      items: switchFlag(
+        "items",
+        "For a Markdown document: one row per tagged item.",
+      ),
       notes: Flag.string("notes").pipe(
         Flag.withMetavar("N|all"),
         Flag.withDescription(
@@ -743,6 +1074,7 @@ export function makeQueryCommands(
         Flag.atMost(1),
         Flag.map((values) => Option.fromNullishOr(values[0])),
       ),
+      ...budgetFlags,
     },
     (input) =>
       Effect.gen(function* () {
@@ -758,7 +1090,9 @@ export function makeQueryCommands(
         "  A Task: its line, file, set fields (assignee, labels, ...),\n" +
         "  description, acceptance and comments. An Epic: description, loop\n" +
         "  (skill, run, instructions, cadence, stops) and its last notes. A Plan:\n" +
-        "  goal and each section's objects. A phase: card, comments and Tasks.",
+        "  goal and each section's objects. A phase: card, comments and Tasks.\n" +
+        "  A Markdown document (@kind.name): status steps and backlinks; --items\n" +
+        "  lists its tagged items. @kind.name#slug is one item.",
     ),
     Command.withExamples([
       {
@@ -826,6 +1160,7 @@ export function makeQueryCommands(
         "List links that resolve to nothing; exit 1 when there are any.",
       ),
       orphans: switchFlag("orphans", "List objects that nothing links to."),
+      ...budgetFlags,
     },
     (input) =>
       Effect.gen(function* () {

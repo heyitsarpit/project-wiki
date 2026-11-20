@@ -109,3 +109,21 @@ test("a .log note has definition, hover and diagnostics like a .task", async (t)
     { code: "LOG_BODY_LINES", line: 6 },
   ]);
 });
+
+test("a .log note links an Epic: definition opens its epic.task, hover shows it", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "specd-editor-log-epic-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, "wiki/tasks/E"), { recursive: true });
+  await writeFile(join(root, "wiki/tasks/E/epic.task"), "epic E\ntitle E\nstatus active\n");
+  const text = ["log E", "", "note 2026-11-15T10:00:00Z", "    Opened @epic.E today.", ""].join("\n");
+  await writeFile(join(root, logPath), text);
+  const workspace = await WorkflowWorkspace.open(root);
+  t.after(() => workspace.close());
+  const editor = new SpecdEditorSession(workspace);
+  editor.open({ path: logPath, version: 1, text });
+  const position = { line: 3, character: text.split("\n")[3]!.indexOf("@epic.E") + 3 };
+
+  const found = await editor.definition({ path: logPath, version: 1, position });
+  assert.deepEqual([found?.target.path, found?.target.line], ["wiki/tasks/E/epic.task", 1]);
+  assert.ok(await editor.hover({ path: logPath, version: 1, position }), "an Epic link has a hover");
+});

@@ -96,6 +96,7 @@ function isWorkflowArtifactPath(path: string): boolean {
   return (
     !isPrunedDirectory(path) &&
     (isSpecPath(path) ||
+      (path.startsWith(`${RECORDS_DIR}/`) && extname(path) === ".md") ||
       (path.startsWith(`${RECORDS_DIR}/plans/`) && extname(path) === ".plan") ||
       (path.startsWith(`${RECORDS_DIR}/tasks/`) && extname(path) === ".task"))
   );

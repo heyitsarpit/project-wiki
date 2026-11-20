@@ -12,6 +12,10 @@ import {
   type FileChange,
   type FileTransactionOptions,
 } from "./file-transaction.js";
+import {
+  discoverDocument,
+  documentsOf,
+} from "./repository-discovery.js";
 import { validateRepository } from "./repository-graph.js";
 import { applySourceEdits, sourceLineSpan } from "./source-edits.js";
 import {
@@ -723,7 +727,7 @@ function rewriteProseMentions(
       .map(({ path }) => path),
   ]);
   for (const path of paths) {
-    if (!/\.(?:plan|task|spec)$/.test(path)) continue;
+    if (!/\.(?:plan|task|spec|md)$/.test(path)) continue;
     const change = changes.get(path);
     if (change && change.content === null) continue;
     const before = snapshot.contents.get(path);
@@ -987,7 +991,14 @@ function replaceProposedArtifacts(
       continue;
     logs.push(proposedLog(change.path, change.content, observer));
   }
-  return { ...discovery, plans, phases, epics, logs, specs };
+  const documents = documentsOf(discovery).flatMap((artifact) => {
+    const change = changes.get(artifact.path);
+    if (change?.content === null) return [];
+    return change?.content === undefined
+      ? [artifact]
+      : [discoverDocument(artifact.path, change.content)];
+  });
+  return { ...discovery, plans, phases, epics, logs, specs, documents };
 }
 
 function proposedLog(

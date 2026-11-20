@@ -34,6 +34,13 @@ import {
   proposePlanEdit,
 } from "./workflow-plan-epic-edit.js";
 import { epicFilePath } from "./workflow-artifacts.js";
+import {
+  proposeStatus,
+  proposeTag,
+  type DocumentEdit,
+} from "./markdown-record-edit.js";
+import { tagVerbs } from "./record-tags.js";
+import { documentsOf } from "./repository-discovery.js";
 import { epicDotLogPath } from "./workflow-log-file.js";
 import { epicLogFile, epicNoteTarget } from "./workflow-epic-log.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
@@ -178,8 +185,41 @@ const WorkflowEditSpecRequestSchema = Schema.Struct({
   }),
 });
 
+const WorkflowEditDocumentRequestSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.document"),
+  root: Schema.NonEmptyString,
+  requestId: Schema.optionalKey(Schema.String),
+  input: Schema.Struct({
+    kind: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]*$/)),
+    name: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]*$/)),
+    /** The item to tag; absent for a status edit. */
+    slug: Schema.optionalKey(Schema.String),
+    /** Today, as `YYYY-MM-DD`: the date a new status step or tag carries. */
+    date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
+    status: Schema.optionalKey(
+      Schema.Struct({
+        value: Schema.String,
+        judge: Schema.optionalKey(Schema.String),
+        links: Schema.Array(Schema.String),
+      }),
+    ),
+    tag: Schema.optionalKey(
+      Schema.Struct({
+        verb: Schema.Literals(tagVerbs),
+        judge: Schema.optionalKey(Schema.String),
+        detail: Schema.optionalKey(Schema.String),
+        why: Schema.optionalKey(Schema.String),
+        reverse: Schema.optionalKey(Schema.String),
+        reopenIf: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
+});
+
 /** Write-edit requests share the JSON protocol envelope used by the wk CLI. */
 export const WorkflowEditRequestSchema = Schema.Union([
+  WorkflowEditDocumentRequestSchema,
   WorkflowEditPlanRequestSchema,
   WorkflowEditEpicRequestSchema,
   WorkflowEditPhaseRequestSchema,
@@ -313,7 +353,31 @@ const WorkflowEditSpecFailureSchema = Schema.Struct({
   }),
 });
 
+const WorkflowEditDocumentSuccessSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.document"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(true),
+  data: WorkflowEditDataSchema,
+});
+
+const WorkflowEditDocumentFailureSchema = Schema.Struct({
+  version: Schema.Literal(1),
+  op: Schema.Literal("write.edit.document"),
+  root: Schema.String,
+  requestId: Schema.optionalKey(Schema.String),
+  ok: Schema.Literal(false),
+  error: Schema.Struct({
+    code: Schema.Literals(["WRITE_REFUSED", "WRITE_FAILED"]),
+    message: Schema.String,
+    diagnostics: Schema.optionalKey(Schema.Array(WorkflowEditDiagnosticSchema)),
+  }),
+});
+
 export const WorkflowEditResultSchema = Schema.Union([
+  WorkflowEditDocumentSuccessSchema,
+  WorkflowEditDocumentFailureSchema,
   WorkflowEditPlanSuccessSchema,
   WorkflowEditPlanFailureSchema,
   WorkflowEditEpicSuccessSchema,
@@ -482,7 +546,9 @@ function originField(
   return undefined;
 }
 
-function editedFieldNames(request: WorkflowEditRequest): ReadonlySet<string> {
+function editedFieldNames(
+  request: Exclude<WorkflowEditRequest, { readonly op: "write.edit.document" }>,
+): ReadonlySet<string> {
   return new Set(
     Object.entries(request.input.fields)
       .filter(([, value]) => value !== undefined)
@@ -1160,6 +1226,175 @@ async function editSpec(
   return editResult(request, { ok: true, data: mutation });
 }
 
+/** The outcome of one Markdown document edit; the link command shares it for `supersedes`. */
+export type DocumentMutation =
+  | {
+      readonly ok: true;
+      readonly data: {
+        readonly path: string;
+        readonly written: boolean;
+        readonly cleanupWarnings: readonly string[];
+        readonly warnings: readonly RepositoryDiagnostic[];
+      };
+    }
+  | {
+      readonly ok: false;
+      readonly diagnostics: readonly RepositoryDiagnostic[];
+    };
+
+/**
+ * Edit one Markdown document through the checked mutation coordinator.
+ *
+ * Details: `propose` gets the file's text and the addresses of every declared document, and returns
+ * the file's new text; the edit is refused when it introduces a check
+ * diagnostic, and nothing is written. The file is never rewrapped: only the lines `propose` changed
+ * differ.
+ */
+export async function applyDocumentEdit(
+  root: string,
+  document: { readonly kind: string; readonly name: string },
+  propose: (source: string, declared: ReadonlySet<string>) => DocumentEdit,
+  options: WorkflowEditOptions = {},
+): Promise<DocumentMutation> {
+  try {
+    const data = await executeUnwrappedMutation(
+      root,
+      async (context) => {
+        const target = documentsOf(context.checkedSnapshot.discovery).find(
+          ({ model }) =>
+            model.frontmatter?.kind === document.kind &&
+            model.frontmatter.name === document.name,
+        );
+        if (!target)
+          throw new WorkflowEditRefusal([
+            {
+              code: "EDIT_TARGET_NOT_FOUND",
+              filePath: RECORDS_DIR,
+              line: 1,
+              message: `No document @${document.kind}.${document.name} is declared.`,
+            },
+          ]);
+        const source = context.sourceSnapshot.contents.get(target.path);
+        if (source === undefined)
+          throw new WorkflowEditRefusal([
+            {
+              code: "EDIT_SOURCE_MISSING",
+              filePath: target.path,
+              line: 1,
+              message: "The checked source snapshot has no content for this document.",
+            },
+          ]);
+        const outcome = propose(
+          source,
+          new Set(
+            documentsOf(context.checkedSnapshot.discovery).flatMap(({ model }) =>
+              model.frontmatter === undefined
+                ? []
+                : [`@${model.frontmatter.kind}.${model.frontmatter.name}`],
+            ),
+          ),
+        );
+        if (!outcome.ok)
+          throw new WorkflowEditRefusal([
+            {
+              code: outcome.code,
+              filePath: target.path,
+              line: 1,
+              message: outcome.message,
+            },
+          ]);
+        return {
+          changes:
+            outcome.content === source
+              ? []
+              : [
+                  {
+                    path: target.path,
+                    expected: source,
+                    content: outcome.content,
+                  },
+                ],
+          transactionOptions: options.transactionOptions,
+          validate: async (validationContext, changes) =>
+            assertNoNewDiagnostics(
+              validationContext,
+              changes,
+              new Set(),
+              options.artifactObserver,
+            ),
+          postcondition: async (_context, transaction) => ({
+            path: target.path,
+            written: transaction.written,
+            cleanupWarnings: transaction.cleanupWarnings,
+            warnings: context.checkedSnapshot.result.diagnostics,
+          }),
+        };
+      },
+      {
+        ...(options.mutationObserver === undefined
+          ? {}
+          : { observer: options.mutationObserver }),
+        ...(options.artifactObserver === undefined
+          ? {}
+          : { artifactObserver: options.artifactObserver }),
+      },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof WorkflowEditRefusal)
+      return { ok: false, diagnostics: error.diagnostics };
+    throw error;
+  }
+}
+
+async function editDocument(
+  request: Extract<WorkflowEditRequest, { readonly op: "write.edit.document" }>,
+  options: WorkflowEditOptions,
+): Promise<WorkflowEditResult> {
+  const { kind, name, slug, date, status, tag } = request.input;
+  const propose = (source: string): DocumentEdit => {
+    if (status !== undefined)
+      return proposeStatus(source, {
+        value: status.value,
+        ...(status.judge === undefined ? {} : { judge: status.judge }),
+        date,
+        links: status.links,
+      });
+    if (tag === undefined || slug === undefined)
+      return {
+        ok: false,
+        code: "EDIT_FIELDS_MISSING",
+        message: "A document edit needs a status step, or a tag and an item slug.",
+      };
+    return proposeTag(source, slug, {
+      tag: {
+        verb: tag.verb,
+        ...(tag.judge === undefined ? {} : { judge: tag.judge }),
+        date,
+        ...(tag.detail === undefined ? {} : { detail: tag.detail }),
+      },
+      ...(tag.why === undefined ? {} : { why: tag.why }),
+      ...(tag.reverse === undefined ? {} : { reverse: tag.reverse }),
+      ...(tag.reopenIf === undefined ? {} : { reopenIf: tag.reopenIf }),
+    });
+  };
+  const outcome = await applyDocumentEdit(
+    request.root,
+    { kind, name },
+    propose,
+    options,
+  );
+  if (outcome.ok) return editResult(request, outcome);
+  return editResult(request, {
+    ok: false,
+    error: {
+      code: "WRITE_REFUSED",
+      message: outcome.diagnostics[0]?.message ?? "Workflow edit was refused.",
+      diagnostics: outcome.diagnostics,
+    },
+  });
+}
+
 const futureToleranceMs = 5 * 60 * 1000;
 
 function appendedEntry(
@@ -1194,6 +1429,8 @@ export async function executeWorkflowEditRequest(
       },
     });
   try {
+    if (request.op === "write.edit.document")
+      return await editDocument(request, options);
     if (request.op === "write.edit.plan")
       return await editPlan(request, options);
     if (request.op === "write.edit.epic")

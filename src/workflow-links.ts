@@ -1,7 +1,10 @@
-import type {
-  RepositoryDiagnostic,
-  RepositoryDiscovery,
+import {
+  documentsOf,
+  type DiscoveredArtifact,
+  type RepositoryDiagnostic,
+  type RepositoryDiscovery,
 } from "./repository-discovery.js";
+import type { MarkdownModel } from "./markdown-records.js";
 import {
   expandReferenceArraySyntax,
   parseQualifiedReference,
@@ -11,6 +14,14 @@ import {
   type ReferenceContext,
 } from "./spec-references.js";
 import { epicLoopTextFields } from "./workflow-artifacts.js";
+import {
+  closingLines,
+  hiddenRanges,
+  fencedLines,
+  maskedLines,
+  slugCharacters,
+  withoutCodeSpans,
+} from "./markdown-scan.js";
 import type {
   WorkflowPlanReference,
   WorkflowTaskReference,
@@ -24,7 +35,9 @@ import type {
  * whatever the author wrote; `written` keeps the author's spelling. Code links
  * are `code:PATH`, `code:PATH#TEXT` or `code:PATH?` (a file not yet written);
  * skill links are `skill:NAME` or
- * `skill:NAME#heading-slug`. A record token that does not parse is kept with
+ * `skill:NAME#heading-slug`; links to Markdown documents are `@<kind>.<name>`
+ * and `@<kind>.<name>#slug`, with `kind: "document"` because whether the kind exists is the project's
+ * config, not the text. A record token that does not parse is kept with
  * `malformed: true` and its written text as the target.
  */
 export interface WorkflowLink {
@@ -33,8 +46,10 @@ export interface WorkflowLink {
   readonly target: string;
   readonly written: string;
   readonly via: string;
-  readonly kind: "record" | "code" | "skill";
+  readonly kind: "record" | "code" | "skill" | "document";
   readonly malformed?: true;
+  /** A `@#slug` link to an item of the file it is written in. */
+  readonly local?: true;
 }
 
 /** Where an addressable object is declared. */
@@ -48,12 +63,19 @@ interface ProseText {
   readonly filePath: string;
   readonly line: number;
   readonly text: string;
-  readonly context: ReferenceContext;
+  /** What bare local ids bind to; absent in a Markdown document, where they are prose. */
+  readonly context?: ReferenceContext;
+  /** What `@#slug` expands to: the document the text is written in. */
+  readonly localPrefix?: string;
   readonly structuralLinesSkipped: boolean;
+  /** A note or comment: the text is one item, with its timestamp. */
+  readonly entry?: { readonly timestamp: string };
   /** An Epic note, in `epic.task` or `log.task`: its dangling links are warnings. */
   readonly note?: true;
   /** The file's physical lines, when known; links are then placed on the line they are written on. */
   readonly source?: SourceIndex;
+  /** The text is the whole file in `source`, so its prose lines are the file's own masked lines. */
+  readonly wholeSource?: true;
 }
 
 /** A file's physical lines with the same fence and code-span masking prose uses. */
@@ -75,20 +97,35 @@ function sourceIndex(
   const index = {
     lines,
     fenced: fencedLines(lines),
-    masked: lines.map(withoutCodeSpans),
+    masked: maskedLines(lines),
   };
   cache.set(path, index);
   return index;
 }
 
-const recordTokenPattern =
-  /@(?:spec|plan|task)\.[A-Za-z][A-Za-z0-9_-]*\.\{[^{}]*\}|@[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)*/g;
+const builtinKinds = "spec|plan|task|epic|phase";
+
+const recordTokenPattern = new RegExp(
+  [
+    "@(?:spec|plan|task)\\.[A-Za-z][A-Za-z0-9_-]*\\.\\{[^{}]*\\}",
+    `@(?!(?:${builtinKinds})\\.)[A-Za-z][A-Za-z0-9_-]*\\.[A-Za-z][A-Za-z0-9-]*(?:#[${slugCharacters}]+)?`,
+    `@#[${slugCharacters}]+`,
+    "@[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9][A-Za-z0-9_-]*)*",
+  ].join("|"),
+  "gu",
+);
+const documentTokenPattern = new RegExp(
+  `^@(?!(?:${builtinKinds})\\.)[A-Za-z][A-Za-z0-9_-]*\\.[A-Za-z][A-Za-z0-9-]*(?:#[${slugCharacters}]+)?$`,
+  "u",
+);
 
 const codeTokenPattern =
   /code:([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:\?|(?::(\d+)\b)?(?:#([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?)/g;
 
-const skillTokenPattern =
-  /skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?))?/g;
+const skillTokenPattern = new RegExp(
+  `skill:([a-z0-9][a-z0-9-]*[a-z0-9])(?:#([\\p{L}\\p{M}\\p{N}_](?:[${slugCharacters}]*[\\p{L}\\p{M}\\p{N}_])?))?`,
+  "gu",
+);
 
 const qualifiedPrefix = /^@(?:spec|plan|task|epic)\./;
 
@@ -108,8 +145,9 @@ function planObjects(model: RepositoryDiscovery["plans"][number]["model"]) {
  * When to use: to resolve record links, and to find objects nothing links to.
  *
  * Details: Plans and their outcomes, decisions, constraints, questions and
- * Verification targets; Epics; Tasks; Specs and their declared objects.
- * Phases are files, not link targets.
+ * Verification targets; Epics; Tasks; Specs and their declared objects; Markdown documents
+ * (`@kind.name`) and their tagged items (`@kind.name#slug`; in a file with no frontmatter,
+ * `PATH#slug`). Phases are files, not link targets.
  */
 export function declaredObjects(
   discovery: RepositoryDiscovery,
@@ -151,6 +189,15 @@ function computeDeclaredObjects(
     declare(`@spec.${model.name}`, path, header?.line ?? 1);
     for (const declaration of model.declarations)
       declare(`@spec.${model.name}.${declaration.id}`, path, declaration.line);
+  }
+  for (const { path, model } of documentsOf(discovery)) {
+    const frontmatter = model.frontmatter;
+    const prefix = frontmatter
+      ? `@${frontmatter.kind}.${frontmatter.name}`
+      : path;
+    if (frontmatter) declare(prefix, path, frontmatter.line);
+    for (const item of model.items)
+      declare(`${prefix}#${item.slug}`, path, item.line);
   }
   return objects;
 }
@@ -355,6 +402,11 @@ function proseIndex(discovery: RepositoryDiscovery): ProseIndex {
         proseOfArtifact(specProseTexts(artifact)),
       ),
     ),
+    ...documentsOf(discovery).map((artifact) =>
+      memoizedByArtifact(proseByArtifact, artifact, () =>
+        proseOfArtifact(documentProseTexts(artifact)),
+      ),
+    ),
   ];
   const index = {
     texts: parts.flatMap((part) => part.texts),
@@ -376,6 +428,7 @@ function textCollector(filePath: string, source: SourceIndex | undefined) {
     context: ReferenceContext,
     text: string | undefined,
     note = false,
+    entry?: { readonly timestamp: string },
   ) => {
     if (text)
       texts.push({
@@ -385,6 +438,7 @@ function textCollector(filePath: string, source: SourceIndex | undefined) {
         context,
         structuralLinesSkipped: false,
         ...(note ? { note: true as const } : {}),
+        ...(entry === undefined ? {} : { entry }),
         ...(source === undefined ? {} : { source }),
       });
   };
@@ -422,7 +476,7 @@ function epicProseTexts(
   add(model.line, context, model.description);
   for (const name of epicLoopTextFields) add(model.line, context, model[name]);
   for (const note of model.notes ?? [])
-    add(note.line, context, note.text, true);
+    add(note.line, context, note.text, true, note);
   return texts;
 }
 
@@ -437,7 +491,8 @@ function logProseTexts(
   const context = { artifactKind: "task", artifactId: model.epicId } as const;
   // A `.log` note's links must resolve (errors); a `log.task` note records what was true then (warnings).
   const isNote = !path.endsWith(".log");
-  for (const note of model.notes) add(note.line, context, note.text, isNote);
+  for (const note of model.notes)
+    add(note.line, context, note.text, isNote, note);
   return texts;
 }
 
@@ -453,16 +508,43 @@ function phaseProseTexts(
   add(model.line, context, model.title);
   add(model.line, context, model.description);
   for (const comment of model.comments ?? [])
-    add(comment.line, context, comment.text);
+    add(comment.line, context, comment.text, false, comment);
   for (const task of model.tasks) {
     add(task.line, context, task.title);
     add(task.line, context, task.description);
     add(task.line, context, task.acceptance);
     add(task.line, context, task.deletionReason);
     for (const comment of task.comments)
-      add(comment.line, context, comment.text);
+      add(comment.line, context, comment.text, false, comment);
   }
   return texts;
+}
+
+/**
+ * A Markdown document is one prose text: its whole file, frontmatter included, so a `supersedes` or
+ * status link is read like any other. `@#slug` expands to the document's own address.
+ */
+function documentProseTexts(
+  artifact: DiscoveredArtifact<MarkdownModel>,
+): ProseText[] {
+  const { path, model } = artifact;
+  if (artifact.source === undefined) return [];
+  // Line endings do not matter to a reader of prose: a fence closed by CRLF is still a fence.
+  const source = artifact.source.replace(/\r\n/g, "\n");
+  const frontmatter = model.frontmatter;
+  return [
+    {
+      filePath: path,
+      line: 1,
+      text: source,
+      structuralLinesSkipped: false,
+      localPrefix: frontmatter
+        ? `@${frontmatter.kind}.${frontmatter.name}`
+        : path,
+      source: sourceIndex(new Map(), path, source),
+      wholeSource: true,
+    },
+  ];
 }
 
 /** Spec lines are prose without a physical-line index: the file's lines are not kept per Spec. */
@@ -493,58 +575,16 @@ function isStructuralLine(content: string): boolean {
   );
 }
 
-function codeSpanRanges(text: string): [number, number][] {
-  const ranges: [number, number][] = [];
-  const runs = [...text.matchAll(/`+/g)];
-  for (let index = 0; index < runs.length; index += 1) {
-    const start = runs[index]!;
-    if (text[start.index - 1] === "\\") continue;
-    const endIndex = runs.findIndex(
-      (run, candidate) => candidate > index && run[0] === start[0],
-    );
-    if (endIndex < 0) continue;
-    const end = runs[endIndex]!;
-    ranges.push([start.index, end.index + end[0].length]);
-    index = endIndex;
-  }
-  return ranges;
-}
-
-function withoutCodeSpans(text: string): string {
-  let prose = text;
-  for (const [start, end] of codeSpanRanges(text))
-    prose = prose.slice(0, start) + " ".repeat(end - start) + prose.slice(end);
-  return prose;
-}
-
-function fencedLines(lines: readonly string[]): boolean[] {
-  let fence: string | undefined;
-  return lines.map((line) => {
-    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fence) {
-      if (
-        fenceMatch &&
-        fenceMatch[1]!.startsWith(fence) &&
-        !fenceMatch[2]!.trim()
-      )
-        fence = undefined;
-      return true;
-    }
-    if (fenceMatch) {
-      fence = fenceMatch[1]!;
-      return true;
-    }
-    return false;
-  });
-}
-
 function proseLines(text: ProseText): string[] {
+  if (text.wholeSource && text.source)
+    return text.source.masked.filter((_, index) => !text.source!.fenced[index]);
   const lines = text.text.split("\n");
   const fenced = fencedLines(lines);
+  const masked = maskedLines(lines);
   return lines.flatMap((line, index) =>
     fenced[index] || (text.structuralLinesSkipped && isStructuralLine(line))
       ? []
-      : [withoutCodeSpans(line)],
+      : [masked[index]!],
   );
 }
 
@@ -562,12 +602,13 @@ export function replaceInProse(
 ): string {
   const lines = source.split("\n");
   const fenced = fencedLines(lines);
+  const closing = closingLines(lines);
   return lines
     .map((line, index) => {
       if (fenced[index]) return line;
       let output = "";
       let from = 0;
-      for (const [start, end] of codeSpanRanges(line)) {
+      for (const [start, end] of hiddenRanges(line, closing[index])) {
         output += line.slice(from, start).replace(pattern, replacement);
         output += line.slice(start, end);
         from = end;
@@ -642,19 +683,30 @@ function tokenLocator(text: ProseText) {
         break;
       }
   const cursors = new Map<RegExp, { index: number; used: number }>();
+  const memo = new Map<RegExp, Map<number, string[]>>();
   let last = start === undefined ? text.line : start + 1;
+  const tokensOn = (pattern: RegExp, also: RegExp, index: number): string[] => {
+    let byLine = memo.get(pattern);
+    if (!byLine) memo.set(pattern, (byLine = new Map()));
+    let tokens = byLine.get(index);
+    if (!tokens) {
+      const prose = source!.masked[index]!;
+      tokens = [...prose.matchAll(pattern)]
+        .filter((match) => startsToken(prose, match.index, also))
+        .map((match) => match[0]);
+      byLine.set(index, tokens);
+    }
+    return tokens;
+  };
   return (pattern: RegExp, also: RegExp, written: string): number => {
     if (!source || start === undefined) return text.line;
     const cursor = cursors.get(pattern) ?? { index: start, used: 0 };
     for (let index = cursor.index; index < source.lines.length; index += 1) {
       if (source.fenced[index]) continue;
-      const prose = source.masked[index]!;
-      const tokens = [...prose.matchAll(pattern)].filter((match) =>
-        startsToken(prose, match.index, also),
-      );
+      const tokens = tokensOn(pattern, also, index);
       const skip = index === cursor.index ? cursor.used : 0;
       const found = tokens.findIndex(
-        (match, at) => at >= skip && match[0] === written,
+        (token, at) => at >= skip && token === written,
       );
       if (found < 0) continue;
       cursors.set(pattern, { index, used: found + 1 });
@@ -677,6 +729,19 @@ function recordLinks(
     via: "prose",
     kind: "record" as const,
   };
+  if (token.startsWith("@#"))
+    return text.localPrefix === undefined
+      ? []
+      : [
+          {
+            ...base,
+            kind: "document" as const,
+            local: true as const,
+            target: `${text.localPrefix}${token.slice(1)}`,
+          },
+        ];
+  if (documentTokenPattern.test(token))
+    return [{ ...base, kind: "document" as const, target: token }];
   if (qualifiedPrefix.test(token)) {
     if (/^@(?:epic|spec)\.[A-Za-z][A-Za-z0-9_-]*$/.test(token))
       return [{ ...base, target: token }];
@@ -693,7 +758,7 @@ function recordLinks(
       target: canonical(reference),
     }));
   }
-  const local = parseReference(token, text.context);
+  const local = text.context ? parseReference(token, text.context) : undefined;
   return local ? [{ ...base, target: canonical(local) }] : [];
 }
 
@@ -701,35 +766,38 @@ function proseLinks(text: ProseText): WorkflowLink[] {
   const links: WorkflowLink[] = [];
   const locate = tokenLocator(text);
   for (const prose of proseLines(text)) {
-    for (const match of prose.matchAll(recordTokenPattern))
-      if (startsToken(prose, match.index, /[\w@\\]/))
-        links.push(
-          ...recordLinks(
-            text,
-            match[0],
-            locate(recordTokenPattern, /[\w@\\]/, match[0]),
-          ),
-        );
-    for (const match of prose.matchAll(codeTokenPattern))
-      if (startsToken(prose, match.index, /[\w/-]/))
-        links.push({
-          filePath: text.filePath,
-          line: locate(codeTokenPattern, /[\w/-]/, match[0]),
-          target: match[0],
-          written: match[0],
-          via: "prose",
-          kind: "code",
-        });
-    for (const match of prose.matchAll(skillTokenPattern))
-      if (startsToken(prose, match.index, /[\w-]/))
-        links.push({
-          filePath: text.filePath,
-          line: locate(skillTokenPattern, /[\w-]/, match[0]),
-          target: match[0],
-          written: match[0],
-          via: "prose",
-          kind: "skill",
-        });
+    if (prose.includes("@"))
+      for (const match of prose.matchAll(recordTokenPattern))
+        if (startsToken(prose, match.index, /[\w@\\]/))
+          links.push(
+            ...recordLinks(
+              text,
+              match[0],
+              locate(recordTokenPattern, /[\w@\\]/, match[0]),
+            ),
+          );
+    if (prose.includes("code:"))
+      for (const match of prose.matchAll(codeTokenPattern))
+        if (startsToken(prose, match.index, /[\w/-]/))
+          links.push({
+            filePath: text.filePath,
+            line: locate(codeTokenPattern, /[\w/-]/, match[0]),
+            target: match[0],
+            written: match[0],
+            via: "prose",
+            kind: "code",
+          });
+    if (prose.includes("skill:"))
+      for (const match of prose.matchAll(skillTokenPattern))
+        if (startsToken(prose, match.index, /[\w-]/))
+          links.push({
+            filePath: text.filePath,
+            line: locate(skillTokenPattern, /[\w-]/, match[0]),
+            target: match[0],
+            written: match[0],
+            via: "prose",
+            kind: "skill",
+          });
   }
   return links;
 }
@@ -777,6 +845,82 @@ export function proseLinksIn(prose: {
     context: prose.context,
     structuralLinesSkipped: false,
     ...(source === undefined ? {} : { source }),
+  });
+}
+
+/**
+ * The notes and comments of the repository: each is one item when it carries a tag.
+ *
+ * When to use: reading the tags of `.log` and `.task` prose; a note's `line` is its `note` line and
+ * `lines` are the physical lines of its text, found in the file's own lines.
+ */
+export function proseEntries(discovery: RepositoryDiscovery): {
+  readonly filePath: string;
+  readonly timestamp: string;
+  readonly text: string;
+  readonly line: number;
+  readonly lines: readonly number[];
+}[] {
+  return proseIndex(discovery).texts.flatMap((text) =>
+    text.entry === undefined
+      ? []
+      : [
+          {
+            filePath: text.filePath,
+            timestamp: text.entry.timestamp,
+            text: text.text,
+            line: text.line,
+            lines: physicalLines(text),
+          },
+        ],
+  );
+}
+
+const trimmedLinePositions = new WeakMap<
+  readonly string[],
+  Map<string, number[]>
+>();
+
+/** Each trimmed line of a file, with the ascending indexes where it occurs. Built once per file. */
+function linePositions(source: readonly string[]): Map<string, number[]> {
+  const cached = trimmedLinePositions.get(source);
+  if (cached) return cached;
+  const positions = new Map<string, number[]>();
+  source.forEach((line, at) => {
+    const key = line.trim();
+    const list = positions.get(key);
+    if (list) list.push(at);
+    else positions.set(key, [at]);
+  });
+  trimmedLinePositions.set(source, positions);
+  return positions;
+}
+
+/** The first index at or after `from` in an ascending list, or undefined. */
+function firstAtOrAfter(indexes: readonly number[], from: number) {
+  let low = 0;
+  let high = indexes.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (indexes[middle]! < from) low = middle + 1;
+    else high = middle;
+  }
+  return indexes[low];
+}
+
+/** The physical line (1-based) of each line of a text, searched forward from its owner's line. */
+function physicalLines(text: ProseText): number[] {
+  const lines = text.text.split("\n");
+  const source = text.source?.lines;
+  if (source === undefined) return lines.map((_, index) => text.line + index);
+  const positions = linePositions(source);
+  let cursor = text.line;
+  return lines.map((line, index) => {
+    const wanted = line.trim();
+    const at = wanted === "" ? undefined : firstAtOrAfter(positions.get(wanted) ?? [], cursor);
+    if (at === undefined) return Math.min(text.line + 1 + index, source.length);
+    cursor = at + 1;
+    return at + 1;
   });
 }
 
@@ -865,6 +1009,8 @@ export interface ProseDecision {
   readonly line: number;
   readonly judge: "user" | "agent";
   readonly date: string;
+  /** The timestamp of the note or comment that holds it, when it is one. */
+  readonly timestamp?: string;
   readonly text: string;
   /**
    * The whole decision: its lead line through the line before the next
@@ -875,7 +1021,7 @@ export interface ProseDecision {
 }
 
 /** The lead-in, plain or bold: `Decision (agent, 2026-11-09): text`. */
-const decisionLead =
+export const decisionLead =
   /^\s*\*{0,2}Decision \((user|agent),\s*([^)]+)\):\*{0,2}\s*(.*)$/;
 
 const startsDecision = (line: string): boolean =>
@@ -936,6 +1082,9 @@ export function proseDecisions(
           line: physical === undefined ? text.line : physical + 1,
           judge: lead[1] as "user" | "agent",
           date: lead[2]!.trim(),
+          ...(text.entry === undefined
+            ? {}
+            : { timestamp: text.entry.timestamp }),
           text: lead[3]!,
           paragraph: [line, ...body].join("\n"),
         };
@@ -990,8 +1139,16 @@ export function orphanObjects(
   declared: ReadonlyMap<string, DeclaredObject>,
   containers: ReadonlySet<string> = new Set(),
 ): DeclaredObject[] {
-  const targeted = new Set(links.map(({ target }) => target));
+  // A link to an item of a document is a link to the document, and an item is never an orphan.
+  const targeted = new Set(
+    links.flatMap(({ target }) => {
+      const item = target.indexOf("#");
+      return item > 0 && target.startsWith("@")
+        ? [target, target.slice(0, item)]
+        : [target];
+    }),
+  );
   return [...declared.values()].filter(
-    ({ id }) => !targeted.has(id) && !containers.has(id),
+    ({ id }) => !id.includes("#") && !targeted.has(id) && !containers.has(id),
   );
 }

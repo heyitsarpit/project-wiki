@@ -3,14 +3,19 @@ import { resolve } from "node:path";
 import { Schema } from "effect";
 
 import {
+  checkRepositoryOnce,
   checkRepositoryWithDiscovery,
   readCheckedRepositoryLinks,
   type CheckedRepositorySnapshot,
 } from "./checked-repository.js";
 import { compareRepositoryText } from "./repository-order.js";
-import type { RepositoryDiscovery } from "./repository-discovery.js";
+import {
+  documentsOf,
+  type RepositoryDiscovery,
+} from "./repository-discovery.js";
 import { getTaskReadinessSummaries } from "./repository-graph.js";
 import { epicNotes } from "./workflow-epic-log.js";
+import { taggedItems, writesLink } from "./workflow-documents.js";
 import {
   danglingRecordLinks,
   declaredObjects,
@@ -42,6 +47,38 @@ const DeclaredObjectSchema = Schema.Struct({
   line: Schema.Number,
 });
 
+const ItemSchema = Schema.Struct({
+  address: Schema.String,
+  slug: Schema.String,
+  verb: Schema.String,
+  judge: Schema.optionalKey(Schema.String),
+  date: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  text: Schema.String,
+  filePath: Schema.String,
+  line: Schema.Number,
+});
+
+const StatusStepSchema = Schema.Struct({
+  value: Schema.String,
+  judge: Schema.optionalKey(Schema.String),
+  date: Schema.String,
+  links: Schema.Array(Schema.String),
+});
+
+const DecisionSchema = Schema.Struct({
+  address: Schema.String,
+  verb: Schema.String,
+  judge: Schema.String,
+  filePath: Schema.String,
+  line: Schema.Number,
+  date: Schema.String,
+  text: Schema.String,
+  paragraph: Schema.String,
+});
+/** One recorded decision: a `decided` tag or the older `Decision (judge, date):` lead-in. */
+export type WorkflowDecision = typeof DecisionSchema.Type;
+
 const WikiErrorSchema = Schema.Struct({
   code: Schema.Literals(["QUERY_NOT_FOUND", "QUERY_FAILED"]),
   message: Schema.String,
@@ -61,13 +98,24 @@ export const WorkflowQueryLinksRequestSchema = Schema.Struct({
 export type WorkflowQueryLinksRequest =
   typeof WorkflowQueryLinksRequestSchema.Type;
 
-/** `query.status`: the derived home view. */
+/**
+ * `query.status`: the derived home view; with `decisions`, the decision listing too, filtered by who
+ * made the decision (`agent` by default) and the date it was made.
+ */
 export const WorkflowQueryStatusRequestSchema = Schema.Struct({
   version: Schema.Literal(1),
   op: Schema.Literal("query.status"),
   root: Schema.NonEmptyString,
   requestId: Schema.optionalKey(Schema.String),
-  input: Schema.Struct({}),
+  input: Schema.Struct({
+    decisions: Schema.optionalKey(
+      Schema.Struct({
+        by: Schema.optionalKey(Schema.Literals(["user", "agent", "all"])),
+        since: Schema.optionalKey(Schema.String),
+        about: Schema.optionalKey(Schema.String),
+      }),
+    ),
+  }),
 });
 export type WorkflowQueryStatusRequest =
   typeof WorkflowQueryStatusRequestSchema.Type;
@@ -110,13 +158,15 @@ const WorkflowStatusDataSchema = Schema.Struct({
       ),
     }),
   ),
-  agentDecisions: Schema.Array(
+  agentDecisions: Schema.Array(DecisionSchema),
+  decisions: Schema.optionalKey(Schema.Array(DecisionSchema)),
+  openQuestions: Schema.Array(ItemSchema),
+  acceptedNotMerged: Schema.Array(
     Schema.Struct({
+      kind: Schema.String,
+      name: Schema.String,
       filePath: Schema.String,
-      line: Schema.Number,
-      date: Schema.String,
-      text: Schema.String,
-      paragraph: Schema.String,
+      status: StatusStepSchema,
     }),
   ),
   ready: Schema.Array(
@@ -157,12 +207,15 @@ export const WorkflowQueryWikiResultSchemas = [
   WorkflowQueryStatusErrorSchema,
 ] as const;
 
-interface LinkIndex {
+/** The link index of one full check: every link, the dangling ones, and what is declared. */
+export interface LinkIndex {
   readonly valid: boolean;
   readonly links: readonly WorkflowLink[];
   readonly dangling: readonly WorkflowLink[];
   readonly declared: ReturnType<typeof declaredObjects>;
   readonly containers: ReadonlySet<string>;
+  /** The ids of Markdown documents: a link to one of their items is a link to them too. */
+  readonly documents: ReadonlySet<string>;
   readonly configDiagnostics: readonly {
     readonly filePath: string;
     readonly line: number;
@@ -171,7 +224,7 @@ interface LinkIndex {
   }[];
 }
 
-function linkIndex(checked: CheckedRepositorySnapshot): LinkIndex {
+export function linkIndex(checked: CheckedRepositorySnapshot): LinkIndex {
   const resolved = readCheckedRepositoryLinks(checked);
   if (!resolved) throw new Error("A full check did not record its link index.");
   const links = [...resolved.records, ...resolved.targets.appliesLinks];
@@ -187,11 +240,18 @@ function linkIndex(checked: CheckedRepositorySnapshot): LinkIndex {
     containers: new Set(
       checked.discovery.phases.map(({ model }) => `@epic.${model.epicId}`),
     ),
+    documents: new Set(
+      documentsOf(checked.discovery).flatMap(({ model }) =>
+        model.frontmatter
+          ? [`@${model.frontmatter.kind}.${model.frontmatter.name}`]
+          : [],
+      ),
+    ),
     configDiagnostics: resolved.configDiagnostics,
   };
 }
 
-function reported(link: WorkflowLink): ReportedLink {
+export function reported(link: WorkflowLink): ReportedLink {
   return {
     filePath: link.filePath,
     line: link.line,
@@ -250,8 +310,18 @@ function taskGroup(
   ];
 }
 
-function linksToTarget(index: LinkIndex, target: string): ReportedLink[] {
-  const whole = /^(?:code|skill):[^#:]+$/.test(target);
+/**
+ * Every link to a target, as `wk refs` and the backlinks of `wk show` report them.
+ *
+ * Details: a code or skill target without `#` also matches links into that file or skill, and a
+ * Markdown document also matches links to its items.
+ */
+export function linksToTarget(
+  index: LinkIndex,
+  target: string,
+): ReportedLink[] {
+  const whole =
+    /^(?:code|skill):[^#:]+$/.test(target) || index.documents.has(target);
   return uniqueSortedLinks(
     index.links
       .filter(
@@ -380,6 +450,65 @@ export async function executeWorkflowQueryLinks(
   }
 }
 
+const isAgent = ({ judge }: WorkflowDecision) => /^agent\b/.test(judge);
+
+/**
+ * Every recorded decision: `decided` tags in documents, notes and comments, and the older
+ * `Decision (user|agent, date):` lead-in, in file and line order.
+ */
+function recordedDecisions(discovery: RepositoryDiscovery): WorkflowDecision[] {
+  const leadIns = proseDecisions(discovery).map(
+    ({ filePath, line, judge, date, timestamp, text, paragraph }) => ({
+      address:
+        timestamp === undefined
+          ? `${filePath}:${line}`
+          : `${filePath}@${timestamp}`,
+      verb: "decided",
+      judge,
+      filePath,
+      line,
+      date,
+      text,
+      paragraph,
+    }),
+  );
+  const tagged = taggedItems(discovery).flatMap((item) =>
+    item.verb === "decided" && item.judge !== undefined
+      ? [
+          {
+            address: item.address,
+            verb: item.verb,
+            judge: item.judge,
+            filePath: item.filePath,
+            line: item.line,
+            date: item.date,
+            text: item.text,
+            paragraph: item.paragraph,
+          },
+        ]
+      : [],
+  );
+  return [...leadIns, ...tagged].sort(
+    (left, right) =>
+      compareRepositoryText(left.filePath, right.filePath) ||
+      left.line - right.line,
+  );
+}
+
+function decisionsBy(
+  decisions: readonly WorkflowDecision[],
+  by: "user" | "agent" | "all",
+  since: string | undefined,
+  about: string | undefined,
+): WorkflowDecision[] {
+  return decisions.filter(
+    (decision) =>
+      (by === "all" || (by === "agent") === isAgent(decision)) &&
+      (since === undefined || decision.date >= since) &&
+      (about === undefined || writesLink(decision.paragraph, about)),
+  );
+}
+
 /**
  * Run `query.status`: each Epic with its loop and last three notes, the
  * decisions agents made, the ready queue (when the repository
@@ -390,9 +519,10 @@ export async function executeWorkflowQueryStatus(
 ) {
   const root = resolve(request.root);
   try {
-    const checked = await checkRepositoryWithDiscovery(root);
+    const checked = await checkRepositoryOnce(root);
     const index = linkIndex(checked);
     const { discovery } = checked;
+    const allDecisions = recordedDecisions(discovery);
     const data: WorkflowStatus = {
       valid: index.valid,
       diagnostics: checked.result.diagnostics.length,
@@ -418,15 +548,43 @@ export async function executeWorkflowQueryStatus(
             text: text.split("\n")[0] ?? "",
           })),
       })),
-      agentDecisions: proseDecisions(discovery)
-        .filter(({ judge }) => judge === "agent")
-        .map(({ filePath, line, date, text, paragraph }) => ({
-          filePath,
-          line,
-          date,
-          text,
-          paragraph,
-        })),
+      agentDecisions: allDecisions.filter(isAgent),
+      ...(request.input.decisions === undefined
+        ? {}
+        : {
+            decisions: decisionsBy(
+              allDecisions,
+              request.input.decisions.by ?? "agent",
+              request.input.decisions.since,
+              request.input.decisions.about,
+            ),
+          }),
+      openQuestions: taggedItems(discovery)
+        .filter(({ verb }) => verb === "open")
+        .map(({ paragraph: _paragraph, ...item }) => item),
+      acceptedNotMerged: documentsOf(discovery).flatMap(({ path, model }) => {
+        const { frontmatter } = model;
+        const status = frontmatter?.status;
+        return frontmatter?.kind === "proposal" &&
+          status !== undefined &&
+          (status.value === "accepted" || status.value === "partial")
+          ? [
+              {
+                kind: frontmatter.kind,
+                name: frontmatter.name,
+                filePath: path,
+                status: {
+                  value: status.value,
+                  ...(status.judge === undefined
+                    ? {}
+                    : { judge: status.judge }),
+                  date: status.date,
+                  links: [...status.links],
+                },
+              },
+            ]
+          : [];
+      }),
       ready: checked.result.ok
         ? getTaskReadinessSummaries(checked)
             .filter(({ ready }) => ready)

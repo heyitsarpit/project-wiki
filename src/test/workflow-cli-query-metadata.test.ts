@@ -116,15 +116,15 @@ test("query human help documents required values and JSON help stays stable", as
   const jsonHelpCases = [
     {
       verb: "list",
-      usage: `Usage: ${cmd("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked]")}`,
+      usage: `Usage: ${cmd("list <task|epic|spec> [--text <text>] [--status <status>] [--epic <id>] [--phase <id>] [--assignee <name>] [--priority <low|medium|high|max>] [--label <label>] [--ready|--blocked] [--limit <N>|--all]")}`,
     },
     {
       verb: "show",
-      usage: `Usage: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why] [--notes N|all]")}`,
+      usage: `Usage: ${cmd("show <@task.Epic.T1|@epic.Epic|@phase.Epic.P1|@plan.ID[.O1]|@spec.ID[.R1]> [--tree|--why] [--notes N|all] [--items] [--limit <N>|--all]")}`,
     },
     {
       verb: "refs",
-      usage: `Usage: ${cmd("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links]")}\n       ${cmd("refs --dangling | --orphans")}`,
+      usage: `Usage: ${cmd("refs <@plan.ID[.O1]|@epic.ID|@task.EPIC.T1|@spec.ID[.R1]|code:PATH[#TEXT]|skill:NAME[#heading]> [--links] [--limit <N>|--all]")}\n       ${cmd("refs --dangling | --orphans")} [--limit <N>|--all]`,
     },
   ] as const;
   for (const { verb, usage } of jsonHelpCases) {

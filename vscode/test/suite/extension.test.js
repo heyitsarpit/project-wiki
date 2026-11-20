@@ -17,6 +17,7 @@ import * as vscode from "vscode";
 
 import { SpecdClient } from "../../../dist/specd-client.js";
 import { specdEndpointForRoot } from "../../../dist/specd-endpoint.js";
+import { SPEC_D_PROTOCOL_VERSION } from "../../../dist/specd-protocol.js";
 
 async function writeFile(filePath, ...args) {
   return writeFileRaw(filePath, ...args);
@@ -1161,12 +1162,12 @@ suite("Workflow language support", () => {
               `${JSON.stringify({
                 jsonrpc: "2.0",
                 id: request.id,
-                protocolVersion: 2,
+                protocolVersion: SPEC_D_PROTOCOL_VERSION,
                 workspaceVersion,
                 result: {
                   workspaceVersion,
                   data: {
-                    protocolVersion: 2,
+                    protocolVersion: SPEC_D_PROTOCOL_VERSION,
                     root: canonicalRoot,
                     methods: ["check", "health"],
                   },
@@ -1179,7 +1180,7 @@ suite("Workflow language support", () => {
               `${JSON.stringify({
                 jsonrpc: "2.0",
                 id: request.id,
-                protocolVersion: 2,
+                protocolVersion: SPEC_D_PROTOCOL_VERSION,
                 workspaceVersion: 1,
                 result: { accepted: true },
               })}\n`,

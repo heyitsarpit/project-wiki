@@ -2,7 +2,6 @@ import {
   RECORDS_DIR,
   configureRecordsDir,
   hasRecordsFolder,
-  isSpecPath,
 } from "../records-dir.js";
 import { statSync } from "node:fs";
 import { realpath } from "node:fs/promises";
@@ -25,6 +24,11 @@ import {
 } from "../specd-client.js";
 import { SpecdRpcError } from "../specd-protocol.js";
 import { CoalescedJob } from "./coalesced-job.js";
+import {
+  artifactLanguages,
+  isEditorPath,
+  markdownRecordSelector,
+} from "./editor-scope.js";
 import type {
   SpecdEditorAnalysis,
   SpecdEditorDocumentInput,
@@ -93,13 +97,10 @@ interface AdapterOptions {
 // Diagnostics and semantic tokens for a document wait for typing to settle, so a burst of
 // keystrokes costs one editor/analysis round trip instead of two per keystroke.
 const analysisDebounceMs = 120;
-const artifactLanguages = [
-  "code-spec",
-  "code-plan",
-  "code-task",
-  "code-log",
-] as const;
 const artifactSelector = artifactLanguages.map((language) => ({ language }));
+// Hover, definition, references and diagnostics also serve Markdown records; the Markdown
+// language, its grammar and its formatting stay VS Code's own.
+const navigationSelector = [...artifactSelector, markdownRecordSelector];
 const semanticLegend = new vscode.SemanticTokensLegend(
   ["type", "workflowReference"],
   ["declaration", "readonly"],
@@ -113,35 +114,13 @@ function isWithin(parent: string, child: string): boolean {
   );
 }
 
-function isArtifactPath(path: string): boolean {
-  if (
-    !path ||
-    path.includes("\\") ||
-    path.includes("\0") ||
-    path.startsWith("/") ||
-    /^[A-Za-z]:/.test(path) ||
-    path.split("/").some((part) => !part || part === "." || part === "..")
-  )
-    return false;
-  if (isSpecPath(path)) return true;
-  if (path.startsWith(`${RECORDS_DIR}/plans/`) && path.endsWith(".plan"))
-    return true;
-  if (
-    (path.startsWith(`${RECORDS_DIR}/tasks/`) ||
-      path.startsWith(`${RECORDS_DIR}/specs/`)) &&
-    path.endsWith(".log")
-  )
-    return true;
-  return path.startsWith(`${RECORDS_DIR}/tasks/`) && path.endsWith(".task");
-}
-
 async function contextForDocument(
   document: vscode.TextDocument,
 ): Promise<EditorDocumentContext | undefined> {
   if (document.uri.scheme !== "file") return undefined;
   const documentPath = resolve(document.uri.fsPath);
   const extension = extname(documentPath).toLowerCase();
-  if (![".spec", ".plan", ".task", ".log"].includes(extension))
+  if (![".spec", ".plan", ".task", ".log", ".md"].includes(extension))
     return undefined;
 
   let directory = dirname(documentPath);
@@ -149,7 +128,7 @@ async function contextForDocument(
     if (hasRecordsFolder(directory)) {
       configureRecordsDir(directory);
       const path = relative(directory, documentPath).split(sep).join("/");
-      if (isArtifactPath(path))
+      if (isEditorPath(path))
         return {
           root: await realpath(directory).catch(() => directory),
           path,
@@ -169,7 +148,7 @@ async function contextForDocument(
   if (workflowIndex > 0) {
     const root = parts.slice(0, workflowIndex).join(sep) || sep;
     const path = parts.slice(workflowIndex).join("/");
-    return isArtifactPath(path)
+    return isEditorPath(path)
       ? { root: await realpath(root).catch(() => root), path }
       : undefined;
   }
@@ -180,7 +159,7 @@ async function contextForDocument(
     .sort((left, right) => right.length - left.length);
   for (const root of roots) {
     const path = relative(root, documentPath).split(sep).join("/");
-    if (isArtifactPath(path))
+    if (isEditorPath(path))
       return { root: await realpath(root).catch(() => root), path };
   }
   return undefined;
@@ -323,7 +302,7 @@ export class SpecdEditorAdapter implements vscode.Disposable {
     );
 
     this.subscriptions.push(
-      vscode.languages.registerHoverProvider(artifactSelector, {
+      vscode.languages.registerHoverProvider(navigationSelector, {
         provideHover: (document, cursor) =>
           this.withDocumentSession(document, async (context, session) => {
             const result = await session.client.editorHover({
@@ -336,7 +315,28 @@ export class SpecdEditorAdapter implements vscode.Disposable {
               : undefined;
           }),
       }),
-      vscode.languages.registerDefinitionProvider(artifactSelector, {
+      vscode.languages.registerReferenceProvider(navigationSelector, {
+        provideReferences: (document, cursor) =>
+          this.withDocumentSession(document, async (context, session) => {
+            const result = await session.client.editorReferences({
+              path: context.path,
+              version: document.version,
+              position: position(cursor),
+            });
+            return result && result.documentVersion === document.version
+              ? result.links.map(
+                  (link) =>
+                    new vscode.Location(
+                      vscode.Uri.file(
+                        resolve(context.root, ...link.filePath.split("/")),
+                      ),
+                      new vscode.Position(link.line - 1, 0),
+                    ),
+                )
+              : undefined;
+          }),
+      }),
+      vscode.languages.registerDefinitionProvider(navigationSelector, {
         provideDefinition: (document, cursor) =>
           this.withDocumentSession(document, async (context, session) => {
             const result = await session.client.editorDefinition({

@@ -1,6 +1,6 @@
 {
   "status": 0,
-  "stdout": "{\"ok\":true,\"command\":\"check help\",\"usage\":\"{{cli}} check [path] [--json] [--root <dir>]\"}\n",
+  "stdout": "{\"ok\":true,\"command\":\"check help\",\"usage\":\"{{cli}} check [path] [--limit <N>|--all] [--json] [--root <dir>]\"}\n",
   "stderr": "",
   "repositoryState": "unchanged"
 }

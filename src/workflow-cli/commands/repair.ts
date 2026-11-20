@@ -8,10 +8,12 @@ import type {
   WorkflowApplicationService,
   WorkflowRequest,
 } from "../../workflow-application.js";
+import { migrateDocs, type MigrateDocsResult } from "../../migrate-docs.js";
 import { formatWorkflowError } from "../repair-format.js";
 import {
   cleanupRepairUsage,
   formatRepairUsage,
+  migrateDocsUsage,
   migrateRepairUsage,
   usageError,
   versionOrHelp,
@@ -45,7 +47,15 @@ const cleanupExamples = [
     description: "Preview tombstones eligible for removal.",
   },
 ] as const;
-const migrateDescription = "Migrate legacy workflow references.";
+const migrateDescription = "Migrate legacy workflow references and documents.";
+const migrateDocsDescription =
+  "Give old Markdown files a kind, a name and a status, and rewrite their markers and links.";
+const migrateDocsExamples = [
+  {
+    command: cmd("migrate docs --kind proposal --dry-run wiki/proposals"),
+    description: "Preview converting the files of a folder into proposals.",
+  },
+] as const;
 const migrateSpecRefsDescription =
   "Replace legacy spec references with canonical references.";
 const migrateSpecRefsExamples = [
@@ -108,10 +118,10 @@ function migrateHelp(options: WorkflowOptions, state: CliExecutionState): void {
     {
       ok: true,
       command: "migrate help",
-      subcommands: ["spec-refs"],
+      subcommands: ["spec-refs", "docs"],
     },
     options,
-    `${usageLine("migrate <spec-refs> ...")}\n`,
+    `${usageLine("migrate <spec-refs|docs> ...")}\n`,
   );
 }
 
@@ -300,6 +310,91 @@ function migrateSpecRefsHandler(
   );
 }
 
+function migrateDocsHelp(options: WorkflowOptions, state: CliExecutionState): void {
+  const usage = migrateDocsUsage.slice("Usage: ".length);
+  state.exitCode = writeHelpResult(
+    { ok: true, command: "migrate docs help", usage },
+    options,
+    `${migrateDocsUsage}\n`,
+  );
+}
+
+function migrateDocsHuman(result: MigrateDocsResult, dryRun: boolean): string {
+  const count = result.changes.length;
+  const lines = [
+    count === 0
+      ? "Nothing to migrate."
+      : `${dryRun ? "Would change" : "Changed"} ${count} ${count === 1 ? "file" : "files"}:`,
+    ...result.changes.flatMap(({ path, from, edits }) => [
+      `${from === undefined ? "" : `${from} -> `}${path}`,
+      ...edits
+        .filter(({ kind }) => kind !== "rename")
+        .map(
+          ({ kind, line, text }) =>
+            `  ${kind}${line === undefined ? "" : ` line ${line}`}: ${text}`,
+        ),
+    ]),
+    ...(result.reports.length === 0
+      ? []
+      : [
+          `Left unchanged, or needs a hand (${result.reports.length}):`,
+          ...result.reports.map(
+            ({ filePath, line, message }) => `  ${filePath}:${line}: ${message}`,
+          ),
+        ]),
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
+function migrateDocsHandler(
+  input: {
+    readonly kind: string;
+    readonly paths: readonly string[];
+    readonly dryRun: boolean;
+  },
+  options: WorkflowOptions,
+  state: CliExecutionState,
+): Effect.Effect<void> {
+  if (versionOrHelp(options, state, () => migrateDocsHelp(options, state)))
+    return Effect.void;
+  const rootFlag = Option.getOrUndefined(options.root);
+  if (rootFlag === "") {
+    return Effect.sync(() => {
+      state.exitCode = usageError("--root requires a directory path.");
+    });
+  }
+  const rootDirectory = resolve(rootFlag ?? process.cwd());
+  return Effect.tryPromise({
+    try: () =>
+      migrateDocs(rootDirectory, {
+        kind: input.kind,
+        paths: input.paths,
+        dryRun: input.dryRun,
+      }),
+    catch: (error) => error,
+  }).pipe(
+    Effect.match({
+      onFailure: (error) => {
+        process.stderr.write(`${formatWorkflowError(error)}\n`);
+        state.exitCode = 1;
+      },
+      onSuccess: (result) => {
+        writeWorkflowResult(
+          {
+            ok: true,
+            command: "migrate docs",
+            root: rootDirectory,
+            dryRun: input.dryRun,
+            ...result,
+          },
+          { json: options.json, human: migrateDocsHuman(result, input.dryRun) },
+        );
+        state.exitCode = 0;
+      },
+    }),
+  );
+}
+
 function formatRepairHandler(
   input: {
     readonly path: Option.Option<string>;
@@ -471,17 +566,46 @@ export function makeRepairCommands(
     Command.withExamples(migrateSpecRefsExamples),
   );
 
+  const repairMigrateDocs = Command.make(
+    "docs",
+    {
+      kind: Flag.string("kind").pipe(
+        Flag.withMetavar("KIND"),
+        Flag.withDescription("The document kind to give the files."),
+      ),
+      dryRun: Flag.boolean("dry-run").pipe(
+        Flag.withDescription("Preview changes without writing."),
+        Flag.withDefault(false),
+      ),
+      paths: Argument.string("path").pipe(
+        Argument.withMetavar("PATH"),
+        Argument.withDescription(
+          "A Markdown file or a folder under the records folder (repeatable).",
+        ),
+        Argument.atLeast(1),
+      ),
+    },
+    (input) =>
+      Effect.gen(function* () {
+        const options = yield* workflow;
+        yield* migrateDocsHandler(input, options, state);
+      }),
+  ).pipe(
+    Command.withDescription(migrateDocsDescription),
+    Command.withExamples(migrateDocsExamples),
+  );
+
   const repairMigrate = Command.make("migrate", {}, () =>
     Effect.gen(function* () {
       const options = yield* workflow;
       if (versionOrHelp(options, state, () => migrateHelp(options, state)))
         return;
-      state.exitCode = usageError(usageLine("migrate <spec-refs> ..."));
+      state.exitCode = usageError(usageLine("migrate <spec-refs|docs> ..."));
     }),
   ).pipe(
     Command.withDescription(migrateDescription),
     Command.withExamples(migrateSpecRefsExamples),
-    Command.withSubcommands([repairMigrateSpecRefs]),
+    Command.withSubcommands([repairMigrateSpecRefs, repairMigrateDocs]),
   );
 
   return [repairFormat, repairCleanup, repairMigrate] as const;

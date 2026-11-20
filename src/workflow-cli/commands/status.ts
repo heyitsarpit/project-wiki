@@ -16,6 +16,13 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { formatDiagnostic } from "../diagnostics.js";
+import {
+  budgetFlags,
+  budgetProblem,
+  cutJson,
+  cutRows,
+  type RowBudget,
+} from "../../workflow-output-budget.js";
 import { cmd } from "../program.js";
 
 function statusHuman(status: WorkflowStatus): string {
@@ -46,19 +53,45 @@ function statusHuman(status: WorkflowStatus): string {
   return `${lines.map(escapeTerminalControls).join("\n")}\n`;
 }
 
-function decisionsHuman(status: WorkflowStatus): string {
-  const lines = [`Agent decisions: ${status.agentDecisions.length}`];
-  for (const decision of status.agentDecisions)
-    lines.push(
-      "",
-      `${decision.filePath}:${decision.line}`,
-      ...decision.paragraph.split("\n").map((line) => `  ${line}`),
-    );
+/** The text of a decision cut to its first line and at most this many characters. */
+const DECISION_TEXT_WIDTH = 100;
+
+function decisionRow(
+  decision: NonNullable<WorkflowStatus["decisions"]>[number],
+): string {
+  const first = (decision.text.split("\n")[0] ?? "").trim();
+  const text =
+    first.length > DECISION_TEXT_WIDTH
+      ? `${first.slice(0, DECISION_TEXT_WIDTH - 1)}…`
+      : first;
+  return `${decision.address}  ${decision.judge}  ${decision.date}  ${text}`;
+}
+
+function decisionsHuman(
+  decisions: NonNullable<WorkflowStatus["decisions"]>,
+  by: DecisionsBy,
+  budget: RowBudget,
+): string {
+  const lines = [
+    `${by === "agent" ? "Agent decisions" : by === "user" ? "User decisions" : "Decisions"}: ${decisions.length}`,
+    ...cutRows(decisions.map(decisionRow), budget),
+  ];
   return `${lines.map(escapeTerminalControls).join("\n")}\n`;
 }
 
+type DecisionsBy = "user" | "agent" | "all";
+
+interface DecisionsInput {
+  readonly decisions: boolean;
+  readonly by: Option.Option<DecisionsBy>;
+  readonly since: Option.Option<string>;
+  readonly about: Option.Option<string>;
+  readonly limit: Option.Option<number>;
+  readonly all: boolean;
+}
+
 function statusHandler(
-  decisions: boolean,
+  input: DecisionsInput,
   options: WorkflowOptions,
   state: CliExecutionState,
   service: WorkflowApplicationService,
@@ -82,10 +115,52 @@ function statusHandler(
     return Effect.sync(() => {
       state.exitCode = usageError("--root requires a directory path.");
     });
+  if (
+    !input.decisions &&
+    (Option.isSome(input.by) ||
+      Option.isSome(input.since) ||
+      Option.isSome(input.about))
+  )
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--by, --since and --about filter the decision listing: use them with --decisions.",
+      );
+    });
+  const problem = budgetProblem(input);
+  if (problem !== undefined)
+    return Effect.sync(() => {
+      state.exitCode = usageError(problem, statusUsage);
+    });
+  if (!input.decisions && (Option.isSome(input.limit) || input.all))
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--limit and --all cut the decision listing: use them with --decisions.",
+      );
+    });
+  const by = Option.getOrElse(input.by, () => "agent" as const);
+  const since = Option.getOrUndefined(input.since);
+  const about = Option.getOrUndefined(input.about);
+  if (since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(since))
+    return Effect.sync(() => {
+      state.exitCode = usageError("--since takes a date: YYYY-MM-DD.");
+    });
   const root = resolve(rootFlag ?? process.cwd());
   return Effect.tryPromise({
     try: () =>
-      service.execute({ version: 1, op: "query.status", root, input: {} }),
+      service.execute({
+        version: 1,
+        op: "query.status",
+        root,
+        input: input.decisions
+          ? {
+              decisions: {
+                by,
+                ...(since === undefined ? {} : { since }),
+                ...(about === undefined ? {} : { about }),
+              },
+            }
+          : {},
+      }),
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -105,14 +180,28 @@ function statusHandler(
           state.exitCode = 1;
           return;
         }
+        if (input.decisions) {
+          const decisions = result.data.decisions ?? [];
+          const cut = cutJson(decisions, input);
+          writeWorkflowResult(
+            {
+              ok: true,
+              command: "status",
+              root,
+              valid: result.data.valid,
+              configDiagnostics: result.data.configDiagnostics,
+              decisions: cut.rows,
+              ...(cut.total === undefined ? {} : { total: cut.total }),
+            },
+            { json: options.json, human: decisionsHuman(decisions, by, input) },
+          );
+          state.exitCode = 0;
+          return;
+        }
+        const { decisions: _listing, ...home } = result.data;
         writeWorkflowResult(
-          { ok: true, command: "status", root, ...result.data },
-          {
-            json: options.json,
-            human: decisions
-              ? decisionsHuman(result.data)
-              : statusHuman(result.data),
-          },
+          { ok: true, command: "status", root, ...home },
+          { json: options.json, human: statusHuman(home) },
         );
         state.exitCode = 0;
       },
@@ -128,16 +217,40 @@ export function makeStatusCommand(
   const flags = {
     decisions: Flag.boolean("decisions").pipe(
       Flag.withDescription(
-        "Print each decision an agent made in full, with its file:line.",
+        "Print one line per decision: address, judge, date and the start of its text.",
       ),
       Flag.atMost(1),
       Flag.map((values) => values.length > 0),
     ),
+    by: Flag.choice("by", ["user", "agent", "all"] as const).pipe(
+      Flag.withDescription(
+        "With --decisions: whose decisions to list (default agent).",
+      ),
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    since: Flag.string("since").pipe(
+      Flag.withDescription(
+        "With --decisions: only decisions dated on or after YYYY-MM-DD.",
+      ),
+      Flag.withMetavar("DATE"),
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    about: Flag.string("about").pipe(
+      Flag.withDescription(
+        "With --decisions: only decisions whose paragraph links this record.",
+      ),
+      Flag.withMetavar("REF"),
+      Flag.atMost(1),
+      Flag.map((values) => Option.fromNullishOr(values[0])),
+    ),
+    ...budgetFlags,
   };
-  return Command.make("status", flags, ({ decisions }) =>
+  return Command.make("status", flags, (input) =>
     Effect.gen(function* () {
       const options = yield* workflow;
-      yield* statusHandler(decisions, options, state, service);
+      yield* statusHandler(input, options, state, service);
     }),
   ).pipe(
     Command.withShortDescription(
@@ -147,8 +260,10 @@ export function makeStatusCommand(
       "Show Epics, agent decisions, ready work, and link health.\n" +
         "  Each Epic shows its in-progress Tasks first, then its loop skill and\n" +
         "  last three notes. Agent decisions are counted from their\n" +
-        "  Decision (agent, date): lead-ins; --decisions prints each in full,\n" +
-        "  at the line of its lead.\n" +
+        "  [decided: agent ROLE DATE] tags in Markdown records, notes and\n" +
+        "  comments, and from the older Decision (agent, date): lead-ins;\n" +
+        "  open questions and accepted-but-unmerged items come from tags too.\n" +
+        "  --decisions prints one line per decision; `wk show ADDRESS` prints it whole.\n" +
         "  Link health counts dangling links and orphans. Derived, never stored.",
     ),
     Command.withExamples([

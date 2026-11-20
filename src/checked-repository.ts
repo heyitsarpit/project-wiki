@@ -5,6 +5,7 @@ import { configureRecordsDir } from "./records-dir.js";
 import { validateRepository } from "./repository-graph.js";
 import {
   discoverRepositoryPaths,
+  documentsOf,
   discoverRepositoryWithCheckedSnapshotReuse,
 } from "./repository-discovery.js";
 import {
@@ -25,6 +26,7 @@ import {
   type LinkTargetResolution,
   type WorkflowProjectConfig,
 } from "./workflow-link-targets.js";
+import { checkDocuments } from "./workflow-documents.js";
 import {
   epicNoteLinks,
   noteProseReferenceWarnings,
@@ -61,6 +63,8 @@ interface CheckedRepositorySnapshotData {
 export interface CheckedRepositoryLinks {
   readonly records: readonly WorkflowLink[];
   readonly targets: LinkTargetResolution;
+  /** The decoded project config, for views that need the declared kinds and areas. */
+  readonly config: WorkflowProjectConfig;
   readonly configDiagnostics: readonly RepositoryDiagnostic[];
   /** Findings that do not fail check, such as an Epic pin to a library outside git. */
   readonly warnings: readonly RepositoryDiagnostic[];
@@ -430,6 +434,12 @@ async function repositoryLevelChecks(
     cache,
   );
   const pins = await pinChecks;
+  const documents = checkDocuments(discovery, records, projectConfig.config);
+  const targets: LinkTargetResolution = {
+    ...linkTargets,
+    diagnostics: [...linkTargets.diagnostics, ...documents.linkDiagnostics],
+    dangling: [...linkTargets.dangling, ...documents.dangling],
+  };
   const noteLines = new Set(
     epicNoteLinks(discovery).map(
       ({ filePath, line }) => `${filePath}\u0000${line}`,
@@ -439,12 +449,13 @@ async function repositoryLevelChecks(
     noteLines.has(`${filePath}\u0000${line}`);
   const repositoryDiagnostics = [
     ...projectConfig.diagnostics,
-    ...linkTargets.diagnostics.filter((diagnostic) => !inNote(diagnostic)),
+    ...targets.diagnostics.filter((diagnostic) => !inNote(diagnostic)),
+    ...documents.diagnostics,
     ...pins.diagnostics,
   ];
   const noteLinkWarnings = [
     ...noteProseReferenceWarnings(discovery),
-    ...linkTargets.diagnostics.filter(inNote),
+    ...targets.diagnostics.filter(inNote),
   ].sort(compareDiagnostics);
   const warnings = [...pins.warnings, ...noteLinkWarnings].sort(
     compareDiagnostics,
@@ -453,7 +464,8 @@ async function repositoryLevelChecks(
     repositoryDiagnostics,
     links: {
       records,
-      targets: linkTargets,
+      targets,
+      config: projectConfig.config,
       configDiagnostics: projectConfig.diagnostics,
       warnings,
       noteLinkWarnings,
@@ -546,6 +558,11 @@ export async function updateRepositoryWithSourceSnapshot(
     specs: mergeChangedArtifacts(
       previous.discovery.specs,
       updated.specs,
+      changed,
+    ),
+    documents: mergeChangedArtifacts(
+      documentsOf(previous.discovery),
+      documentsOf(updated),
       changed,
     ),
   };

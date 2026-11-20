@@ -29,7 +29,43 @@ A reference to an object, a file or a skill, stored once where it is written: in
 `skill:NAME` or `skill:NAME#heading-slug`, a link to an installed skill, found through the ordered `skills` array of library roots in `wiki/config.json`. It began as a writing convention (the user, 2026-11-09) and became a checked link with the wiki proposal's L4.
 
 **Decision (prose)**:
-A paragraph led by `Decision (user|agent, date):`, followed by `Why:` and `Reverse:`. A writing convention, never checked; `wk status` counts the ones agents made and `--decisions` prints each at the line of its lead. Nothing tracks whether the user has read one.
+A paragraph led by `Decision (user|agent, date):`, followed by `Why:` and `Reverse:`. The older form of a `decided` tag: a writing convention, never checked, still read; `wk status` counts the ones agents made and `--decisions` prints each at the line of its lead. Nothing tracks whether the user has read one.
+
+**Markdown record**:
+A `.md` file under the records folder. Every Markdown file is read for links, code spans, fences and HTML comments excepted; one that starts with frontmatter is a record with a kind, a name and, for most kinds, a status. Proposals, reviews, question lists, conventions and pages are Markdown records. The frontmatter is spec-lang syntax, not YAML: `<kind> <name>`, then `status <value> [<judge>] <date> [<links>]` with earlier steps indented under it, newest first, then `supersedes <link>`. The title is the first H1. A file with no frontmatter has no identity, so nothing can link to it by name.
+
+**Kind**:
+The class of a Markdown record, declared in `wiki/config.json` under `kinds` with an optional `status` list (`proposal`, `review`, `questions`, `revisit`, `convention`, `page` when the config declares none). A kind with no list is a living document and takes no `status` line. A kind is never named like a built-in record (`plan`, `epic`, `phase`, `task`, `spec`, `log`).
+
+**Document link (`@<kind>.<name>`)**:
+A link to a Markdown record by kind and name, never by file path, so a file can move freely: `@proposal.rules`. `@<kind>.<name>#<slug>` links one of its items, and `@#<slug>` an item of the file it is written in. A `@<kind>.<name>` token is a link only when the kind is declared; other `@words` stay prose.
+
+**Tag**:
+An inline `[<verb>: <judge>? <YYYY-MM-DD>(; <detail>)?]` marking a decision, deferral or question, parsed by one grammar everywhere. Verbs: `proposed`, `decided`, `accepted`, `rejected`, `deferred`, `reopened`, `answered`, `dropped`, `open`. The judge is `user` or `agent <role>`, omitted only on `open` and `proposed`. An agent decision needs `Why:` and `Reverse:` in its paragraph and a deferral `Reopen if:`. An item's line holds one tag. A bracket followed by `(`, an unknown verb, text in a code span, fence or HTML comment, or a bracket with no ISO date is not a tag.
+
+**Item**:
+What a tag is about: a heading, or the bold lead term of a bullet or paragraph, in a Markdown record; or a whole `.log` note or `.task` comment (one tag each). A heading item's text is the heading and the first paragraph under it. Its address is `@<kind>.<name>#<slug>`, the slug (Unicode letters and digits kept) being the same function that anchors `skill:NAME#heading` links, or `<file>@<timestamp>` for a note or comment. Slugs are unique within a file.
+
+**Document edit**:
+`wk edit @<kind>.<name> --status` writes a new current status and moves the old line under it; `wk edit @<kind>.<name>#<slug> --tag` writes or replaces an item's tag, putting each label on its own line at the end of the item's paragraph (a `decided: user` item changes only by the user); `wk link --type supersedes` writes the `supersedes` line, for a declared record of the same kind other than the document itself. Each changes only the lines it must and is refused, leaving the file unchanged, when it would introduce a check diagnostic.
+
+**Document listing**:
+`wk list <kind>` lists the Markdown records of a declared kind; `wk list defer` and `wk list question` list tagged items across the repository. `wk status --decisions` prints one line per decision and filters by `--by`, `--since` and `--about`; `wk brief` adds the documents, decisions and open questions that link a Task.
+
+**Output budget**:
+The row count a text listing prints: 50 by default, then one `… and N more (--limit N or --all)` line. `--limit N` and `--all` change it for `check`, `lint`, `refs`, `list`, `status --decisions` and `show --items`; exit codes and counts come from the whole result, and `--json` is complete unless `--limit N` is given, when it adds `total`.
+
+**Refs trailer**:
+The `Refs: @proposal.rules @plan.Road` trailer of a commit message, read with git's own trailer rules (the final trailer paragraph only, `#` comments ignored). It is how a commit names the records it touched; `wk show @<kind>.<name>` lists the commits that name it, and nothing copies a commit into a file. `wk check --commit FILE` checks the subject's area against `areas` in `wiki/config.json` and that every `Refs:` link resolves.
+
+**Item history**:
+The commits that changed any line of one tagged item, found with `git log -L` on the item's lines at HEAD, oldest first, each with the tag it carried there. `wk show @<kind>.<name>#<slug>` prints it; a user decision whose text differs from its text in the oldest commit that carries the same tag is `wk lint`'s `USER_DECISION_REWORDED`.
+
+**Note address**:
+`FILE@TIMESTAMP`, such as `wiki/tasks/Road/Road.log@2026-11-09T04:02:00Z`: how `wk status --decisions` names a decision written in a `.log` note or `.task` comment. `wk show` takes it and prints that note or comment's tag, text and `file:line`; an unknown address is `QUERY_NOT_FOUND`.
+
+**Docs migration**:
+`wk migrate docs --kind KIND PATH...`: a best-effort, repeatable conversion of old-style Markdown files into Markdown records (name and dated file name, status from the title or a Status line, parenthetical decision markers as tags, `code:` path links as `@<kind>.<name>`). It writes the files it changes in `wk format`'s canonical form. What it cannot convert it reports with file and line and leaves unchanged, and the repository it leaves passes `wk check`.
 
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.

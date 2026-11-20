@@ -3,7 +3,16 @@ import { resolve } from "node:path";
 import { Schema } from "effect";
 
 import { checkRepositoryWithDiscovery } from "./checked-repository.js";
-import type { RepositoryDiscovery } from "./repository-discovery.js";
+import {
+  documentsOf,
+  type RepositoryDiscovery,
+} from "./repository-discovery.js";
+import {
+  documentAddress,
+  firstLinkLine,
+  taggedItems,
+  writesLink,
+} from "./workflow-documents.js";
 import type { ReferenceContext } from "./spec-references.js";
 import { phaseIdPattern, taskReferencePattern } from "./workflow-artifacts.js";
 import { cmd } from "./workflow-cli/program.js";
@@ -75,6 +84,28 @@ const BriefNoteSchema = Schema.Struct({
   text: Schema.String,
 });
 
+const BriefDocumentSchema = Schema.Struct({
+  address: Schema.String,
+  title: Schema.optionalKey(Schema.String),
+  /** The document's current status, when its kind has one. */
+  status: Schema.optionalKey(
+    Schema.Struct({ value: Schema.String, date: Schema.String }),
+  ),
+  filePath: Schema.String,
+  line: Schema.Number,
+});
+
+const BriefTaggedSchema = Schema.Struct({
+  address: Schema.String,
+  verb: Schema.String,
+  judge: Schema.optionalKey(Schema.String),
+  date: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
+  text: Schema.String,
+  filePath: Schema.String,
+  line: Schema.Number,
+});
+
 const WorkflowBriefDataSchema = Schema.Struct({
   valid: Schema.Boolean,
   task: Schema.Struct({
@@ -90,6 +121,12 @@ const WorkflowBriefDataSchema = Schema.Struct({
   constraints: Schema.Array(BriefConstraintSchema),
   notes: Schema.Array(BriefNoteSchema),
   missing: Schema.Array(BriefMissingSchema),
+  /** Markdown documents that link the Task; left out when there are none. */
+  documents: Schema.optionalKey(Schema.Array(BriefDocumentSchema)),
+  /** Decisions whose paragraph links the Task; left out when there are none. */
+  decisions: Schema.optionalKey(Schema.Array(BriefTaggedSchema)),
+  /** Open questions whose paragraph links the Task; left out when there are none. */
+  questions: Schema.optionalKey(Schema.Array(BriefTaggedSchema)),
 });
 /** The brief for one Task, section by section. */
 export type WorkflowBrief = typeof WorkflowBriefDataSchema.Type;
@@ -451,6 +488,39 @@ export function workflowBrief(
       text: oneLine(firstSentence(text), 120),
     }));
 
+  const documents = documentsOf(discovery).flatMap((artifact) => {
+    const line = firstLinkLine(artifact.source ?? "", reference);
+    return line === undefined
+      ? []
+      : [
+          {
+            address: documentAddress(artifact),
+            ...(artifact.model.title === undefined
+              ? {}
+              : { title: artifact.model.title }),
+            ...(artifact.model.frontmatter?.status === undefined
+              ? {}
+              : {
+                  status: {
+                    value: artifact.model.frontmatter.status.value,
+                    date: artifact.model.frontmatter.status.date,
+                  },
+                }),
+            filePath: artifact.path,
+            line,
+          },
+        ];
+  });
+  const about = (verb: string) =>
+    taggedItems(discovery)
+      .filter((item) => item.verb === verb && writesLink(item.paragraph, reference))
+      .map(({ paragraph: _paragraph, slug: _slug, ...item }) => ({
+        ...item,
+        text: oneLine(firstSentence(item.text), 120),
+      }));
+  const decisions = about("decided");
+  const questions = about("open");
+
   return {
     task: {
       ...projectTask({
@@ -470,6 +540,9 @@ export function workflowBrief(
     constraints,
     notes,
     missing,
+    ...(documents.length === 0 ? {} : { documents }),
+    ...(decisions.length === 0 ? {} : { decisions }),
+    ...(questions.length === 0 ? {} : { questions }),
   };
 }
 
@@ -568,6 +641,29 @@ export function renderWorkflowBrief(brief: WorkflowBrief): string {
       brief.notes.map(({ timestamp, filePath, line, text }) =>
         escapeTerminalControls(`${timestamp} ${filePath}:${line} ${text}`),
       ),
+    ),
+    ...(brief.documents
+      ? section(
+          "Documents",
+          brief.documents.map(({ address, title, status, filePath, line }) =>
+            escapeTerminalControls(
+              `${address}${status === undefined ? "" : ` [${status.value} ${status.date}]`} ${filePath}:${line}${title === undefined ? "" : ` ${title}`}`,
+            ),
+          ),
+        )
+      : []),
+    ...(["decisions", "questions"] as const).flatMap((key) =>
+      brief[key]
+        ? section(
+            key === "decisions" ? "Decisions" : "Questions",
+            brief[key].map(
+              ({ address, verb, judge, date, detail, text, filePath, line }) =>
+                escapeTerminalControls(
+                  `${address} ${filePath}:${line} [${verb}: ${judge === undefined ? "" : `${judge} `}${date}${detail === undefined ? "" : `; ${detail}`}] ${text}`,
+                ),
+            ),
+          )
+        : [],
     ),
     ...(brief.missing.length
       ? section(

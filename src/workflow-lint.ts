@@ -7,7 +7,12 @@ import {
 } from "./repository-discovery.js";
 import { withRepositoryLock } from "./repository-lock.js";
 import { markdownTableRows } from "./markdown-table-formatter.js";
+import { parseMarkdownRecord } from "./markdown-records.js";
+import { fencedLines, maskedLines } from "./markdown-scan.js";
+import { scanTags, tagVerbs } from "./record-tags.js";
+import { decisionLead } from "./workflow-links.js";
 import { RECORDS_DIR } from "./records-dir.js";
+import { rewordedUserDecisionsByFile } from "./record-git-history.js";
 
 export interface WorkflowLintFinding {
   readonly code:
@@ -16,7 +21,12 @@ export interface WorkflowLintFinding {
     | "PLAN_OBJECT_ORDER"
     | "MARKDOWN_TABLE_LONG_CELL"
     | "LINE_TOO_LONG"
-    | "LINK_ITEM_IDS_AFTER_RECORD";
+    | "LINK_ITEM_IDS_AFTER_RECORD"
+    | "TAG_NEAR_MISS"
+    | "DECISION_LEAD_IN"
+    | "STATUS_ITEMS_MISMATCH"
+    | "STATUS_IN_BODY"
+    | "USER_DECISION_REWORDED";
   readonly file: string;
   readonly line: number;
   readonly message: string;
@@ -77,6 +87,84 @@ function recordStyleFindings(
         message: `${record}${item} is followed by ${id}, which links nothing; write ${record}.${id}.`,
       });
     }
+  }
+  return findings;
+}
+
+/** The old body line that recorded a document's status: `**Status (2026-11-20):** acted on: …`. */
+const statusInBody = /^\s*\*\*Status \([^)]*\):\*\*/;
+
+/** A bracket that starts like a tag (a known verb, then `:` or a space) and holds a date-shaped word. */
+const tagNearMiss = new RegExp(
+  `\\[(?:${tagVerbs.join("|")})[:\\s][^\\[\\]\\n]*?\\d{1,4}[-/.]\\d{1,2}[-/.]\\d{1,4}[^\\[\\]\\n]*\\]`,
+  "g",
+);
+
+/**
+ * Tags that were almost written and the old `Decision (judge, date):` lead-in, in one record text.
+ *
+ * Details: a near miss is reported only where no tag or tag error was read, so a valid tag, and a
+ * tag with an impossible date that `wk check` already reports, are left alone. Fenced lines and code
+ * spans are skipped. A `.md` file is also checked for a document status that lags its items and for
+ * a `**Status (date):**` line left in its body.
+ */
+function tagFindings(path: string, content: string): WorkflowLintFinding[] {
+  const findings: WorkflowLintFinding[] = [];
+  const lines = content.split(/\r\n|\r|\n/u);
+  const markdown = extname(path) === ".md";
+  const fenced = markdown ? fencedLines(lines) : lines.map(() => false);
+  const masked = maskedLines(lines);
+  lines.forEach((line, index) => {
+    if (fenced[index]) return;
+    if (decisionLead.test(line))
+      findings.push({
+        code: "DECISION_LEAD_IN",
+        file: path,
+        line: index + 1,
+        message:
+          "The Decision (judge, date): lead-in is the old spelling; write a [decided: judge date] tag (wk migrate docs converts it).",
+      });
+    if (!markdown) return;
+    if (statusInBody.test(line))
+      findings.push({
+        code: "STATUS_IN_BODY",
+        file: path,
+        line: index + 1,
+        message:
+          "A Status (date): line in the body is the old way to record status; write a status step in the frontmatter (wk edit --status).",
+      });
+    const prose = masked[index]!;
+    const read = scanTags(prose);
+    for (const match of prose.matchAll(tagNearMiss)) {
+      const end = match.index + match[0].length;
+      if (
+        prose[end] === "(" ||
+        read.some(({ tag, problem }) => (tag ?? problem)!.start === match.index)
+      )
+        continue;
+      findings.push({
+        code: "TAG_NEAR_MISS",
+        file: path,
+        line: index + 1,
+        message: `${match[0]} looks like a tag but is not one; write [verb: judge YYYY-MM-DD].`,
+      });
+    }
+  });
+  if (markdown) {
+    const { model } = parseMarkdownRecord(content);
+    const status = model.frontmatter?.status;
+    if (
+      status?.value === "proposed" &&
+      model.items.length > 0 &&
+      model.items.every(({ verb }) => verb === "accepted" || verb === "decided")
+    )
+      findings.push({
+        code: "STATUS_ITEMS_MISMATCH",
+        file: path,
+        line: status.line,
+        message:
+          "Every tagged item is accepted or decided, but the document is still proposed; update its status.",
+      });
   }
   return findings;
 }
@@ -151,6 +239,11 @@ export function lintWorkflowSources(
       [".plan", ".task", ".spec"].includes(extname(path))
     )
       findings.push(...recordStyleFindings(path, content));
+    if (
+      path.startsWith(`${RECORDS_DIR}/`) &&
+      [".md", ".log", ".task"].includes(extname(path))
+    )
+      findings.push(...tagFindings(path, content));
     if (path.startsWith(`${RECORDS_DIR}/`) && extname(path) === ".md") {
       for (const row of markdownTableRows(content)) {
         const longest = Math.max(0, ...row.cells.map((cell) => cell.length));
@@ -164,7 +257,41 @@ export function lintWorkflowSources(
       }
     }
   }
-  return findings.sort(
+  return sortFindings(findings);
+}
+
+/**
+ * User decisions reworded without a new decision, from git.
+ *
+ * Details: a Markdown record whose `decided: user` item has different text in the working tree than at
+ * HEAD, or at HEAD than at the commit before it, while its tag date is the same. Outside a git
+ * repository there is nothing to compare, so there are no findings.
+ */
+async function rewordedDecisionFindings(
+  root: string,
+  sources: readonly WorkflowLintSource[],
+): Promise<WorkflowLintFinding[]> {
+  const markdown = sources.filter(
+    ({ path }) => path.startsWith(`${RECORDS_DIR}/`) && extname(path) === ".md",
+  );
+  const reworded = await rewordedUserDecisionsByFile(root, markdown);
+  return markdown.flatMap(({ path }) =>
+    (reworded.get(path) ?? []).map(
+      (line): WorkflowLintFinding => ({
+        code: "USER_DECISION_REWORDED",
+        file: path,
+        line,
+        message:
+          "A user decision was reworded without a new decision; give it a new tag date, or restore the text.",
+      }),
+    ),
+  );
+}
+
+function sortFindings(
+  findings: readonly WorkflowLintFinding[],
+): WorkflowLintFinding[] {
+  return [...findings].sort(
     (left, right) =>
       left.file.localeCompare(right.file) ||
       left.line - right.line ||
@@ -179,13 +306,15 @@ export function lintWorkflowRepository(
   const root = resolve(rootDirectory);
   return withRepositoryLock(root, async () => {
     const snapshot = await captureRepositorySourceSnapshot(root);
-    const findings = lintWorkflowSources(
-      snapshot.files.map(({ path }) => ({
-        path,
-        content: snapshot.contents.get(path)!,
-      })),
-    );
+    const sources = snapshot.files.map(({ path }) => ({
+      path,
+      content: snapshot.contents.get(path)!,
+    }));
+    const findings = [
+      ...lintWorkflowSources(sources),
+      ...(await rewordedDecisionFindings(root, sources)),
+    ];
     await assertRepositorySourceSnapshot(root, snapshot);
-    return findings;
+    return sortFindings(findings);
   });
 }
