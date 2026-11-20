@@ -1513,7 +1513,7 @@ function canonicalReferenceArray(value: string): string {
 }
 
 const itemBlockerPattern =
-  /^@[A-Za-z][A-Za-z0-9-]*\.[A-Za-z][A-Za-z0-9-]*#[^\s,\[\]{}]+$/;
+  /^@[A-Za-z][A-Za-z0-9-]*\.[A-Za-z][A-Za-z0-9-]*#[^\s,[\]{}]+$/;
 
 /** Whether a `blocked_by` entry names a Markdown item, `@<kind>.<name>#<slug>`, rather than a Task. */
 export function isItemBlockerAddress(value: string): boolean {

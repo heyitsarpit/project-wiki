@@ -67,6 +67,18 @@ The commits that changed any line of one tagged item, found with `git log -L` on
 **Docs migration**:
 `wk migrate docs --kind KIND PATH...`: a best-effort, repeatable conversion of old-style Markdown files into Markdown records (name and dated file name, status from the title or a Status line, parenthetical decision markers as tags, `code:` path links as `@<kind>.<name>`). It writes the files it changes in `wk format`'s canonical form. What it cannot convert it reports with file and line and leaves unchanged, and the repository it leaves passes `wk check`.
 
+**Agenda**:
+`wk agenda`: one read-only view of what needs a judge, grouped by record: every `open` item with its recommendation, every Markdown record whose status is `proposed`, and the agent decisions since `--since` (default 7 days). Derived from tags and statuses, never stored.
+
+**Decision pointer**:
+A note written by `wk log add LOG --decision @<kind>.<name>#<slug>`: `Decided (<judge>, <date>): <item link>, <title>`, read from the item's own `decided` or `accepted` tag. A note that carries such a tag and links an item that carries one is `DUPLICATE_DECISION`: a decision has one home.
+
+**Item blocker**:
+A Markdown item named in a Task's `blocked_by`. It blocks while its tag is `open` (or any verb other than `answered`, `decided`, `accepted`, `rejected`, `dropped`) and releases the Task after.
+
+**Seam**:
+A convention for the join between two design records: `- **Offers** \`Name\`: ...` and `- **Needs** \`Name\` from @<kind>.<name>: ...` list items. `wk lint` reports `SEAM_UNMATCHED` and `SEAM_UNUSED` (info).
+
 **Epic**:
 A top-level work stream that groups tasks and cannot contain another Epic.
 

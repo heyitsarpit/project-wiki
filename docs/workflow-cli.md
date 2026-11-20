@@ -215,6 +215,15 @@ it is refused when the text needs more than 3 lines of 116 characters. `wk log s
 `{"log","timestamp","body","links"}`. `--link @spec.Turn` keeps notes linking that record or one of
 its items.
 
+`wk log add LOG --decision @kind.name#slug` writes a pointer note instead of restating a decision:
+`Decided (<judge>, <date>): @kind.name#slug, <item title>` (`Accepted (...)` for an `accepted` tag),
+the judge and date read from the item's own tag, so the decision lives once. It is refused when the
+item does not exist or has no `decided` or `accepted` tag, and `--text` cannot be combined with it.
+`wk check` reports `DUPLICATE_DECISION` for a `.log` note or `.task` comment that carries a `decided`
+or `accepted` tag and links a Markdown item that carries one; `wk edit` and `wk log add` refuse to
+add one (the repository it was measured on had none, so it is a check diagnostic, not only a lint
+finding).
+
 For an Epic, `status`, `brief`, `show @epic.ID --notes` and `edit @epic.ID --now --text note=...` use
 `ID.log` once it exists. While `log.task` is being migrated, both files are read, and new notes
 are written only to the `.log`; `wk check` fails when both hold notes (`EPIC_NOTES_IN_BOTH`).
@@ -572,6 +581,13 @@ Queries (`list`, `show`, `next`, `refs`) use a running `specd` daemon only when 
 build of the package (the same `dist/specd-server.js`, not rebuilt since the daemon started); any
 other daemon is ignored and the query runs in-process. `WK_NO_SPECD=1` skips daemons altogether.
 
+`wk agenda [--since DATE] [--json] [--root DIR]` is one read-only view of what needs a judge, grouped
+by record: every `[open]` item with its recommendation (the `recommend X` detail), every Markdown
+record whose status is `proposed`, and the agent decisions (`[decided: agent ...]`) dated on or after
+`--since` (default 7 days before today). A record is a Markdown document, or the file of a `.log`,
+`.task`, `.plan` or `.spec` for items in notes and prose fields. `--json` gives `since` and `records`
+(`address`, `title`, `filePath`, `proposed`, `open[]`, `decisions[]`). Derived, never stored.
+
 `wk edit` wraps the file it writes to 120 columns when its text leaves a line over that limit.
 
 `wk lint [path] [--json] [--root DIR] [--strict]` reports advisory
@@ -585,7 +601,16 @@ write `@spec.Restore.R3`. Table rows are exempt from the 120-character line limi
 wide table of short cells is not a finding. The optional positional path selects the repository root
 and cannot be combined with `--root`. Lint is read-only and does not change
 `wk check` results. Findings exit 0 by default; `--strict` exits 1 when
-findings are present. Usage errors exit 2.
+findings are present, except `info` findings, which never fail it. Usage errors exit 2.
+
+`wk lint` also reads across records: `STATUS_DRIFT` (a Markdown record still `proposed` that a Task,
+Plan or Spec line links and says was built, merged or accepted, or that another record
+`supersedes`), `QUESTION_MAYBE_ANSWERED` (an `[open]` item that a newer record or note links by its
+slug; newer means its oldest status step or timestamp is on or after the item's tag date) and
+`TAG_NO_ITEM` (a tag in a `.plan`, `.task` or `.spec` field with no heading or bold lead to hold it).
+Seams are a convention: a record may list `- **Offers** \`Name\`: ...` and
+`- **Needs** \`Name\` from @kind.name: ...` items; `SEAM_UNMATCHED` reports a Needs naming a record
+with no Offers of that name, and `SEAM_UNUSED` (severity `info`) an Offers nothing needs.
 
 `wk format --check` and `wk format --write` also align GFM table
 cells and separator rows in ordinary Markdown files under `workflow/`. They
@@ -595,6 +620,24 @@ behavior.
 
 `wk status --decisions` prints one line per agent decision: its address, judge, date and the start
 of its text.
+
+## Questions as blockers, superseded Tasks and tags in records
+
+A Task's `blocked_by` may name a Markdown item, `@kind.name#slug`, beside Task references. The Task
+is not ready (`wk next`, `wk list task --ready`) while the item's tag is `open` (or `proposed`,
+`deferred`, `reopened`), and ready once it is `answered`, `decided`, `accepted`, `rejected` or
+`dropped`; `wk show @task... --why` names the item. A missing item is a dangling link.
+
+A Task may have status `superseded`: readiness treats it as closed, like `done`. A Plan takes any
+status and a Spec's `superseded` may keep `open_by` evidence (`COVERAGE_OPEN_STATUS` applies only
+to a Spec that is neither `proposed` nor `superseded`).
+
+Inline tags are read in the prose fields of `.plan`, `.task` and `.spec` files as in Markdown records:
+an item is a heading or a bold lead term carrying a tag, with the same required labels. Addresses are
+`@plan.ID#slug`, `@plan.ID.O1#slug`, `@epic.ID#slug`, `@task.EPIC.T1#slug`, `@spec.NAME#slug`; they
+are found by `wk status --decisions`, `wk list question` and `wk agenda`. `wk edit --tag` and
+`wk show --items` do not reach them yet. Dates that `wk edit` stamps are the local date of the
+command's clock.
 
 ## Editing: lists, inline text and times
 
@@ -658,6 +701,7 @@ and the Epic is `active`, because a draft Epic's work waits for the user's appro
 | `wk init [--dir NAME] [--root DIR] [--json]`                                                                                                                                                  | Create missing `workflow/`, `wiki/plans/`, and `wiki/tasks/` directories. Reports which directories were created and whether `wk.config.json` was written.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Root must already exist as a real directory. Refuses symlinks and non-directory paths. Does not create Plans, Tasks, or Specs and does not overwrite authored artifacts.                                                                                                                                                                                                                                                                                                                                          |
 | `wk check [path] [--commit FILE] [--json] [--root DIR]`                                                                                                                                                       | Validate one repository, including artifact structure, references, graph rules; report diagnostics. The optional positional path is an alternative to `--root`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Read-only: it does not format files, or repair diagnostics. Positional path and `--root` cannot be combined. The root must already exist as a real directory.                                                                                                                                                                                                                                                                                                                                                     |
 | `wk lint [path] [--json] [--root DIR] [--strict]`                                                                                                                                             | Report advisory Plan and Markdown findings.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Read-only; `--strict` exits 1 when findings are present. Positional path and `--root` cannot be combined.                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `wk agenda [--since DATE] [--json] [--root DIR]` | What needs a judge, grouped by record: open items with recommendations, proposed records, recent agent decisions. | Read-only; `--since` defaults to 7 days. |
 | `wk list task [filters]`                                                                                                                                                                      | List task summaries with their phase and a total; `--blocked` adds unresolved blockers; filter by `--text`, `--status`, `--epic`, `--phase`, `--assignee`, `--priority` (`low`, `medium`, `high`, `max`), `--label`, `--ready`, or `--blocked`.                                                                                                                                                                                                                                                                                                                                                                                            | No pagination or explicit sort controls. `--ready` and `--blocked` cannot be combined. Unknown `--epic` or `--status` values are errors. Every query first validates the full repository and returns no partial rows for an invalid repository.                                                                                                                                                                                                                                                                   |
 | `wk list epic [--text TEXT] [--status VALUE] [--epic ID]`                                                                                                                                     | List Epic summaries, optionally matching text, status, or Epic ID.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Task-only filters (`--phase`, `--assignee`, `--priority`, `--label`, `--ready`, `--blocked`) do not apply. No pagination or explicit sort controls.                                                                                                                                                                                                                                                                                                                                                               |
 | `wk list spec`                                                                                                                                                                                | List Spec summaries.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Spec listing accepts no filters. Every query validates the full repository and returns no partial rows for an invalid repository.                                                                                                                                                                                                                                                                                                                                                                                 |
