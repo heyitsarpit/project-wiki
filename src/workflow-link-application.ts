@@ -54,6 +54,7 @@ export const WorkflowLinkEndpointSchema = Schema.Union([
     kind: Schema.Literal("document"),
     documentKind: WorkflowLogicalIdSchema,
     name: WorkflowLogicalIdSchema,
+    slug: Schema.optionalKey(Schema.String),
   }),
 ]);
 export type WorkflowLinkEndpoint = typeof WorkflowLinkEndpointSchema.Type;
@@ -263,23 +264,29 @@ function endpointLabel(endpoint: WorkflowLinkEndpoint): string {
     case "spec":
       return `@spec.${endpoint.specId}`;
     case "document":
-      return `@${endpoint.documentKind}.${endpoint.name}`;
+      return `@${endpoint.documentKind}.${endpoint.name}${endpoint.slug === undefined ? "" : `#${endpoint.slug}`}`;
   }
 }
 
 function asProposalEndpoint(
   endpoint: WorkflowLinkEndpoint,
+  role: "source" | "target",
+  kind: WorkflowLinkRequest["input"]["kind"],
 ): ProposalWorkflowLinkEndpoint {
-  if (endpoint.kind === "document")
-    throw new WorkflowLinkRefusal([
-      {
-        code: "LINK_ENDPOINT_KIND",
-        filePath: "",
-        line: 1,
-        message: `${endpointLabel(endpoint)} is a Markdown document; only --type supersedes links documents.`,
-      },
-    ]);
-  return endpoint;
+  if (endpoint.kind !== "document") return endpoint;
+  if (endpoint.slug !== undefined && role === "target" && kind === "blocked-by")
+    return { kind: "item", address: endpointLabel(endpoint) };
+  throw new WorkflowLinkRefusal([
+    {
+      code: "LINK_ENDPOINT_KIND",
+      filePath: "",
+      line: 1,
+      message:
+        endpoint.slug === undefined
+          ? `${endpointLabel(endpoint)} is a Markdown document; only --type supersedes links documents.`
+          : `${endpointLabel(endpoint)} is a Markdown item; only --type blocked-by, with a Task as the source, links an item.`,
+    },
+  ]);
 }
 
 /** Why a document cannot supersede this target: itself, another kind, or no document at all. */
@@ -420,8 +427,8 @@ export async function executeWorkflowLinkRequest(
           {
             operation: request.input.operation,
             kind,
-            source: asProposalEndpoint(request.input.source),
-            target: asProposalEndpoint(request.input.target),
+            source: asProposalEndpoint(request.input.source, "source", kind),
+            target: asProposalEndpoint(request.input.target, "target", kind),
           },
           {
             onLayoutParse: (kind) =>

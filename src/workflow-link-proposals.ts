@@ -35,7 +35,9 @@ export type WorkflowLinkEndpoint =
       readonly planId: string;
       readonly objectId?: string;
     }
-  | { readonly kind: "spec"; readonly specId: string };
+  | { readonly kind: "spec"; readonly specId: string }
+  /** A Markdown item, `@kind.name#slug`: only a Task's `blocked_by` names one. */
+  | { readonly kind: "item"; readonly address: string };
 
 export interface WorkflowLinkProposalRequest {
   readonly operation: "add" | "remove";
@@ -133,6 +135,8 @@ function endpointLabel(endpoint: WorkflowLinkEndpoint): string {
       return `@plan.${endpoint.planId}${endpoint.objectId ? `.${endpoint.objectId}` : ""}`;
     case "spec":
       return `@spec.${endpoint.specId}`;
+    case "item":
+      return endpoint.address;
   }
 }
 
@@ -142,6 +146,8 @@ function targetReference(endpoint: WorkflowLinkEndpoint): string {
       return `@task.${endpoint.epicId}.${endpoint.taskId}`;
     case "plan":
       return `@plan.${endpoint.planId}${endpoint.objectId ? `.${endpoint.objectId}` : ""}`;
+    case "item":
+      return endpoint.address;
     case "epic":
     case "spec":
       throw new Error(`${endpoint.kind} is not a link target.`);
@@ -202,6 +208,8 @@ function endpointExists(
       return discovery.specs.some(
         ({ model }) => model.name === endpoint.specId,
       );
+    case "item":
+      return true;
   }
 }
 
@@ -212,8 +220,9 @@ function acceptedDirection(request: WorkflowLinkProposalRequest): boolean {
       return source.kind === "task" && target.kind === "task";
     case "blocked-by":
       return (
-        (source.kind === "task" || source.kind === "epic") &&
-        target.kind === "task"
+        (source.kind === "task" && target.kind === "item") ||
+        ((source.kind === "task" || source.kind === "epic") &&
+          target.kind === "task")
       );
     case "derives-from":
       return (
@@ -923,8 +932,12 @@ export function buildWorkflowLinkProposal(
     const taskRelation = relation!;
     targetPath = path;
     line = task.line;
-    existingReferences = taskReferences(task, taskRelation);
-    existingReferenceKeys = taskReferenceKeys(task, taskRelation);
+    const items =
+      taskRelation === "blocked_by"
+        ? (task.blockedByItems ?? []).map(({ address }) => address)
+        : [];
+    existingReferences = [...taskReferences(task, taskRelation), ...items];
+    existingReferenceKeys = [...taskReferenceKeys(task, taskRelation), ...items];
     apply = (references) => {
       const bytes = context.sources.get(path);
       if (bytes === undefined) {

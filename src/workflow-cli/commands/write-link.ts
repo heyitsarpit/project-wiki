@@ -95,11 +95,12 @@ function parseEndpoint(value: string): WorkflowLinkEndpoint | undefined {
   const spec = new RegExp(`^@spec\\.${logicalId}$`).exec(value);
   if (spec) return { kind: "spec", specId: spec[1]! };
   const document = parseDocumentReference(value);
-  if (document && document.slug === undefined)
+  if (document)
     return {
       kind: "document",
       documentKind: document.kind,
       name: document.name,
+      ...(document.slug === undefined ? {} : { slug: document.slug }),
     };
   return undefined;
 }

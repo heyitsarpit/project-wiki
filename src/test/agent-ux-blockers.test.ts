@@ -8,6 +8,7 @@ import {
   json,
   proposal,
   put,
+  read,
   repo,
 } from "./wiki-records-fixture.js";
 
@@ -146,4 +147,57 @@ test("QB4 a blocker item that does not exist fails check; the edit and link comm
     ["T2"],
     "formatting keeps the item blocker",
   );
+});
+
+test("QB4b link and unlink add and remove an item blocker and keep the other blockers", async (t) => {
+  const root = await repo(t, {
+    [ask]: withTag("[open: 2026-11-18]"),
+    "wiki/tasks/Road/P1.task": tasks("[@task.Road.T2]"),
+  });
+  const run = (verb: "link" | "unlink", target: string) =>
+    cli([
+      verb,
+      "@task.Road.T1",
+      target,
+      "--type",
+      "blocked-by",
+      "--root",
+      root,
+    ]);
+  const add = await run("link", "@proposal.ask#names");
+  assert.equal(add.status, 0, allOutput(add));
+  assert.match(
+    await read(root, "wiki/tasks/Road/P1.task"),
+    /blocked_by +\[@task\.Road\.T2, @proposal\.ask#names\]/,
+  );
+  assert.deepEqual((await check(root)).codes, []);
+  const again = await run("link", "@proposal.ask#names");
+  assert.notEqual(again.status, 0);
+  assert.match(allOutput(again), /already exists/);
+  const missing = await run("link", "@proposal.ask#gone");
+  assert.notEqual(missing.status, 0, allOutput(missing));
+
+  const second = await run("link", "@task.Road.T2");
+  assert.notEqual(second.status, 0, "T2 is already a blocker");
+  const remove = await run("unlink", "@task.Road.T2");
+  assert.equal(remove.status, 0, allOutput(remove));
+  assert.match(
+    await read(root, "wiki/tasks/Road/P1.task"),
+    /blocked_by +\[@proposal\.ask#names\]/,
+    "removing a Task blocker keeps the item blocker",
+  );
+  const drop = await run("unlink", "@proposal.ask#names");
+  assert.equal(drop.status, 0, allOutput(drop));
+  assert.doesNotMatch(await read(root, "wiki/tasks/Road/P1.task"), /blocked_by/);
+  const other = await cli([
+    "link",
+    "@task.Road.T1",
+    "@proposal.ask#names",
+    "--type",
+    "satisfies",
+    "--root",
+    root,
+  ]);
+  assert.notEqual(other.status, 0);
+  assert.match(allOutput(other), /blocked-by/);
 });
