@@ -4,6 +4,7 @@ import {
   documentsOf,
   type RepositoryDiscovery,
 } from "./repository-discovery.js";
+import { localDate } from "./local-date.js";
 import { fencedLines } from "./markdown-scan.js";
 import { documentAddress, documentItems } from "./workflow-documents.js";
 import { proseEntries, workflowLinks } from "./workflow-links.js";
@@ -20,6 +21,8 @@ import type { WorkflowLintFinding } from "./workflow-lint.js";
 
 type Contents = ReadonlyMap<string, string>;
 
+const unsettled = /\buntil\b.*\bsettled\b|\bopen\b|\bwaits? on\b/iu;
+
 const documentTarget = (target: string): string => target.split("#")[0]!;
 
 const claimWord = /\b(?:built|merged|accepted)\b/giu;
@@ -32,7 +35,7 @@ const waiting = /\b(?:waits|pending|owed)\b/iu;
  * Details: a claim word does not count when a negator (not, never, until, yet, unless) comes before it in
  * its sentence, or the sentence says it waits, is pending or is owed.
  */
-export function saysBuilt(line: string): boolean {
+function saysBuilt(line: string): boolean {
   return line.split(/(?<=[.;!?])\s+/u).some((sentence) => {
     if (waiting.test(sentence)) return false;
     for (const match of sentence.matchAll(claimWord))
@@ -120,10 +123,12 @@ function documentDate(
  * `QUESTION_MAYBE_ANSWERED`: an `open` item that a newer record links by its slug.
  *
  * Details: newer means the linking Markdown record's oldest status step, or the linking note's
- * timestamp, is on or after the item's tag date. A link from the item's own file is not an answer.
+ * timestamp read as a local date, is on or after the item's tag date. A link from the item's own file, or
+ * from a line that says the item is open, waits or is not yet settled, is not an answer.
  */
 function questionsMaybeAnswered(
   discovery: RepositoryDiscovery,
+  contents: Contents,
 ): WorkflowLintFinding[] {
   const open = documentItems(discovery).filter(({ verb }) => verb === "open");
   if (open.length === 0) return [];
@@ -140,12 +145,15 @@ function questionsMaybeAnswered(
       found.has(item.address)
     )
       continue;
+    const text =
+      contents.get(link.filePath)?.split(/\r\n|\r|\n/u)[link.line - 1] ?? "";
+    if (unsettled.test(text)) continue;
     const note = notes.find(
       ({ filePath, lines }) =>
         filePath === link.filePath && lines.includes(link.line),
     );
     const date = note
-      ? note.timestamp.slice(0, 10)
+      ? localDate(new Date(note.timestamp))
       : written.get(link.filePath);
     if (date !== undefined && date >= item.date)
       found.set(item.address, `${link.filePath}:${link.line}`);
@@ -242,7 +250,7 @@ export function linkedLintFindings(
 ): WorkflowLintFinding[] {
   return [
     ...statusDrift(discovery, contents),
-    ...questionsMaybeAnswered(discovery),
+    ...questionsMaybeAnswered(discovery, contents),
     ...seams(discovery, contents),
     ...proseFieldItems(discovery).unaddressed.map(
       ({ filePath, line, message }) => ({

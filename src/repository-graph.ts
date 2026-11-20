@@ -1,4 +1,5 @@
 import { documentItems } from "./workflow-documents.js";
+import { localDate } from "./local-date.js";
 import { validateProseReferences } from "./workflow-links.js";
 import { validateEpicLogs } from "./workflow-epic-log.js";
 import { parseReferenceArray } from "./spec-references.js";
@@ -909,7 +910,7 @@ function queryIndexForChecked(
 }
 
 function asOfDate(asOf?: string): string {
-  const value = asOf ?? new Date().toISOString().slice(0, 10);
+  const value = asOf ?? localDate(new Date());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     throw new RangeError(`asOf must be an ISO date: ${value}`);
   }

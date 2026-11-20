@@ -154,6 +154,34 @@ test("QM2 a note newer than the open item counts too", async (t) => {
   ]);
 });
 
+test("QM3 a linking line that says the item is unsettled does not count", async (t) => {
+  const root = await repo(t, {
+    [p("ask")]: proposal(
+      "ask",
+      "proposed 2026-11-18",
+      [
+        "- **Names** [open: 2026-11-18]: which?",
+        "- **Colours** [open: 2026-11-18]: which?",
+        "- **Sizes** [open: 2026-11-18]: which?",
+        "- **Fonts** [open: 2026-11-18]: which?",
+      ].join("\n"),
+    ),
+    [p("later")]: proposal(
+      "later",
+      "proposed 2026-11-20",
+      [
+        "Waits until @proposal.ask#names is settled.",
+        "@proposal.ask#colours is still open here.",
+        "The build waits on @proposal.ask#sizes.",
+        "Answers @proposal.ask#fonts.",
+      ].join("\n"),
+    ),
+  });
+  assert.deepEqual(await only(root, "QUESTION_MAYBE_ANSWERED"), [
+    { file: p("ask"), line: 10 },
+  ]);
+});
+
 const seams = (body: string[]) =>
   proposal("api", "proposed 2026-11-19", body.join("\n"));
 

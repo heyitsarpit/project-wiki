@@ -17,7 +17,7 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { cmd } from "../program.js";
-import { localDate } from "./write-edit.js";
+import { localDate } from "../../local-date.js";
 
 type Agenda = NonNullable<WorkflowStatus["agenda"]>;
 
