@@ -787,3 +787,44 @@ export function workflowRecordTagsGrammar(): Rule {
     },
   };
 }
+
+/**
+ * The `source.workflow-markdown-links` injection grammar: built-in record, `code:` and `skill:` links in Markdown.
+ *
+ * When to use: it is injected into VS Code's Markdown grammar only. The record grammars already scope these
+ * links, and {@link workflowRecordTagsGrammar} leaves the built-in kinds to them, so Markdown records get the
+ * same scopes through this grammar and `.plan`, `.task`, `.spec` and `.log` files keep their tokens.
+ *
+ * Details: the three rules are the record grammar's own (`reference`, `code-link`, `skill-link`), so a link is
+ * one token with the same scopes and trailing sentence punctuation excluded. Inline code, fences, HTML comments
+ * and Markdown link destinations are excluded by the injection selector.
+ */
+export function workflowMarkdownLinksGrammar(): Rule {
+  const { reference, "code-link": codeLink, "skill-link": skillLink } =
+    workflowGrammar().repository as Record<string, Rule>;
+  return {
+    $schema:
+      "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+    name: "Workflow Markdown Links",
+    scopeName: "source.workflow-markdown-links",
+    injectionSelector:
+      "L:text.html.markdown -markup.inline.raw -markup.fenced_code -fenced_code -meta.embedded -comment.block.html -markup.underline.link",
+    patterns: [
+      include("reference"),
+      include("code-link"),
+      include("skill-link"),
+    ],
+    repository: {
+      // The record grammar's pattern with `phase` added: Markdown links reach every kind the CLI reads.
+      reference: {
+        ...reference!,
+        match: String(reference!.match).replace(
+          "(?:spec|plan|task|epic)\\.",
+          "(?:spec|plan|task|epic|phase)\\.",
+        ),
+      },
+      "code-link": codeLink!,
+      "skill-link": skillLink!,
+    },
+  };
+}

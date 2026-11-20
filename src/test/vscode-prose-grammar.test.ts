@@ -179,7 +179,7 @@ test("the checked-in log grammar is generated, and .log is registered only for w
     };
     activationEvents: string[];
   };
-  assert.equal(manifest.version, "0.4.0");
+  assert.equal(manifest.version, "0.4.1");
   const log = manifest.contributes.languages.find(
     ({ id }) => id === "code-log",
   )!;

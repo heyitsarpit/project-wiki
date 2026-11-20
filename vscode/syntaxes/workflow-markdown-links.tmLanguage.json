@@ -1,0 +1,68 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Workflow Markdown Links",
+  "scopeName": "source.workflow-markdown-links",
+  "injectionSelector": "L:text.html.markdown -markup.inline.raw -markup.fenced_code -fenced_code -meta.embedded -comment.block.html -markup.underline.link",
+  "patterns": [
+    {
+      "include": "#reference"
+    },
+    {
+      "include": "#code-link"
+    },
+    {
+      "include": "#skill-link"
+    }
+  ],
+  "repository": {
+    "reference": {
+      "name": "variable.other.reference.workflow",
+      "match": "(?<![\\w@\\\\])@(?:(?:spec|plan|task)\\.[A-Za-z][A-Za-z0-9_-]*\\.\\{[^{}]*\\}|(?:spec|plan|task|epic|phase)\\.[A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9][A-Za-z0-9_-]*)*|(?:(?:FB|RK|ST|R|Q|I|A|O|D|C|V)[0-9]+|T[0-9]+(?:[A-Za-z][0-9]*)*)(?![A-Za-z0-9_-]|\\.[A-Za-z0-9]))"
+    },
+    "code-link": {
+      "name": "meta.link.code.workflow",
+      "match": "(?<![\\w/-])(code:)([A-Za-z0-9_./-]*[A-Za-z0-9_/-])(?:(:)([0-9]+)\\b)?(?:(#)([A-Za-z0-9_.$-]*[A-Za-z0-9_$-]))?(\\?)?",
+      "captures": {
+        "1": {
+          "name": "keyword.other.link.code.workflow"
+        },
+        "2": {
+          "name": "string.other.link.path.workflow"
+        },
+        "3": {
+          "name": "punctuation.separator.line.workflow"
+        },
+        "4": {
+          "name": "constant.numeric.line.workflow"
+        },
+        "5": {
+          "name": "punctuation.definition.anchor.workflow"
+        },
+        "6": {
+          "name": "entity.name.function.symbol.workflow"
+        },
+        "7": {
+          "name": "punctuation.definition.planned.workflow"
+        }
+      }
+    },
+    "skill-link": {
+      "name": "meta.link.skill.workflow",
+      "match": "(?<![\\w-])(skill:)([a-z0-9][a-z0-9-]*[a-z0-9])(?:(#)([A-Za-z0-9_](?:[A-Za-z0-9_-]*[A-Za-z0-9_])?))?",
+      "captures": {
+        "1": {
+          "name": "keyword.other.link.skill.workflow"
+        },
+        "2": {
+          "name": "entity.name.type.skill.workflow"
+        },
+        "3": {
+          "name": "punctuation.definition.anchor.workflow"
+        },
+        "4": {
+          "name": "entity.name.section.heading.workflow"
+        }
+      }
+    }
+  }
+}

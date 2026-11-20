@@ -1,7 +1,7 @@
 {
   "name": "workflow-language-support",
   "displayName": "Workflow and Spec",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Semantic editing and navigation for Workflow and Spec artifacts.",
   "categories": [
     "Programming Languages"
@@ -285,6 +285,43 @@
         "language": "code-task",
         "scopeName": "source.workflow-task",
         "path": "./syntaxes/workflow-task.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.typescriptreact": "typescriptreact",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.jsonc": "jsonc",
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.scss": "scss",
+          "meta.embedded.block.sql": "sql",
+          "meta.embedded.block.markdown": "markdown",
+          "meta.embedded.block.diff": "diff",
+          "meta.embedded.block.rust": "rust",
+          "meta.embedded.block.go": "go",
+          "meta.embedded.block.java": "java",
+          "meta.embedded.block.c": "c",
+          "meta.embedded.block.cpp": "cpp",
+          "meta.embedded.block.csharp": "csharp",
+          "meta.embedded.block.ruby": "ruby",
+          "meta.embedded.block.swift": "swift",
+          "meta.embedded.block.lua": "lua",
+          "meta.embedded.block.xml": "xml",
+          "meta.embedded.block.ini": "ini",
+          "meta.embedded.block.dockerfile": "dockerfile",
+          "meta.embedded.block.makefile": "makefile",
+          "meta.embedded.block.powershell": "powershell"
+        }
+      },
+      {
+        "scopeName": "source.workflow-markdown-links",
+        "path": "./syntaxes/workflow-markdown-links.tmLanguage.json",
+        "injectTo": [
+          "text.html.markdown"
+        ],
         "embeddedLanguages": {
           "meta.embedded.block.javascript": "javascript",
           "meta.embedded.block.typescript": "typescript",

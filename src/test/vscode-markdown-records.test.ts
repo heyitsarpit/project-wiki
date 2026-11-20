@@ -306,13 +306,13 @@ test("V5 find references on a record or an item lists what wk refs lists", async
   );
 });
 
-test("V7 the extension is version 0.4.0 and its README describes Markdown records", async () => {
+test("V7 the extension is version 0.4.1 and its README describes Markdown records", async () => {
   const read = (path: string) =>
     readFile(fileURLToPath(new URL(`../../vscode/${path}`, import.meta.url)), "utf8");
   const manifest = JSON.parse(await read("package.json")) as { version: string };
-  assert.equal(manifest.version, "0.4.0");
+  assert.equal(manifest.version, "0.4.1");
   const readme = await read("README.md");
-  assert.ok(readme.includes("version 0.4.0"));
+  assert.ok(readme.includes("version 0.4.1"));
   assert.ok(!readme.includes("0.3.1"));
   assert.match(readme, /^## Markdown records$/m);
   for (const word of ["wiki/**/*.md", "@kind.name#slug", "@#slug", "references", "tags"])
