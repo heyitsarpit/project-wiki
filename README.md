@@ -153,7 +153,7 @@ discoverable. These are built-in exclusions; `.gitignore` is not used as discove
 
 ## VS Code extension
 
-The local extension in [`vscode/`](vscode/README.md) (version 0.4.1) adds syntax scopes, semantic tokens, navigation,
+The local extension in [`vscode/`](vscode/README.md) (version 0.4.2) adds syntax scopes, semantic tokens, navigation,
 hovers, formatting and diagnostics for `.spec`, `.plan` and `.task` files. Build it with `nub run vscode:bundle`.
 
 ## More help
