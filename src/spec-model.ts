@@ -171,7 +171,94 @@ function lineTree(lines: readonly SourceLine[]): SpecLineNode[] {
     stack.push(node);
   }
 
+  for (const root of roots)
+    if (root.content.trim() === "coverage")
+      for (const entry of root.children) splitCoverageEntry(entry);
   return roots;
+}
+
+/** The fields a coverage entry may carry, in the order the formatter writes them. */
+export const coverageFieldNames = [
+  "enforced_by",
+  "proven_by",
+  "open_by",
+] as const;
+export type CoverageFieldName = (typeof coverageFieldNames)[number];
+
+export interface CoverageLineField {
+  readonly key: CoverageFieldName;
+  /** Offset of the keyword in the text. */
+  readonly start: number;
+  /** Offset just past the field's value, with trailing blanks removed. */
+  readonly end: number;
+  readonly value: string;
+}
+
+/**
+ * One coverage line cut into its head (the requirement reference, or whatever
+ * stands before the first field) and its fields, each running to the next
+ * field keyword or the end of the text.
+ */
+export function splitCoverageLine(text: string): {
+  readonly head: string;
+  readonly fields: readonly CoverageLineField[];
+} {
+  const keyword = /(?<=^|\s)(enforced_by|proven_by|open_by)(?=\s|$)/g;
+  const found = [...text.matchAll(keyword)];
+  const fields = found.map((match, index) => {
+    const start = match.index;
+    const end = found[index + 1]?.index ?? text.length;
+    const raw = text.slice(start, end).trimEnd();
+    const key = match[1] as CoverageFieldName;
+    return {
+      key,
+      start,
+      end: start + raw.length,
+      value: raw.slice(key.length).trim(),
+    };
+  });
+  return { head: text.slice(0, found[0]?.index ?? text.length).trim(), fields };
+}
+
+/**
+ * Give a one-line coverage entry the shape the rest of the model reads: one
+ * child per field, on the entry's line and at the field's own column, so a
+ * reader of `children` sees the same fields whether they sit on the entry
+ * line or on an indented continuation line below it. An entry with no field
+ * on its own line keeps its children untouched.
+ */
+function splitCoverageEntry(entry: MutableLineNode): void {
+  const head = splitCoverageLine(entry.content);
+  if (!head.fields.length) return;
+  const fieldNodes = (
+    node: MutableLineNode,
+    fields: readonly CoverageLineField[],
+  ): MutableLineNode[] =>
+    fields.map((field) => ({
+      content: node.content.slice(field.start, field.end),
+      line: node.line,
+      indentation: node.indentation + field.start,
+      span: node.span,
+      contentSpan: {
+        start: node.contentSpan.start + field.start,
+        end: node.contentSpan.start + field.end,
+      },
+      children: [],
+    }));
+  const rest: MutableLineNode[] = [];
+  const continuations = entry.children.flatMap((child) => {
+    const { head: stray, fields } = splitCoverageLine(child.content);
+    if (stray || !fields.length) {
+      rest.push(child);
+      return [];
+    }
+    return fieldNodes(child, fields);
+  });
+  entry.children = [
+    ...fieldNodes(entry, head.fields),
+    ...continuations,
+    ...rest,
+  ];
 }
 
 function physicalLines(nodes: readonly SpecLineNode[]): SpecLineNode[] {

@@ -20,9 +20,7 @@ const markdown =
   "        source packages/runtime/src/actor.ts\r\n" +
   "        must preserve this declaration and its authored text\r\n" +
   "coverage\r\n" +
-  "    @R1\r\n" +
-  "        enforced_by inspectMetadata\r\n" +
-  "        proven_by [@T1]\r\n" +
+  "    @R1   enforced_by inspectMetadata   proven_by [@T1]\r\n" +
   "tests\r\n" +
   "    T1  Stable authored test\r\n" +
   "```\r\n" +

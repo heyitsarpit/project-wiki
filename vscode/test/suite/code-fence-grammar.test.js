@@ -279,7 +279,11 @@ suite("Workflow fenced code grammar integration", () => {
         "                After the block, **bold prose** remains Markdown.",
         "        source Next field retains workflow syntax.",
       ];
-      for (const scope of ["source.workflow-artifact", "source.workflow-plan", "source.workflow-task"]) {
+      for (const scope of [
+        "source.workflow-artifact",
+        "source.workflow-plan",
+        "source.workflow-task",
+      ]) {
         const nestedGrammar = await registry.loadGrammar(scope);
         const nestedTokens = [];
         let nestedState = null;
@@ -289,15 +293,27 @@ suite("Workflow fenced code grammar integration", () => {
           nestedTokens.push(result.tokens);
         }
         assert.ok(
-          scopesFor(nestedTokens, nestedFenceLines, "const nestedValue").includes("storage.type.ts"),
+          scopesFor(
+            nestedTokens,
+            nestedFenceLines,
+            "const nestedValue",
+          ).includes("storage.type.ts"),
           `${scope}: Spec field continuations retain TypeScript highlighting`,
         );
         assert.ok(
-          !scopesFor(nestedTokens, nestedFenceLines, "After the block").includes("meta.embedded.block.typescript"),
+          !scopesFor(
+            nestedTokens,
+            nestedFenceLines,
+            "After the block",
+          ).includes("meta.embedded.block.typescript"),
           `${scope}: the closing fence restores prose`,
         );
         assert.ok(
-          scopesFor(nestedTokens, nestedFenceLines, "source Next field").includes("string.unquoted.attribute.workflow"),
+          scopesFor(
+            nestedTokens,
+            nestedFenceLines,
+            "source Next field",
+          ).includes("string.unquoted.attribute.workflow"),
           `${scope}: following fields retain workflow highlighting`,
         );
       }
@@ -818,8 +834,8 @@ suite("Workflow fenced code grammar integration", () => {
       );
       const coverageReferences = Array.from({ length: 24 }, () => "@T1");
       const wrappedCoverageInput = specInput.replace(
-        "proven_by    [@T1]",
-        `proven_by    [${coverageReferences.join(", ")}]`,
+        "proven_by [@T1]",
+        `proven_by [${coverageReferences.join(", ")}]`,
       );
       for (const indentationWidth of [2, 4]) {
         const tokenSplitSpecOutput = formatSpec(

@@ -87,17 +87,9 @@ composition
                       queries
 
 coverage
-    @R1
-        enforced_by  checkRepositoryWithSourceSnapshot and readCheckedRepositorySnapshot
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  buildRepositoryCheckResult and executeWorkflowQuery
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  checked snapshot query-index construction and snapshot consumers
-        proven_by    [@T3]
+    @R1   enforced_by checkRepositoryWithSourceSnapshot and readCheckedRepositorySnapshot    proven_by [@T1]
+    @R2   enforced_by buildRepositoryCheckResult and executeWorkflowQuery                    proven_by [@T2]
+    @R3   enforced_by checked snapshot query-index construction and snapshot consumers       proven_by [@T3]
 
 attacks
     A1  A read operation combines artifacts from different filesystem snapshots.

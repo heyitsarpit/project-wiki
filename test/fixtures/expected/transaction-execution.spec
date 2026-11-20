@@ -228,22 +228,11 @@ realization effect-v4
         the UI translates ExecutionFailure into display text once
 
 coverage
-    @R1
-        enforced_by  [@I1, @I2, @I3], execute steps 1-3
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  [@I1, @I2, @I4], execute step 3
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  [@I6], both variant algorithms, publishStepStatus,
-                     bounded confirmation, interruption rule
-        proven_by    [@T3, @T4, @T5]
-
-    @R4
-        enforced_by  [@I4, @I5], execute step 4
-        proven_by    [@T2, @T3]
+    @R1   enforced_by [@I1, @I2, @I3], execute steps 1-3    proven_by [@T1]
+    @R2   enforced_by [@I1, @I2, @I4], execute step 3       proven_by [@T2]
+    @R3   enforced_by [@I6], both variant algorithms, publishStepStatus, bounded confirmation, interruption rule
+          proven_by [@T3, @T4, @T5]
+    @R4   enforced_by [@I4, @I5], execute step 4            proven_by [@T2, @T3]
 
 attacks
     A1  start step two before step one succeeds

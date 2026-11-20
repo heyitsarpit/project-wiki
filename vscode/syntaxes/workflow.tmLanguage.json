@@ -32,6 +32,9 @@
       "include": "#section"
     },
     {
+      "include": "#coverage-entry"
+    },
+    {
       "include": "#field"
     },
     {
@@ -303,6 +306,23 @@
           "name": "entity.name.section.workflow"
         }
       }
+    },
+    "coverage-entry": {
+      "name": "meta.attribute.workflow",
+      "begin": "^[ \\t]*(?=@\\S+[ \\t]+(?:enforced_by|proven_by|open_by)(?=$|[ \\t]))",
+      "end": "$",
+      "patterns": [
+        {
+          "name": "string.unquoted.attribute.workflow",
+          "match": "(?<=[ \\t])(?:enforced_by|proven_by|open_by)(?=$|[ \\t])"
+        },
+        {
+          "include": "#prose"
+        },
+        {
+          "include": "#array-punctuation"
+        }
+      ]
     },
     "field": {
       "name": "meta.attribute.workflow",

@@ -114,8 +114,8 @@ test("structural supersedes arrays retain every local reference for validation",
 test("malformed grouped references in prose-allowed fields are rejected", async () => {
   const source = await canonicalSource();
   const malformed = source.replace(
-    "enforced_by  [@I1, @I2, @I3], execute steps 1-3",
-    "enforced_by  @spec.TransactionExecution.{I1,}, execute steps 1-3",
+    "enforced_by [@I1, @I2, @I3], execute steps 1-3",
+    "enforced_by @spec.TransactionExecution.{I1,}, execute steps 1-3",
   );
   assert.notEqual(malformed, source);
 
@@ -134,8 +134,8 @@ test("invalid and empty brace-group attempts are not accepted as prose", async (
   for (const group of ["{bogus}", "{}"] as const) {
     await t.test(group, () => {
       const malformed = source.replace(
-        "enforced_by  [@I1, @I2, @I3], execute steps 1-3",
-        `enforced_by  @spec.TransactionExecution.${group}, execute steps 1-3`,
+        "enforced_by [@I1, @I2, @I3], execute steps 1-3",
+        `enforced_by @spec.TransactionExecution.${group}, execute steps 1-3`,
       );
       assert.notEqual(malformed, source);
 
@@ -194,19 +194,11 @@ test("coverage cannot claim both evidence lanes or neither", async () => {
   const source = await lineageSource();
   const both = validateSpec(
     parseLayout(
-      source.replace(
-        /^(\s*)open_by\s+\[@RK2\]$/m,
-        "$1proven_by [@T7]\n$1open_by [@RK2]",
-      ),
+      source.replace("open_by [@RK2]", "proven_by [@T7]   open_by [@RK2]"),
     ),
   );
   const neither = validateSpec(
-    parseLayout(
-      source.replace(
-        /^(\s*)open_by\s+\[@RK2\]$/m,
-        "$1enforced_by [@I5], reconcileOwnedContextDebtBatch step 2",
-      ),
-    ),
+    parseLayout(source.replace("   open_by [@RK2]", "")),
   );
 
   assert.ok(
@@ -329,8 +321,8 @@ test("module invariants resolve citations and enforced_by references globally", 
       "invariants\n    I7 module-wide invariant [@R1]\n\nowner ExecutionRun",
     )
     .replace(
-      "enforced_by  [@I1, @I2, @I3], execute steps 1-3",
-      "enforced_by  [@I7], execute steps 1-3",
+      "enforced_by [@I1, @I2, @I3], execute steps 1-3",
+      "enforced_by [@I7], execute steps 1-3",
     );
 
   assert.deepEqual(validateSpec(parseLayout(source)).diagnostics, []);
@@ -355,8 +347,8 @@ test("module invariants resolve citations and enforced_by references globally", 
   );
 
   const unresolvedEnforcement = source.replace(
-    "enforced_by  [@I7], execute steps 1-3",
-    "enforced_by  [@I99], execute steps 1-3",
+    "enforced_by [@I7], execute steps 1-3",
+    "enforced_by [@I99], execute steps 1-3",
   );
   assert.ok(
     validateSpec(parseLayout(unresolvedEnforcement)).diagnostics.some(
@@ -418,20 +410,24 @@ test("Spec serialized keys reject uppercase and hyphenated aliases", async () =>
 
   for (const [canonical, alias] of aliases) {
     const input = source.replace(
-      new RegExp(`^(\\s*)${canonical}(?=\\s)`, "m"),
-      `$1${alias}`,
+      new RegExp(`(?<=^|\\s)${canonical}(?=\\s)`, "m"),
+      alias,
     );
     assert.notEqual(input, source, `${canonical} fixture field exists`);
     const aliasLine =
       input
         .split("\n")
-        .findIndex((line) => new RegExp(`^\\s*${alias}(?:\\s|$)`).test(line)) +
-      1;
+        .findIndex((line) =>
+          new RegExp(`(?:^|\\s)${alias}(?:\\s|$)`).test(line),
+        ) + 1;
     assert.ok(
       validateSpec(parseLayout(input)).diagnostics.some(
         ({ code, line }) =>
           line === aliasLine &&
-          (code === "UNKNOWN_TOP_LEVEL" || code === "UNKNOWN_RECORD_FIELD"),
+          (code === "UNKNOWN_TOP_LEVEL" ||
+            code === "UNKNOWN_RECORD_FIELD" ||
+            code === "COVERAGE_ENTRY" ||
+            code === "COVERAGE_EVIDENCE"),
       ),
       `${alias} is not a runtime alias`,
     );

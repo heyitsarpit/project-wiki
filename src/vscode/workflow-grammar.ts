@@ -557,6 +557,7 @@ export function workflowGrammar(): Rule {
       include("title-value"),
       include("plan-object-section"),
       include("section"),
+      include("coverage-entry"),
       include("field"),
       include("stable-id"),
       include("prose"),
@@ -658,6 +659,19 @@ export function workflowGrammar(): Rule {
       section: {
         match: String.raw`^([ \t]*)(${sectionNames.join("|")})(?=$|[ \t])`,
         captures: { 2: { name: "entity.name.section.workflow" } },
+      },
+      "coverage-entry": {
+        name: "meta.attribute.workflow",
+        begin: String.raw`^[ \t]*(?=@\S+[ \t]+(?:enforced_by|proven_by|open_by)(?=$|[ \t]))`,
+        end: "$",
+        patterns: [
+          {
+            name: "string.unquoted.attribute.workflow",
+            match: String.raw`(?<=[ \t])(?:enforced_by|proven_by|open_by)(?=$|[ \t])`,
+          },
+          include("prose"),
+          include("array-punctuation"),
+        ],
       },
       field: {
         name: "meta.attribute.workflow",
@@ -800,8 +814,11 @@ export function workflowRecordTagsGrammar(): Rule {
  * and Markdown link destinations are excluded by the injection selector.
  */
 export function workflowMarkdownLinksGrammar(): Rule {
-  const { reference, "code-link": codeLink, "skill-link": skillLink } =
-    workflowGrammar().repository as Record<string, Rule>;
+  const {
+    reference,
+    "code-link": codeLink,
+    "skill-link": skillLink,
+  } = workflowGrammar().repository as Record<string, Rule>;
   return {
     $schema:
       "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",

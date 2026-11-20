@@ -186,24 +186,12 @@ realization effect-v4
  key traversal  JavaScript string iteration indexes UTF-16 code units, which defines L for this realization
  failures       Result carries expected reconciliation diagnostics without introducing effects into pure trie operations
 coverage
- @spec.ContextLineage.R1
-   enforced_by [@spec.ContextLineage.I2], reconcileContextLineage steps 2-3
-   proven_by [@spec.ContextLineage.T1]
- @spec.ContextLineage.R2
-   enforced_by [@spec.ContextLineage.{I1,I3}], reconcileContextLineage steps 1 and 4
-   proven_by [@spec.ContextLineage.T2]
- @spec.ContextLineage.R3
-   enforced_by [@spec.ContextLineage.I4], reconcileContextEdgeDebt steps 1-3
-   proven_by @spec.ContextLineage.{T3,T4}
- @spec.ContextLineage.R4
-   enforced_by [@spec.ContextLineage.I5], reconcileOwnedContextDebtBatch step 2
-   open_by [@spec.ContextLineage.RK2]
- @spec.ContextLineage.R5
-   enforced_by [@spec.ContextLineage.I6], private root ownership, and copy-on-write reconciliation
-   proven_by @spec.ContextLineage.{T1,T2,T8}
- @spec.ContextLineage.R6
-   enforced_by persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
-   proven_by @spec.ContextLineage.{T5,T6}
+ @spec.ContextLineage.R1   enforced_by [@spec.ContextLineage.I2], reconcileContextLineage steps 2-3   proven_by [@spec.ContextLineage.T1]
+ @spec.ContextLineage.R2   enforced_by [@spec.ContextLineage.{I1,I3}], reconcileContextLineage steps 1 and 4   proven_by [@spec.ContextLineage.T2]
+ @spec.ContextLineage.R3   enforced_by [@spec.ContextLineage.I4], reconcileContextEdgeDebt steps 1-3   proven_by @spec.ContextLineage.{T3,T4}
+ @spec.ContextLineage.R4   enforced_by [@spec.ContextLineage.I5], reconcileOwnedContextDebtBatch step 2   open_by [@spec.ContextLineage.RK2]
+ @spec.ContextLineage.R5   enforced_by [@spec.ContextLineage.I6], private root ownership, and copy-on-write reconciliation   proven_by @spec.ContextLineage.{T1,T2,T8}
+ @spec.ContextLineage.R6   enforced_by persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches   proven_by @spec.ContextLineage.{T5,T6}
 attacks
  A1 two provider branches attest different revisions for the same actor
    blocked_by exact-cut join in I2

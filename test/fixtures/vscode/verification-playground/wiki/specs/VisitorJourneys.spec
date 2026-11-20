@@ -41,25 +41,11 @@ owner ArtworkDialog
         I3  Closing clears the item query and returns focus to the opener. [@R3]
 
 coverage
-    @R1
-        enforced_by  [@I1]
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  [@I1]
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  [@I2, @I3]
-        proven_by    [@T3]
-
-    @R4
-        enforced_by  Mobile navigation state and PlaylistExplorer view controls
-        proven_by    [@T4]
-
-    @R5
-        enforced_by  [@I1]
-        proven_by    [@T5]
+    @R1   enforced_by [@I1]                                                         proven_by [@T1]
+    @R2   enforced_by [@I1]                                                         proven_by [@T2]
+    @R3   enforced_by [@I2, @I3]                                                    proven_by [@T3]
+    @R4   enforced_by Mobile navigation state and PlaylistExplorer view controls    proven_by [@T4]
+    @R5   enforced_by [@I1]                                                         proven_by [@T5]
 
 tests
     T1  browser/verification.spec.mjs V1: five links, article title, date, and reload.

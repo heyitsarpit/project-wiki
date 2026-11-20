@@ -11,9 +11,7 @@ requirements
         must preserve the projected model
         supersedes [@spec.SeededSchema.R2]
 coverage
-    @spec.SeededSchema.R1
-        enforced_by deterministic schema decoding
-        proven_by [@spec.SeededSchema.T1]
+    @spec.SeededSchema.R1   enforced_by deterministic schema decoding   proven_by [@spec.SeededSchema.T1]
 tests
     T1 verifies seeded case
 ```

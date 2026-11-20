@@ -183,21 +183,10 @@ rules
     authority    one TransactionAttemptLedger owns rewrite publication; the frozen registry is migration evidence only
 
 coverage
-    @R1
-        enforced_by  [@I1], submit steps 1-2
-        proven_by    [@T1, @T2]
-
-    @R2
-        enforced_by  [@I2, @I3], observe steps 2-4, publication rule
-        proven_by    [@T1, @T2]
-
-    @R3
-        enforced_by  [@I3, @I4], observe step 4
-        proven_by    [@T2, @T3]
-
-    @R4
-        enforced_by  [@I1], observe step 1, lifetime rule
-        proven_by    [@T1, @T2]
+    @R1   enforced_by [@I1], submit steps 1-2                            proven_by [@T1, @T2]
+    @R2   enforced_by [@I2, @I3], observe steps 2-4, publication rule    proven_by [@T1, @T2]
+    @R3   enforced_by [@I3, @I4], observe step 4                         proven_by [@T2, @T3]
+    @R4   enforced_by [@I1], observe step 1, lifetime rule               proven_by [@T1, @T2]
 
 attacks
     A1  complete older Draft A with failure after Draft B has started

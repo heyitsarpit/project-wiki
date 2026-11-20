@@ -374,8 +374,7 @@ test("root and owner invariant declarations share editor ranges and reference st
     "    invariants",
     "        I2 service invariant [@R1]",
     "coverage",
-    "    @R1",
-    "        enforced_by [@I1, @I2], through both invariants",
+    "    @R1   enforced_by [@I1, @I2], through both invariants",
     "",
   ].join("\n");
   const analysis = new WorkflowDocumentAnalysisService().analyze({
@@ -420,13 +419,13 @@ test("root and owner invariant declarations share editor ranges and reference st
     [
       {
         value: "@I1",
-        start: { line: 16, character: 21 },
-        end: { line: 16, character: 24 },
+        start: { line: 15, character: 23 },
+        end: { line: 15, character: 26 },
       },
       {
         value: "@I2",
-        start: { line: 16, character: 26 },
-        end: { line: 16, character: 29 },
+        start: { line: 15, character: 28 },
+        end: { line: 15, character: 31 },
       },
     ],
   );
@@ -442,8 +441,45 @@ test("root and owner invariant declarations share editor ranges and reference st
       { line: 9, character: 30 },
       { line: 13, character: 30 },
       { line: 15, character: 4 },
-      { line: 16, character: 21 },
-      { line: 16, character: 26 },
+      { line: 15, character: 23 },
+      { line: 15, character: 28 },
+    ],
+  );
+});
+
+test("every field of a one-line coverage entry carries its own reference ranges", () => {
+  const source = [
+    "spec Fields",
+    "status proposed",
+    "basis inferred",
+    "location tests",
+    "requirements",
+    "    R1 Requirement one",
+    "        source focused test",
+    "        must preserve this behavior",
+    "open",
+    "    Q1 still unproven",
+    "invariants",
+    "    I1 module-wide invariant [@R1]",
+    "coverage",
+    "    @R1   enforced_by [@I1], the I1 check    open_by [@Q1]",
+    "",
+  ].join("\n");
+  const analysis = new WorkflowDocumentAnalysisService().analyze({
+    uri: "file:///repo/specs/Fields.spec",
+    path: "wiki/specs/Fields.spec",
+    version: 1,
+    source,
+  });
+  const line = source.split("\n")[13]!;
+  assert.deepEqual(
+    analysis.references
+      .filter(({ range }) => range.start.line === 13)
+      .map(({ value, range }) => [value, range.start.character]),
+    [
+      ["@R1", 4],
+      ["@I1", line.indexOf("@I1")],
+      ["@Q1", line.indexOf("@Q1")],
     ],
   );
 });

@@ -181,25 +181,11 @@ realization effect-v4
     masking uninterruptibleMask makes claim and settlement publication indivisible while restoring callbacks and waits
 
 coverage
-    @R1
-        enforced_by  inert disposal-program construction in makeActorLease
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  failed preflight rejects only while the atomic re-read remains Idle
-        proven_by    [@T1, @T2]
-
-    @R3
-        enforced_by  [@I2, @I3], and the single shared settlement
-        proven_by    [@T3]
-
-    @R4
-        enforced_by  [@I4], and cleanup-before-retirement sequencing
-        proven_by    [@T4, @T5]
-
-    @R5
-        enforced_by  owner-lifetime worker and restored waiter interruption
-        proven_by    [@T3, @T6]
+    @R1   enforced_by inert disposal-program construction in makeActorLease                  proven_by [@T1]
+    @R2   enforced_by failed preflight rejects only while the atomic re-read remains Idle    proven_by [@T1, @T2]
+    @R3   enforced_by [@I2, @I3], and the single shared settlement                           proven_by [@T3]
+    @R4   enforced_by [@I4], and cleanup-before-retirement sequencing                        proven_by [@T4, @T5]
+    @R5   enforced_by owner-lifetime worker and restored waiter interruption                 proven_by [@T3, @T6]
 
 attacks
     A1  two callers both pass the initial Idle read

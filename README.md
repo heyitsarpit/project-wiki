@@ -69,9 +69,7 @@ requirements
         source CLI package contract.
         must Expose one installed workflow command.
 coverage
-    @R1
-        enforced_by package metadata
-        proven_by [@T1]
+    @R1   enforced_by package metadata   proven_by [@T1]
 tests
     T1 Installs the package in a clean consumer.
 SPEC

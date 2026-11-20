@@ -1231,85 +1231,26 @@ realization CatalogRuntime
         revisable.
 
 coverage
-    @R1
-        enforced_by  [@I1]
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  [@I2]
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  [@I3]
-        proven_by    [@T3]
-
-    @R4
-        enforced_by  [@I4]
-        proven_by    [@T4]
-
-    @R5
-        enforced_by  [@I5]
-        proven_by    [@T5]
-
-    @R6
-        enforced_by  [@I6]
-        proven_by    [@T6]
-
-    @R7
-        enforced_by  [@I7]
-        proven_by    [@T7]
-
-    @R8
-        enforced_by  [@I8]
-        proven_by    [@T8]
-
-    @R9
-        enforced_by  [@I9]
-        proven_by    [@T9]
-
-    @R10
-        enforced_by  [@I10]
-        proven_by    [@T10]
-
-    @R11
-        enforced_by  [@I11]
-        proven_by    [@T11]
-
-    @R12
-        enforced_by  [@I12]
-        proven_by    [@T12]
-
-    @R13
-        enforced_by  [@I13]
-        proven_by    [@T13]
-
-    @R14
-        enforced_by  [@I14]
-        proven_by    [@T14]
-
-    @R15
-        enforced_by  [@I15]
-        proven_by    [@T15]
-
-    @R16
-        enforced_by  [@I16]
-        proven_by    [@T16]
-
-    @R17
-        enforced_by  [@I17]
-        proven_by    [@T17]
-
-    @R18
-        enforced_by  [@I18]
-        proven_by    [@T18]
-
-    @R19
-        enforced_by  [@I19]
-        proven_by    [@T19]
-
-    @R20
-        enforced_by  [@I20]
-        proven_by    [@T20]
+    @R1    enforced_by [@I1]     proven_by [@T1]
+    @R2    enforced_by [@I2]     proven_by [@T2]
+    @R3    enforced_by [@I3]     proven_by [@T3]
+    @R4    enforced_by [@I4]     proven_by [@T4]
+    @R5    enforced_by [@I5]     proven_by [@T5]
+    @R6    enforced_by [@I6]     proven_by [@T6]
+    @R7    enforced_by [@I7]     proven_by [@T7]
+    @R8    enforced_by [@I8]     proven_by [@T8]
+    @R9    enforced_by [@I9]     proven_by [@T9]
+    @R10   enforced_by [@I10]    proven_by [@T10]
+    @R11   enforced_by [@I11]    proven_by [@T11]
+    @R12   enforced_by [@I12]    proven_by [@T12]
+    @R13   enforced_by [@I13]    proven_by [@T13]
+    @R14   enforced_by [@I14]    proven_by [@T14]
+    @R15   enforced_by [@I15]    proven_by [@T15]
+    @R16   enforced_by [@I16]    proven_by [@T16]
+    @R17   enforced_by [@I17]    proven_by [@T17]
+    @R18   enforced_by [@I18]    proven_by [@T18]
+    @R19   enforced_by [@I19]    proven_by [@T19]
+    @R20   enforced_by [@I20]    proven_by [@T20]
 
 attacks
     A1  Retry after commit with a lost producer response

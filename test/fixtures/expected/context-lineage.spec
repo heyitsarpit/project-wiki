@@ -233,29 +233,13 @@ realization effect-v4
     failures Result carries expected reconciliation diagnostics without introducing effects into pure trie operations
 
 coverage
-    @R1
-        enforced_by  [@I2], reconcileContextLineage steps 2-3
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  [@I1, @I3], reconcileContextLineage steps 1 and 4
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  [@I4], reconcileContextEdgeDebt steps 1-3
-        proven_by    [@T3, @T4]
-
-    @R4
-        enforced_by  [@I5], reconcileOwnedContextDebtBatch step 2
-        open_by      [@RK2]
-
-    @R5
-        enforced_by  [@I6], private root ownership, and copy-on-write reconciliation
-        proven_by    [@T1, @T2, @T8]
-
-    @R6
-        enforced_by  persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
-        proven_by    [@T5, @T6]
+    @R1   enforced_by [@I2], reconcileContextLineage steps 2-3                           proven_by [@T1]
+    @R2   enforced_by [@I1, @I3], reconcileContextLineage steps 1 and 4                  proven_by [@T2]
+    @R3   enforced_by [@I4], reconcileContextEdgeDebt steps 1-3                          proven_by [@T3, @T4]
+    @R4   enforced_by [@I5], reconcileOwnedContextDebtBatch step 2    open_by [@RK2]
+    @R5   enforced_by [@I6], private root ownership, and copy-on-write reconciliation    proven_by [@T1, @T2, @T8]
+    @R6   enforced_by persistent radix paths, subtree reuse, iterative merge, and wave-local pair caches
+          proven_by [@T5, @T6]
 
 attacks
     A1  two provider branches attest different revisions for the same actor

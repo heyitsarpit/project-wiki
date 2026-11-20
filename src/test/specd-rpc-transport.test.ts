@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { connect as connectSocket, createServer } from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -282,7 +290,8 @@ test("specd serves workspace queries, file notifications, and full check parity"
   );
   assert.deepEqual(await client.graph(), referenceWorkspace.snapshot.graph);
   assert.equal(
-    (await client.references({ sourcePath: "wiki/specs/Origin.spec" }))[0]?.target,
+    (await client.references({ sourcePath: "wiki/specs/Origin.spec" }))[0]
+      ?.target,
     "@plan.Roadmap.O1",
   );
   const definition = await client.definition({
@@ -302,7 +311,10 @@ test("specd serves workspace queries, file notifications, and full check parity"
   assert.equal((await client.health()).workspaceVersion, 1);
 
   const notePath = join(root, "wiki", "specs", "Note.spec");
-  await writeFile(notePath, "spec Note\nstatus proposed\nbasis inferred\nlocation tests\n");
+  await writeFile(
+    notePath,
+    "spec Note\nstatus proposed\nbasis inferred\nlocation tests\n",
+  );
   await client.notifyFilesCreated(["wiki/specs/Note.spec"]);
   assert.equal((await client.health()).workspaceVersion, 2);
 
@@ -333,8 +345,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
     "        must retain the target reference",
     "        supersedes [@spec.Target.R1]",
     "coverage",
-    "    @R2",
-    "        proven_by [@spec.Target.T1]",
+    "    @R2   proven_by [@spec.Target.T1]",
     "",
   ].join("\n");
   const target = [
@@ -349,8 +360,7 @@ test("editor overlays are versioned per connection and never alter disk checks",
     "tests",
     "    T1 the target proof",
     "coverage",
-    "    @R1",
-    "        proven_by [@T1]",
+    "    @R1   proven_by [@T1]",
     "",
   ].join("\n");
   await writeFile(join(root, "wiki", "specs", "Origin.spec"), origin);
@@ -429,7 +439,10 @@ test("editor overlays are versioned per connection and never alter disk checks",
     undefined,
     "a reconnect replays this connection's unsaved overlays",
   );
-  await first.closeEditorDocument({ path: "wiki/specs/Target.spec", version: 4 });
+  await first.closeEditorDocument({
+    path: "wiki/specs/Target.spec",
+    version: 4,
+  });
   assert.equal(
     (await first.editorDefinition({ path: "wiki/specs/Origin.spec", position }))
       ?.target.path,

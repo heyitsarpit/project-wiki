@@ -181,19 +181,10 @@ realization effect-v4
    the React handler runs the composed CreateIntent program
    the UI translates ExecutionFailure into display text once
 coverage
- @spec.TransactionExecution.R1
-   enforced_by [@spec.TransactionExecution.{I1,I2,I3}], execute steps 1-3
-   proven_by [@spec.TransactionExecution.T1]
- @spec.TransactionExecution.R2
-   enforced_by [@spec.TransactionExecution.{I1,I2,I4}], execute step 3
-   proven_by [@spec.TransactionExecution.T2]
- @spec.TransactionExecution.R3
-   enforced_by [@spec.TransactionExecution.I6], both variant algorithms, publishStepStatus,
-                                          bounded confirmation, interruption rule
-   proven_by @spec.TransactionExecution.{T3,T4,T5}
- @spec.TransactionExecution.R4
-   enforced_by [@spec.TransactionExecution.{I4,I5}], execute step 4
-   proven_by @spec.TransactionExecution.{T2,T3}
+ @spec.TransactionExecution.R1   enforced_by [@spec.TransactionExecution.{I1,I2,I3}], execute steps 1-3   proven_by [@spec.TransactionExecution.T1]
+ @spec.TransactionExecution.R2   enforced_by [@spec.TransactionExecution.{I1,I2,I4}], execute step 3   proven_by [@spec.TransactionExecution.T2]
+ @spec.TransactionExecution.R3   enforced_by [@spec.TransactionExecution.I6], both variant algorithms, publishStepStatus, bounded confirmation, interruption rule   proven_by @spec.TransactionExecution.{T3,T4,T5}
+ @spec.TransactionExecution.R4   enforced_by [@spec.TransactionExecution.{I4,I5}], execute step 4   proven_by @spec.TransactionExecution.{T2,T3}
 attacks
  A1 start step two before step one succeeds
    blocked_by I1 I2 and the sequential interpreter

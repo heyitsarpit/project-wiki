@@ -22,8 +22,6 @@ model
         | Rejected{reason: Failure | Interrupted}
 
 coverage
-    @R1
-        enforced_by  verifyMarkdownRoundTrip
-        open_by      [@RK1]
+    @R1   enforced_by verifyMarkdownRoundTrip    open_by [@RK1]
 ```
 tail with punctuation: done

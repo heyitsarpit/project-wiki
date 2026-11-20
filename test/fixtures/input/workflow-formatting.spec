@@ -32,12 +32,8 @@ operations
      ensures one terminal result is returned [@R1]
 
 coverage
-    @R1
-        enforced_by owner-scoping assertions
-        proven_by [@T1]
-    @R2
-        enforced_by independent owner declarations
-        proven_by [@T2]
+    @R1   enforced_by owner-scoping assertions   proven_by [@T1]
+    @R2   enforced_by independent owner declarations   proven_by [@T2]
 
 tests
     T1 owner invariants remain attached to their services

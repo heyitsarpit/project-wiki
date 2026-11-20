@@ -42,12 +42,8 @@ algorithm
             The diagnostic names both the source and target logical IDs.
 
 coverage
-    @R1
-        enforced_by  [@I1]
-        proven_by    [@T1]
-    @R2
-        enforced_by  [@I1]
-        proven_by    [@T1]
+    @R1   enforced_by [@I1]   proven_by [@T1]
+    @R2   enforced_by [@I1]   proven_by [@T1]
 
 tests
     T1  Resolves the local claim identity and rejects unknown local declarations.

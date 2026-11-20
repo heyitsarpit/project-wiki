@@ -1,7 +1,9 @@
 import { parseLayout, type ParsedLayout } from "./parser.js";
 import {
+  coverageFieldNames,
   foldSoftWrapContinuations,
   readsAsCanonicalField,
+  type CoverageFieldName,
   type SpecLineNode,
   type SpecModel,
 } from "./spec-model.js";
@@ -348,6 +350,135 @@ function wrapLongLine(
   );
 }
 
+interface CoverageRowSource {
+  readonly id: string;
+  readonly cells: readonly {
+    readonly key: CoverageFieldName;
+    readonly text: string;
+  }[];
+}
+
+const lastColumnIndex = (
+  cells: readonly { readonly key: CoverageFieldName }[],
+  columns: readonly { readonly key: CoverageFieldName }[],
+): number =>
+  columns.reduce(
+    (last, column, index) =>
+      cells.some((cell) => cell.key === column.key) ? index : last,
+    -1,
+  );
+
+/**
+ * The text of each coverage entry, one entry per line with the fields in
+ * aligned columns. An entry too long for a line, alone or because it widens the
+ * columns past it, is left out of the alignment and wraps onto indented
+ * continuation lines under its first field; no other entry changes.
+ */
+function renderCoverageRows(
+  rows: readonly CoverageRowSource[],
+  indentationWidth: number,
+): string[] {
+  const idWidth = Math.max(0, ...rows.map((row) => row.id.length));
+  const idGap = 3;
+  const columnGap = 4;
+  const firstColumn = indentationWidth + idWidth + idGap;
+  const ordered = rows.map((row) =>
+    coverageFieldNames.flatMap((key) => {
+      const cell = row.cells.find((candidate) => candidate.key === key);
+      return cell ? [cell] : [];
+    }),
+  );
+  const compactWidth = (cells: readonly { text: string }[]) =>
+    firstColumn +
+    cells.reduce((sum, cell) => sum + cell.text.length, 0) +
+    columnGap * Math.max(0, cells.length - 1);
+  const wrapped = new Set<number>();
+  const layout = () => {
+    const widths = new Map<CoverageFieldName, number>();
+    ordered.forEach((cells, index) => {
+      if (wrapped.has(index)) return;
+      for (const cell of cells)
+        widths.set(
+          cell.key,
+          Math.max(widths.get(cell.key) ?? 0, cell.text.length),
+        );
+    });
+    return coverageFieldNames.flatMap((key) =>
+      widths.has(key) ? [{ key, width: widths.get(key)! }] : [],
+    );
+  };
+  const alignedWidth = (
+    cells: readonly { key: CoverageFieldName }[],
+    columns: ReturnType<typeof layout>,
+  ) => {
+    const last = lastColumnIndex(cells, columns);
+    return (
+      firstColumn +
+      columns
+        .slice(0, last + 1)
+        .reduce((sum, column) => sum + column.width, 0) +
+      columnGap * Math.max(0, last)
+    );
+  };
+  for (;;) {
+    const columns = layout();
+    const overflowing = ordered.flatMap((cells, index) =>
+      !wrapped.has(index) &&
+      (compactWidth(cells) > maximumSpecLineLength ||
+        alignedWidth(cells, columns) > maximumSpecLineLength)
+        ? [index]
+        : [],
+    );
+    if (!overflowing.length) break;
+    const widest = overflowing.reduce((best, index) =>
+      compactWidth(ordered[index]!) > compactWidth(ordered[best]!)
+        ? index
+        : best,
+    );
+    wrapped.add(widest);
+  }
+  const columns = layout();
+  return rows.map((row, index) => {
+    const cells = ordered[index]!;
+    const head = `${row.id.padEnd(idWidth)}${" ".repeat(idGap)}`;
+    if (!wrapped.has(index)) {
+      const last = lastColumnIndex(cells, columns);
+      return `${head}${columns
+        .slice(0, last + 1)
+        .map((column, position) => {
+          const text =
+            cells.find((cell) => cell.key === column.key)?.text ?? "";
+          return position === last
+            ? text
+            : text.padEnd(column.width + columnGap);
+        })
+        .join("")}`;
+    }
+    const lines: string[] = [];
+    let current = head;
+    let fresh = true;
+    for (const cell of cells) {
+      if (
+        !fresh &&
+        current.length + columnGap + cell.text.length >
+          maximumSpecLineLength - indentationWidth
+      ) {
+        lines.push(current);
+        current = " ".repeat(idWidth + idGap);
+        fresh = true;
+      }
+      current += `${fresh ? "" : " ".repeat(columnGap)}${cell.text}`;
+      fresh = false;
+    }
+    lines.push(current);
+    return lines
+      .map((line, position) =>
+        position === 0 ? line : `${" ".repeat(indentationWidth)}${line}`,
+      )
+      .join("\n");
+  });
+}
+
 function canonicalize(
   layout: ParsedLayout,
   model: SpecModel,
@@ -365,6 +496,7 @@ function canonicalize(
   const consumedSoftWrapBlankRows = new Set<number>();
   const consumedTitleLines = new Set<number>();
   const foldedTitleLines = new Set<number>();
+  const preWrapped = new Set<number>();
 
   const setLine = (
     node: SpecLineNode,
@@ -1006,15 +1138,34 @@ function canonicalize(
           entries,
           /^@(?:spec\.[A-Za-z][A-Za-z0-9_-]*\.(?:FB|RK|ST|R|Q|I|A|T)\d+|(?:FB|RK|ST|R|Q|I|A|T)\d+)(?:\s|$)/,
         );
-        separate(rows);
-        for (const row of rows) {
-          setLine(row, indentationWidth);
-          alignFields(row, indentationWidth, [
-            "enforced_by",
-            "proven_by",
-            "open_by",
-          ]);
-        }
+        compact(rows);
+        const coverageLines = renderCoverageRows(
+          rows.map((row) => ({
+            id: canonicalLocalReferences(
+              row.content.trim().split(/\s+/, 1)[0]!,
+              model,
+              row.line,
+            ),
+            cells: row.children.flatMap((child) => {
+              const field = parseField(child.content);
+              if (!field) return [];
+              const key = field.key as CoverageFieldName;
+              const text = canonicalLocalReferences(
+                `${key} ${field.value}`,
+                model,
+                child.line,
+              );
+              return [{ key, text: text.trim() }];
+            }),
+          })),
+          indentationWidth,
+        );
+        rows.forEach((row, index) => {
+          setLine(row, indentationWidth, coverageLines[index]!);
+          preWrapped.add(row.line);
+          for (const child of row.children)
+            if (child.line !== row.line) consumedTitleLines.add(child.line);
+        });
         break;
       }
       case "attacks": {
@@ -1242,6 +1393,7 @@ function canonicalize(
   return `${rendered
     .flatMap((line, index) => {
       const lineNumber = renderedLineNumbers[index]!;
+      if (preWrapped.has(lineNumber)) return line.split("\n");
       return wrapLongLine(
         line,
         valueColumn.get(lineNumber),

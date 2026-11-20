@@ -105,21 +105,10 @@ composition
                       operation routes
 
 coverage
-    @R1
-        enforced_by  executeRepositoryMutation and withRepositoryLock
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  proposal.validate before applyFileTransaction
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  assertRepositorySourceChanges and assertMutationTargets
-        proven_by    [@T3]
-
-    @R4
-        enforced_by  applyFileTransaction rollback and cleanup result
-        proven_by    [@T4]
+    @R1   enforced_by executeRepositoryMutation and withRepositoryLock           proven_by [@T1]
+    @R2   enforced_by proposal.validate before applyFileTransaction              proven_by [@T2]
+    @R3   enforced_by assertRepositorySourceChanges and assertMutationTargets    proven_by [@T3]
+    @R4   enforced_by applyFileTransaction rollback and cleanup result           proven_by [@T4]
 
 attacks
     A1  A route writes from a stale or unchecked repository view.

@@ -1681,9 +1681,7 @@ function artifactCodecSource(
     lines.push(
       "",
       "coverage",
-      "    @R1",
-      "        enforced_by generated codec assertion",
-      "        proven_by [@T1]",
+      "    @R1   enforced_by generated codec assertion   proven_by [@T1]",
       "",
       "tests",
       "    T1 source codec retains authored prose",

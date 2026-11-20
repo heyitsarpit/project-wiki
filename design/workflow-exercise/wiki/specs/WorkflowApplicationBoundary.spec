@@ -105,17 +105,9 @@ composition
                       mechanics
 
 coverage
-    @R1
-        enforced_by  WorkflowRequestSchema, WorkflowResultSchema, and checkedWorkflowResultFor
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  executeWorkflowQuery and the checked snapshot admission path
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  executeRepositoryMutation and the application write routes
-        proven_by    [@T3]
+    @R1   enforced_by WorkflowRequestSchema, WorkflowResultSchema, and checkedWorkflowResultFor    proven_by [@T1]
+    @R2   enforced_by executeWorkflowQuery and the checked snapshot admission path                 proven_by [@T2]
+    @R3   enforced_by executeRepositoryMutation and the application write routes                   proven_by [@T3]
 
 attacks
     A1  A malformed or unsupported JSON request reaches repository operations.

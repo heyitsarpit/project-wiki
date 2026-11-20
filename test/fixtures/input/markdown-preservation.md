@@ -18,8 +18,6 @@ model
   Accepted{value}
   Rejected{reason: Failure | Interrupted}
 coverage
- @spec.MarkdownFence.R1
-  enforced_by verifyMarkdownRoundTrip
-  open_by [@spec.MarkdownFence.RK1]
+ @spec.MarkdownFence.R1   enforced_by verifyMarkdownRoundTrip   open_by [@spec.MarkdownFence.RK1]
 ```
 tail with punctuation: done

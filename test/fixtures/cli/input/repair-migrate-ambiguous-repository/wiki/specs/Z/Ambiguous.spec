@@ -12,8 +12,6 @@ owner MigrationService
     invariants
         I1 An invariant declaration
 coverage
-    R1
-        enforced_by explanatory prose mentions I1 in passing
-        proven_by T1
+    R1   enforced_by explanatory prose mentions I1 in passing   proven_by T1
 tests
     T1 a local test

@@ -133,21 +133,11 @@ realization effect-v4
  lifetime    Scope.Scope owns the cleanup worker independently of caller waiters
  masking     uninterruptibleMask makes claim and settlement publication indivisible while restoring callbacks and waits
 coverage
- @spec.ActorLeaseDisposal.R1
-   enforced_by inert disposal-program construction in makeActorLease
-   proven_by [@spec.ActorLeaseDisposal.T1]
- @spec.ActorLeaseDisposal.R2
-   enforced_by failed preflight rejects only while the atomic re-read remains Idle
-   proven_by @spec.ActorLeaseDisposal.{T1,T2}
- @spec.ActorLeaseDisposal.R3
-   enforced_by [@spec.ActorLeaseDisposal.{I2,I3}], and the single shared settlement
-   proven_by [@spec.ActorLeaseDisposal.T3]
- @spec.ActorLeaseDisposal.R4
-   enforced_by [@spec.ActorLeaseDisposal.I4], and cleanup-before-retirement sequencing
-   proven_by @spec.ActorLeaseDisposal.{T4,T5}
- @spec.ActorLeaseDisposal.R5
-   enforced_by owner-lifetime worker and restored waiter interruption
-   proven_by @spec.ActorLeaseDisposal.{T3,T6}
+ @spec.ActorLeaseDisposal.R1   enforced_by inert disposal-program construction in makeActorLease   proven_by [@spec.ActorLeaseDisposal.T1]
+ @spec.ActorLeaseDisposal.R2   enforced_by failed preflight rejects only while the atomic re-read remains Idle   proven_by @spec.ActorLeaseDisposal.{T1,T2}
+ @spec.ActorLeaseDisposal.R3   enforced_by [@spec.ActorLeaseDisposal.{I2,I3}], and the single shared settlement   proven_by [@spec.ActorLeaseDisposal.T3]
+ @spec.ActorLeaseDisposal.R4   enforced_by [@spec.ActorLeaseDisposal.I4], and cleanup-before-retirement sequencing   proven_by @spec.ActorLeaseDisposal.{T4,T5}
+ @spec.ActorLeaseDisposal.R5   enforced_by owner-lifetime worker and restored waiter interruption   proven_by @spec.ActorLeaseDisposal.{T3,T6}
 attacks
  A1 two callers both pass the initial Idle read
    blocked_by the atomic claim re-read makes one start and the other join

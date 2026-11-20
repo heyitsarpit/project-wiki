@@ -9,8 +9,6 @@ requirements
         supersedes R99
 owner MigrationService
 coverage
-    R1
-        enforced_by a prose mechanism
-        proven_by T1
+    R1   enforced_by a prose mechanism   proven_by T1
 tests
     T1 a local test

@@ -14,8 +14,6 @@ owner MigrationService
     invariants
         I1 A malformed reference input
 coverage
-    R1
-        enforced_by a prose mechanism
-        proven_by [@spec.MalformedReferences.X1]
+    R1   enforced_by a prose mechanism   proven_by [@spec.MalformedReferences.X1]
 tests
     T1 a local test

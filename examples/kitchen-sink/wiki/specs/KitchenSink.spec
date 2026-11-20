@@ -161,21 +161,10 @@ realization typescript
     clock    an object with one `now` method, injected by the host
 
 coverage
-    @R1
-        enforced_by  [@I3], nextDue steps 1-3
-        proven_by    [@T2]
-
-    @R2
-        enforced_by  [@I1], retry-job step 2
-        proven_by    [@T1]
-
-    @R3
-        enforced_by  [@I2], nextDelay
-        proven_by    [@T3]
-
-    @R4
-        enforced_by  [@I2], superseded by @spec.KitchenSink.R3
-        open_by      [@Q1]
+    @R1   enforced_by [@I3], nextDue steps 1-3                     proven_by [@T2]
+    @R2   enforced_by [@I1], retry-job step 2                      proven_by [@T1]
+    @R3   enforced_by [@I2], nextDelay                             proven_by [@T3]
+    @R4   enforced_by [@I2], superseded by @spec.KitchenSink.R3                       open_by [@Q1]
 
 attacks
     A1  two jobs are due in the same millisecond

@@ -37,10 +37,12 @@ function usage() {
 function parseRoot(args) {
   let root;
   for (let index = 0; index < args.length; index += 1) {
-    if (args[index] !== "--root") throw new Error(`Unknown argument: ${args[index]}`);
+    if (args[index] !== "--root")
+      throw new Error(`Unknown argument: ${args[index]}`);
     if (root !== undefined) throw new Error("--root may be specified once.");
     const value = args[index + 1];
-    if (!value || value.startsWith("--")) throw new Error("--root requires a directory path.");
+    if (!value || value.startsWith("--"))
+      throw new Error("--root requires a directory path.");
     root = value;
     index += 1;
   }
@@ -51,10 +53,12 @@ function parseRoot(args) {
 
 function isWithin(parent, child) {
   const pathFromParent = relative(parent, child);
-  return pathFromParent !== "" &&
+  return (
+    pathFromParent !== "" &&
     pathFromParent !== ".." &&
     !pathFromParent.startsWith(`..${sep}`) &&
-    !isAbsolute(pathFromParent);
+    !isAbsolute(pathFromParent)
+  );
 }
 
 async function canonicalFuturePath(path) {
@@ -66,11 +70,16 @@ async function canonicalFuturePath(path) {
       const canonical = await realpath(existing);
       return resolve(canonical, ...missingSegments.reverse());
     } catch (error) {
-      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      ) {
         throw error;
       }
       const parent = dirname(existing);
-      if (parent === existing) throw new Error(`Cannot find an existing parent for --root: ${path}`);
+      if (parent === existing)
+        throw new Error(`Cannot find an existing parent for --root: ${path}`);
       missingSegments.push(basename(existing));
       existing = parent;
     }
@@ -78,7 +87,8 @@ async function canonicalFuturePath(path) {
 }
 
 async function assertSafeRoot(root) {
-  if (root === dirname(root)) throw new Error("Refusing to replace a filesystem root.");
+  if (root === dirname(root))
+    throw new Error("Refusing to replace a filesystem root.");
 
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
   const canonicalRepoRoot = await realpath(repoRoot);
@@ -94,32 +104,44 @@ async function assertSafeRoot(root) {
   }
 
   if (![...tempRoots].some((tempRoot) => isWithin(tempRoot, canonicalRoot))) {
-    throw new Error("--root must be a child directory of the system temporary directory.");
+    throw new Error(
+      "--root must be a child directory of the system temporary directory.",
+    );
   }
   if (
     canonicalRoot === canonicalRepoRoot ||
     isWithin(canonicalRepoRoot, canonicalRoot) ||
     isWithin(canonicalRoot, canonicalRepoRoot)
   ) {
-    throw new Error("Refusing to create or replace a path inside, above, or at the repository root.");
+    throw new Error(
+      "Refusing to create or replace a path inside, above, or at the repository root.",
+    );
   }
   if (
     canonicalRoot === home ||
     isWithin(home, canonicalRoot) ||
     isWithin(canonicalRoot, home)
   ) {
-    throw new Error("Refusing to create or replace a path inside, above, or at the home directory.");
+    throw new Error(
+      "Refusing to create or replace a path inside, above, or at the home directory.",
+    );
   }
 
   let existing = false;
   try {
     const details = await lstat(root);
     if (details.isSymbolicLink() || !details.isDirectory()) {
-      throw new Error("--root must be a real directory, not a symlink or file.");
+      throw new Error(
+        "--root must be a real directory, not a symlink or file.",
+      );
     }
     existing = true;
   } catch (error) {
-    if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
+    if (
+      !(error instanceof Error) ||
+      !("code" in error) ||
+      error.code !== "ENOENT"
+    ) {
       throw error;
     }
   }
@@ -131,16 +153,23 @@ async function assertSafeRoot(root) {
     try {
       const markerDetails = await lstat(markerPath);
       if (markerDetails.isFile() && !markerDetails.isSymbolicLink()) {
-        markerMatches = (await readFile(markerPath, "utf8")) === GENERATOR_MARKER;
+        markerMatches =
+          (await readFile(markerPath, "utf8")) === GENERATOR_MARKER;
       }
     } catch (error) {
-      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") {
+      if (
+        !(error instanceof Error) ||
+        !("code" in error) ||
+        error.code !== "ENOENT"
+      ) {
         throw error;
       }
     }
     const entries = await readdir(root);
     if (entries.length > 0 && !markerMatches) {
-      throw new Error("Refusing to replace a non-empty directory without this generator's marker.");
+      throw new Error(
+        "Refusing to replace a non-empty directory without this generator's marker.",
+      );
     }
   }
 
@@ -148,7 +177,9 @@ async function assertSafeRoot(root) {
 }
 
 function linesIn(text) {
-  return text.endsWith("\n") ? text.split("\n").length - 1 : text.split("\n").length;
+  return text.endsWith("\n")
+    ? text.split("\n").length - 1
+    : text.split("\n").length;
 }
 
 function pad(value, width = 3) {
@@ -213,7 +244,11 @@ function buildLargePlan() {
     "",
     "outcomes",
   ];
-  for (let outcomeIndex = 1; outcomeIndex <= LARGE_PLAN_OUTCOME_COUNT; outcomeIndex += 1) {
+  for (
+    let outcomeIndex = 1;
+    outcomeIndex <= LARGE_PLAN_OUTCOME_COUNT;
+    outcomeIndex += 1
+  ) {
     lines.push(
       `    O${outcomeIndex}  Stable benchmark outcome ${pad(outcomeIndex, 4)}`,
       `        Task ${pad(outcomeIndex, 4)} points to this admitted outcome.`,
@@ -255,7 +290,8 @@ function taskStatus(epicIndex, index) {
 function buildTask(epicIndex, taskIndex, referenceCounter) {
   const id = taskId(taskIndex);
   const plan = planId(epicIndex);
-  const globalTaskIndex = epicIndex * PHASES_PER_EPIC * TASKS_PER_PHASE + taskIndex;
+  const globalTaskIndex =
+    epicIndex * PHASES_PER_EPIC * TASKS_PER_PHASE + taskIndex;
   const outcomeId = `O${globalTaskIndex}`;
   const references = [];
   const lines = [
@@ -309,7 +345,9 @@ function buildPhase(epicIndex, phaseIndex, referenceCounter) {
     "tasks",
   ];
   for (let localIndex = 0; localIndex < TASKS_PER_PHASE; localIndex += 1) {
-    lines.push(buildTask(epicIndex, firstTaskIndex + localIndex, referenceCounter));
+    lines.push(
+      buildTask(epicIndex, firstTaskIndex + localIndex, referenceCounter),
+    );
   }
   if (epicIndex === EPIC_COUNT - 1 && phaseIndex === PHASES_PER_EPIC - 1) {
     lines.push(
@@ -352,12 +390,8 @@ function buildSpec(epicIndex, specOrdinal) {
     "        I1  Stable identity and provenance remain explicit [@R1, @R2]",
     "",
     "coverage",
-    "    @R1",
-    "        enforced_by [@I1]",
-    "        proven_by   [@T1]",
-    "    @R2",
-    "        enforced_by [@I1]",
-    "        proven_by   [@T1]",
+    "    @R1   enforced_by [@I1]   proven_by [@T1]",
+    "    @R2   enforced_by [@I1]   proven_by [@T1]",
     "",
     "tests",
     "    T1  The generated spec preserves both provenance links.",
@@ -368,38 +402,36 @@ function buildSpec(epicIndex, specOrdinal) {
 
 function buildLegacySpec(epicIndex) {
   const id = LEGACY_SPEC_ID;
-  return [
-    `spec ${id}`,
-    "status       proposed",
-    "basis        qualified same-file migration candidate",
-    `location     generated/specs/${id}.ts`,
-    `derives_from [@plan.${planId(epicIndex)}.O1, @task.${epicId(epicIndex)}.${taskId(2)}]`,
-    "",
-    "requirements",
-    "    R1  Source identity is stable",
-    "        source  The repository addresses this candidate through its stable Spec ID.",
-    "        must    Repository references identify this spec by stable ID.",
-    "    R2  Local citations can be migrated",
-    "        source  A same-file reference can use its concise local form.",
-    "        must    The qualified same-file reference resolves to R1.",
-    `        supersedes [@spec.${id}.R1]`,
-    "",
-    "owner LegacyReferenceOwner",
-    "    invariants",
-    "        I1  Local requirements remain addressable [@R1, @R2]",
-    "",
-    "coverage",
-    "    @R1",
-    "        enforced_by [@I1]",
-    "        proven_by   [@T1]",
-    "    @R2",
-    "        enforced_by [@I1]",
-    "        proven_by   [@T1]",
-    "",
-    "tests",
-    "    T1  Same-file references can be rewritten without changing their target.",
-    "",
-  ].join("\n") + "\n";
+  return (
+    [
+      `spec ${id}`,
+      "status       proposed",
+      "basis        qualified same-file migration candidate",
+      `location     generated/specs/${id}.ts`,
+      `derives_from [@plan.${planId(epicIndex)}.O1, @task.${epicId(epicIndex)}.${taskId(2)}]`,
+      "",
+      "requirements",
+      "    R1  Source identity is stable",
+      "        source  The repository addresses this candidate through its stable Spec ID.",
+      "        must    Repository references identify this spec by stable ID.",
+      "    R2  Local citations can be migrated",
+      "        source  A same-file reference can use its concise local form.",
+      "        must    The qualified same-file reference resolves to R1.",
+      `        supersedes [@spec.${id}.R1]`,
+      "",
+      "owner LegacyReferenceOwner",
+      "    invariants",
+      "        I1  Local requirements remain addressable [@R1, @R2]",
+      "",
+      "coverage",
+      "    @R1   enforced_by [@I1]   proven_by [@T1]",
+      "    @R2   enforced_by [@I1]   proven_by [@T1]",
+      "",
+      "tests",
+      "    T1  Same-file references can be rewritten without changing their target.",
+      "",
+    ].join("\n") + "\n"
+  );
 }
 
 function target(path, id) {
@@ -417,7 +449,11 @@ async function generate(root) {
   const safety = await assertSafeRoot(root);
   if (safety.existing) await rm(root, { recursive: true, force: true });
   await mkdir(root, { recursive: true });
-  await writeGeneratedFile(root, ".workflow-benchmark/generated-by.txt", GENERATOR_MARKER);
+  await writeGeneratedFile(
+    root,
+    ".workflow-benchmark/generated-by.txt",
+    GENERATOR_MARKER,
+  );
 
   let artifactFiles = 0;
   let artifactLines = 0;
@@ -441,8 +477,14 @@ async function generate(root) {
   }
 
   for (let epicIndex = 0; epicIndex < EPIC_COUNT; epicIndex += 1) {
-    await writeArtifact(`wiki/plans/${planId(epicIndex)}.plan`, buildPlan(epicIndex));
-    await writeArtifact(`wiki/tasks/${epicId(epicIndex)}/epic.task`, buildEpic(epicIndex));
+    await writeArtifact(
+      `wiki/plans/${planId(epicIndex)}.plan`,
+      buildPlan(epicIndex),
+    );
+    await writeArtifact(
+      `wiki/tasks/${epicId(epicIndex)}/epic.task`,
+      buildEpic(epicIndex),
+    );
     referenceCounter.value += 1;
     for (let phaseIndex = 0; phaseIndex < PHASES_PER_EPIC; phaseIndex += 1) {
       await writeArtifact(
@@ -465,7 +507,6 @@ async function generate(root) {
   await writeArtifact(legacyPath, buildLegacySpec(0));
   specPaths.push(legacyPath);
   referenceCounter.value += 11;
-
 
   const targets = {
     plan: target(targetPaths.plan, LARGE_PLAN_ID),
@@ -555,6 +596,8 @@ async function generate(root) {
 try {
   await generate(parseRoot(process.argv.slice(2)));
 } catch (error) {
-  process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+  process.stderr.write(
+    `${error instanceof Error ? error.message : String(error)}\n`,
+  );
   process.exitCode = 2;
 }

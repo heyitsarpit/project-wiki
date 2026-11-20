@@ -136,6 +136,8 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
     "spec RootInvariants",
     "invariants",
     "    I1 module-wide invariant [@R1]",
+    "coverage",
+    "    @R1   enforced_by [@I1], a check    open_by [@Q1]",
     "",
     "epic         V3",
     "skill        to-loop@9b1dd09",
@@ -162,6 +164,24 @@ test("workflow TextMate grammar scopes inline code and canonical priorities", as
       )
       .map(({ scopes }) => scopes);
   };
+  const coverageEntry = "    @R1   enforced_by [@I1], a check    open_by [@Q1]";
+  const coverageEntryLine = editorLines.indexOf(coverageEntry);
+  for (const key of ["enforced_by", "open_by"]) {
+    assert.ok(
+      scopesFor(coverageEntry, coverageEntryLine, key)
+        .flat()
+        .includes("string.unquoted.attribute.workflow"),
+      `${key} on a one-line coverage entry uses the attribute scope`,
+    );
+  }
+  for (const reference of ["@R1", "@I1", "@Q1"]) {
+    assert.ok(
+      scopesFor(coverageEntry, coverageEntryLine, reference)
+        .flat()
+        .includes("variable.other.reference.workflow"),
+      `${reference} on a one-line coverage entry uses the reference scope`,
+    );
+  }
   const verificationLine = editorLines.indexOf("verification");
   assert.ok(
     scopesFor(editorLines[verificationLine]!, verificationLine, "verification")

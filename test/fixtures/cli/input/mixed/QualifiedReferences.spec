@@ -22,13 +22,8 @@ owner QualifiedOwner
         I1 local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]
 
 coverage
-    @spec.QualifiedReferences.R1
-        enforced_by  [@spec.QualifiedReferences.I1]
-        proven_by    [@spec.QualifiedReferences.T1]
-
-    @spec.QualifiedReferences.R2
-        enforced_by  [@spec.QualifiedReferences.I1]
-        open_by      [@spec.QualifiedReferences.Q1]
+    @spec.QualifiedReferences.R1   enforced_by [@spec.QualifiedReferences.I1]   proven_by [@spec.QualifiedReferences.T1]
+    @spec.QualifiedReferences.R2   enforced_by [@spec.QualifiedReferences.I1]   open_by [@spec.QualifiedReferences.Q1]
 
 tests
     T1 a local spec test is preserved as a qualified proof reference

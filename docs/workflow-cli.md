@@ -38,6 +38,20 @@ invariants
 The containing Spec must declare `R1`. Existing owner-scoped invariants remain valid. Both forms
 share the local invariant ID namespace and can be cited by coverage `enforced_by` references.
 
+A `coverage` entry is one line: the requirement, then its fields in the order `enforced_by`,
+`proven_by`, `open_by`, which `wk format` aligns in columns:
+
+```text
+coverage
+    @R1   enforced_by [@I1]                          open_by [@Q1]
+    @R2   enforced_by [@I2, @I3]                     open_by [@Q1]
+    @R8   enforced_by [@I8], placement input rule    open_by [@Q1]
+```
+
+An entry over 120 characters wraps onto an indented continuation line that starts with a field,
+and only that entry leaves the columns. The old block form (the requirement alone on a line with
+each field indented under it) is rejected with `COVERAGE_BLOCK_FORM`; rewrite it as one line.
+
 ## Start here
 
 ```sh
@@ -755,9 +769,7 @@ requirements
         source CLI package contract.
         must Expose one installed workflow command.
 coverage
-    @R1
-        enforced_by package metadata
-        proven_by [@T1]
+    @R1   enforced_by package metadata   proven_by [@T1]
 tests
     T1 Installs the package in a clean consumer.
 SPEC

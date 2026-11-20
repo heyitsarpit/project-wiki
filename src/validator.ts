@@ -3,11 +3,13 @@ import type { SpecLineNode, SpecModel } from "./spec-model.js";
 import { compareRepositoryText } from "./repository-order.js";
 import {
   buildSpecModelWithDiagnostics,
+  coverageFieldNames,
   decodeSpecModelProjection,
   fieldValueColumn,
   foldArrayContinuations,
   foldSoftWrapContinuations,
   operationValueColumn,
+  splitCoverageLine,
 } from "./spec-model.js";
 import {
   containsUnqualifiedStableId,
@@ -367,6 +369,33 @@ function validateReferenceSyntax(
       "coverage",
       diagnostics,
     );
+    const split = splitCoverageLine(value);
+    if (
+      !split.fields.length &&
+      entry.children.some((child) =>
+        (coverageFieldNames as readonly string[]).includes(
+          lineField(child) ?? "",
+        ),
+      )
+    ) {
+      push(
+        diagnostics,
+        "COVERAGE_BLOCK_FORM",
+        entry.line,
+        "A coverage entry is one line: put each field after the requirement, as in " +
+          `\`${value.split(/\s+/, 1)[0]}   enforced_by [@I1]   open_by [@Q1]\`, ` +
+          "not on indented lines below it.",
+      );
+      continue;
+    }
+    if (split.head.split(/\s+/).length > 1) {
+      push(
+        diagnostics,
+        "COVERAGE_ENTRY",
+        entry.line,
+        `Expected only the requirement reference before the first field in \`coverage\`, found \`${split.head}\`.`,
+      );
+    }
     for (const field of entry.children) {
       const name = lineField(field);
       if (name === "enforced_by") {

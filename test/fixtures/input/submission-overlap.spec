@@ -131,18 +131,10 @@ rules
  ordering completion order does not change which generation owns publication
  authority one TransactionAttemptLedger owns rewrite publication; the frozen registry is migration evidence only
 coverage
- @spec.AllowTransactionOverlap.R1
-   enforced_by [@spec.AllowTransactionOverlap.I1], submit steps 1-2
-   proven_by @spec.AllowTransactionOverlap.{T1,T2}
- @spec.AllowTransactionOverlap.R2
-   enforced_by [@spec.AllowTransactionOverlap.{I2,I3}], observe steps 2-4, publication rule
-   proven_by @spec.AllowTransactionOverlap.{T1,T2}
- @spec.AllowTransactionOverlap.R3
-   enforced_by [@spec.AllowTransactionOverlap.{I3,I4}], observe step 4
-   proven_by @spec.AllowTransactionOverlap.{T2,T3}
- @spec.AllowTransactionOverlap.R4
-   enforced_by [@spec.AllowTransactionOverlap.I1], observe step 1, lifetime rule
-   proven_by @spec.AllowTransactionOverlap.{T1,T2}
+ @spec.AllowTransactionOverlap.R1   enforced_by [@spec.AllowTransactionOverlap.I1], submit steps 1-2   proven_by @spec.AllowTransactionOverlap.{T1,T2}
+ @spec.AllowTransactionOverlap.R2   enforced_by [@spec.AllowTransactionOverlap.{I2,I3}], observe steps 2-4, publication rule   proven_by @spec.AllowTransactionOverlap.{T1,T2}
+ @spec.AllowTransactionOverlap.R3   enforced_by [@spec.AllowTransactionOverlap.{I3,I4}], observe step 4   proven_by @spec.AllowTransactionOverlap.{T2,T3}
+ @spec.AllowTransactionOverlap.R4   enforced_by [@spec.AllowTransactionOverlap.I1], observe step 1, lifetime rule   proven_by @spec.AllowTransactionOverlap.{T1,T2}
 attacks
  A1 complete older Draft A with failure after Draft B has started
    blocked_by I2 I3; Draft B stays pending and no stale failure is routed

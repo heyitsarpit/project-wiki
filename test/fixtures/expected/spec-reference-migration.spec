@@ -21,16 +21,9 @@ owner MigrationService
         I1 The converter retains local requirement citations [@R1, @R2]
         I2 A second mechanism may appear in an enforcement list
 coverage
-    @R1
-        enforced_by [@I1], constructor pipeline
-        proven_by [@T1, @T2]
-    @R2
-        enforced_by [@I1, @I2], and handoff state
-        open_by [@RK1]
-    @R3
-        enforced_by repository review
-        proven_by
-            [@T2]
+    @R1   enforced_by [@I1], constructor pipeline   proven_by [@T1, @T2]
+    @R2   enforced_by [@I1, @I2], and handoff state   open_by [@RK1]
+    @R3   enforced_by repository review   proven_by [@T2]
 tests
     T1 migration preserves local references
     T2 migration retains existing arrays

@@ -10,8 +10,6 @@ owner MigrationService
     invariants
         I1 An unfinished invariant citation [R1
 coverage
-    R1
-        enforced_by a prose mechanism
-        proven_by T1
+    R1   enforced_by a prose mechanism   proven_by T1
 tests
     T1 a local test

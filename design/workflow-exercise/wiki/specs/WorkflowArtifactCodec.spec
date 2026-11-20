@@ -74,17 +74,9 @@ composition
             hides     parse projection, source-range mapping, and canonical formatting
 
 coverage
-    @R1
-        enforced_by  analyzeWorkflowDocumentArtifact and generated Langium parsers
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  per-kind Effect Schema projection in src/workflow-artifacts.ts
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  per-kind encode and format functions
-        proven_by    [@T3]
+    @R1   enforced_by analyzeWorkflowDocumentArtifact and generated Langium parsers     proven_by [@T1]
+    @R2   enforced_by per-kind Effect Schema projection in src/workflow-artifacts.ts    proven_by [@T2]
+    @R3   enforced_by per-kind encode and format functions                              proven_by [@T3]
 
 attacks
     A1  A consumer parses artifact lines independently and disagrees with the shared grammar.

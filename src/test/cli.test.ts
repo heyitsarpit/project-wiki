@@ -309,10 +309,10 @@ test("bare local references and qualified cross-file references parse at the CLI
     const legacySources = [
       expected.replace("[@R1, @R2]", "[R1 R2]"),
       expected.replace(/supersedes\s+\[@R1\]/, "supersedes [R1]"),
-      expected.replace("enforced_by  [@I1]", "enforced_by  [I1]"),
-      expected.replace("proven_by    [@T1]", "proven_by    [T1]"),
-      expected.replace("open_by      [@Q1]", "open_by      [Q1]"),
-      expected.replace(/^    @R1$/m, "    R1"),
+      expected.replace("enforced_by [@I1]", "enforced_by [I1]"),
+      expected.replace("proven_by [@T1]", "proven_by [T1]"),
+      expected.replace("open_by [@Q1]", "open_by [Q1]"),
+      expected.replace(/^    @R1(?=\s)/m, "    R1"),
     ];
     for (const [index, legacySource] of legacySources.entries()) {
       assert.notEqual(
@@ -410,8 +410,8 @@ test("parse rejects an unqualified legacy ID after an enforced_by reference arra
     "utf8",
   );
   const invalid = expected.replace(
-    "enforced_by  [@I1]",
-    "enforced_by  [@I1], R2",
+    "enforced_by [@I1]",
+    "enforced_by [@I1], R2",
   );
   assert.notEqual(invalid, expected);
 
@@ -434,7 +434,7 @@ test("check rejects an empty enforced_by invariant array", async () => {
     fixture("qualified-references", "expected"),
     "utf8",
   );
-  const invalid = expected.replace("enforced_by  [@I1]", "enforced_by  []");
+  const invalid = expected.replace("enforced_by [@I1]", "enforced_by []");
   assert.notEqual(invalid, expected);
 
   const directory = await mkdtemp(

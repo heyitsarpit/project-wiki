@@ -45,13 +45,8 @@ composition
             reuse     retain one repository-owned store
 
 coverage
-    @R1
-        enforced_by  [@I1, @I2]
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  [@I1]
-        open_by      [@Q1]
+    @R1   enforced_by [@I1, @I2]    proven_by [@T1]
+    @R2   enforced_by [@I1]                            open_by [@Q1]
 
 attacks
     A1  a stale write is rejected

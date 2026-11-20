@@ -18,11 +18,7 @@ owner MigrationService
         I4 An extra closing bracket [R1]]
         I5 An empty citation []
 coverage
-    R1
-        enforced_by a prose mechanism
-        proven_by T1
-    R2
-        enforced_by a prose mechanism
-        proven_by T1
+    R1   enforced_by a prose mechanism   proven_by T1
+    R2   enforced_by a prose mechanism   proven_by T1
 tests
     T1 a local test

@@ -294,9 +294,7 @@ suite("Workflow language support", () => {
     const fixed = [
       ...invalid.trimEnd().split("\n"),
       "coverage",
-      "    @R1",
-      "        enforced_by the source diagnostic provider",
-      "        proven_by [@T1]",
+      "    @R1   enforced_by the source diagnostic provider   proven_by [@T1]",
       "tests",
       "    T1 proof",
       "",
@@ -416,10 +414,7 @@ suite("Workflow language support", () => {
     const workspace = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspace, "fixture repository is the active workspace");
     const task = await vscode.workspace.openTextDocument(
-      vscode.Uri.joinPath(
-        workspace.uri,
-        "wiki/tasks/RebuildWorkflow/P1.task",
-      ),
+      vscode.Uri.joinPath(workspace.uri, "wiki/tasks/RebuildWorkflow/P1.task"),
     );
     await vscode.window.showTextDocument(task);
 
@@ -790,7 +785,9 @@ suite("Workflow language support", () => {
       );
       assert.ok(Array.isArray(hovers) && hovers.length >= 1);
       const diagnostics = await waitForDiagnostics(document.uri, (found) =>
-        found.some(({ code }) => String(code?.value ?? code) === "LOG_BODY_LINES"),
+        found.some(
+          ({ code }) => String(code?.value ?? code) === "LOG_BODY_LINES",
+        ),
       );
       assert.ok(diagnostics.length >= 1);
 
@@ -820,7 +817,10 @@ suite("Workflow language support", () => {
 
     const workspace = vscode.workspace.workspaceFolders?.[0];
     assert.ok(workspace, "fixture repository is the active workspace");
-    const documentPath = path.join(workspace.uri.fsPath, "wiki/specs/z/Shared.spec");
+    const documentPath = path.join(
+      workspace.uri.fsPath,
+      "wiki/specs/z/Shared.spec",
+    );
     const document = await vscode.workspace.openTextDocument(documentPath);
     assert.equal(document.languageId, "code-spec");
     await vscode.window.showTextDocument(document);
@@ -1076,7 +1076,11 @@ suite("Workflow language support", () => {
           ...(method === undefined ? {} : { method }),
         }));
       assert.deepEqual(openTrace, [
-        { kind: "attempt", path: "wiki/specs/c/Shared.spec", reason: "open-event" },
+        {
+          kind: "attempt",
+          path: "wiki/specs/c/Shared.spec",
+          reason: "open-event",
+        },
         {
           kind: "rpc",
           path: "wiki/specs/c/Shared.spec",
@@ -1293,11 +1297,11 @@ suite("Workflow language support", () => {
       root,
       "wiki/tasks/RebuildWorkflow/P9.task",
     );
-    const planUri = vscode.Uri.joinPath(
+    const planUri = vscode.Uri.joinPath(root, "wiki/plans/NavigationPlan.plan");
+    const specUri = vscode.Uri.joinPath(
       root,
-      "wiki/plans/NavigationPlan.plan",
+      "wiki/specs/m/LocalNavigation.spec",
     );
-    const specUri = vscode.Uri.joinPath(root, "wiki/specs/m/LocalNavigation.spec");
     const specDirectoryUri = vscode.Uri.joinPath(root, "wiki/specs/m");
     const taskSource = [
       "phase P9",
@@ -1344,9 +1348,7 @@ suite("Workflow language support", () => {
       "    T1  Local test target",
       "",
       "coverage",
-      "    @R1",
-      "        enforced_by executeWorkflowQuery and checkRepositoryWithDiscovery",
-      "        proven_by [@T1]",
+      "    @R1   enforced_by executeWorkflowQuery and checkRepositoryWithDiscovery   proven_by [@T1]",
       "",
     ].join("\n");
 

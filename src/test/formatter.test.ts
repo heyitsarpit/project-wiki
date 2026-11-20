@@ -471,9 +471,7 @@ test("a titled heading continuation without a trailing space keeps its words apa
     "        source A user.",
     "        must Every claim keeps its id.",
     "coverage",
-    "    @R1",
-    "        enforced_by tests",
-    "        proven_by [@T1]",
+    "    @R1   enforced_by tests   proven_by [@T1]",
     "tests",
     "    T1  Installs the package",
     "        in a clean consumer.",
@@ -1050,15 +1048,18 @@ test("module invariants share the local invariant namespace and round-trip", asy
       "\nowner ExecutionRun",
       "\ninvariants\n    I4  every module-level claim has a stable source [@R1]\n\nowner ExecutionRun",
     )
-    .replace("enforced_by  owner-scoping assertions", "enforced_by  [@I4]");
+    .replace(
+      "enforced_by owner-scoping assertions",
+      `enforced_by [@I4]${" ".repeat(19)}`,
+    );
   const moduleSpec = source
     .replace(
       "\nowner ExecutionRun",
       "\ninvariants\n I4 every module-level claim has a stable source [@spec.WorkflowFormatting.R1]\nowner ExecutionRun",
     )
     .replace(
-      "enforced_by  owner-scoping assertions",
-      "enforced_by  [@spec.WorkflowFormatting.I4]",
+      "enforced_by owner-scoping assertions",
+      "enforced_by [@spec.WorkflowFormatting.I4]",
     );
   const validation = validateSpec(parseLayout(moduleSpec));
 
@@ -1105,7 +1106,7 @@ test("formatter shortens qualified references that resolve inside the current Sp
   const formatted = formatSpec(source);
 
   assert.match(formatted, /supersedes\s+\[@R1\]/);
-  assert.match(formatted, /@R1\s*\n/);
+  assert.match(formatted, /@R1 {3}enforced_by/);
   assert.match(formatted, /\[@R1, @R2\]/);
   assert.match(formatted, /enforced_by\s+\[@I1\]/);
   assert.match(formatted, /@plan\.RebuildWorkflow\.O1/);
@@ -1129,21 +1130,22 @@ test("spec shared-prefix groups validate, expand in order, shorten local targets
       "I1  local requirement citations retain both spec and object identity [@spec.QualifiedReferences.{R1,R2}]",
     )
     .replace(
-      "enforced_by  [@I1]",
-      "enforced_by  @spec.QualifiedReferences.{I1}, this is the invariant explanation",
+      "enforced_by [@I1]",
+      "enforced_by @spec.QualifiedReferences.{I1}, this is the invariant explanation",
     )
-    .replace(
-      "proven_by    [@T1]",
-      "proven_by    [@spec.QualifiedReferences.{T1}]",
-    );
+    .replace("proven_by [@T1]", "proven_by [@spec.QualifiedReferences.{T1}]");
   const expected = canonical
     .replace(
       "derives_from  [@plan.RebuildWorkflow.O1, @task.RebuildWorkflow.T1A23]",
       "derives_from  @plan.RebuildWorkflow.{O1,O2}",
     )
     .replace(
-      "enforced_by  [@I1]",
-      "enforced_by  [@I1], this is the invariant explanation",
+      "@R1   enforced_by [@I1]    proven_by [@T1]",
+      "@R1   enforced_by [@I1], this is the invariant explanation    proven_by [@T1]",
+    )
+    .replace(
+      "@R2   enforced_by [@I1]                       open_by",
+      `@R2   enforced_by [@I1]${" ".repeat(58)}open_by`,
     );
   const checked = validateSpec(parseLayout(source));
   assert.deepEqual(checked.diagnostics, []);
@@ -1370,8 +1372,7 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       error.diagnostics.some((item) => item.code === "SECTION_ORDER"),
   );
   assert.throws(
-    () =>
-      formatSpec(source.replace("proven_by    [@T1]", "proven_by    [@T99]")),
+    () => formatSpec(source.replace("proven_by [@T1]", "proven_by [@T99]")),
     (error: unknown) =>
       error instanceof SpecValidationError &&
       error.diagnostics.some((item) => item.code === "UNRESOLVED_REFERENCE"),
@@ -1379,17 +1380,14 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
   assert.throws(
     () =>
       formatSpec(
-        source.replace(
-          "        proven_by    [@T1]",
-          "        proven_by    [@T1]\n        open_by      [@RK1]",
-        ),
+        source.replace("proven_by [@T1]", "proven_by [@T1]   open_by [@RK1]"),
       ),
     (error: unknown) =>
       error instanceof SpecValidationError &&
       error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
   );
   const noEvidence = source.replace(
-    /^(        enforced_by[^\n]*\n)        proven_by[^\n]*\n/m,
+    /^(    @R1 .*?)\s+proven_by \[@T1\]$/m,
     "$1",
   );
   assert.throws(

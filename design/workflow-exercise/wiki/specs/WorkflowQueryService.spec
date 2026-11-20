@@ -83,17 +83,9 @@ composition
             hides     query algorithms and readiness projection from argv and JSON renderers
 
 coverage
-    @R1
-        enforced_by  executeWorkflowQuery and checkRepositoryWithDiscovery
-        proven_by    [@T1]
-
-    @R2
-        enforced_by  listQuery and showQuery projections
-        proven_by    [@T2]
-
-    @R3
-        enforced_by  nextQuery readiness and deterministic comparator
-        proven_by    [@T3]
+    @R1   enforced_by executeWorkflowQuery and checkRepositoryWithDiscovery    proven_by [@T1]
+    @R2   enforced_by listQuery and showQuery projections                      proven_by [@T2]
+    @R3   enforced_by nextQuery readiness and deterministic comparator         proven_by [@T3]
 
 attacks
     A1  A query returns partial rows from an invalid repository.
