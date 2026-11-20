@@ -17,6 +17,7 @@ import {
 } from "../context.js";
 import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { cmd } from "../program.js";
+import { localDate } from "./write-edit.js";
 
 type Agenda = NonNullable<WorkflowStatus["agenda"]>;
 
@@ -24,11 +25,9 @@ type Agenda = NonNullable<WorkflowStatus["agenda"]>;
 const DEFAULT_WINDOW_DAYS = 7;
 
 function defaultSince(now: Date): string {
-  const day = new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-  day.setUTCDate(day.getUTCDate() - DEFAULT_WINDOW_DAYS);
-  return day.toISOString().slice(0, 10);
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  day.setDate(day.getDate() - DEFAULT_WINDOW_DAYS);
+  return localDate(day);
 }
 
 function agendaHuman(agenda: Agenda): string {

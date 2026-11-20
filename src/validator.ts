@@ -671,12 +671,15 @@ function validateRecordSyntax(model: SpecModel, diagnostics: Diagnostic[]) {
         `${row.requirementId} needs exactly one evidence lane: proven_by or open_by.`,
       );
     }
-    if (hasOpenObligation && model.header.status[0] !== "proposed") {
+    if (
+      hasOpenObligation &&
+      !["proposed", "superseded"].includes(model.header.status[0]!)
+    ) {
       push(
         diagnostics,
         "COVERAGE_OPEN_STATUS",
         row.line,
-        "open_by evidence is permitted only while the Spec is proposed.",
+        "open_by evidence is permitted only while the Spec is proposed or superseded.",
       );
     }
   }

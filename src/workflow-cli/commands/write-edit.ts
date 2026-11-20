@@ -271,6 +271,12 @@ function decoded<A>(
 }
 
 /** The current UTC time to the second, as notes and comments write it. */
+/** The date a person reads on their own clock, `YYYY-MM-DD`: what a tag or status step is stamped with. */
+export function localDate(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
 export function utcTimestamp(date: Date): string {
   return `${date.toISOString().slice(0, 19)}Z`;
 }
@@ -516,7 +522,7 @@ function handleDocumentEdit(
       kind: document.kind,
       name: document.name,
       ...optional("slug", document.slug),
-      date: utcTimestamp(now()).slice(0, 10),
+      date: localDate(now()),
       ...(status === undefined
         ? {
             tag: {

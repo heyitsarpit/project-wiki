@@ -175,6 +175,48 @@ export function taggedItems(discovery: RepositoryDiscovery): TaggedItem[] {
   return [...documentItems(discovery), ...noteItems(discovery)];
 }
 
+/** The verbs that record a verdict: a note carrying one states a decision. */
+const verdictVerbs: ReadonlySet<string> = new Set(["decided", "accepted"]);
+
+/**
+ * Decisions stored twice: a `.log` note or `.task` comment tagged `decided` or `accepted` that links a
+ * Markdown item which carries such a tag itself.
+ *
+ * When to use: `wk lint` (existing notes) and the edit and `log add` admission (new notes), so one
+ * decision has one home and the note points at it instead of restating it.
+ *
+ * Details: only exact `@<kind>.<name>#<slug>` tokens count; a link to a whole record does not. The
+ * finding sits on the note's tag line.
+ */
+export function duplicateDecisions(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
+  const homes = new Map(
+    documentItems(discovery)
+      .filter(({ verb }) => verdictVerbs.has(verb))
+      .map((item) => [item.address, item] as const),
+  );
+  if (homes.size === 0) return [];
+  return noteItems(discovery).flatMap((note) => {
+    if (!verdictVerbs.has(note.verb)) return [];
+    const lines = note.paragraph.split("\n");
+    const fenced = fencedLines(lines);
+    const target = lines
+      .flatMap((line, index) => (fenced[index] ? [] : proseLinkTokens(line)))
+      .find(({ text }) => homes.has(text))?.text;
+    return target === undefined
+      ? []
+      : [
+          documentDiagnostic(
+            note.filePath,
+            note.line,
+            "DUPLICATE_DECISION",
+            `This note's ${note.verb} tag restates ${target}, which already carries a ${homes.get(target)!.verb} tag; point at it (wk log add --decision) or drop the tag.`,
+          ),
+        ];
+  });
+}
+
 function documentDiagnostic(
   filePath: string,
   line: number,

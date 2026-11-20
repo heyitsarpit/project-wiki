@@ -248,6 +248,21 @@ test("open coverage references resolve and remain proposed-only", async () => {
   );
 });
 
+test("a superseded Spec may keep its open coverage evidence", async () => {
+  const source = await lineageSource();
+  const superseded = validateSpec(
+    parseLayout(
+      source.replace(/^status\s+proposed$/m, "status       superseded"),
+    ),
+  );
+
+  assert.ok(
+    !superseded.diagnostics.some(
+      (diagnostic) => diagnostic.code === "COVERAGE_OPEN_STATUS",
+    ),
+  );
+});
+
 test("an attack must have exactly one disposition", async () => {
   const source = (await canonicalSource()).replace(
     "        outcome  interruption cancels scoped work and publishes Failed{Interrupted}",
