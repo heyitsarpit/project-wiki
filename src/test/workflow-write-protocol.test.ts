@@ -517,7 +517,7 @@ test("root help lists supported commands", async () => {
       .split("\n")
       .includes(`Usage: ${cmd("COMMAND [ARGS] [OPTIONS]")}`),
   );
-  assert.match(result.stdout, /^Start$/m);
+  assert.match(result.stdout, /^Start here$/m);
   assert.match(result.stdout, /^Find and inspect$/m);
   assert.match(result.stdout, /^  create task\s+Create a task in a phase\.$/m);
   assert.match(result.stdout, /^    --epic EPIC_ID\s+Required owning Epic\.$/m);
