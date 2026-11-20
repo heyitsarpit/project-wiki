@@ -15,6 +15,7 @@ import {
 } from "./repository-discovery.js";
 import { getTaskReadinessSummaries } from "./repository-graph.js";
 import { epicNotes } from "./workflow-epic-log.js";
+import { buildAgenda, type Agenda } from "./workflow-agenda.js";
 import { taggedItems, writesLink } from "./workflow-documents.js";
 import {
   danglingRecordLinks,
@@ -115,6 +116,7 @@ export const WorkflowQueryStatusRequestSchema = Schema.Struct({
         about: Schema.optionalKey(Schema.String),
       }),
     ),
+    agenda: Schema.optionalKey(Schema.Struct({ since: Schema.String })),
   }),
 });
 export type WorkflowQueryStatusRequest =
@@ -139,6 +141,40 @@ const WorkflowQueryLinksSuccessSchema = Schema.Struct({
   }),
 });
 
+const AgendaSchema = Schema.Struct({
+  since: Schema.String,
+  records: Schema.Array(
+    Schema.Struct({
+      address: Schema.String,
+      title: Schema.optionalKey(Schema.String),
+      filePath: Schema.String,
+      proposed: Schema.optionalKey(
+        Schema.Struct({ value: Schema.String, date: Schema.String }),
+      ),
+      open: Schema.Array(
+        Schema.Struct({
+          address: Schema.String,
+          date: Schema.String,
+          text: Schema.String,
+          recommendation: Schema.optionalKey(Schema.String),
+          filePath: Schema.String,
+          line: Schema.Number,
+        }),
+      ),
+      decisions: Schema.Array(
+        Schema.Struct({
+          address: Schema.String,
+          judge: Schema.String,
+          date: Schema.String,
+          text: Schema.String,
+          filePath: Schema.String,
+          line: Schema.Number,
+        }),
+      ),
+    }),
+  ),
+});
+
 const WorkflowStatusDataSchema = Schema.Struct({
   valid: Schema.Boolean,
   diagnostics: Schema.Number,
@@ -160,6 +196,7 @@ const WorkflowStatusDataSchema = Schema.Struct({
   ),
   agentDecisions: Schema.Array(DecisionSchema),
   decisions: Schema.optionalKey(Schema.Array(DecisionSchema)),
+  agenda: Schema.optionalKey(AgendaSchema),
   openQuestions: Schema.Array(ItemSchema),
   acceptedNotMerged: Schema.Array(
     Schema.Struct({
@@ -558,6 +595,15 @@ export async function executeWorkflowQueryStatus(
               request.input.decisions.since,
               request.input.decisions.about,
             ),
+          }),
+      ...(request.input.agenda === undefined
+        ? {}
+        : {
+            agenda: buildAgenda(
+              discovery,
+              allDecisions,
+              request.input.agenda.since,
+            ) satisfies Agenda,
           }),
       openQuestions: taggedItems(discovery)
         .filter(({ verb }) => verb === "open")

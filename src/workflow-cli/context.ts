@@ -36,6 +36,7 @@ export const workflowCommands = [
   "check",
   "lint",
   "status",
+  "agenda",
   "brief",
   "log",
   "format",
@@ -77,6 +78,8 @@ export const checkUsage = usage("check [path] [--limit <N>|--all] [--json] [--ro
 export const statusUsage = usage(
   "status [--decisions [--by <user|agent|all>] [--since <date>] [--about <ref>] [--limit <N>|--all]] [--json] [--root <dir>]",
 );
+
+export const agendaUsage = usage("agenda [--since <date>] [--json] [--root <dir>]");
 
 export const briefUsage = usage(
   "brief <@task.EPIC.T1> [--check] [--json] [--root <dir>]",

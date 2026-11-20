@@ -26,6 +26,7 @@ import { makeCheckCommand } from "./workflow-cli/commands/check.js";
 import { makeDataCommands } from "./workflow-cli/commands/data.js";
 import { makeInitCommand } from "./workflow-cli/commands/init.js";
 import { makeLintCommand } from "./workflow-cli/commands/lint.js";
+import { makeAgendaCommand } from "./workflow-cli/commands/agenda.js";
 import { makeStatusCommand } from "./workflow-cli/commands/status.js";
 import { makeBriefCommand } from "./workflow-cli/commands/brief.js";
 import { makeLogCommand } from "./workflow-cli/commands/log.js";
@@ -92,6 +93,7 @@ function workflowCommand(
       makeCheckCommand(state, applicationService),
       makeLintCommand(state),
       makeStatusCommand(state, applicationService),
+      makeAgendaCommand(state, applicationService, now),
       makeBriefCommand(state, applicationService, jsonHelp),
       makeLogCommand(state, now),
       ...makeQueryCommands(state, applicationService, jsonHelp),
