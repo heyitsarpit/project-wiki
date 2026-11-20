@@ -118,6 +118,13 @@ export const TaskCommentSchema = Schema.Struct({
 });
 export type TaskComment = typeof TaskCommentSchema.Type;
 
+/** A Markdown item a Task waits on: `@<kind>.<name>#<slug>` written in `blocked_by`. */
+export const WorkflowItemBlockerSchema = Schema.Struct({
+  address: Schema.String,
+  line: Schema.Number,
+});
+export type WorkflowItemBlocker = typeof WorkflowItemBlockerSchema.Type;
+
 export const TaskModelSchema = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -125,6 +132,8 @@ export const TaskModelSchema = Schema.Struct({
   priority: Schema.Literals(["low", "medium", "high", "max"]),
   parent: Schema.Array(WorkflowTaskReferenceSchema),
   blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
+  /** Markdown items the Task waits on; ready only once each is answered, decided, accepted, rejected or dropped. */
+  blockedByItems: Schema.optionalKey(Schema.Array(WorkflowItemBlockerSchema)),
   derivesFrom: Schema.Array(WorkflowPlanReferenceSchema),
   satisfies: Schema.Array(WorkflowPlanReferenceSchema),
   workType: Schema.optionalKey(Schema.String),

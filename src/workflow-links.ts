@@ -320,6 +320,15 @@ function phaseStructuralLinks(
     ] as const)
       for (const reference of references)
         add(path, reference.line, via, taskTarget(reference), reference.value);
+    for (const blocker of task.blockedByItems ?? [])
+      links.push({
+        filePath: path,
+        line: blocker.line,
+        target: blocker.address,
+        written: blocker.address,
+        via: "blocked_by",
+        kind: "document",
+      });
     for (const [via, references] of [
       ["derives_from", task.derivesFrom],
       ["satisfies", task.satisfies],

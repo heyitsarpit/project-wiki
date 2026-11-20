@@ -23,6 +23,7 @@ import type {
   PlanObject,
   TaskComment,
   TaskModel,
+  WorkflowItemBlocker,
   WorkflowPlanReference,
   WorkflowReference,
   WorkflowTaskReference,
@@ -1511,6 +1512,32 @@ function canonicalReferenceArray(value: string): string {
   return `[${items.join(", ")}]`;
 }
 
+const itemBlockerPattern =
+  /^@[A-Za-z][A-Za-z0-9-]*\.[A-Za-z][A-Za-z0-9-]*#[^\s,\[\]{}]+$/;
+
+/** Whether a `blocked_by` entry names a Markdown item, `@<kind>.<name>#<slug>`, rather than a Task. */
+export function isItemBlockerAddress(value: string): boolean {
+  return itemBlockerPattern.test(value);
+}
+
+/**
+ * Split a Task's `blocked_by` value into Markdown item addresses and the rest, which stay a task
+ * reference array. A value that is not an array is left whole for the usual diagnostics.
+ */
+function splitItemBlockers(value: string): {
+  readonly value: string;
+  readonly items: readonly string[];
+} {
+  const items = expandReferenceArraySyntax(value);
+  if (!items || !items.some((item) => itemBlockerPattern.test(item)))
+    return { value, items: [] };
+  const rest = items.filter((item) => !itemBlockerPattern.test(item));
+  return {
+    value: `[${rest.join(", ")}]`,
+    items: items.filter((item) => itemBlockerPattern.test(item)),
+  };
+}
+
 function typedReferenceArray(
   field: string,
   value: string,
@@ -2781,6 +2808,7 @@ function parseTaskRecord(
     | undefined = includeFormattingProjection ? [] : undefined;
   const parents: WorkflowTaskReference[] = [];
   let blockedBy: WorkflowTaskReference[] = [];
+  const blockedByItems: WorkflowItemBlocker[] = [];
   let derivesFrom: WorkflowPlanReference[] = [];
   let satisfies: WorkflowPlanReference[] = [];
   const labels: string[] = [];
@@ -3041,9 +3069,15 @@ function parseTaskRecord(
       field.name === "derives_from" ||
       field.name === "satisfies"
     ) {
+      const split =
+        field.name === "blocked_by"
+          ? splitItemBlockers(fieldValue)
+          : { value: fieldValue, items: [] };
+      for (const address of split.items)
+        blockedByItems.push({ address, line: line.number });
       const references = typedReferenceArray(
         field.name,
-        fieldValue,
+        split.value,
         line.number,
         filePath,
         diagnostics,
@@ -3251,6 +3285,7 @@ function parseTaskRecord(
     priority: isTaskPriority(priority) ? priority : "low",
     parent: parents,
     blockedBy,
+    ...(blockedByItems.length === 0 ? {} : { blockedByItems }),
     derivesFrom,
     satisfies,
     ...(values.has("work_type") ? { workType: values.get("work_type") } : {}),

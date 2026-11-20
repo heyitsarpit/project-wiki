@@ -1,3 +1,4 @@
+import { documentItems } from "./workflow-documents.js";
 import { validateProseReferences } from "./workflow-links.js";
 import { validateEpicLogs } from "./workflow-epic-log.js";
 import { parseReferenceArray } from "./spec-references.js";
@@ -819,7 +820,21 @@ interface QueryIndex {
   readonly epicCounts: ReadonlyMap<string, number>;
   readonly unresolvedBlockerStateByTask: Map<string, boolean>;
   readonly unresolvedEpicBlockerStateById: Map<string, boolean>;
+  /**
+   * The tag verb of every Markdown item, by `@<kind>.<name>#<slug>`, read on first use: most
+   * repositories block no Task on an item, and the index is built once per snapshot.
+   */
+  readonly itemVerbs: { read(): ReadonlyMap<string, string> };
 }
+
+/** The tag verbs under which a question or decision no longer holds work back. */
+const settledItemVerbs: ReadonlySet<string> = new Set([
+  "answered",
+  "decided",
+  "accepted",
+  "rejected",
+  "dropped",
+]);
 
 const checkedQueryIndexes = new WeakMap<object, QueryIndex>();
 
@@ -833,6 +848,20 @@ function countBy<T>(
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   return counts;
+}
+
+function lazyItemVerbs(discovery: RepositoryDiscovery): QueryIndex["itemVerbs"] {
+  let verbs: Map<string, string> | undefined;
+  return {
+    read() {
+      if (verbs === undefined) {
+        verbs = new Map();
+        for (const item of documentItems(discovery))
+          verbs.set(item.address, item.verb);
+      }
+      return verbs;
+    },
+  };
 }
 
 function queryIndex(discovery: RepositoryDiscovery): QueryIndex {
@@ -865,6 +894,7 @@ function queryIndex(discovery: RepositoryDiscovery): QueryIndex {
     epicCounts,
     unresolvedBlockerStateByTask: new Map(),
     unresolvedEpicBlockerStateById: new Map(),
+    itemVerbs: lazyItemVerbs(discovery),
   };
 }
 
@@ -923,6 +953,36 @@ function effectiveBlockers(
   return blockers;
 }
 
+/** The Markdown items a Task and its parents wait on that are not yet settled. */
+function unsettledItemBlockers(
+  task: TaskEntry["task"],
+  index: QueryIndex,
+): string[] {
+  const items = task.blockedByItems;
+  if (items === undefined) return [];
+  const verbs = index.itemVerbs.read();
+  return items
+    .map(({ address }) => address)
+    .filter((address) => !settledItemVerbs.has(verbs.get(address) ?? ""));
+}
+
+/** The unsettled Markdown items this Task or any parent waits on. */
+function effectiveItemBlockers(entry: TaskEntry, index: QueryIndex): string[] {
+  const found = unsettledItemBlockers(entry.task, index);
+  const visited = new Set([key(entry.epicId, entry.task.id)]);
+  let parentReference = entry.task.parent[0];
+  while (parentReference && parentReference.epicId === entry.epicId) {
+    const parentKey = key(parentReference.epicId, parentReference.taskId);
+    if (visited.has(parentKey) || index.taskCounts.get(parentKey) !== 1) break;
+    visited.add(parentKey);
+    const parent = index.tasks.get(parentKey);
+    if (!parent) break;
+    found.push(...unsettledItemBlockers(parent.task, index));
+    parentReference = parent.task.parent[0];
+  }
+  return found;
+}
+
 function isSatisfiedBlocker(
   reference: WorkflowTaskReference,
   index: QueryIndex,
@@ -979,6 +1039,7 @@ function hasUnresolvedEffectiveBlocker(
       current.task.blockedBy.some(
         (reference) => !isSatisfiedBlocker(reference, index),
       ) ||
+      unsettledItemBlockers(current.task, index).length > 0 ||
       hasUnresolvedEpicBlocker(current.epicId, index);
     index.unresolvedBlockerStateByTask.set(
       key(current.epicId, current.task.id),
@@ -1012,11 +1073,12 @@ function readinessFor(
   asOf: string,
 ): TaskReadiness {
   const unresolvedBlockers = [
-    ...new Set(
-      effectiveBlockers(entry, index)
+    ...new Set([
+      ...effectiveBlockers(entry, index)
         .filter(({ reference }) => !isSatisfiedBlocker(reference, index))
         .map(({ reference }) => reference.value),
-    ),
+      ...effectiveItemBlockers(entry, index),
+    ]),
   ];
   const reasons = readinessReasons(
     entry,

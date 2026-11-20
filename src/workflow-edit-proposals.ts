@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { foldProseNewlines } from "./workflow-artifacts.js";
+import { foldProseNewlines, isItemBlockerAddress } from "./workflow-artifacts.js";
 import { type TaskStatus } from "./workflow-schema.js";
 
 import {
@@ -158,8 +158,25 @@ function expectedTaskAfterPatch(
 ): TaskModel {
   const expected: Record<string, unknown> = { ...task };
   for (const [patchKey, modelKey] of relationshipKeys) {
-    const written = patch[patchKey];
-    if (written === undefined) continue;
+    const all = patch[patchKey];
+    if (all === undefined) continue;
+    const items =
+      patchKey === "blockedBy" ? all.filter(isItemBlockerAddress) : [];
+    const written =
+      patchKey === "blockedBy"
+        ? all.filter((value) => !isItemBlockerAddress(value))
+        : all;
+    if (patchKey === "blockedBy") {
+      const parsedItems = edited?.blockedByItems ?? [];
+      if (items.length === 0) delete expected.blockedByItems;
+      else
+        expected.blockedByItems = isDeepStrictEqual(
+          parsedItems.map(({ address }) => address),
+          items,
+        )
+          ? parsedItems
+          : items.map((address) => ({ address, line: 0 }));
+    }
     const parsed = edited?.[modelKey] ?? [];
     expected[modelKey] = isDeepStrictEqual(
       parsed.map(({ value }) => value),
