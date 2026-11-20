@@ -1,6 +1,7 @@
 import type { MarkdownItem } from "./markdown-records.js";
 import { scanNoteTags } from "./markdown-records.js";
 import { scanTags } from "./record-tags.js";
+import { proseFieldItems } from "./workflow-prose-items.js";
 import {
   documentsOf,
   type DiscoveredArtifact,
@@ -171,9 +172,13 @@ export function noteItems(discovery: RepositoryDiscovery): TaggedItem[] {
   });
 }
 
-/** Every tagged item of the repository: documents first, then notes and comments. */
+/** Every tagged item of the repository: documents, then notes and comments, then prose fields. */
 export function taggedItems(discovery: RepositoryDiscovery): TaggedItem[] {
-  return [...documentItems(discovery), ...noteItems(discovery)];
+  return [
+    ...documentItems(discovery),
+    ...noteItems(discovery),
+    ...proseFieldItems(discovery).items,
+  ];
 }
 
 /** The verbs that record a verdict: a note carrying one states a decision. */
@@ -437,6 +442,7 @@ export function checkDocuments(
       ...documentsOf(discovery).flatMap(({ diagnostics }) => diagnostics),
       ...declarationDiagnostics(discovery, config),
       ...noteDiagnostics(discovery),
+      ...proseFieldItems(discovery).diagnostics,
       ...duplicateDecisions(discovery),
     ],
     linkDiagnostics: resolution.diagnostics,

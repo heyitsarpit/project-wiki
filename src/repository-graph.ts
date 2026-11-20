@@ -990,7 +990,11 @@ function isSatisfiedBlocker(
   const taskKey = key(reference.epicId, reference.taskId);
   if (index.taskCounts.get(taskKey) !== 1) return false;
   const blocker = index.tasks.get(taskKey)?.task;
-  return blocker?.status === "done" || blocker?.status === "tombstone";
+  return (
+    blocker?.status === "done" ||
+    blocker?.status === "superseded" ||
+    blocker?.status === "tombstone"
+  );
 }
 
 function hasUnresolvedEpicBlocker(epicId: string, index: QueryIndex): boolean {
@@ -1284,7 +1288,8 @@ function progressFor(
       continue;
     }
     statusCounts[task.status] = (statusCounts[task.status] ?? 0) + 1;
-    if (task.status === "done") finishedLeafTasks += 1;
+    if (task.status === "done" || task.status === "superseded")
+      finishedLeafTasks += 1;
     else unfinishedLeafTasks += 1;
   }
   return {

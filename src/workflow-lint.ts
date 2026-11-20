@@ -32,7 +32,8 @@ export interface WorkflowLintFinding {
     | "STATUS_DRIFT"
     | "QUESTION_MAYBE_ANSWERED"
     | "SEAM_UNMATCHED"
-    | "SEAM_UNUSED";
+    | "SEAM_UNUSED"
+    | "TAG_NO_ITEM";
   /** `info` findings are shown but never fail `--strict`; absent means a finding to fix. */
   readonly severity?: "info";
   readonly file: string;

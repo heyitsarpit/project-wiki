@@ -7,6 +7,7 @@ import {
 import { fencedLines } from "./markdown-scan.js";
 import { documentAddress, documentItems } from "./workflow-documents.js";
 import { proseEntries, workflowLinks } from "./workflow-links.js";
+import { proseFieldItems } from "./workflow-prose-items.js";
 import type { WorkflowLintFinding } from "./workflow-lint.js";
 
 /**
@@ -227,5 +228,13 @@ export function linkedLintFindings(
     ...statusDrift(discovery, contents),
     ...questionsMaybeAnswered(discovery),
     ...seams(discovery, contents),
+    ...proseFieldItems(discovery).unaddressed.map(
+      ({ filePath, line, message }) => ({
+        code: "TAG_NO_ITEM" as const,
+        file: filePath,
+        line,
+        message: `${message} It is not found by wk status, list or agenda until it is.`,
+      }),
+    ),
   ];
 }

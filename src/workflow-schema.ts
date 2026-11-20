@@ -11,6 +11,7 @@ export const TaskStatusSchema = Schema.Literals([
   "in_progress",
   "review",
   "done",
+  "superseded",
   "tombstone",
 ]);
 export type TaskStatus = typeof TaskStatusSchema.Type;
