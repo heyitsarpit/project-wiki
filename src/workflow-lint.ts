@@ -13,6 +13,8 @@ import { scanTags, tagVerbs } from "./record-tags.js";
 import { decisionLead } from "./workflow-links.js";
 import { RECORDS_DIR } from "./records-dir.js";
 import { rewordedUserDecisionsByFile } from "./record-git-history.js";
+import { checkRepositoryWithSourceSnapshot } from "./checked-repository.js";
+import { linkedLintFindings } from "./workflow-lint-links.js";
 
 export interface WorkflowLintFinding {
   readonly code:
@@ -26,7 +28,13 @@ export interface WorkflowLintFinding {
     | "DECISION_LEAD_IN"
     | "STATUS_ITEMS_MISMATCH"
     | "STATUS_IN_BODY"
-    | "USER_DECISION_REWORDED";
+    | "USER_DECISION_REWORDED"
+    | "STATUS_DRIFT"
+    | "QUESTION_MAYBE_ANSWERED"
+    | "SEAM_UNMATCHED"
+    | "SEAM_UNUSED";
+  /** `info` findings are shown but never fail `--strict`; absent means a finding to fix. */
+  readonly severity?: "info";
   readonly file: string;
   readonly line: number;
   readonly message: string;
@@ -310,9 +318,11 @@ export function lintWorkflowRepository(
       path,
       content: snapshot.contents.get(path)!,
     }));
+    const { discovery } = await checkRepositoryWithSourceSnapshot(root, snapshot);
     const findings = [
       ...lintWorkflowSources(sources),
       ...(await rewordedDecisionFindings(root, sources)),
+      ...linkedLintFindings(discovery, snapshot.contents),
     ];
     await assertRepositorySourceSnapshot(root, snapshot);
     return sortFindings(findings);

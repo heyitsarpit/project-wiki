@@ -41,13 +41,15 @@ function lintHuman(
     readonly file: string;
     readonly line: number;
     readonly message: string;
+    readonly severity?: "info";
   }[],
   budget: RowBudget,
 ): string {
   if (findings.length === 0) return "No workflow lint findings.\n";
   return `Workflow lint found ${findings.length} ${findings.length === 1 ? "finding" : "findings"}:\n${cutRows(
     findings.map(
-      ({ file, line, code, message }) => `${file}:${line}: ${code}: ${message}`,
+      ({ file, line, code, message, severity }) =>
+        `${file}:${line}: ${code}${severity === "info" ? " (info)" : ""}: ${message}`,
     ),
     budget,
   ).join("\n")}\n`;
@@ -98,7 +100,8 @@ function lintHandler(
         state.exitCode = 1;
       },
       onSuccess: (findings) => {
-        const ok = !input.strict || findings.length === 0;
+        const ok =
+          !input.strict || findings.every(({ severity }) => severity === "info");
         const cut = cutJson(findings, input);
         writeWorkflowResult(
           {

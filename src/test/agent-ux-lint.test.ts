@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { cli, json, lint, proposal, repo } from "./wiki-records-fixture.js";
+
+// STATUS_DRIFT, QUESTION_MAYBE_ANSWERED and the seam checks: advisory `wk lint` findings that read
+// across records. The fixture clock is 2026-11-22.
+
+const p = (name: string) => `wiki/proposals/2026-11-19-${name}.md`;
+
+const taskWith = (text: string) =>
+  [
+    "phase P1",
+    "title One",
+    "tasks",
+    "    T1",
+    "        title    Build it",
+    "        status   open",
+    "        priority high",
+    "        description",
+    `            ${text}`,
+    "",
+  ].join("\n");
+
+const only = async (root: string, code: string) =>
+  (await lint(root)).findings
+    .filter((finding) => finding.code === code)
+    .map(({ file, line }) => ({ file, line }));
+
+test("SD1 a proposed record a Task says was built, merged or accepted is STATUS_DRIFT", async (t) => {
+  const root = await repo(t, {
+    [p("built")]: proposal("built", "proposed 2026-11-19", "Body."),
+    [p("merged")]: proposal("merged", "merged 2026-11-21", "Body."),
+    [p("quiet")]: proposal("quiet", "proposed 2026-11-19", "Body."),
+    "wiki/tasks/Road/P1.task": taskWith(
+      "Built per @proposal.built and @proposal.merged.",
+    ),
+    "wiki/plans/Notes.plan": [
+      "plan Notes",
+      "title   Notes",
+      "goal",
+      "    Consider @proposal.quiet.",
+      "",
+      "outcomes",
+      "    O1  Done.",
+      "",
+    ].join("\n"),
+  });
+  // proposal(): frontmatter and title take 5 lines; `status` is line 3.
+  assert.deepEqual(await only(root, "STATUS_DRIFT"), [
+    { file: p("built"), line: 3 },
+  ]);
+});
+
+test("SD2 a proposed record another record supersedes is STATUS_DRIFT", async (t) => {
+  const root = await repo(t, {
+    [p("old")]: proposal("old", "proposed 2026-11-19", "Body."),
+    [p("new")]: proposal("new", "accepted 2026-11-20", "Body.", [
+      "supersedes @proposal.old",
+    ]),
+    [p("older")]: proposal("older", "superseded 2026-11-20", "Body."),
+    [p("newer")]: proposal("newer", "accepted 2026-11-20", "Body.", [
+      "supersedes @proposal.older",
+    ]),
+  });
+  assert.deepEqual(await only(root, "STATUS_DRIFT"), [
+    { file: p("old"), line: 3 },
+  ]);
+});
+
+test("QM1 an open item a newer record links by slug is QUESTION_MAYBE_ANSWERED", async (t) => {
+  const root = await repo(t, {
+    [p("ask")]: proposal(
+      "ask",
+      "proposed 2026-11-18",
+      [
+        "- **Names** [open: 2026-11-18]: which?",
+        "- **Colours** [open: 2026-11-18]: which?",
+        "- **Done** [answered: user 2026-11-18; A]: settled. See @proposal.later#x.",
+        "- **Self** [open: 2026-11-18]: see @#self.",
+      ].join("\n"),
+    ),
+    [p("later")]: proposal(
+      "later",
+      "proposed 2026-11-20",
+      "Answers @proposal.ask#names and @proposal.ask#done.\n\n- **X** [open: 2026-11-20]: none.",
+    ),
+    [p("earlier")]: proposal(
+      "earlier",
+      "proposed 2026-11-10",
+      "Mentions @proposal.ask#colours.",
+    ),
+  });
+  assert.deepEqual(await only(root, "QUESTION_MAYBE_ANSWERED"), [
+    { file: p("ask"), line: 7 },
+  ]);
+});
+
+test("QM2 a note newer than the open item counts too", async (t) => {
+  const root = await repo(t, {
+    [p("ask")]: proposal(
+      "ask",
+      "proposed 2026-11-18",
+      "- **Names** [open: 2026-11-18]: which?",
+    ),
+    "wiki/tasks/Road/Road.log": [
+      "log Road",
+      "",
+      "note 2026-11-21T10:00:00Z",
+      "    Settled @proposal.ask#names.",
+      "",
+    ].join("\n"),
+  });
+  assert.deepEqual(await only(root, "QUESTION_MAYBE_ANSWERED"), [
+    { file: p("ask"), line: 7 },
+  ]);
+});
+
+const seams = (body: string[]) =>
+  proposal("api", "proposed 2026-11-19", body.join("\n"));
+
+test("SM1 a Needs with no matching Offers is SEAM_UNMATCHED; an Offers nothing needs is SEAM_UNUSED (info)", async (t) => {
+  const root = await repo(t, {
+    [p("api")]: seams([
+      "## Seams",
+      "",
+      "- **Offers** `Parse`: turns text into a model.",
+      "- **Offers** `Render`: prints a model.",
+    ]),
+    [p("ui")]: proposal(
+      "ui",
+      "proposed 2026-11-19",
+      [
+        "## Seams",
+        "",
+        "- **Needs** `Parse` from @proposal.api: reads input.",
+        "- **Needs** `Validate` from @proposal.api: checks input.",
+        "- **Needs** `Anything` from @proposal.gone: nowhere.",
+        "",
+        "```",
+        "- **Needs** `Fenced` from @proposal.api: ignored.",
+        "```",
+      ].join("\n"),
+    ),
+  });
+  const { findings } = await lint(root);
+  assert.deepEqual(
+    findings
+      .filter(({ code }) => code === "SEAM_UNMATCHED")
+      .map(({ file, line }) => ({ file, line })),
+    [
+      { file: p("ui"), line: 10 },
+      { file: p("ui"), line: 11 },
+    ],
+  );
+  assert.deepEqual(
+    findings
+      .filter(({ code }) => code === "SEAM_UNUSED")
+      .map(({ file, line }) => ({ file, line })),
+    [{ file: p("api"), line: 10 }],
+  );
+  const result = json(await cli(["lint", "--json", "--root", root]));
+  const unused = (
+    result["findings"] as { code: string; severity?: string }[]
+  ).find(({ code }) => code === "SEAM_UNUSED");
+  assert.equal(unused?.severity, "info");
+  const strict = await cli(["lint", "--strict", "--root", root]);
+  assert.equal(strict.status, 1, "an unmatched Needs fails --strict");
+});
+
+test("SM2 matched seams and info findings alone leave --strict passing", async (t) => {
+  const root = await repo(t, {
+    [p("api")]: seams(["- **Offers** `Parse`: a.", "- **Offers** `Spare`: b."]),
+    [p("ui")]: proposal(
+      "ui",
+      "proposed 2026-11-19",
+      "- **Needs** `Parse` from @proposal.api: a.",
+    ),
+  });
+  const { findings } = await lint(root);
+  assert.deepEqual(
+    findings.map(({ code }) => code),
+    ["SEAM_UNUSED"],
+  );
+  const strict = await cli(["lint", "--strict", "--root", root]);
+  assert.equal(strict.status, 0, "info findings do not fail --strict");
+});
