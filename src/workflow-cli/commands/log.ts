@@ -9,6 +9,15 @@ import { executeRepositoryMutation } from "../../repository-mutation.js";
 import { epicLogFile } from "../../workflow-epic-log.js";
 import { proposeEpicLogAppend } from "../../workflow-plan-epic-edit.js";
 import { proseLinksIn } from "../../workflow-links.js";
+import { scanNoteTags } from "../../markdown-records.js";
+import {
+  decisionHomes,
+  documentItems,
+  duplicateDecisionMessage,
+  itemTitle,
+  restatedHome,
+} from "../../workflow-documents.js";
+import type { RepositoryDiscovery } from "../../repository-discovery.js";
 import {
   convertEpicLogTask,
   convertMarkdownLog,
@@ -25,7 +34,9 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import { cmd, usage } from "../program.js";
 import { escapeTerminalControls } from "../../workflow-query-service.js";
 
-const addUsage = usage("log add <log> --text <text> [--json] [--root <dir>]");
+const addUsage = usage(
+  "log add <log> (--text <text> | --decision <@kind.name#slug>) [--json] [--root <dir>]",
+);
 const showUsage = usage(
   "log show <log> [--last N] [--link @ID] [--json] [--root <dir>]",
 );
@@ -58,8 +69,56 @@ function noteTime(now: () => Date): string {
   return `${now().toISOString().slice(0, 19)}Z`;
 }
 
+const itemAddress = /^@[A-Za-z][A-Za-z0-9-]*\.[A-Za-z][A-Za-z0-9-]*#\S+$/;
+
+/** A note is at most 116 characters a line; a pointer is one line. */
+const POINTER_WIDTH = 116;
+
+/**
+ * The pointer note for a decision's home: `Decided (judge, date): @kind.name#slug, title`, read from the
+ * item's own tag so the decision is written once.
+ */
+function decisionPointer(
+  discovery: RepositoryDiscovery,
+  address: string,
+): string {
+  if (!itemAddress.test(address))
+    throw new Error(`${address} is not an item link: write @kind.name#slug.`);
+  const item = documentItems(discovery).find((entry) => entry.address === address);
+  if (!item) throw new Error(`No Markdown item ${address}.`);
+  if (
+    (item.verb !== "decided" && item.verb !== "accepted") ||
+    item.judge === undefined
+  )
+    throw new Error(
+      `${address} carries no decided or accepted tag (it is ${item.verb}); record the decision there first.`,
+    );
+  const lead = `${item.verb === "decided" ? "Decided" : "Accepted"} (${item.judge}, ${item.date}): ${address}, `;
+  const title = itemTitle(item);
+  const room = Math.max(1, POINTER_WIDTH - lead.length);
+  return `${lead}${title.length > room ? `${title.slice(0, room - 1)}…` : title}`;
+}
+
+/** The refusal for a note that restates a decision already tagged in a Markdown item, if it does. */
+function restatement(
+  discovery: RepositoryDiscovery,
+  text: string,
+): string | undefined {
+  const verb = scanNoteTags(text).tag?.tag.verb;
+  if (verb === undefined) return undefined;
+  const homes = decisionHomes(discovery);
+  const target = restatedHome(verb, text, homes);
+  return target === undefined
+    ? undefined
+    : `DUPLICATE_DECISION: ${duplicateDecisionMessage(verb, target, homes)}`;
+}
+
 function addHandler(
-  input: { readonly log: string; readonly text: Option.Option<string> },
+  input: {
+    readonly log: string;
+    readonly text: Option.Option<string>;
+    readonly decision: Option.Option<string>;
+  },
   options: WorkflowOptions,
   state: CliExecutionState,
   now: () => Date,
@@ -74,10 +133,18 @@ function addHandler(
     })
   )
     return Effect.void;
-  const text = Option.getOrUndefined(input.text);
-  if (text === undefined || text.trim() === "")
+  const written = Option.getOrUndefined(input.text);
+  const decision = Option.getOrUndefined(input.decision);
+  if (written !== undefined && decision !== undefined)
     return Effect.sync(() => {
-      state.exitCode = usageError("log add needs --text.", addUsage);
+      state.exitCode = usageError(
+        "--text and --decision are alternatives: a pointer note is generated.",
+        addUsage,
+      );
+    });
+  if (decision === undefined && (written === undefined || written.trim() === ""))
+    return Effect.sync(() => {
+      state.exitCode = usageError("log add needs --text or --decision.", addUsage);
     });
   const root = rootOf(options, state);
   if (!root) return Effect.void;
@@ -90,6 +157,13 @@ function addHandler(
           if (!log) throw new Error(`No log named ${input.log}.`);
           const source = context.sourceSnapshot.contents.get(log.path);
           const timestamp = noteTime(now);
+          const discovery = context.checkedSnapshot.discovery;
+          const text =
+            decision === undefined
+              ? written!
+              : decisionPointer(discovery, decision);
+          const restated = restatement(discovery, text);
+          if (restated !== undefined) throw new Error(restated);
           const proposal = proposeEpicLogAppend(source, log.path, input.log, {
             timestamp,
             text,
@@ -332,6 +406,14 @@ export function makeLogCommand(state: CliExecutionState, now?: () => Date) {
         Flag.atMost(1),
         Flag.map((values) => Option.fromNullishOr(values[0])),
       ),
+      decision: Flag.string("decision").pipe(
+        Flag.withMetavar("@KIND.NAME#SLUG"),
+        Flag.withDescription(
+          "Write a pointer to a decided or accepted item instead of restating it.",
+        ),
+        Flag.atMost(1),
+        Flag.map((values) => Option.fromNullishOr(values[0])),
+      ),
     },
     (input) =>
       Effect.gen(function* () {
@@ -346,6 +428,10 @@ export function makeLogCommand(state: CliExecutionState, now?: () => Date) {
       {
         command: cmd('log add V3 --text "Run started; no live agents."'),
         description: "Append one note.",
+      },
+      {
+        command: cmd("log add V3 --decision @proposal.rules#retry-get-only"),
+        description: "Append a pointer to a decision; the item holds its text.",
       },
     ]),
   );

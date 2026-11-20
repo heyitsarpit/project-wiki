@@ -72,7 +72,8 @@ test("every flag a command accepts is in its own --help and in the overview", as
 
 test("a command's own --help lists the flags its handler reads", async () => {
   const expected: Record<string, readonly string[]> = {
-    "log add": ["--text"],
+    "log add": ["--text", "--decision"],
+    agenda: ["--since"],
     "log show": ["--last", "--link"],
     "log migrate": ["--name", "--dry-run"],
     brief: ["--check"],

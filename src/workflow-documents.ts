@@ -1,5 +1,6 @@
 import type { MarkdownItem } from "./markdown-records.js";
 import { scanNoteTags } from "./markdown-records.js";
+import { scanTags } from "./record-tags.js";
 import {
   documentsOf,
   type DiscoveredArtifact,
@@ -191,19 +192,10 @@ const verdictVerbs: ReadonlySet<string> = new Set(["decided", "accepted"]);
 export function duplicateDecisions(
   discovery: RepositoryDiscovery,
 ): RepositoryDiagnostic[] {
-  const homes = new Map(
-    documentItems(discovery)
-      .filter(({ verb }) => verdictVerbs.has(verb))
-      .map((item) => [item.address, item] as const),
-  );
+  const homes = decisionHomes(discovery);
   if (homes.size === 0) return [];
   return noteItems(discovery).flatMap((note) => {
-    if (!verdictVerbs.has(note.verb)) return [];
-    const lines = note.paragraph.split("\n");
-    const fenced = fencedLines(lines);
-    const target = lines
-      .flatMap((line, index) => (fenced[index] ? [] : proseLinkTokens(line)))
-      .find(({ text }) => homes.has(text))?.text;
+    const target = restatedHome(note.verb, note.paragraph, homes);
     return target === undefined
       ? []
       : [
@@ -211,10 +203,57 @@ export function duplicateDecisions(
             note.filePath,
             note.line,
             "DUPLICATE_DECISION",
-            `This note's ${note.verb} tag restates ${target}, which already carries a ${homes.get(target)!.verb} tag; point at it (wk log add --decision) or drop the tag.`,
+            duplicateDecisionMessage(note.verb, target, homes),
           ),
         ];
   });
+}
+
+/** The Markdown items that carry a `decided` or `accepted` tag, by address: where a decision lives. */
+export function decisionHomes(
+  discovery: RepositoryDiscovery,
+): ReadonlyMap<string, TaggedItem> {
+  return new Map(
+    documentItems(discovery)
+      .filter(({ verb }) => verdictVerbs.has(verb))
+      .map((item) => [item.address, item] as const),
+  );
+}
+
+/** The home a note of this tag verb restates: the first item it links that is in `homes`. */
+export function restatedHome(
+  verb: string,
+  text: string,
+  homes: ReadonlyMap<string, TaggedItem>,
+): string | undefined {
+  if (!verdictVerbs.has(verb)) return undefined;
+  const lines = text.split("\n");
+  const fenced = fencedLines(lines);
+  return lines
+    .flatMap((line, index) => (fenced[index] ? [] : proseLinkTokens(line)))
+    .find(({ text: token }) => homes.has(token))?.text;
+}
+
+/**
+ * The title of an item: its heading, or its bold lead term, without the tag.
+ *
+ * When to use: a pointer to an item (`wk log add --decision`) that names it without restating it.
+ */
+export function itemTitle(item: TaggedItem): string {
+  const line = item.paragraph.split("\n")[0] ?? "";
+  const heading = /^ {0,3}#{1,6}\s+(.+?)\s*$/.exec(line)?.[1];
+  const raw = heading ?? /\*\*(.+?)\*\*/.exec(line)?.[1] ?? item.slug;
+  const tag = scanTags(raw).find((entry) => entry.tag)?.tag;
+  const title = tag ? raw.slice(0, tag.start) + raw.slice(tag.end) : raw;
+  return title.replace(/\s+/g, " ").replace(/:$/, "").trim();
+}
+
+export function duplicateDecisionMessage(
+  verb: string,
+  target: string,
+  homes: ReadonlyMap<string, TaggedItem>,
+): string {
+  return `This note's ${verb} tag restates ${target}, which already carries a ${homes.get(target)!.verb} tag; point at it (wk log add --decision) or drop the tag.`;
 }
 
 function documentDiagnostic(
@@ -398,6 +437,7 @@ export function checkDocuments(
       ...documentsOf(discovery).flatMap(({ diagnostics }) => diagnostics),
       ...declarationDiagnostics(discovery, config),
       ...noteDiagnostics(discovery),
+      ...duplicateDecisions(discovery),
     ],
     linkDiagnostics: resolution.diagnostics,
     dangling: resolution.dangling,
