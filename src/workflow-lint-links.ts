@@ -174,13 +174,16 @@ function questionsMaybeAnswered(
 
 const offersItem = /^\s*[-*+]\s+\*\*Offers\*\*\s+`([^`]+)`/;
 const needsItem =
-  /^\s*[-*+]\s+\*\*Needs\*\*\s+`([^`]+)`\s+from\s+(@[A-Za-z][A-Za-z0-9-]*\.[A-Za-z][A-Za-z0-9-]*)(?![\w#-])/;
+  /^\s*[-*+]\s+\*\*Needs\*\*\s+`([^`]+)`\s+from\s+(@[A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9][A-Za-z0-9_-]*)+)(?![\w#-])/;
+const nonMarkdownKinds = new Set(["plan", "task", "epic", "spec", "phase"]);
 
 /**
  * Seams between documents: `- **Offers** \`Name\`: …` and `- **Needs** \`Name\` from @kind.name: …`.
  *
  * Details: `SEAM_UNMATCHED` when a Needs names a record with no Offers of that name; `SEAM_UNUSED`
- * (info) for an Offers no Needs names. Fenced lines are skipped.
+ * (info) for an Offers no Needs names. An Offers lives only in a Markdown record, so a Needs that names
+ * the address of a Plan, Epic, Task or Spec (the whole address, such as `@plan.Road.O1`) is
+ * `SEAM_NOT_MARKDOWN`, not unmatched. Fenced lines are skipped.
  */
 function seams(
   discovery: RepositoryDiscovery,
@@ -222,9 +225,22 @@ function seams(
     offers.map(({ address, name }) => `${address}\u0000${name}`),
   );
   const needed = new Set(needs.map(({ from, name }) => `${from}\u0000${name}`));
+  const markdown = ({ from }: { from: string }) =>
+    !nonMarkdownKinds.has(from.slice(1).split(".")[0]!);
   return [
     ...needs
-      .filter(({ from, name }) => !offered.has(`${from}\u0000${name}`))
+      .filter((need) => !markdown(need))
+      .map(({ from, name, file, line }) => ({
+        code: "SEAM_NOT_MARKDOWN" as const,
+        file,
+        line,
+        message: `Needs \`${name}\` from ${from}, but only a Markdown record can offer; ${from} is not a Markdown record.`,
+      })),
+    ...needs
+      .filter(
+        (need) =>
+          markdown(need) && !offered.has(`${need.from}\u0000${need.name}`),
+      )
       .map(({ from, name, file, line }) => ({
         code: "SEAM_UNMATCHED" as const,
         file,

@@ -251,3 +251,39 @@ test("SM2 matched seams and info findings alone leave --strict passing", async (
   const strict = await cli(["lint", "--strict", "--root", root]);
   assert.equal(strict.status, 0, "info findings do not fail --strict");
 });
+
+test("SM3 a Needs names the whole address; a Needs from a Plan, Task or Spec is its own finding", async (t) => {
+  const root = await repo(t, {
+    [p("api")]: seams(["- **Offers** `Parse`: a."]),
+    [p("ui")]: proposal(
+      "ui",
+      "proposed 2026-11-19",
+      [
+        "- **Needs** `Parse` from @proposal.api: a.",
+        "- **Needs** `Open` from @plan.Road.O1: an outcome.",
+        "- **Needs** `Run` from @task.Road.T1: a Task.",
+        "- **Needs** `Law` from @spec.Store: a Spec.",
+      ].join("\n"),
+    ),
+  });
+  const { findings } = await lint(root);
+  const seam = findings.filter(({ code }) => code.startsWith("SEAM_"));
+  assert.deepEqual(
+    seam.map(({ code, line }) => ({ code, line })),
+    [
+      { code: "SEAM_NOT_MARKDOWN", line: 8 },
+      { code: "SEAM_NOT_MARKDOWN", line: 9 },
+      { code: "SEAM_NOT_MARKDOWN", line: 10 },
+    ],
+  );
+  const messages = (
+    json(await cli(["lint", "--json", "--root", root]))["findings"] as {
+      code: string;
+      message: string;
+    }[]
+  )
+    .filter(({ code }) => code === "SEAM_NOT_MARKDOWN")
+    .map(({ message }) => message);
+  assert.match(messages[0]!, /@plan\.Road\.O1/);
+  assert.match(messages[0]!, /Markdown record/);
+});
