@@ -113,6 +113,8 @@ const WorkflowQueryShowInputSchema = Schema.Struct({
   reference: Schema.NonEmptyString,
   tree: Schema.optionalKey(Schema.Boolean),
   why: Schema.optionalKey(Schema.Boolean),
+  /** List the tagged items in the prose of a Plan, Epic, phase, Task or Spec instead of showing it. */
+  items: Schema.optionalKey(Schema.Boolean),
   notes: Schema.optionalKey(
     Schema.Union([
       Schema.Literal("all"),
@@ -493,6 +495,8 @@ const WorkflowPlanProjectionSchema = Schema.Struct({
   filePath: Schema.String,
   title: Schema.String,
   status: Schema.optionalKey(Schema.String),
+  supersededBy: Schema.optionalKey(Schema.String),
+  supersedes: Schema.optionalKey(Schema.Array(Schema.String)),
   goal: Schema.String,
   outcomes: Schema.Array(WorkflowPlanObjectProjectionSchema),
   decisions: Schema.Array(WorkflowPlanObjectProjectionSchema),
@@ -506,7 +510,13 @@ const WorkflowQueryShowDataSchema = Schema.Union([
     spec: Schema.Struct({
       ...SpecModelJsonSchema.fields,
       filePath: Schema.String,
+      supersededBy: Schema.optionalKey(Schema.String),
+      supersedes: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
+  }),
+  Schema.Struct({
+    reference: Schema.String,
+    items: Schema.Array(Schema.JsonObject),
   }),
   Schema.Struct({ task: WorkflowTaskProjectionSchema }),
   Schema.Struct({ plan: WorkflowPlanProjectionSchema }),
@@ -677,6 +687,7 @@ const WorkflowQueryReferenceSchema = Schema.Struct({
     "parent",
     "blockedBy",
     "belongsTo",
+    "supersededBy",
   ]),
 });
 const WorkflowQueryReferencesSuccessSchema = Schema.Struct({

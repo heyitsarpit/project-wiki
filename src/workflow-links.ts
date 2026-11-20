@@ -14,6 +14,7 @@ import {
   type ReferenceContext,
 } from "./spec-references.js";
 import { epicLoopTextFields } from "./workflow-artifacts.js";
+import { supersessions } from "./workflow-supersession.js";
 import {
   closingLines,
   hiddenRanges,
@@ -230,6 +231,7 @@ const structuralLinksByArtifact = new WeakMap<
 
 function structuralLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
   return [
+    ...supersessionLinks(discovery),
     ...discovery.epics.flatMap((artifact) =>
       memoizedByArtifact(structuralLinksByArtifact, artifact, () =>
         epicStructuralLinks(artifact),
@@ -268,6 +270,19 @@ function structuralLink(
   written: string,
 ): WorkflowLink {
   return { filePath, line, target, written, via, kind: "record" };
+}
+
+function supersessionLinks(discovery: RepositoryDiscovery): WorkflowLink[] {
+  return supersessions(discovery).map(({ filePath, line, target }) => ({
+    filePath,
+    line,
+    target,
+    written: target,
+    via: "superseded_by",
+    kind: /^@(?:spec|plan|task|epic|phase)\./.test(target)
+      ? ("record" as const)
+      : ("document" as const),
+  }));
 }
 
 function epicStructuralLinks(
@@ -564,7 +579,10 @@ function specProseTexts(
   const context = { artifactKind: "spec", artifactId: model.name } as const;
   const texts: ProseText[] = [];
   for (const line of model.lines)
-    if (/@|code:|skill:/.test(line.content))
+    if (
+      /@|code:|skill:/.test(line.content) &&
+      !/^superseded_by(?:\s|$)/.test(line.content)
+    )
       texts.push({
         filePath: path,
         line: line.number,
@@ -926,7 +944,10 @@ function physicalLines(text: ProseText): number[] {
   let cursor = text.line;
   return lines.map((line, index) => {
     const wanted = line.trim();
-    const at = wanted === "" ? undefined : firstAtOrAfter(positions.get(wanted) ?? [], cursor);
+    const at =
+      wanted === ""
+        ? undefined
+        : firstAtOrAfter(positions.get(wanted) ?? [], cursor);
     if (at === undefined) return Math.min(text.line + 1 + index, source.length);
     cursor = at + 1;
     return at + 1;

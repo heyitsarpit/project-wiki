@@ -1,6 +1,11 @@
 import { Result, Schema } from "effect";
 import { TaskStatusSchema } from "./workflow-schema.js";
-import { cutRows, everyRow, textRows, type RowBudget } from "./workflow-output-budget.js";
+import {
+  cutRows,
+  everyRow,
+  textRows,
+  type RowBudget,
+} from "./workflow-output-budget.js";
 
 import { checkRepositoryWithDiscovery } from "./repository-check.js";
 import type {
@@ -21,6 +26,7 @@ import type {
 import { compareRepositoryText } from "./repository-order.js";
 import { modelJson } from "./spec-model-json.js";
 import { collectSpecReferences } from "./workflow-workspace.js";
+import { supersessionFacts, supersessions } from "./workflow-supersession.js";
 import { parseQualifiedReference } from "./spec-references.js";
 import type {
   RepositoryDiagnostic,
@@ -29,6 +35,12 @@ import type {
 import { epicNotes } from "./workflow-epic-log.js";
 import { excerpt, sourceOf } from "./workflow-item-text.js";
 import { declaredObjects } from "./workflow-links.js";
+import {
+  itemJson,
+  itemRow,
+  parseRecordReference,
+} from "./workflow-document-query.js";
+import { proseFieldItems } from "./workflow-prose-items.js";
 import type {
   EpicModel,
   EpicNote,
@@ -148,6 +160,9 @@ export function projectTask(
     filePath: record.filePath,
     title: record.task.title,
     status: record.task.status,
+    ...(record.task.supersededBy
+      ? { supersededBy: record.task.supersededBy.value }
+      : {}),
     priority: record.task.priority,
     ...(record.task.assignee ? { assignee: record.task.assignee } : {}),
     ...(record.task.workType ? { workType: record.task.workType } : {}),
@@ -511,11 +526,38 @@ export function validateWorkflowQueryRequest(
   return undefined;
 }
 
+/** The tagged items in the prose of one record: those whose address is the record's address and a slug. */
+function proseItemsQuery(
+  discovery: RepositoryDiscovery,
+  reference: string,
+): { readonly data: unknown } | { readonly notFound: string } {
+  const owner = parseRecordReference(reference);
+  const known =
+    owner !== undefined &&
+    owner.slug === undefined &&
+    (owner.kind === "phase"
+      ? discovery.phases.some(
+          ({ model }) => `@phase.${model.epicId}.${model.id}` === reference,
+        )
+      : declaredObjects(discovery).has(reference));
+  if (!known)
+    return { notFound: `Record reference ${reference} does not resolve.` };
+  return {
+    data: {
+      reference,
+      items: proseFieldItems(discovery)
+        .items.filter(({ address }) => address.startsWith(`${reference}#`))
+        .map(itemJson),
+    },
+  };
+}
+
 function showQuery(
   checked: CheckedRepositorySnapshot,
   discovery: RepositoryDiscovery,
   input: Extract<WorkflowQueryRequest, { op: "query.show" }>["input"],
 ): { readonly data: unknown } | { readonly notFound: string } {
+  if (input.items) return proseItemsQuery(discovery, input.reference);
   const selector = parseShowSelector(input.reference);
   if (!selector)
     return { notFound: `Invalid query reference: ${input.reference}` };
@@ -545,7 +587,11 @@ function showQuery(
     return artifact
       ? {
           data: {
-            spec: { filePath: artifact.path, ...modelJson(artifact.model) },
+            spec: {
+              filePath: artifact.path,
+              ...modelJson(artifact.model),
+              ...supersessionFacts(discovery, `@spec.${selector.id}`),
+            },
           },
         }
       : { notFound: `Spec reference ${input.reference} does not resolve.` };
@@ -573,6 +619,7 @@ function showQuery(
           filePath: artifact.path,
           title: model.title,
           ...(model.status ? { status: model.status } : {}),
+          ...supersessionFacts(discovery, `@plan.${model.id}`),
           goal: model.goal,
           outcomes: objects(model.outcomes),
           decisions: objects(model.decisions),
@@ -607,7 +654,17 @@ function showQuery(
         },
       };
     }
-    return { data: { task: projectTask(selected, readiness) } };
+    return {
+      data: {
+        task: {
+          ...projectTask(selected, readiness),
+          ...supersessionFacts(
+            discovery,
+            `@task.${selected.epicId}.${selected.task.id}`,
+          ),
+        },
+      },
+    };
   }
 
   if (selector.kind === "epic") {
@@ -797,19 +854,37 @@ export function executeWorkflowQueryAgainstChecked(
           message: `Spec reference ${request.input.reference} does not resolve.`,
         };
       const references = collectSpecReferences(checked.discovery);
+      const replacements = supersessions(checked.discovery).map(
+        ({ filePath, line, target }) => ({
+          sourcePath: filePath,
+          line,
+          target,
+          kind: "supersededBy",
+        }),
+      );
       data = {
         reference: request.input.reference,
         filePath: artifact.path,
-        incoming: references.filter((reference) => {
-          const target = parseQualifiedReference(reference.target);
-          return (
-            target?.artifactKind === "spec" &&
-            target.artifactId === artifact.model.name
-          );
-        }),
-        outgoing: references.filter(
-          ({ sourcePath }) => sourcePath === artifact.path,
-        ),
+        incoming: [
+          ...references.filter((reference) => {
+            const target = parseQualifiedReference(reference.target);
+            return (
+              target?.artifactKind === "spec" &&
+              target.artifactId === artifact.model.name
+            );
+          }),
+          ...replacements.filter(
+            ({ target }) => target === `@spec.${artifact.model.name}`,
+          ),
+        ],
+        outgoing: [
+          ...references.filter(
+            ({ sourcePath }) => sourcePath === artifact.path,
+          ),
+          ...replacements.filter(
+            ({ sourcePath }) => sourcePath === artifact.path,
+          ),
+        ],
       };
     } else {
       const epicId = request.input.epic;
@@ -1018,6 +1093,14 @@ function humanPlan(plan: Schema.JsonObject): string[] {
   return [
     `@plan.${escapeTerminalControls(stringField(plan, "id"))}${status ? ` [${escapeTerminalControls(status)}]` : ""} ${escapeTerminalControls(stringField(plan, "title"))}`,
     `  File: ${escapeTerminalControls(stringField(plan, "filePath"))}`,
+    ...humanReferenceLines(
+      Object.fromEntries(
+        Object.entries(plan).filter(([key]) =>
+          ["supersededBy", "supersedes"].includes(key),
+        ),
+      ) as Schema.JsonObject,
+      2,
+    ),
     ...humanBlock("Goal", stringField(plan, "goal"), 2),
     ...(
       [
@@ -1046,14 +1129,29 @@ function humanReferenceLines(
     ["Derived from", "derivesFrom"],
     ["Satisfies", "satisfies"],
   ] as const;
-  return references.flatMap(([label, key]) => {
-    const values = stringArray(task, key);
-    return values.length
-      ? [
-          `${" ".repeat(indent)}${label}: ${values.map(escapeTerminalControls).join(", ")}`,
-        ]
-      : [];
-  });
+  const supersession = [
+    ["Superseded by", "supersededBy"],
+    ["Supersedes", "supersedes"],
+  ] as const;
+  return [
+    ...references.flatMap(([label, key]) => {
+      const values = stringArray(task, key);
+      return values.length
+        ? [
+            `${" ".repeat(indent)}${label}: ${values.map(escapeTerminalControls).join(", ")}`,
+          ]
+        : [];
+    }),
+    ...supersession.flatMap(([label, key]) => {
+      const raw = task[key];
+      const values = typeof raw === "string" ? [raw] : stringArray(task, key);
+      return values.length
+        ? [
+            `${" ".repeat(indent)}${label}: ${values.map(escapeTerminalControls).join(", ")}`,
+          ]
+        : [];
+    }),
+  ];
 }
 
 function humanEpicLine(epic: Schema.JsonObject): string {
@@ -1068,8 +1166,11 @@ function humanSpecLine(spec: Schema.JsonObject): string {
 function humanSpecFields(value: Schema.JsonObject, indent = 2): string[] {
   return Object.entries(value).flatMap(([key, field]) => {
     if (indent === 2 && (key === "name" || key === "filePath")) return [];
+    if (indent > 2 && key === "supersededBy") return [];
     const label = escapeTerminalControls(
-      key.replace(/([a-z])([A-Z])/g, "$1 $2"),
+      key === "supersededBy"
+        ? "superseded by"
+        : key.replace(/([a-z])([A-Z])/g, "$1 $2"),
     );
     const prefix = `${" ".repeat(indent)}${label[0]!.toUpperCase()}${label.slice(1)}:`;
     if (Array.isArray(field)) {
@@ -1261,6 +1362,32 @@ export function renderWorkflowQueryHuman(
   const phase = record(data.phase);
   const spec = record(data.spec);
   const plan = record(data.plan);
+  const proseItems = Array.isArray(data.items) ? data.items : undefined;
+  if (proseItems)
+    return `${(proseItems.length === 0
+      ? ["no tagged items"]
+      : proseItems.flatMap((entry) => {
+          const row = record(entry);
+          return row
+            ? [
+                escapeTerminalControls(
+                  `${itemRow({
+                    address: stringField(row, "address"),
+                    verb: stringField(row, "verb"),
+                    ...(typeof row.judge === "string"
+                      ? { judge: row.judge }
+                      : {}),
+                    date: stringField(row, "date"),
+                    ...(typeof row.detail === "string"
+                      ? { detail: row.detail }
+                      : {}),
+                    text: stringField(row, "text"),
+                  })}  (${stringField(row, "filePath")}:${jsonScalar(row.line)})`,
+                ),
+              ]
+            : [];
+        })
+    ).join("\n")}\n`;
   const item = record(data.item);
   if (item)
     return `${[

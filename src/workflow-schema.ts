@@ -56,6 +56,13 @@ export const PlanObjectSchema = Schema.Struct({
 });
 export type PlanObject = typeof PlanObjectSchema.Type;
 
+/** The record a Plan, Task or Spec was replaced by: `superseded_by @<address>`. */
+export const SupersededBySchema = Schema.Struct({
+  value: Schema.String,
+  line: Schema.Number,
+});
+export type SupersededBy = typeof SupersededBySchema.Type;
+
 export const PlanModelSchema = Schema.Struct({
   kind: Schema.Literal("plan"),
   id: Schema.String,
@@ -63,6 +70,7 @@ export const PlanModelSchema = Schema.Struct({
   filePath: Schema.String,
   title: Schema.String,
   status: Schema.optionalKey(Schema.String),
+  supersededBy: Schema.optionalKey(SupersededBySchema),
   goal: Schema.String,
   verification: Schema.Array(PlanObjectSchema),
   outcomes: Schema.Array(PlanObjectSchema),
@@ -131,6 +139,7 @@ export const TaskModelSchema = Schema.Struct({
   title: Schema.String,
   status: Schema.String,
   priority: Schema.Literals(["low", "medium", "high", "max"]),
+  supersededBy: Schema.optionalKey(SupersededBySchema),
   parent: Schema.Array(WorkflowTaskReferenceSchema),
   blockedBy: Schema.Array(WorkflowTaskReferenceSchema),
   /** Markdown items the Task waits on; ready only once each is answered, decided, accepted, rejected or dropped. */

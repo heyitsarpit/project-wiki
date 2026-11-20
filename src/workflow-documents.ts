@@ -2,6 +2,7 @@ import type { MarkdownItem } from "./markdown-records.js";
 import { scanNoteTags } from "./markdown-records.js";
 import { scanTags } from "./record-tags.js";
 import { proseFieldItems } from "./workflow-prose-items.js";
+import { supersessionDiagnostics } from "./workflow-supersession.js";
 import {
   documentsOf,
   type DiscoveredArtifact,
@@ -77,7 +78,10 @@ export function writesLink(paragraph: string, target: string): boolean {
 }
 
 /** The 1-based line where a text first writes a link to `target`, as {@link writesLink} reads it. */
-export function firstLinkLine(text: string, target: string): number | undefined {
+export function firstLinkLine(
+  text: string,
+  target: string,
+): number | undefined {
   const lines = text.split("\n");
   const fenced = fencedLines(lines);
   const found = lines.findIndex(
@@ -331,7 +335,14 @@ function declarationDiagnostics(
         );
   const kindOf = new Map<string, string>(
     documentsOf(discovery).flatMap(({ model: { frontmatter } }) =>
-      frontmatter ? [[`@${frontmatter.kind}.${frontmatter.name}`, frontmatter.kind] as [string, string]] : [],
+      frontmatter
+        ? [
+            [`@${frontmatter.kind}.${frontmatter.name}`, frontmatter.kind] as [
+              string,
+              string,
+            ],
+          ]
+        : [],
     ),
   );
   for (const artifact of documentsOf(discovery)) {
@@ -342,7 +353,12 @@ function declarationDiagnostics(
     const targetKind = kindOf.get(supersedes.target);
     if (supersedes.target === own)
       diagnostics.push(
-        documentDiagnostic(artifact.path, supersedes.line, "MARKDOWN_SUPERSEDES_SELF", `${own} cannot supersede itself.`),
+        documentDiagnostic(
+          artifact.path,
+          supersedes.line,
+          "MARKDOWN_SUPERSEDES_SELF",
+          `${own} cannot supersede itself.`,
+        ),
       );
     else if (targetKind !== undefined && targetKind !== frontmatter.kind)
       diagnostics.push(
@@ -444,6 +460,7 @@ export function checkDocuments(
       ...noteDiagnostics(discovery),
       ...proseFieldItems(discovery).diagnostics,
       ...duplicateDecisions(discovery),
+      ...supersessionDiagnostics(discovery, declaredObjects(discovery)),
     ],
     linkDiagnostics: resolution.diagnostics,
     dangling: resolution.dangling,

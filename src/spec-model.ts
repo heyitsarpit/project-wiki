@@ -70,6 +70,7 @@ const metadataNames = [
   "realized_by",
   "derives_from",
   "provides",
+  "superseded_by",
 ] as const;
 
 type MetadataName = (typeof metadataNames)[number];
@@ -821,6 +822,9 @@ function projectSpecModel(layout: ParsedLayout): unknown {
         parseReferenceArray(value)?.map((reference) => reference.target) ?? [],
     ),
     provides: headerValues("provides"),
+    ...(topFieldNodes(roots, "superseded_by").length
+      ? { supersededBy: headerValues("superseded_by") }
+      : {}),
   };
 
   const requirementEntries = matches(

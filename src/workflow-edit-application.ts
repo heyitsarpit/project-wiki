@@ -45,7 +45,13 @@ import { epicDotLogPath } from "./workflow-log-file.js";
 import { epicLogFile, epicNoteTarget } from "./workflow-epic-log.js";
 import { buildTombstoneCleanupProposal } from "./workflow-mutations.js";
 import { RECORDS_DIR } from "./records-dir.js";
-import { wrapLongLines } from "./workflow-format-source.js";
+import { formatRecordSource, wrapLongLines } from "./workflow-format-source.js";
+import {
+  proposeRecordStatus,
+  proposeRecordTag,
+  type RecordStatusPlace,
+} from "./record-text-edit.js";
+import type { RepositoryDiscovery } from "./repository-discovery.js";
 
 /** `executeRepositoryMutation`, with every changed record wrapped when the edit left a long line. */
 const executeRepositoryMutation: typeof executeUnwrappedMutation = (
@@ -192,7 +198,8 @@ const WorkflowEditDocumentRequestSchema = Schema.Struct({
   requestId: Schema.optionalKey(Schema.String),
   input: Schema.Struct({
     kind: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]*$/)),
-    name: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]*$/)),
+    /** A document's name; for a Plan, Task or Spec, the rest of its address: `Road`, `Road.O1`, `Road.T1`. */
+    name: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9._-]*$/)),
     /** The item to tag; absent for a status edit. */
     slug: Schema.optionalKey(Schema.String),
     /** Today, as `YYYY-MM-DD`: the date a new status step or tag carries. */
@@ -1281,16 +1288,18 @@ export async function applyDocumentEdit(
               code: "EDIT_SOURCE_MISSING",
               filePath: target.path,
               line: 1,
-              message: "The checked source snapshot has no content for this document.",
+              message:
+                "The checked source snapshot has no content for this document.",
             },
           ]);
         const outcome = propose(
           source,
           new Set(
-            documentsOf(context.checkedSnapshot.discovery).flatMap(({ model }) =>
-              model.frontmatter === undefined
-                ? []
-                : [`@${model.frontmatter.kind}.${model.frontmatter.name}`],
+            documentsOf(context.checkedSnapshot.discovery).flatMap(
+              ({ model }) =>
+                model.frontmatter === undefined
+                  ? []
+                  : [`@${model.frontmatter.kind}.${model.frontmatter.name}`],
             ),
           ),
         );
@@ -1347,11 +1356,254 @@ export async function applyDocumentEdit(
   }
 }
 
+const recordKinds = new Set(["plan", "epic", "phase", "task", "spec"]);
+
+/** The 0-based lines of the block under `header`: the lines after it that are blank or indented deeper. */
+function blockAfter(
+  lines: readonly string[],
+  header: number,
+): RecordStatusPlace {
+  const indent = /^ */.exec(lines[header] ?? "")![0].length;
+  let end = header;
+  for (let at = header + 1; at < lines.length; at += 1) {
+    const line = lines[at]!.replace(/\r$/, "");
+    if (line.trim() === "") continue;
+    if (/^ */.exec(line)![0].length <= indent) break;
+    end = at;
+  }
+  return { start: header, end };
+}
+
+/**
+ * The file and the lines of a Plan, Epic, phase, Task or Spec, or of one prose region of it.
+ *
+ * Details: a Plan's prose is its goal block and each object's lines (`Road.O1`); a Task's is its own
+ * block; an Epic's or a Spec's is the whole file, a phase's what comes before its `tasks` line.
+ */
+function recordPlace(
+  discovery: RepositoryDiscovery,
+  lines: (path: string) => readonly string[] | undefined,
+  kind: string,
+  name: string,
+  purpose: "status" | "prose",
+): { readonly path: string; readonly place: RecordStatusPlace } | undefined {
+  const whole = (path: string) => {
+    const text = lines(path);
+    return text === undefined
+      ? undefined
+      : { path, place: { start: 0, end: text.length - 1 } };
+  };
+  const [first, second] = name.split(".");
+  if (kind === "spec") {
+    const found = discovery.specs.find(({ model }) => model.name === name);
+    return found ? whole(found.path) : undefined;
+  }
+  if (kind === "epic") {
+    const found = discovery.epics.find(({ model }) => model.id === name);
+    return found ? whole(found.path) : undefined;
+  }
+  if (kind === "phase") {
+    const found = discovery.phases.find(
+      ({ model }) => model.epicId === first && model.id === second,
+    );
+    const text = found && lines(found.path);
+    if (!found || !text) return undefined;
+    const tasks = text.findIndex((line) => /^tasks\s*$/.test(line));
+    return {
+      path: found.path,
+      place: { start: 0, end: (tasks < 0 ? text.length : tasks) - 1 },
+    };
+  }
+  if (kind === "plan") {
+    const found = discovery.plans.find(({ model }) => model.id === first);
+    const text = found && lines(found.path);
+    if (!found || !text) return undefined;
+    if (purpose === "status") return whole(found.path);
+    if (second === undefined) {
+      const goal = text.findIndex((line) => /^goal\s*$/.test(line));
+      return goal < 0
+        ? undefined
+        : { path: found.path, place: blockAfter(text, goal) };
+    }
+    const object = [
+      ...found.model.outcomes,
+      ...found.model.decisions,
+      ...found.model.constraints,
+      ...found.model.questions,
+      ...found.model.verification,
+    ].find(({ id }) => id === second);
+    return object
+      ? { path: found.path, place: blockAfter(text, object.line - 1) }
+      : undefined;
+  }
+  if (kind === "task") {
+    for (const { path, model } of discovery.phases) {
+      if (model.epicId !== first) continue;
+      const task = model.tasks.find(({ id }) => id === second);
+      const text = lines(path);
+      if (task && text) return { path, place: blockAfter(text, task.line - 1) };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Edit one Plan, Epic, phase, Task or Spec file through the checked mutation coordinator.
+ *
+ * Details: `propose` gets the file's text and the lines of the record; the edit is refused when it
+ * introduces a check diagnostic. A file that was already canonical is formatted again, so a column a
+ * new field widens stays aligned; any other file keeps every line it had.
+ */
+async function applyRecordEdit(
+  root: string,
+  record: { readonly kind: string; readonly name: string },
+  purpose: "status" | "prose",
+  propose: (source: string, place: RecordStatusPlace) => DocumentEdit,
+  options: WorkflowEditOptions = {},
+): Promise<DocumentMutation> {
+  try {
+    const data = await executeUnwrappedMutation(
+      root,
+      async (context) => {
+        const contents = context.sourceSnapshot.contents;
+        const found = recordPlace(
+          context.checkedSnapshot.discovery,
+          (path) => contents.get(path)?.split("\n"),
+          record.kind,
+          record.name,
+          purpose,
+        );
+        if (!found)
+          throw new WorkflowEditRefusal([
+            {
+              code: "EDIT_TARGET_NOT_FOUND",
+              filePath: RECORDS_DIR,
+              line: 1,
+              message: `No record @${record.kind}.${record.name} is declared.`,
+            },
+          ]);
+        const source = contents.get(found.path)!;
+        const outcome = propose(source, found.place);
+        if (!outcome.ok)
+          throw new WorkflowEditRefusal([
+            {
+              code: outcome.code,
+              filePath: found.path,
+              line: 1,
+              message: outcome.message,
+            },
+          ]);
+        const content =
+          purpose === "status" &&
+          formatRecordSource(source, found.path) === source
+            ? formatRecordSource(outcome.content, found.path)
+            : outcome.content;
+        return {
+          changes:
+            content === source
+              ? []
+              : [{ path: found.path, expected: source, content }],
+          transactionOptions: options.transactionOptions,
+          validate: async (validationContext, changes) =>
+            assertNoNewDiagnostics(
+              validationContext,
+              changes,
+              new Set(),
+              options.artifactObserver,
+            ),
+          postcondition: async (_context, transaction) => ({
+            path: found.path,
+            written: transaction.written,
+            cleanupWarnings: transaction.cleanupWarnings,
+            warnings: context.checkedSnapshot.result.diagnostics,
+          }),
+        };
+      },
+      {
+        ...(options.mutationObserver === undefined
+          ? {}
+          : { observer: options.mutationObserver }),
+        ...(options.artifactObserver === undefined
+          ? {}
+          : { artifactObserver: options.artifactObserver }),
+      },
+    );
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof WorkflowEditRefusal)
+      return { ok: false, diagnostics: error.diagnostics };
+    throw error;
+  }
+}
+
 async function editDocument(
   request: Extract<WorkflowEditRequest, { readonly op: "write.edit.document" }>,
   options: WorkflowEditOptions,
 ): Promise<WorkflowEditResult> {
   const { kind, name, slug, date, status, tag } = request.input;
+  if (recordKinds.has(kind)) {
+    const refused = (message: string) =>
+      editResult(request, {
+        ok: false,
+        error: { code: "WRITE_REFUSED", message },
+      });
+    if (status !== undefined) {
+      if (kind !== "plan" && kind !== "task" && kind !== "spec")
+        return refused("--status with --into edits a Plan, a Task or a Spec.");
+      const outcome = await applyRecordEdit(
+        request.root,
+        { kind, name },
+        "status",
+        (source, place) =>
+          proposeRecordStatus(source, place, status.value, status.links[0]),
+        options,
+      );
+      return outcome.ok
+        ? editResult(request, outcome)
+        : editResult(request, {
+            ok: false,
+            error: {
+              code: "WRITE_REFUSED",
+              message:
+                outcome.diagnostics[0]?.message ?? "Workflow edit was refused.",
+              diagnostics: outcome.diagnostics,
+            },
+          });
+    }
+    if (tag === undefined || slug === undefined)
+      return refused(
+        "A record edit needs a status, or a tag and an item slug.",
+      );
+    const outcome = await applyRecordEdit(
+      request.root,
+      { kind, name },
+      "prose",
+      (source, place) =>
+        proposeRecordTag(source, place, slug, {
+          tag: {
+            verb: tag.verb,
+            ...(tag.judge === undefined ? {} : { judge: tag.judge }),
+            date,
+            ...(tag.detail === undefined ? {} : { detail: tag.detail }),
+          },
+          ...(tag.why === undefined ? {} : { why: tag.why }),
+          ...(tag.reverse === undefined ? {} : { reverse: tag.reverse }),
+          ...(tag.reopenIf === undefined ? {} : { reopenIf: tag.reopenIf }),
+        }),
+      options,
+    );
+    return outcome.ok
+      ? editResult(request, outcome)
+      : editResult(request, {
+          ok: false,
+          error: {
+            code: "WRITE_REFUSED",
+            message:
+              outcome.diagnostics[0]?.message ?? "Workflow edit was refused.",
+            diagnostics: outcome.diagnostics,
+          },
+        });
+  }
   const propose = (source: string): DocumentEdit => {
     if (status !== undefined)
       return proposeStatus(source, {
@@ -1364,7 +1616,8 @@ async function editDocument(
       return {
         ok: false,
         code: "EDIT_FIELDS_MISSING",
-        message: "A document edit needs a status step, or a tag and an item slug.",
+        message:
+          "A document edit needs a status step, or a tag and an item slug.",
       };
     return proposeTag(source, slug, {
       tag: {

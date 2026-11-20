@@ -76,6 +76,12 @@ A note written by `wk log add LOG --decision @<kind>.<name>#<slug>`: `Decided (<
 **Item blocker**:
 A Markdown item named in a Task's `blocked_by`. It blocks while its tag is `open` (or any verb other than `answered`, `decided`, `accepted`, `rejected`, `dropped`) and releases the Task after.
 
+**Superseded by**:
+`superseded_by @<address>` in a Plan, Task or Spec whose status is `superseded`: the record that replaced it, any declared record or Markdown record or item. Written by `wk edit REF --status superseded --into ADDRESS` in the replaced record, so one record can replace many; `wk show` and `wk refs` read it both ways. A Markdown record names what it replaces in its own `supersedes` line instead.
+
+**Prose item**:
+A tagged item in the prose field of a `.plan`, `.task` or `.spec` file. Its address is its owner's address and its slug (`@plan.ID#slug`, `@plan.ID.O1#slug`, `@task.EPIC.T1#slug`, `@spec.NAME#slug`), unique within the owner. `wk show OWNER --items` lists them and `wk edit OWNER#slug --tag` changes one.
+
 **Seam**:
 A convention for the join between two design records: `- **Offers** \`Name\`: ...` and `- **Needs** \`Name\` from @<kind>.<name>: ...` list items. `wk lint` reports `SEAM_UNMATCHED` and `SEAM_UNUSED` (info).
 

@@ -24,6 +24,8 @@ export const WorkflowTaskProjectionFields = {
   filePath: Schema.String,
   title: Schema.String,
   status: Schema.String,
+  supersededBy: Schema.optionalKey(Schema.String),
+  supersedes: Schema.optionalKey(Schema.Array(Schema.String)),
   priority: Schema.Literals(["low", "medium", "high", "max"]),
   assignee: Schema.optionalKey(Schema.String),
   workType: Schema.optionalKey(Schema.String),

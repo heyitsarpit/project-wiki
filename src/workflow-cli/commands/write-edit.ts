@@ -11,7 +11,10 @@ import {
   type WorkflowEditResult,
   type WorkflowEditService,
 } from "../../workflow-edit-application.js";
-import { parseDocumentReference } from "../../workflow-document-query.js";
+import {
+  parseDocumentReference,
+  parseRecordReference,
+} from "../../workflow-document-query.js";
 import { tagVerbs, type TagVerb } from "../../record-tags.js";
 import { TaskPrioritySchema, TaskStatusSchema } from "../../workflow-schema.js";
 import {
@@ -27,7 +30,7 @@ import { cmd, usage as usageLine } from "../program.js";
 import { formatDiagnostic, refusalText } from "../diagnostics.js";
 import { parseFieldFlags } from "../field-values.js";
 
-export const writeEditUsage = `${usageLine("edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]")}\n  ${usageLine("edit <@kind.name> --status <value> [--by <judge>] [--into <link>]...")}\n  ${usageLine("edit <@kind.name#slug> --tag <verb> [--by <judge>] [--why <text>] [--reverse <text>] [--reopen-if <text>] [--recommend <text>] [--answer <text>]")}\n`;
+export const writeEditUsage = `${usageLine("edit <@plan.ID|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.ID> [--set field=value] [--text field=text] [--file field=path|-] [--now] [--clear field]")}\n  ${usageLine("edit <@kind.name|@plan.ID|@task.EPIC.T1|@spec.ID> --status <value> [--by <judge>] [--into <link>]...")}\n  ${usageLine("edit <@kind.name#slug|@plan.ID[.O1]#slug|@task.EPIC.T1#slug|@spec.ID#slug> --tag <verb> [--by <judge>] [--why <text>] [--reverse <text>] [--reopen-if <text>] [--recommend <text>] [--answer <text>]")}\n`;
 
 interface EditArguments {
   readonly target: string;
@@ -466,6 +469,14 @@ const documentFlagsGiven = (input: EditArguments): boolean =>
     input.answer,
   ].some(Option.isSome) || input.into.length > 0;
 
+const recordKinds: ReadonlySet<string> = new Set([
+  "plan",
+  "epic",
+  "phase",
+  "task",
+  "spec",
+]);
+
 const noFlags: EditFlags = {
   set: new Map(),
   file: new Map(),
@@ -488,29 +499,57 @@ function handleDocumentEdit(
   const by = Option.getOrUndefined(input.by);
   const recommend = Option.getOrUndefined(input.recommend);
   const answer = Option.getOrUndefined(input.answer);
+  const isRecord = recordKinds.has(document.kind);
   const problem =
-    input.set.length + input.file.length + input.text.length + input.clear.length > 0 ||
-    input.now
-      ? "--set, --text, --file, --clear and --now edit records; a Markdown document takes --status or --tag."
-      : (status === undefined) === (tag === undefined)
-        ? "Give exactly one of --status and --tag."
-        : status !== undefined && document.slug !== undefined
-          ? "--status edits a whole document: drop the #slug."
-          : tag !== undefined && document.slug === undefined
-            ? "--tag edits one item: write @kind.name#slug."
-            : (input.into.length > 0 && status === undefined) ||
-                ([input.why, input.reverse, input.reopenIf, input.recommend, input.answer].some(Option.isSome) &&
-                  tag === undefined)
-              ? "--into belongs with --status; --why, --reverse, --reopen-if, --recommend and --answer with --tag."
-              : recommend !== undefined && tag !== "open"
-                ? "--recommend belongs with --tag open."
-                : answer !== undefined && tag !== "answered"
-                  ? "--answer belongs with --tag answered."
-                  : undefined;
-  if (problem) return Effect.sync(() => { state.exitCode = usageError(problem, writeEditUsage); });
+    input.set.length +
+      input.file.length +
+      input.text.length +
+      input.clear.length >
+      0 || input.now
+      ? "--set, --text, --file, --clear and --now edit record fields; a status or a tag is edited alone."
+      : isRecord && input.into.length > 0 && status !== "superseded"
+        ? "--into belongs with --status superseded."
+        : isRecord && input.into.length > 1
+          ? "--into takes one record: the one that replaces this."
+          : isRecord &&
+              status !== undefined &&
+              !["plan", "task", "spec"].includes(document.kind)
+            ? "--status edits a Plan, a Task, a Spec or a Markdown document."
+            : isRecord && Option.isSome(input.by) && status !== undefined
+              ? "--by belongs to a Markdown document's status or a tag."
+              : (status === undefined) === (tag === undefined)
+                ? "Give exactly one of --status and --tag."
+                : status !== undefined && document.slug !== undefined
+                  ? "--status edits a whole document: drop the #slug."
+                  : tag !== undefined && document.slug === undefined
+                    ? "--tag edits one item: write @kind.name#slug."
+                    : (input.into.length > 0 && status === undefined) ||
+                        ([
+                          input.why,
+                          input.reverse,
+                          input.reopenIf,
+                          input.recommend,
+                          input.answer,
+                        ].some(Option.isSome) &&
+                          tag === undefined)
+                      ? "--into belongs with --status; --why, --reverse, --reopen-if, --recommend and --answer with --tag."
+                      : recommend !== undefined && tag !== "open"
+                        ? "--recommend belongs with --tag open."
+                        : answer !== undefined && tag !== "answered"
+                          ? "--answer belongs with --tag answered."
+                          : undefined;
+  if (problem)
+    return Effect.sync(() => {
+      state.exitCode = usageError(problem, writeEditUsage);
+    });
   const rootFlag = Option.getOrUndefined(options.root);
   if (rootFlag === "")
-    return Effect.sync(() => { state.exitCode = usageError("--root requires a directory path.", writeEditUsage); });
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--root requires a directory path.",
+        writeEditUsage,
+      );
+    });
   const root = resolve(rootFlag ?? process.cwd());
   const optional = (key: string, value: string | undefined) =>
     value === undefined ? {} : { [key]: value };
@@ -537,7 +576,13 @@ function handleDocumentEdit(
               ...optional("reopenIf", Option.getOrUndefined(input.reopenIf)),
             },
           }
-        : { status: { value: status, ...optional("judge", by), links: input.into } }),
+        : {
+            status: {
+              value: status,
+              ...optional("judge", by),
+              links: input.into,
+            },
+          }),
     },
   });
   return Effect.tryPromise({
@@ -546,18 +591,28 @@ function handleDocumentEdit(
   }).pipe(
     Effect.match({
       onFailure: (error) => {
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        process.stderr.write(
+          `${error instanceof Error ? error.message : String(error)}\n`,
+        );
         state.exitCode = 1;
       },
       onSuccess: (result) => {
         if (result.op !== request.op) {
-          process.stderr.write("Workflow edit service returned a mismatched result.\n");
+          process.stderr.write(
+            "Workflow edit service returned a mismatched result.\n",
+          );
           state.exitCode = 1;
           return;
         }
         if (!result.ok) {
           writeFailure(
-            { ok: false, command: "edit", root, target: input.target, error: result.error },
+            {
+              ok: false,
+              command: "edit",
+              root,
+              target: input.target,
+              error: result.error,
+            },
             { json: options.json, human: humanRefusal(result.error, noFlags) },
           );
           state.exitCode = 1;
@@ -595,7 +650,11 @@ function handleEdit(
   if (versionOrHelp(options, state, () => editHelp(options, state)))
     return Effect.void;
   const document = parseDocumentReference(input.target);
-  if (document) return handleDocumentEdit(input, document, options, state, service, now);
+  if (document)
+    return handleDocumentEdit(input, document, options, state, service, now);
+  const record = parseRecordReference(input.target);
+  if (record && (documentFlagsGiven(input) || record.slug !== undefined))
+    return handleDocumentEdit(input, record, options, state, service, now);
   if (documentFlagsGiven(input))
     return usage(
       state,
@@ -830,6 +889,10 @@ export function makeWriteEditCommand(
         "  the new current status and moves the old one into history;\n" +
         "  @kind.name#slug --tag VERB [--by JUDGE] [--why T] [--reverse T]\n" +
         "  [--reopen-if T] [--recommend T] [--answer T] writes or replaces that item's tag.\n" +
+        "  A Plan, Task or Spec: --status superseded --into @REPLACEMENT writes the status and\n" +
+        "  superseded_by (any record or Markdown record); another status removes the link.\n" +
+        "  The same --tag edits an item in a Plan, Epic, Task or Spec prose field:\n" +
+        "  @plan.ID#slug, @plan.ID.O1#slug, @task.EPIC.T1#slug, @spec.ID#slug.\n" +
         "  Only check diagnostics the edit introduces refuse it, each named by\n" +
         "  the flags of the field it comes from; ones the repository already had\n" +
         "  are warnings.",
@@ -866,7 +929,9 @@ export function makeWriteEditCommand(
         description: "Write a Markdown document's new status.",
       },
       {
-        command: cmd("edit @proposal.rules#two-rule-kinds --tag decided --by user"),
+        command: cmd(
+          "edit @proposal.rules#two-rule-kinds --tag decided --by user",
+        ),
         description: "Tag one item of a Markdown document.",
       },
     ]),

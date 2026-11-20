@@ -37,6 +37,7 @@ const metadataNames = [
   "realized_by",
   "derives_from",
   "provides",
+  "superseded_by",
 ] as const;
 
 const sectionOrder = [

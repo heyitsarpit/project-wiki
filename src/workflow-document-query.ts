@@ -226,6 +226,31 @@ const referencePattern = new RegExp(
 );
 
 /** The parts of a reference to a Markdown document or item, or undefined when it is another record. */
+const recordReferencePattern = new RegExp(
+  `^@(plan|epic|phase|task|spec)\\.([A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9_-]+)?)(?:#([${slugCharacters}]+))?$`,
+  "u",
+);
+
+/**
+ * A Plan, Epic, phase, Task or Spec address, with the slug of one tagged item in its prose.
+ *
+ * Details: `name` is the rest of the address after the kind: `Road`, `Road.O1`, `Road.T1`. This is the
+ * form `wk edit` takes for a status with `--into` and for a tag.
+ */
+export function parseRecordReference(
+  reference: string,
+):
+  | { readonly kind: string; readonly name: string; readonly slug?: string }
+  | undefined {
+  const match = recordReferencePattern.exec(reference);
+  if (!match) return undefined;
+  return {
+    kind: match[1]!,
+    name: match[2]!,
+    ...(match[3] === undefined ? {} : { slug: match[3] }),
+  };
+}
+
 export function parseDocumentReference(
   reference: string,
 ):
@@ -318,7 +343,8 @@ async function executeNoteQuery(
   const tagged = taggedItems(checked.discovery).find(
     (entry) => entry.address === address,
   );
-  const [, filePath = "", timestamp = ""] = noteAddressPattern.exec(address) ?? [];
+  const [, filePath = "", timestamp = ""] =
+    noteAddressPattern.exec(address) ?? [];
   const leadIn = proseDecisions(checked.discovery).find(
     (entry) => entry.filePath === filePath && entry.timestamp === timestamp,
   );
@@ -510,7 +536,11 @@ export async function executeWorkflowQueryDocuments(
     };
     if ((listedItemKinds as readonly string[]).includes(kind)) {
       const verbs: readonly string[] =
-        kind === "defer" ? ["deferred"] : open === true ? ["open"] : ["open", "answered"];
+        kind === "defer"
+          ? ["deferred"]
+          : open === true
+            ? ["open"]
+            : ["open", "answered"];
       const items = taggedItems(checked.discovery)
         .filter(
           (item) =>
@@ -543,7 +573,10 @@ export async function executeWorkflowQueryDocuments(
       if (frontmatter?.kind !== kind) return [];
       const current = frontmatter.status;
       if (status !== undefined && current?.value !== status) return [];
-      if (since !== undefined && (current === undefined || current.date < since))
+      if (
+        since !== undefined &&
+        (current === undefined || current.date < since)
+      )
         return [];
       if (
         text !== undefined &&
@@ -593,7 +626,7 @@ function firstLine(text: string): string {
 }
 
 /** One item as a row: address, verb, judge, date, its detail (a recommendation or an answer), its first line. */
-function itemRow(entry: {
+export function itemRow(entry: {
   readonly address: string;
   readonly verb: string;
   readonly judge?: string | undefined;
@@ -682,7 +715,9 @@ export function renderDocumentHuman(
         : [
             "history",
             ...item.history.map((step) =>
-              clean(`  ${step.date}  ${step.hash}  ${step.tag === "" ? "(tag removed)" : step.tag}`),
+              clean(
+                `  ${step.date}  ${step.hash}  ${step.tag === "" ? "(tag removed)" : step.tag}`,
+              ),
             ),
           ]),
       ...linkedFrom(item.backlinks),
@@ -695,25 +730,30 @@ export function renderDocumentHuman(
  * The human text of `wk list` for a document kind, `defer` or `question`: one line per document or
  * item, then the total.
  */
-export function renderDocumentListHuman(data: {
-  readonly records?: readonly {
-    readonly kind: string;
-    readonly name: string;
-    readonly title?: string | undefined;
-    readonly filePath: string;
-    readonly status?: { readonly value: string; readonly date: string } | undefined;
-  }[];
-  readonly items?: readonly {
-    readonly address: string;
-    readonly verb: string;
-    readonly judge?: string | undefined;
-    readonly date: string;
-    readonly detail?: string | undefined;
-    readonly text: string;
-    readonly filePath: string;
-    readonly line: number;
-  }[];
-}, budget: RowBudget = everyRow): string {
+export function renderDocumentListHuman(
+  data: {
+    readonly records?: readonly {
+      readonly kind: string;
+      readonly name: string;
+      readonly title?: string | undefined;
+      readonly filePath: string;
+      readonly status?:
+        | { readonly value: string; readonly date: string }
+        | undefined;
+    }[];
+    readonly items?: readonly {
+      readonly address: string;
+      readonly verb: string;
+      readonly judge?: string | undefined;
+      readonly date: string;
+      readonly detail?: string | undefined;
+      readonly text: string;
+      readonly filePath: string;
+      readonly line: number;
+    }[];
+  },
+  budget: RowBudget = everyRow,
+): string {
   const rows = [
     ...(data.records ?? []).map(({ kind, name, title, status, filePath }) =>
       clean(
@@ -721,9 +761,7 @@ export function renderDocumentListHuman(data: {
       ),
     ),
     ...(data.items ?? []).map((entry) =>
-      clean(
-        `${itemRow(entry)}  (${entry.filePath}:${entry.line})`,
-      ),
+      clean(`${itemRow(entry)}  (${entry.filePath}:${entry.line})`),
     ),
   ];
   const total = rows.length;

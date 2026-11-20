@@ -78,6 +78,7 @@ const fieldNames = [
   "state",
   "status",
   "stops",
+  "superseded_by",
   "supersedes",
   "title",
   "work-type",

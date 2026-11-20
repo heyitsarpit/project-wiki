@@ -836,7 +836,8 @@ function parsePlanInternal(
   const seenObjectIds = new Map<string, number>();
   let index = headerLine ? firstIndex + 1 : 0;
 
-  const fields = new Set(["title", "status", "goal"]);
+  const fields = new Set(["title", "status", "superseded_by", "goal"]);
+  let supersededBy: { value: string; line: number } | undefined;
   const sections = new Set<PlanSection>([
     "outcomes",
     "decisions",
@@ -943,6 +944,21 @@ function parsePlanInternal(
             "PLAN_STATUS",
             line.number,
             "Plan status must not be empty.",
+          );
+        index = consumedNext;
+      } else if (name === "superseded_by") {
+        supersededBy = { value, line: line.number };
+        formatRoles.set(line.number, {
+          indentation: 0,
+          content: `superseded_by  ${value}`.trimEnd(),
+        });
+        if (!/^@\S+$/.test(value))
+          diagnostic(
+            diagnostics,
+            filePath,
+            "PLAN_SUPERSEDED_BY",
+            line.number,
+            "superseded_by names one record: @<kind>.<name>.",
           );
         index = consumedNext;
       } else {
@@ -1206,6 +1222,7 @@ function parsePlanInternal(
     filePath,
     title,
     ...(status !== undefined ? { status } : {}),
+    ...(supersededBy !== undefined ? { supersededBy } : {}),
     goal,
     verification: collections.verification,
     outcomes: collections.outcomes,
@@ -2813,6 +2830,7 @@ function parseTaskRecord(
   let satisfies: WorkflowPlanReference[] = [];
   const labels: string[] = [];
   const comments: TaskComment[] = [];
+  let supersededByLine: number | undefined;
   let description: string | undefined;
   let acceptance: string | undefined;
   let deletionReason: string | undefined;
@@ -2820,6 +2838,7 @@ function parseTaskRecord(
   const scalarNames = new Set([
     "title",
     "status",
+    "superseded_by",
     "priority",
     "work_type",
     "assignee",
@@ -3183,6 +3202,20 @@ function parseTaskRecord(
           line.number,
           "Task priority must be low, medium, high, or max.",
         );
+    } else if (field.name === "superseded_by") {
+      formatRoles?.set(line.number, {
+        indentation: indentationWidth * 3,
+        content: `superseded_by ${fieldValue}`.trimEnd(),
+      });
+      supersededByLine = line.number;
+      if (!/^@\S+$/.test(fieldValue))
+        diagnostic(
+          diagnostics,
+          filePath,
+          "TASK_SUPERSEDED_BY",
+          line.number,
+          "superseded_by names one record: @<kind>.<name>.",
+        );
     } else if (field.name === "work_type" || field.name === "assignee") {
       formatRoles?.set(line.number, {
         indentation: indentationWidth * 3,
@@ -3282,6 +3315,14 @@ function parseTaskRecord(
     id,
     title: values.get("title") ?? "",
     status: values.get("status") ?? "",
+    ...(values.has("superseded_by")
+      ? {
+          supersededBy: {
+            value: values.get("superseded_by")!,
+            line: supersededByLine ?? heading.number,
+          },
+        }
+      : {}),
     priority: isTaskPriority(priority) ? priority : "low",
     parent: parents,
     blockedBy,
@@ -3732,6 +3773,7 @@ function internalPhaseTasks(
 const taskFieldOrder = [
   "title",
   "status",
+  "superseded_by",
   "priority",
   "parent",
   "blocked_by",

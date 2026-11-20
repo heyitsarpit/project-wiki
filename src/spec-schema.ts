@@ -66,6 +66,7 @@ export const SpecHeaderSchema = Schema.Struct({
   realizedBy: Schema.Array(Schema.String),
   derivesFrom: Schema.Array(Schema.String),
   provides: Schema.Array(Schema.String),
+  supersededBy: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type SpecHeader = typeof SpecHeaderSchema.Type;
 

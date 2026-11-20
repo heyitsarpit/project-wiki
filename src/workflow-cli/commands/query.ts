@@ -15,6 +15,7 @@ import {
   renderDocumentListHuman,
 } from "../../workflow-document-query.js";
 import { builtinRecordKinds } from "../../workflow-link-targets.js";
+import { parseRecordReference } from "../../workflow-document-query.js";
 import {
   escapeTerminalControls,
   renderWorkflowQueryHuman,
@@ -145,7 +146,16 @@ function cutResultJson(
 ): object {
   const lists =
     request.op === "query.list"
-      ? [[request.input.kind === "task" ? "tasks" : request.input.kind === "spec" ? "specs" : "epics", "total"]]
+      ? [
+          [
+            request.input.kind === "task"
+              ? "tasks"
+              : request.input.kind === "spec"
+                ? "specs"
+                : "epics",
+            "total",
+          ],
+        ]
       : request.op === "query.references"
         ? [
             ["incoming", "incomingTotal"],
@@ -312,7 +322,9 @@ function listDocuments(
         root,
         input: {
           kind,
-          ...(Option.isSome(input.status) ? { status: input.status.value } : {}),
+          ...(Option.isSome(input.status)
+            ? { status: input.status.value }
+            : {}),
           ...(since === undefined ? {} : { since }),
           ...(Option.isSome(input.text) ? { text: input.text.value } : {}),
           ...(input.open ? { open: true } : {}),
@@ -351,7 +363,9 @@ function listDocuments(
             command: "list",
             root,
             ...result.data,
-            ...(result.data.records === undefined ? {} : { records: records.rows }),
+            ...(result.data.records === undefined
+              ? {}
+              : { records: records.rows }),
             ...(result.data.items === undefined ? {} : { items: items.rows }),
             ...(result.data.records === undefined || records.total === undefined
               ? {}
@@ -425,9 +439,13 @@ function listHandler(
     if (
       input.ready ||
       input.blocked ||
-      [input.epic, input.phase, input.assignee, input.priority, input.label].some(
-        Option.isSome,
-      )
+      [
+        input.epic,
+        input.phase,
+        input.assignee,
+        input.priority,
+        input.label,
+      ].some(Option.isSome)
     )
       return Effect.sync(() => {
         state.exitCode = usageError(
@@ -686,12 +704,29 @@ function showHandler(
     );
   }
   if (input.items) {
-    return Effect.sync(() => {
-      state.exitCode = usageError(
-        "--items requires a Markdown document reference such as @proposal.rules.",
-        queryShowUsage,
-      );
-    });
+    const recordReference = parseRecordReference(reference);
+    if (!recordReference || recordReference.slug !== undefined)
+      return Effect.sync(() => {
+        state.exitCode = usageError(
+          "--items takes a Markdown document or a Plan, Epic, phase, Task or Spec reference such as @proposal.rules or @plan.Road.",
+          queryShowUsage,
+        );
+      });
+    const itemsRoot = queryRoot(options, state);
+    if (!itemsRoot) return Effect.void;
+    return runQuery(
+      {
+        version: 1,
+        op: "query.show",
+        root: itemsRoot,
+        input: { reference, items: true },
+      },
+      "show",
+      options,
+      state,
+      service,
+      input,
+    );
   }
   if (input.why && selector.kind !== "task") {
     return Effect.sync(() => {
@@ -983,7 +1018,9 @@ export function makeQueryCommands(
             !["task", "epic", "spec"].includes(kind)) ||
           !/^[A-Za-z][A-Za-z0-9-]*$/.test(kind)
         )
-          throw new Error("task, epic, spec, a document kind, defer or question");
+          throw new Error(
+            "task, epic, spec, a document kind, defer or question",
+          );
         return kind;
       },
       (error) => (error instanceof Error ? error.message : String(error)),

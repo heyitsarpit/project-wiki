@@ -692,6 +692,7 @@ function canonicalize(
     "realized_by",
     "derives_from",
     "provides",
+    "superseded_by",
   ]);
   const metadata = model.roots.flatMap((node) => {
     const field = parseField(node.content);

@@ -635,23 +635,42 @@ behavior.
 `wk status --decisions` prints one line per agent decision: its address, judge, date and the start
 of its text.
 
-## Questions as blockers, superseded Tasks and tags in records
+## Questions as blockers, superseded records and tags in records
 
 A Task's `blocked_by` may name a Markdown item, `@kind.name#slug`, beside Task references. The Task
 is not ready (`wk next`, `wk list task --ready`) while the item's tag is `open` (or `proposed`,
 `deferred`, `reopened`), and ready once it is `answered`, `decided`, `accepted`, `rejected` or
 `dropped`; `wk show @task... --why` names the item. A missing item is a dangling link.
 
-A Task may have status `superseded`: readiness treats it as closed, like `done`. A Plan takes any
-status and a Spec's `superseded` may keep `open_by` evidence (`COVERAGE_OPEN_STATUS` applies only
+A Plan, a Task or a Spec may have status `superseded`; readiness treats a superseded Task as closed,
+like `done`, and a Spec's `superseded` may keep `open_by` evidence (`COVERAGE_OPEN_STATUS` applies only
 to a Spec that is neither `proposed` nor `superseded`).
 
+`wk edit @plan.ID|@task.EPIC.T1|@spec.NAME --status superseded --into @REPLACEMENT` writes the status
+and `superseded_by @REPLACEMENT` on the line after it. The replacement is any declared address: a Plan,
+Epic, Task, Spec, Markdown record (`@proposal.name`) or one of its items (`@proposal.name#slug`); one
+record may replace many. The link is written in the replaced record, and its direction is the
+replacement's `supersedes`: `wk show` prints `Superseded by:` on the old record and `Supersedes:` on
+the replacement, and `wk refs` lists the link both ways (for a Spec, as `supersededBy` in its
+incoming and outgoing references). `--status` with another value removes the link; `--status
+superseded` alone keeps it. `wk check` refuses `superseded_by` on a record whose status is not
+`superseded` (`SUPERSEDED_BY_STATUS`), a replacement that is the record itself (`SUPERSEDED_BY_SELF`)
+and one that does not resolve (`SUPERSEDED_BY_UNRESOLVED`). `wk link --type supersedes` still links
+Markdown records only; a Markdown record writes what it replaces in its own `supersedes` line.
+
 Inline tags are read in the prose fields of `.plan`, `.task` and `.spec` files as in Markdown records:
-an item is a heading or a bold lead term carrying a tag, with the same required labels. Addresses are
-`@plan.ID#slug`, `@plan.ID.O1#slug`, `@epic.ID#slug`, `@task.EPIC.T1#slug`, `@spec.NAME#slug`; they
-are found by `wk status --decisions`, `wk list question` and `wk agenda`. `wk edit --tag` and
-`wk show --items` do not reach them yet. Dates that `wk edit` stamps are the local date of the
-command's clock.
+an item is a heading or a bold lead term carrying a tag, with the same required labels. An item's
+address is its owner's address and its slug: `@plan.ID#slug` (the goal), `@plan.ID.O1#slug` (an
+object), `@epic.ID#slug`, `@phase.EPIC.P1#slug`, `@task.EPIC.T1#slug` (its description, acceptance and
+deletion reason), `@spec.NAME#slug` (any line of the Spec). The slug is the lead term's, as in a
+Markdown record, and is unique within its owner; the same slug under two owners is two items. They
+are found by `wk status --decisions`, `wk list question` and `wk agenda`.
+`wk show @plan.ID|@plan.ID.O1|@epic.ID|@phase.EPIC.P1|@task.EPIC.T1|@spec.NAME --items` lists a
+record's items, and `wk edit @task.EPIC.T1#slug --tag decided --by user [--why T] [--reverse T]
+[--reopen-if T] [--recommend T] [--answer T]` changes one with the rules of a Markdown record's tag.
+The edit changes only the item's own lines: a line it changes keeps its indentation, and a `Why:`
+line it adds takes the item's. A tag whose term and tag are on different wrapped lines is not found.
+Dates that `wk edit` stamps are the local date of the command's clock.
 
 ## Editing: lists, inline text and times
 
