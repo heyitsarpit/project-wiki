@@ -81,6 +81,7 @@ export function proposeRecordStatus(
   const statusLine = plain[first]!;
   const gap = /^\s*status(\s+)/.exec(statusLine)?.[1] ?? "  ";
   plain[first] = `${" ".repeat(indent)}status${gap}${value}`;
+  const oldColumn = "status".length + gap.length;
   const keep = value === "superseded" && into === undefined;
   let statusAt = first;
   let linkAt = link;
@@ -91,19 +92,68 @@ export function proposeRecordStatus(
     linkAt = -1;
   }
   if (into !== undefined) {
-    const text = `${" ".repeat(indent)}superseded_by  ${into}`;
+    const nested = indent > 0;
+    const column = nested ? Math.max(oldColumn, linkColumn) : 0;
+    const text = `${" ".repeat(indent)}superseded_by${" ".repeat(nested ? column - "superseded_by".length : 2)}${into}`;
     if (linkAt >= 0) plain[linkAt] = text;
     else {
       plain.splice(statusAt + 1, 0, text);
       endings.splice(statusAt + 1, 0, endings[statusAt] ?? "");
     }
   }
+  if (into !== undefined && indent > 0 && link < 0)
+    widenBlock(plain, place, indent, oldColumn, statusAt);
   if (into !== undefined && /^spec\s/.test(plain[0] ?? ""))
     widenSpecHeader(plain, Math.max(2, gap.length) + "status".length);
   return {
     ok: true,
     content: plain.map((line, at) => line + endings[at]!).join("\n"),
   };
+}
+
+const linkColumn = "superseded_by".length + 1;
+
+/**
+ * Widen a Task's field lines to fit `superseded_by`, so the new field's value sits in the same column as the
+ * Task's other values, as the formatter writes them.
+ *
+ * Details: only lines at the Task's field indentation change, and a continuation line of a value that starts
+ * in the old column moves with it. A Task already wide enough is left alone.
+ */
+function widenBlock(
+  lines: string[],
+  place: RecordStatusPlace,
+  indent: number,
+  oldColumn: number,
+  statusAt: number,
+): void {
+  if (oldColumn >= linkColumn) return;
+  const shift = linkColumn - oldColumn;
+  let end = place.end + 1;
+  if (end >= lines.length) end = lines.length - 1;
+  let start = statusAt;
+  while (start > 0 && start - 1 >= place.start && indentOf(lines[start - 1]!) >= indent)
+    start -= 1;
+  let moving = false;
+  for (let at = start; at <= Math.min(end, lines.length - 1); at += 1) {
+    const line = lines[at]!;
+    if (line.trim() === "") {
+      moving = false;
+      continue;
+    }
+    const own = indentOf(line);
+    if (own < indent) break;
+    if (own === indent) {
+      const field = /^( *)([A-Za-z][A-Za-z0-9_-]*)(\s+)(\S.*)$/.exec(line);
+      moving = field !== undefined && field !== null;
+      if (field && field[2] !== "superseded_by")
+        lines[at] =
+          `${field[1]}${field[2]}${" ".repeat(Math.max(1, field[3]!.length + shift))}${field[4]}`;
+      else if (field) moving = false;
+    } else if (moving && own >= indent + oldColumn)
+      lines[at] = `${" ".repeat(shift)}${line}`;
+    else moving = false;
+  }
 }
 
 /**

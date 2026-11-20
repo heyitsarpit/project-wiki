@@ -46,6 +46,11 @@ const task = (extra: readonly string[] = []) =>
     "",
   ].join("\n");
 
+const formatClean = async (root: string) => {
+  const result = await cli(["format", "--check", "--root", root]);
+  assert.equal(result.status, 0, allOutput(result));
+};
+
 const show = async (root: string, ref: string) =>
   json(await cli(["show", ref, "--json", "--root", root]));
 
@@ -84,6 +89,7 @@ test("SU1 wk edit --status superseded --into writes the status and the link on a
     ].join("\n"),
   );
   assert.deepEqual((await check(root)).codes, []);
+  await formatClean(root);
 
   const old = (await show(root, "@spec.Old"))["spec"] as Record<
     string,
@@ -167,6 +173,7 @@ test("SU2 a Task and a Plan take the same edit; a superseded Task is closed", as
     /^ {8}status\s+superseded\n {8}superseded_by\s+@task\.Road\.T2\n/m,
   );
   assert.deepEqual((await check(root)).codes, []);
+  await formatClean(root);
   const ready = (
     json(await cli(["list", "task", "--ready", "--json", "--root", root]))[
       "tasks"
@@ -356,6 +363,53 @@ test("SU7 a Spec whose header values wrap onto continuation lines stays valid wh
     ].join("\n"),
   );
   assert.deepEqual((await check(root)).codes, []);
+  await formatClean(root);
+});
+
+test("SU8 a Task written in a wider column than the formatter's keeps its link aligned and the file formatted", async (t) => {
+  const root = await repo(t, {
+    "wiki/tasks/Road/P1.task": [
+      "phase P1",
+      "title One",
+      "tasks",
+      "    T1",
+      "        title        Build it",
+      "        status       open",
+      "        priority     high",
+      "        description",
+      "            Do it.",
+      "",
+    ].join("\n"),
+    "wiki/specs/New.spec": spec("New"),
+  });
+  const edit = await cli([
+    "edit",
+    "@task.Road.T1",
+    "--status",
+    "superseded",
+    "--into",
+    "@spec.New",
+    "--root",
+    root,
+  ]);
+  assert.equal(edit.status, 0, allOutput(edit));
+  assert.equal(
+    await read(root, "wiki/tasks/Road/P1.task"),
+    [
+      "phase P1",
+      "title One",
+      "tasks",
+      "    T1",
+      "        title         Build it",
+      "        status        superseded",
+      "        superseded_by @spec.New",
+      "        priority      high",
+      "        description",
+      "            Do it.",
+      "",
+    ].join("\n"),
+  );
+  await formatClean(root);
 });
 
 test("SU6 a superseded Spec keeps its open coverage evidence", async (t) => {
