@@ -98,10 +98,33 @@ export function proposeRecordStatus(
       endings.splice(statusAt + 1, 0, endings[statusAt] ?? "");
     }
   }
+  if (into !== undefined && /^spec\s/.test(plain[0] ?? ""))
+    widenSpecHeader(plain, Math.max(2, gap.length) + "status".length);
   return {
     ok: true,
     content: plain.map((line, at) => line + endings[at]!).join("\n"),
   };
+}
+
+/**
+ * Widen a Spec's header columns to fit `superseded_by`, so the values and the continuation lines of a
+ * multi-line value stay at one column: the Spec reads a header value by the column of the longest key.
+ */
+function widenSpecHeader(lines: string[], oldColumn: number): void {
+  const width = "superseded_by".length + 2;
+  if (oldColumn >= width) return;
+  const shift = width - oldColumn;
+  for (let at = 1; at < lines.length; at += 1) {
+    const line = lines[at]!;
+    if (line.trim() === "") break;
+    const field = /^([a-z_]+)(\s+)(.*)$/.exec(line);
+    if (field) {
+      const key = field[1]!;
+      lines[at] =
+        `${key}${" ".repeat(width - key.length)}${field[3]}`.trimEnd();
+    } else if (/^\s/.test(line)) lines[at] = `${" ".repeat(shift)}${line}`;
+    else break;
+  }
 }
 
 /**

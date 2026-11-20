@@ -313,6 +313,51 @@ test("SU5 moving a record off superseded removes its link", async (t) => {
   assert.deepEqual((await check(root)).codes, []);
 });
 
+test("SU7 a Spec whose header values wrap onto continuation lines stays valid when its columns widen", async (t) => {
+  const root = await repo(t, {
+    "wiki/specs/Wide.spec": [
+      "spec Wide",
+      "status        proposed",
+      "basis         A guide that",
+      "              spans two lines.",
+      "location      src",
+      "derives_from  [",
+      "              @plan.Road.O1",
+      "              ]",
+      "",
+    ].join("\n"),
+    "wiki/specs/New.spec": spec("New"),
+  });
+  assert.deepEqual((await check(root)).codes, []);
+  const edit = await cli([
+    "edit",
+    "@spec.Wide",
+    "--status",
+    "superseded",
+    "--into",
+    "@spec.New",
+    "--root",
+    root,
+  ]);
+  assert.equal(edit.status, 0, allOutput(edit));
+  assert.equal(
+    await read(root, "wiki/specs/Wide.spec"),
+    [
+      "spec Wide",
+      "status         superseded",
+      "superseded_by  @spec.New",
+      "basis          A guide that",
+      "               spans two lines.",
+      "location       src",
+      "derives_from   [",
+      "               @plan.Road.O1",
+      "               ]",
+      "",
+    ].join("\n"),
+  );
+  assert.deepEqual((await check(root)).codes, []);
+});
+
 test("SU6 a superseded Spec keeps its open coverage evidence", async (t) => {
   const root = await repo(t, {
     "wiki/specs/Old.spec": [
