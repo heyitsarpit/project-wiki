@@ -126,7 +126,7 @@ test("RD3 list and show print the description in place of the title; JSON carrie
   assert.match(plain.stdout, /^proposal plain: plain title \(proposed\)$/m);
 });
 
-test("RD4 lint asks a proposed record for a description; check stays valid", async (t) => {
+test("RD4 lint asks every proposal for a description at any status; check stays valid", async (t) => {
   const root = await repo(t, {
     [rules]: proposal("rules", "proposed 2026-11-19", body, [
       `description ${said}`,
@@ -148,10 +148,13 @@ test("RD4 lint asks a proposed record for a description; check stays valid", asy
   );
   assert.deepEqual(
     missing.map(({ file, line }) => [file, line]),
-    [["wiki/proposals/2026-11-19-plain.md", 2]],
+    [
+      ["wiki/proposals/2026-11-19-done.md", 2],
+      ["wiki/proposals/2026-11-19-plain.md", 2],
+    ],
   );
   const strict = await cli(["lint", "--strict", "--root", root]);
-  assert.equal(strict.status, 0, "an info finding does not fail --strict");
+  assert.equal(strict.status, 1, "a missing description fails --strict");
   assert.equal((await check(root)).status, 0);
 });
 

@@ -236,18 +236,22 @@ test("SM1 a Needs with no matching Offers is SEAM_UNMATCHED; an Offers nothing n
 
 test("SM2 matched seams and info findings alone leave --strict passing", async (t) => {
   const root = await repo(t, {
-    [p("api")]: seams(["- **Offers** `Parse`: a.", "- **Offers** `Spare`: b."]),
+    [p("api")]: proposal(
+      "api",
+      "proposed 2026-11-19",
+      "- **Offers** `Parse`: a.\n- **Offers** `Spare`: b.",
+      ["description Offers a parser."],
+    ),
     [p("ui")]: proposal(
       "ui",
       "proposed 2026-11-19",
       "- **Needs** `Parse` from @proposal.api: a.",
+      ["description Needs the parser."],
     ),
   });
   const { findings } = await lint(root);
   assert.deepEqual(
-    findings
-      .map(({ code }) => code)
-      .filter((code) => code !== "RECORD_DESCRIPTION_MISSING"),
+    findings.map(({ code }) => code),
     ["SEAM_UNUSED"],
   );
   const strict = await cli(["lint", "--strict", "--root", root]);

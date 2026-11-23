@@ -398,11 +398,11 @@ supersedes @proposal.old
 - **Frontmatter** holds metadata only. The first line is `<kind> <name>` (name: a letter, then
   letters, digits and hyphens); `status <value> [<judge>] <date> [<links>]` is the current status
   with earlier steps indented under it, newest first; `supersedes @<kind>.<name>` names the record
-  it replaces; `description <text>` is one optional line saying what the record decides or asks (written
+  it replaces; `description <text>` is one line saying what the record decides or asks (required of every proposal) (written
   once, after `status` and its history, free text to the end of the line). The agenda record line,
   `wk list <kind>` and the header of `wk show` print it in place of the H1 title (the title when there is
   none), and `--json` gives it as `description` on records. `wk edit @kind.name --set description=TEXT`
-  writes or replaces it. `wk lint` asks a `proposed` record for one with the `info` finding
+  writes or replaces it. `wk lint` asks every proposal, at any status, for one with the finding
   `RECORD_DESCRIPTION_MISSING` (never a `wk check` error) (`check` reports a record that supersedes itself as `MARKDOWN_SUPERSEDES_SELF` and one of
   another kind as `MARKDOWN_SUPERSEDES_KIND`). A leading byte-order mark is ignored when reading and kept
   when writing. The title is the first H1. The file name never matters: moving a file breaks no link.
@@ -670,8 +670,8 @@ and cannot be combined with `--root`. Lint is read-only and does not change
 `wk check` results. Findings exit 0 by default; `--strict` exits 1 when
 findings are present, except `info` findings, which never fail it. Usage errors exit 2.
 
-`wk lint` also reads across records: `RECORD_DESCRIPTION_MISSING` (an `info` finding: a `proposed` Markdown
-record with no `description` frontmatter line), `STATUS_DRIFT` (a Markdown record still `proposed` that a Task,
+`wk lint` also reads across records: `RECORD_DESCRIPTION_MISSING` (a proposal, at any status, with no
+`description` frontmatter line), `STATUS_DRIFT` (a Markdown record still `proposed` that a Task,
 Plan or Spec line links and says was built, merged or accepted, with no not, never, until, yet or
 unless before the word and no waits, pending or owed in its sentence, or that another record
 `supersedes`), `QUESTION_MAYBE_ANSWERED` (an `[open]` item that a newer record or note links by its

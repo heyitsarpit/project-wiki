@@ -260,25 +260,25 @@ function seams(
 }
 
 /**
- * `RECORD_DESCRIPTION_MISSING`: a `proposed` record with no `description` line in its frontmatter.
+ * `RECORD_DESCRIPTION_MISSING`: a proposal with no `description` line in its frontmatter, at any status.
  *
- * Details: an `info` finding, so `--strict` still passes. The agenda, `wk list` and `wk show` print the description in place of the title, so a record
- * waiting on a verdict says what it decides. The finding sits on the `<kind> <name>` line.
+ * Details: every proposal says what it decides or asks from the day it is written, so the finding does not wait for
+ * `proposed`. The agenda, `wk list` and `wk show` print the description in place of the title. The finding sits on
+ * the `<kind> <name>` line.
  */
 function missingDescriptions(
   discovery: RepositoryDiscovery,
 ): WorkflowLintFinding[] {
   return documentsOf(discovery).flatMap((artifact) => {
     const frontmatter = artifact.model.frontmatter;
-    return frontmatter?.status?.value === "proposed" &&
+    return frontmatter?.kind === "proposal" &&
       frontmatter.description === undefined
       ? [
           {
             code: "RECORD_DESCRIPTION_MISSING" as const,
-            severity: "info" as const,
             file: artifact.path,
             line: frontmatter.line,
-            message: `${documentAddress(artifact)} is proposed but has no description; add one with wk edit ${documentAddress(artifact)} --set description=TEXT.`,
+            message: `${documentAddress(artifact)} is a proposal with no description; add one with wk edit ${documentAddress(artifact)} --set description=TEXT.`,
           },
         ]
       : [];
