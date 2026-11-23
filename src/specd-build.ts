@@ -6,7 +6,7 @@
  * language, its checks, the output of a command); a daemon reporting another value is ignored
  * by the CLI, which then answers in-process.
  */
-export const specdBuildId = "2026-11-21.one-line-coverage-superseded-by";
+export const specdBuildId = "2026-11-23.record-description";
 
 /**
  * Whether a daemon runs exactly this build's rules. A daemon that reports no build (an older

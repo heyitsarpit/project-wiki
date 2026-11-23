@@ -27,6 +27,12 @@ export interface MarkdownFinding {
   readonly message: string;
 }
 
+/**
+ * The frontmatter lines after `<kind> <name>`, by their first word: the one definition of what a record
+ * may carry. A line changes what a query answers, so adding one bumps `specdBuildId` (see its test).
+ */
+export const frontmatterFields = ["status", "supersedes", "description"] as const;
+
 /** One status step: the current line, or an earlier step under it. */
 export interface StatusStep {
   readonly value: string;
@@ -187,7 +193,9 @@ function parseFrontmatter(lines: readonly string[]): {
     }
     underStatus = false;
     const field = /^(\S+)\s+(.*)$/.exec(text);
-    if (field?.[1] === "status") {
+    if (field !== null && !frontmatterFields.includes(field[1] as never)) {
+      bad(line, `Unknown frontmatter line: ${text.trim()}`);
+    } else if (field?.[1] === "status") {
       if (status !== undefined) bad(line, "`status` is written once.");
       else {
         underStatus = true;

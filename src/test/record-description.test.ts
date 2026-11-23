@@ -197,3 +197,23 @@ test("RD5 edit --set description writes, replaces and refuses the bad", async (t
   assert.equal(mixed.status, 2, allOutput(mixed));
   assert.match(await read(root, rules), /^description Second wording\.$/m);
 });
+
+test("RD6 list task and list proposal exit 0 on records that carry a description", async (t) => {
+  const root = await repo(t, {
+    [rules]: proposal("rules", "proposed 2026-11-19", body, [`description ${said}`]),
+    "wiki/tasks/Road/P1.task": [
+      "phase P1",
+      "title One",
+      "tasks",
+      "    T1",
+      "        title    Build it",
+      "        status   open",
+      "        priority high",
+      "",
+    ].join("\n"),
+  });
+  for (const args of [["list", "task"], ["list", "proposal"], ["list", "task", "--json"], ["list", "proposal", "--json"]]) {
+    const result = await cli([...args, "--root", root]);
+    assert.equal(result.status, 0, allOutput(result));
+  }
+});
