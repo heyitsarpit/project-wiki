@@ -74,7 +74,7 @@ export interface CliExecutionState {
 
 export { helpText };
 
-export const checkUsage = usage("check [path] [--limit <N>|--all] [--json] [--root <dir>]");
+export const checkUsage = usage("check [path] [--fix] [--limit <N>|--all] [--json] [--root <dir>]");
 export const statusUsage = usage(
   "status [--decisions [--by <user|agent|all>] [--since <date>] [--about <ref>] [--limit <N>|--all]] [--json] [--root <dir>]",
 );

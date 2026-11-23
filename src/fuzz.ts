@@ -3549,7 +3549,7 @@ async function assertCliScenarioResult(
     assert.equal(result.stdout, "");
     assert.ok(
       result.stderr.startsWith(
-        `Usage: ${cmd("check [path] [--limit <N>|--all] [--json] [--root <dir>]")}\n`,
+        `Usage: ${cmd("check [path] [--fix] [--limit <N>|--all] [--json] [--root <dir>]")}\n`,
       ),
     );
     assert.ok(result.stderr.endsWith(helpText));

@@ -35,6 +35,7 @@ export const helpText = [
   helpRow("init", `Create the records folder.`),
   helpRow("--dir NAME", "Records folder name (default wiki).", 4),
   helpRow("check [PATH]", "Validate artifacts and references."),
+  helpRow("--fix", "Fix what can be fixed (a link in backticks), then check.", 4),
   helpNote("Also checks the reference graph."),
   helpNote("Resolves @ links in prose, code:PATH[:LINE][#TEXT]"),
   helpNote("and skill:NAME[#heading] links; fails on dangling."),

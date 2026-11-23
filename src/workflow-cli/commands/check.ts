@@ -31,6 +31,8 @@ import {
 import { cmd } from "../program.js";
 import { RECORDS_DIR } from "../../records-dir.js";
 import { checkCommitMessage } from "../../commit-check.js";
+import { fixCodeSpanLinks } from "../../code-span-link-fix.js";
+import { fixableWarningCodes } from "../../workflow-links.js";
 
 function checkHelp(
   options: { readonly json: boolean },
@@ -106,6 +108,7 @@ function checkHandler(
     readonly commit: Option.Option<string>;
     readonly limit: Option.Option<number>;
     readonly all: boolean;
+    readonly fix: boolean;
   },
   options: WorkflowOptions,
   state: CliExecutionState,
@@ -135,15 +138,29 @@ function checkHandler(
 
   const rootDirectory = resolve(rootFlag ?? positionalPath ?? process.cwd());
   const commitFile = Option.getOrUndefined(input.commit);
+  if (commitFile !== undefined && input.fix)
+    return Effect.sync(() => {
+      state.exitCode = usageError("--fix does not combine with --commit.", checkUsage);
+    });
   if (commitFile !== undefined)
     return commitCheckHandler(commitFile, rootDirectory, options, state, input);
   return Effect.tryPromise({
-    try: () =>
-      applicationService.execute({
+    try: async () => {
+      if (input.fix) {
+        const fixed = await fixCodeSpanLinks(rootDirectory);
+        if (!options.json)
+          process.stderr.write(
+            fixed.fixed === 0
+              ? "Nothing to fix.\n"
+              : `Fixed ${fixed.fixed} ${fixed.fixed === 1 ? "link" : "links"} in ${fixed.files.length} ${fixed.files.length === 1 ? "file" : "files"}: wrote code-span links without their backticks.\n`,
+          );
+      }
+      return applicationService.execute({
         version: 1,
         op: "check",
         root: rootDirectory,
-      }),
+      });
+    },
     catch: (error) => error,
   }).pipe(
     Effect.match({
@@ -169,9 +186,17 @@ function checkHandler(
         }
         const diagnostics = uniqueDiagnostics(response.data.diagnostics);
         const warnings = response.data.warnings ?? [];
-        if (!options.json)
+        if (!options.json) {
           for (const warning of warnings)
             process.stderr.write(`Warning: ${formatDiagnostic(warning)}\n`);
+          const fixable = warnings.filter(({ code }) =>
+            fixableWarningCodes.has(code),
+          ).length;
+          if (fixable > 0)
+            process.stderr.write(
+              `${fixable} of these ${fixable === 1 ? "warning is" : "warnings are"} auto-fixable: run \`${cmd("check --fix")}\`.\n`,
+            );
+        }
         const human = diagnostics.length
           ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${cutDiagnosticLines(diagnostics, input)}`
           : "Repository is valid.\n";
@@ -214,6 +239,12 @@ export function makeCheckCommand(
         Flag.atMost(1),
         Flag.map((values) => Option.fromNullishOr(values[0])),
       ),
+      fix: Flag.boolean("fix").pipe(
+        Flag.withDescription(
+          "Repair the auto-fixable warnings (a link written inside backticks) before checking.",
+        ),
+        Flag.withDefault(false),
+      ),
       ...budgetFlags,
     },
     (input) =>
@@ -232,6 +263,9 @@ export function makeCheckCommand(
         "  Also checks Epic loop fields, note order and phase field order, and\n" +
         "  that an Epic's skill LIBRARY@REVISION names a skills root and one of\n" +
         "  its commits (a library outside git is a warning on stderr).\n" +
+        "  --fix first rewrites each auto-fixable warning (a link written inside\n" +
+        "  backticks, so not a link) and then checks; warnings that can be fixed\n" +
+        "  say so on stderr.\n" +
         "  --commit FILE checks a commit message instead: its subject starts\n" +
         "  with an area listed in config.json (when it lists any) and every\n" +
         "  Refs: trailer link resolves.",
@@ -244,6 +278,10 @@ export function makeCheckCommand(
       {
         command: cmd("check ./other-repository"),
         description: "Check another repository.",
+      },
+      {
+        command: cmd("check --fix"),
+        description: "Fix what can be fixed, then check.",
       },
       {
         command: cmd("check --commit .git/COMMIT_EDITMSG"),
