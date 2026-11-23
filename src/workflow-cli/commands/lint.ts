@@ -3,7 +3,10 @@ import { resolve } from "node:path";
 import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/unstable/cli";
 
-import { lintWorkflowRepository } from "../../workflow-lint.js";
+import {
+  lintExplanations,
+  lintWorkflowRepository,
+} from "../../workflow-lint.js";
 import {
   helpText,
   lintUsage,
@@ -17,8 +20,9 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import {
   budgetFlags,
   budgetProblem,
-  cutJson,
-  cutRows,
+  cutJsonGroups,
+  groupBy,
+  groupRows,
   type RowBudget,
 } from "../../workflow-output-budget.js";
 import { cmd } from "../program.js";
@@ -41,18 +45,44 @@ function lintHuman(
     readonly file: string;
     readonly line: number;
     readonly message: string;
+    readonly detail?: string;
     readonly severity?: "info";
   }[],
   budget: RowBudget,
 ): string {
   if (findings.length === 0) return "No workflow lint findings.\n";
-  return `Workflow lint found ${findings.length} ${findings.length === 1 ? "finding" : "findings"}:\n${cutRows(
-    findings.map(
-      ({ file, line, code, message, severity }) =>
-        `${file}:${line}: ${code}${severity === "info" ? " (info)" : ""}: ${message}`,
-    ),
-    budget,
-  ).join("\n")}\n`;
+  const cap = groupRows(budget);
+  const groups = [...groupBy(findings, ({ code }) => code)].sort(
+    (left, right) =>
+      right.rows.length - left.rows.length || left.key.localeCompare(right.key),
+  );
+  let cut = false;
+  const lines = groups.flatMap(({ key, rows }) => {
+    const explanation =
+      lintExplanations[key as keyof typeof lintExplanations] ??
+      (rows.every(({ message }) => message === rows[0]!.message)
+        ? rows[0]!.message
+        : undefined);
+    const shared = explanation !== undefined;
+    const info = rows.every(({ severity }) => severity === "info");
+    const left = rows.length - cap;
+    cut ||= left > 0;
+    return [
+      `${key} (${rows.length})${info ? " info" : ""}${shared ? `: ${explanation}` : ""}`,
+      ...rows
+        .slice(0, cap)
+        .map(
+          ({ file, line, detail, message, severity }) =>
+            `  ${file}:${line}${(detail ?? (message === explanation ? undefined : message)) === undefined ? "" : `  ${detail ?? message}`}${severity === "info" && !info ? " (info)" : ""}`,
+        ),
+      ...(left > 0 ? [`  … and ${left} more (--limit N or --all)`] : []),
+    ];
+  });
+  return `${[
+    `Workflow lint found ${findings.length} ${findings.length === 1 ? "finding" : "findings"} in ${groups.length} ${groups.length === 1 ? "code" : "codes"}:`,
+    ...lines,
+    ...(cut ? ["--limit N shows N rows per code; --all shows every row."] : []),
+  ].join("\n")}\n`;
 }
 
 function lintHandler(
@@ -101,8 +131,9 @@ function lintHandler(
       },
       onSuccess: (findings) => {
         const ok =
-          !input.strict || findings.every(({ severity }) => severity === "info");
-        const cut = cutJson(findings, input);
+          !input.strict ||
+          findings.every(({ severity }) => severity === "info");
+        const cut = cutJsonGroups(findings, ({ code }) => code, input);
         writeWorkflowResult(
           {
             ok,

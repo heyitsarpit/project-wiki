@@ -41,7 +41,22 @@ export interface WorkflowLintFinding {
   readonly file: string;
   readonly line: number;
   readonly message: string;
+  /** The part of `message` that differs between findings of one code, when the rest is the same text. */
+  readonly detail?: string;
 }
+
+/**
+ * The text a code's findings share, for the codes that give a `detail`: text output prints it once under
+ * the code and each row only its location and detail.
+ */
+export const lintExplanations: Partial<
+  Record<WorkflowLintFinding["code"], string>
+> = {
+  MARKDOWN_TABLE_LONG_CELL: `a table cell over 60 characters usually reads better as a list; table rows are exempt from the line-length limit, so width alone is not a finding.`,
+  LINE_TOO_LONG: "a line over 120 characters; shorten it, or run the formatter if it wraps it.",
+  LINK_ITEM_IDS_AFTER_RECORD:
+    "item ids written as plain words after a link link nothing; write the whole item id.",
+};
 
 export interface WorkflowLintSource {
   readonly path: string;
@@ -83,6 +98,7 @@ function recordStyleFindings(
         file: path,
         line: index + 1,
         message: `Line is ${line.length} characters long; records wrap at ${recordLineLimit}; shorten it, or run the formatter if it wraps it.`,
+        detail: `${line.length} chars`,
       });
     for (const match of line.matchAll(itemIdsAfterLink)) {
       const [, record, item = "", id] = match as unknown as [
@@ -96,6 +112,7 @@ function recordStyleFindings(
         file: path,
         line: index + 1,
         message: `${record}${item} is followed by ${id}, which links nothing; write ${record}.${id}.`,
+        detail: `${record}${item} then ${id}: write ${record}.${id}`,
       });
     }
   }
@@ -264,6 +281,7 @@ export function lintWorkflowSources(
           file: path,
           line: row.line,
           message: `Markdown table cell is ${longest} characters long; content longer than ${markdownTableCellLimit} characters usually reads better as a list. Table rows are exempt from the line-length limit, so width alone is not a finding.`,
+          detail: `${longest} chars`,
         });
       }
     }

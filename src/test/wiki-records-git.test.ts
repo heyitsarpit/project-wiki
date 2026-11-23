@@ -335,3 +335,41 @@ test("T15f an empty commit message is COMMIT_EMPTY", async (t) => {
     assert.deepEqual(result.codes, ["COMMIT_EMPTY"], name);
   }
 });
+
+test("G8 adding a description or a status step above a user decision shifts its line and is not rewording", async (t) => {
+  const root = await repo(t, { [path]: decided("same words.") }, { git: true });
+  commitAll(root, "2026-11-20", "Proposal: decided");
+  const reworded = async () =>
+    (await lint(root)).findings.filter(({ code }) => code === "USER_DECISION_REWORDED");
+
+  await put(root, {
+    [path]: proposal(
+      "rules",
+      "proposed 2026-11-19",
+      "- **Two rule kinds** [decided: user 2026-11-20]: same words.",
+      ["description What the rules decide."],
+    ),
+  });
+  assert.deepEqual(await reworded(), [], "a description line");
+  commitAll(root, "2026-11-21", "Proposal: description");
+
+  await put(root, {
+    [path]: proposal(
+      "rules",
+      "accepted 2026-11-21",
+      "Intro line.\n\n- **Two rule kinds** [decided: user 2026-11-20]: same words.",
+      ["    proposed 2026-11-19", "description What the rules decide."],
+    ),
+  });
+  assert.deepEqual(await reworded(), [], "a new status line and a paragraph above");
+
+  await put(root, {
+    [path]: proposal(
+      "rules",
+      "accepted 2026-11-21",
+      "Intro line.\n\n- **Two rule kinds** [decided: user 2026-11-20]: other words.",
+      ["    proposed 2026-11-19", "description What the rules decide."],
+    ),
+  });
+  assert.equal((await reworded()).length, 1, "the same layout with a changed word is still reported");
+});

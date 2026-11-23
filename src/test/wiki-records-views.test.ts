@@ -645,11 +645,23 @@ test("T22 check keeps each code's own count and cut when there are several codes
   assert.equal("total" in whole, false);
 });
 
-test("T22 lint prints at most 50 findings, then the count left", async (t) => {
+test("T22 lint prints 5 rows per code, then the count left; --limit and --all change that", async (t) => {
   const root = await repo(t, taggedFiles("decided user 2026-11-20", ""));
-  const total = (await lint(root)).findings.length;
-  assert.ok(total >= MANY, `${total} findings`);
-  await assertBudget(root, ["lint"], /^wiki\/.*:\d+: [A-Z_]+(?: \(info\))?: /, total, 0);
+  const rows = (stdout: string) => rowCount(stdout, /^ {2}wiki\/\S+:(?!2$)\d+$/);
+  const run = (...extra: string[]) => cli(["lint", ...extra, "--root", root]);
+
+  const standard = await run();
+  assert.equal(standard.status, 0, allOutput(standard));
+  assert.equal(rows(standard.stdout), 5, standard.stdout);
+  assert.match(standard.stdout, /^TAG_NEAR_MISS \(60\)/m);
+  assert.match(standard.stdout, new RegExp(`^ {2}… and 55 more \\(--limit N or --all\\)$`, "m"));
+
+  assert.equal(rows((await run("--limit", "8")).stdout), 8);
+  const everything = await run("--all");
+  assert.equal(rows(everything.stdout), MANY);
+  assert.doesNotMatch(everything.stdout, /more \(--limit N or --all\)|rows per code/);
+  for (const bad of [["--limit", "0"], ["--limit", "3", "--all"]])
+    assert.equal((await run(...bad)).status, 2);
 });
 
 test("T22 refs --dangling prints at most 50 links, exit 1; --orphans at most 50 objects", async (t) => {

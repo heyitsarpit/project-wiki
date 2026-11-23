@@ -47,6 +47,8 @@ export const helpText = [
   helpRow("--strict", "Exit 1 when findings are present.", 4),
   helpNote("Read-only; PATH cannot combine with --root."),
   helpNote("A proposed record with no description line: info."),
+  helpRow("--limit N | --all", "Grouped by code, biggest first; N rows per code", 4),
+  helpNote("(default 5) | every row."),
   helpRow("status", "Epics (in-progress Tasks, loop, last notes),"),
   helpNote("agent decisions, ready work, dangling and orphans."),
   helpRow("--decisions", "Print one line per agent decision.", 4),

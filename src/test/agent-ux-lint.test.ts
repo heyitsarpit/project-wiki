@@ -289,3 +289,96 @@ test("SM3 a Needs names the whole address; a Needs from a Plan, Task or Spec is 
   assert.match(messages[0]!, /@plan\.Road\.O1/);
   assert.match(messages[0]!, /Markdown record/);
 });
+
+const cell = (n: number) => `${"c".repeat(60 + n)}`;
+
+const tableBody = (rows: number) =>
+  [
+    "| Name | Meaning |",
+    "| --- | --- |",
+    ...Array.from({ length: rows }, (_, index) => `| row${index} | ${cell(index + 1)} |`),
+  ].join("\n");
+
+test("LG1 lint text groups findings by code, biggest first, with the explanation once and a detail per row", async (t) => {
+  const root = await repo(t, {
+    [p("wide")]: proposal("wide", "proposed 2026-11-19", tableBody(8), ["description Wide tables."]),
+    [p("tags")]: proposal(
+      "tags",
+      "proposed 2026-11-19",
+      "[decided user 2026-11-20] one.\n\n[decided user 2026-11-21] two.",
+      ["description Near misses."],
+    ),
+  });
+  const result = await cli(["lint", "--root", root]);
+  assert.equal(result.status, 0, result.stdout);
+  const lines = result.stdout.split("\n");
+  assert.match(lines[0]!, /^Workflow lint found 10 findings in 2 codes:$/);
+  const headings = lines.filter((line) => /^[A-Z_]+ \(\d+\)/.test(line));
+  assert.match(headings[0]!, /^MARKDOWN_TABLE_LONG_CELL \(8\): .*reads better as a list/);
+  assert.match(headings[1]!, /^TAG_NEAR_MISS \(2\)/);
+  assert.equal(result.stdout.split("reads better as a list").length - 1, 1);
+  const rows = lines.filter((line) => /^ {2}wiki\/proposals\/2026-11-19-wide\.md:\d+ {2}\d+ chars$/.test(line));
+  assert.equal(rows.length, 5);
+  assert.match(result.stdout, /^ {2}… and 3 more \(--limit N or --all\)$/m);
+  assert.match(result.stdout, /^--limit N shows N rows per code; --all shows every row\.$/m);
+  assert.match(result.stdout, /^ {2}wiki\/proposals\/2026-11-19-tags\.md:\d+ {2}\[decided user 2026-11-20\] looks like a tag/m);
+
+  const all = await cli(["lint", "--all", "--root", root]);
+  assert.equal(all.stdout.split("\n").filter((line) => / \d+ chars$/.test(line)).length, 8);
+  assert.doesNotMatch(all.stdout, /more \(--limit N or --all\)|rows per code/);
+  const two = await cli(["lint", "--limit", "2", "--root", root]);
+  assert.equal(two.stdout.split("\n").filter((line) => / \d+ chars$/.test(line)).length, 2);
+  for (const bad of [["--limit", "0"], ["--limit", "3", "--all"]])
+    assert.equal((await cli(["lint", ...bad, "--root", root])).status, 2);
+});
+
+test("LG2 lint JSON is complete, carries each finding's detail, and --limit cuts per code with total", async (t) => {
+  const root = await repo(t, {
+    [p("wide")]: proposal("wide", "proposed 2026-11-19", tableBody(8), ["description Wide tables."]),
+  });
+  const whole = json(await cli(["lint", "--json", "--root", root]));
+  const findings = whole["findings"] as { code: string; detail?: string; message: string }[];
+  assert.equal(findings.length, 8);
+  assert.equal("total" in whole, false);
+  assert.match(findings[0]!.detail!, /^\d+ chars$/);
+  assert.match(findings[0]!.message, /Markdown table cell is \d+ characters long/);
+  const cut = json(await cli(["lint", "--limit", "3", "--json", "--root", root]));
+  assert.equal((cut["findings"] as unknown[]).length, 3);
+  assert.equal(cut["total"], 8);
+});
+
+test("LG3 a code whose findings all share one message prints it once; a clean repository still says so", async (t) => {
+  const settled = (name: string) =>
+    proposal(name, "proposed 2026-11-19", "- **Call** [decided: user 2026-11-20]: done.", [
+      `description ${name}.`,
+    ]);
+  const root = await repo(t, { [p("a")]: settled("a"), [p("b")]: settled("b") });
+  const result = await cli(["lint", "--root", root]);
+  assert.match(result.stdout, /^STATUS_ITEMS_MISMATCH \(2\): Every tagged item is accepted or decided/m);
+  assert.equal(result.stdout.split("Every tagged item").length - 1, 1);
+  assert.match(result.stdout, /^ {2}wiki\/proposals\/2026-11-19-a\.md:\d+$/m);
+  const clean = await repo(t, {});
+  assert.equal((await cli(["lint", "--root", clean])).stdout, "No workflow lint findings.\n");
+});
+
+test("LG4 a long line and an item id after a link show where and how to fix; --strict ignores the grouping", async (t) => {
+  const root = await repo(t, {
+    "wiki/plans/Road.plan": [
+      "plan Road",
+      "title   Road",
+      "goal",
+      `    ${"word ".repeat(30)}and @plan.Road.O1 to O2.`,
+      "",
+      "outcomes",
+      "    O1  The road is open.",
+      "    O2  The road is wide.",
+      "",
+    ].join("\n"),
+  });
+  const result = await cli(["lint", "--root", root]);
+  assert.match(result.stdout, /^LINE_TOO_LONG \(1\): .*run the formatter/m);
+  assert.match(result.stdout, /^ {2}wiki\/plans\/Road\.plan:4 {2}\d+ chars$/m);
+  assert.match(result.stdout, /^ {2}wiki\/plans\/Road\.plan:4 {2}@plan\.Road\.O1 then O2: write @plan\.Road\.O2$/m);
+  const strict = await cli(["lint", "--strict", "--root", root]);
+  assert.equal(strict.status, 1, strict.stdout);
+});

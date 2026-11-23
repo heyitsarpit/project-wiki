@@ -99,16 +99,17 @@ For most commands, `--json` selects JSON result output. `export` without
 without `--json`. A usage error exits 2. Repository validation failures
 generally exit 1, and a successful read or write exits 0.
 
-**Output budget.** Text listings (`lint` findings, `refs` links, `--dangling` and `--orphans`,
+**Output budget.** Text listings (`refs` links, `--dangling` and `--orphans`,
 `list`, `agenda`, `status --decisions` and `show --items`) print at most 50 rows, then one line
 `… and N more (--limit N or --all)`. `--limit N` sets the count and `--all` prints every row; the two
 cannot be combined, and `N` is 1 or more. Exit codes and counts (`Total:`, `N results`) come from the whole
 result. `--json` is complete unless `--limit N` is given: then the list is cut to N rows and `total` sits
 beside it (`incomingTotal` and `outgoingTotal` for a Spec's `refs`; `record.total` for `show --items`).
-Two commands count rows differently. `agenda` counts records, in text and in JSON. `check` groups its
-findings by code: text prints a `CODE (count)` line, then up to 5 rows of that code (`--limit N` sets the 5),
+Three commands count rows differently. `agenda` counts records, in text and in JSON. `check` and `lint` group their
+findings by code (`lint` puts the biggest code first and prints the explanation a code's findings share once, with
+only `path:line` and the varying detail, such as `61 chars`, on each row): text prints a `CODE (count)` line, then up to 5 rows of that code (`--limit N` sets the 5),
 `… and N more (--limit N or --all)` for what the code left out, and a last line naming the flags when any code
-was cut; `check --json --limit N` keeps N diagnostics per code, listed code by code, with `total` beside
+was cut; `check --json --limit N` and `lint --json --limit N` keep N rows per code, listed code by code, with `total` beside
 them. Items inside a shown agenda record are never cut, only records.
 
 ## Shell completions
