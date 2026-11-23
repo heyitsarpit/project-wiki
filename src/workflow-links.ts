@@ -1034,19 +1034,33 @@ function proseReferenceDiagnostics(
   return diagnostics;
 }
 
+/** A code span that is exactly one link to a record that exists, and can be written without backticks. */
+export interface CodeSpanLink {
+  readonly filePath: string;
+  /** 1-based line. */
+  readonly line: number;
+  /** Columns of the whole span, backticks included. */
+  readonly start: number;
+  readonly end: number;
+  readonly target: string;
+}
+
+/** The warning code `wk check --fix` repairs. */
+export const codeSpanLinkCode = "CODE_SPAN_LINK";
+
 /**
- * Warnings for a code span that is exactly one link to a record that exists: `` `@task.V3.T109` ``.
+ * The code spans that are exactly one link to a declared record: `` `@task.V3.T109` ``.
  *
- * When to use: `wk check`. Code spans hold no links, so the backticks turn a real link into plain
- * text: it is not indexed, not navigable and not highlighted, and a rename leaves it behind.
+ * When to use: `wk check` warnings and `wk check --fix`. Code spans hold no links, so the backticks turn a
+ * real link into plain text: it is not indexed, not navigable and not highlighted, and a rename leaves it
+ * behind.
  *
- * Details: only a span holding one whole link to a declared record is reported, so a span that
- * illustrates syntax (`@kind.name`), names a record that does not exist, or holds a command stays
- * quiet. Fenced lines are skipped. Hand-built discoveries without source text report nothing.
+ * Details: a span that illustrates syntax (`@kind.name`), names a record that does not exist, or holds a
+ * command is not listed, and neither is a fenced line. A span whose neighbours would join the link once
+ * the backticks go (`` `@task.V3.T1`s ``) is not listed either, so every listed span is safe to unwrap.
+ * Hand-built discoveries without source text list nothing.
  */
-export function codeSpanLinkWarnings(
-  discovery: RepositoryDiscovery,
-): RepositoryDiagnostic[] {
+export function codeSpanLinks(discovery: RepositoryDiscovery): CodeSpanLink[] {
   const declared = declaredObjects(discovery);
   const artifacts = [
     ...discovery.plans,
@@ -1056,7 +1070,7 @@ export function codeSpanLinkWarnings(
     ...discovery.specs,
     ...documentsOf(discovery),
   ];
-  const warnings: RepositoryDiagnostic[] = [];
+  const found: CodeSpanLink[] = [];
   for (const { path, source } of artifacts) {
     if (source === undefined || !source.includes("`")) continue;
     const lines = source.split("\n");
@@ -1075,19 +1089,48 @@ export function codeSpanLinkWarnings(
           !declared.has(token.text)
         )
           continue;
-        warnings.push({
-          code: "CODE_SPAN_LINK",
+        const before = line[start - 1];
+        const after = line[end];
+        if (
+          (before !== undefined && /[\w@\\]/.test(before)) ||
+          (after !== undefined &&
+            (/[\w#-]/.test(after) ||
+              (after === "." && /\w/.test(line[end + 1] ?? ""))))
+        )
+          continue;
+        found.push({
           filePath: path,
           line: index + 1,
           start,
           end,
-          message: `${token.text} is in backticks, so it is not a link; write it without them.`,
+          target: token.text,
         });
       }
     });
   }
-  return warnings;
+  return found;
 }
+
+/** Warnings for {@link codeSpanLinks}: the link is in backticks, so it is not a link. */
+export function codeSpanLinkWarnings(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
+  return codeSpanLinks(discovery).map(
+    ({ filePath, line, start, end, target }) => ({
+      code: codeSpanLinkCode,
+      filePath,
+      line,
+      start,
+      end,
+      message: `${target} is in backticks, so it is not a link; write it without them.`,
+    }),
+  );
+}
+
+/** The warning codes `wk check --fix` repairs. */
+export const fixableWarningCodes: ReadonlySet<string> = new Set([
+  codeSpanLinkCode,
+]);
 
 /** A decision written in prose with the `Decision (judge, date):` lead-in. */
 export interface ProseDecision {
