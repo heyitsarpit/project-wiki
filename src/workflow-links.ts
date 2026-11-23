@@ -17,6 +17,7 @@ import { epicLoopTextFields } from "./workflow-artifacts.js";
 import { supersessions } from "./workflow-supersession.js";
 import {
   closingLines,
+  codeSpanRanges,
   hiddenRanges,
   fencedLines,
   maskedLines,
@@ -1031,6 +1032,61 @@ function proseReferenceDiagnostics(
     });
   }
   return diagnostics;
+}
+
+/**
+ * Warnings for a code span that is exactly one link to a record that exists: `` `@task.V3.T109` ``.
+ *
+ * When to use: `wk check`. Code spans hold no links, so the backticks turn a real link into plain
+ * text: it is not indexed, not navigable and not highlighted, and a rename leaves it behind.
+ *
+ * Details: only a span holding one whole link to a declared record is reported, so a span that
+ * illustrates syntax (`@kind.name`), names a record that does not exist, or holds a command stays
+ * quiet. Fenced lines are skipped. Hand-built discoveries without source text report nothing.
+ */
+export function codeSpanLinkWarnings(
+  discovery: RepositoryDiscovery,
+): RepositoryDiagnostic[] {
+  const declared = declaredObjects(discovery);
+  const artifacts = [
+    ...discovery.plans,
+    ...discovery.epics,
+    ...discovery.logs,
+    ...discovery.phases,
+    ...discovery.specs,
+    ...documentsOf(discovery),
+  ];
+  const warnings: RepositoryDiagnostic[] = [];
+  for (const { path, source } of artifacts) {
+    if (source === undefined || !source.includes("`")) continue;
+    const lines = source.split("\n");
+    const fenced = fencedLines(lines);
+    lines.forEach((line, index) => {
+      if (fenced[index] || !line.includes("`")) return;
+      for (const [start, end] of codeSpanRanges(line)) {
+        const inner = line.slice(start, end).replace(/^`+|`+$/g, "").trim();
+        const [token, ...rest] = proseLinkTokens(inner);
+        if (
+          !token ||
+          rest.length > 0 ||
+          token.kind !== "record" ||
+          token.start !== 0 ||
+          token.end !== inner.length ||
+          !declared.has(token.text)
+        )
+          continue;
+        warnings.push({
+          code: "CODE_SPAN_LINK",
+          filePath: path,
+          line: index + 1,
+          start,
+          end,
+          message: `${token.text} is in backticks, so it is not a link; write it without them.`,
+        });
+      }
+    });
+  }
+  return warnings;
 }
 
 /** A decision written in prose with the `Decision (judge, date):` lead-in. */

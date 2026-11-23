@@ -30,6 +30,7 @@ import { checkDocuments } from "./workflow-documents.js";
 import {
   epicNoteLinks,
   noteProseReferenceWarnings,
+  codeSpanLinkWarnings,
   validateProseReferences,
   workflowLinks,
   type WorkflowLink,
@@ -457,9 +458,11 @@ async function repositoryLevelChecks(
     ...noteProseReferenceWarnings(discovery),
     ...targets.diagnostics.filter(inNote),
   ].sort(compareDiagnostics);
-  const warnings = [...pins.warnings, ...noteLinkWarnings].sort(
-    compareDiagnostics,
-  );
+  const warnings = [
+    ...pins.warnings,
+    ...noteLinkWarnings,
+    ...codeSpanLinkWarnings(discovery),
+  ].sort(compareDiagnostics);
   return {
     repositoryDiagnostics,
     links: {
