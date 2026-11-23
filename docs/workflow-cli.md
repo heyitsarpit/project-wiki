@@ -279,6 +279,12 @@ refuses a link it adds to a note that resolves to nothing, while older notes' st
 block it. Links from notes count as incoming links: their targets are not orphans, and a
 tombstoned Task a note links is not cleaned up. `log.task` outside `wiki/tasks/<ID>/` is not discovered.
 
+A code span holds no links, so `` `@task.V3.T109` `` is plain text: not indexed, not navigable in the
+editor, and left behind by a rename. `wk check` warns `CODE_SPAN_LINK`, on stderr and in `warnings`
+of `--json`, when a span is exactly one link to a record that exists; write the link without the
+backticks. A span that shows syntax (`` `@kind.name` ``), names nothing that exists or holds a command
+stays quiet, and the warning never fails check.
+
 ## Phase cards and comments
 
 A phase can say what it is for and record what happened to it as a whole. After `title` come an
