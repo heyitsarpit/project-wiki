@@ -49,6 +49,15 @@ export function recordLinkIndex(
   }
 }
 
+/**
+ * `@spec.Name` and `@epic.Name` name a whole artifact. The Spec/Plan/Task analysis only admits
+ * links to declared objects (`@spec.Name.R1`), so these resolve through the link index, in every
+ * file kind.
+ */
+function isWholeArtifactTarget(target: string): boolean {
+  return /^@(?:spec|epic)\.[A-Za-z][A-Za-z0-9_-]*$/.test(target);
+}
+
 /** The link written at a position of a file, as the link index recorded it. */
 export function recordLinkAt(
   index: LinkIndex,
@@ -73,7 +82,8 @@ export function recordLinkAt(
       candidate.line === position.line + 1 &&
       candidate.written === token.text &&
       (candidate.kind === "document" ||
-        (options.records && candidate.kind === "record")),
+        (candidate.kind === "record" &&
+          (options.records || isWholeArtifactTarget(candidate.target)))),
   );
   if (!link) return undefined;
   const declared = index.declared.get(link.target);
