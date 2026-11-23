@@ -75,3 +75,45 @@ export function cutJson<T>(
     ? { rows: rows.slice(0, budget.limit.value), total: rows.length }
     : { rows };
 }
+
+/** The rows each group prints in text unless `--limit N` or `--all` says otherwise. */
+export const DEFAULT_GROUP_ROWS = 5;
+
+/**
+ * How many rows each group prints: `--limit`, else every row with `--all`, else {@link DEFAULT_GROUP_ROWS}.
+ *
+ * When to use: a listing that groups its rows (`wk check` by code) and caps each group instead of the whole.
+ */
+export function groupRows(budget: RowBudget): number {
+  return Option.getOrElse(budget.limit, () =>
+    budget.all ? Number.POSITIVE_INFINITY : DEFAULT_GROUP_ROWS,
+  );
+}
+
+/** The rows of each group in first-seen order, with the group's full count. */
+export function groupBy<T>(
+  rows: readonly T[],
+  key: (row: T) => string,
+): readonly { readonly key: string; readonly rows: readonly T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(key(row));
+    if (group === undefined) groups.set(key(row), [row]);
+    else group.push(row);
+  }
+  return [...groups].map(([name, members]) => ({ key: name, rows: members }));
+}
+
+/** A JSON list cut to `--limit` rows per group, with `total` when any group was cut. */
+export function cutJsonGroups<T>(
+  rows: readonly T[],
+  key: (row: T) => string,
+  budget: RowBudget,
+): { readonly rows: readonly T[]; readonly total?: number } {
+  if (Option.isNone(budget.limit)) return { rows };
+  const limit = budget.limit.value;
+  return {
+    rows: groupBy(rows, key).flatMap((group) => group.rows.slice(0, limit)),
+    total: rows.length,
+  };
+}

@@ -94,6 +94,7 @@ const RecordSchema = Schema.Struct({
   kind: Schema.String,
   name: Schema.String,
   title: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
   filePath: Schema.String,
   status: Schema.optionalKey(StatusStepSchema),
   history: Schema.Array(StatusStepSchema),
@@ -144,6 +145,7 @@ const ListedRecordSchema = Schema.Struct({
   kind: Schema.String,
   name: Schema.String,
   title: Schema.optionalKey(Schema.String),
+  description: Schema.optionalKey(Schema.String),
   filePath: Schema.String,
   status: Schema.optionalKey(StatusStepSchema),
 });
@@ -298,6 +300,9 @@ function recordJson(
     kind: frontmatter.kind,
     name: frontmatter.name,
     ...(model.title === undefined ? {} : { title: model.title }),
+    ...(frontmatter.description === undefined
+      ? {}
+      : { description: frontmatter.description.text }),
     filePath: path,
     ...(frontmatter.status === undefined
       ? {}
@@ -589,6 +594,9 @@ export async function executeWorkflowQueryDocuments(
           kind,
           name: frontmatter.name,
           ...(title === undefined ? {} : { title }),
+          ...(frontmatter.description === undefined
+            ? {}
+            : { description: frontmatter.description.text }),
           filePath: artifact.path,
           ...(current === undefined ? {} : { status: stepJson(current) }),
         },
@@ -665,7 +673,7 @@ export function renderDocumentHuman(
     const state = record.status ? ` (${record.status.value})` : "";
     lines.push(
       clean(
-        `${record.kind} ${record.name}${record.title === undefined ? "" : `: ${record.title}`}${state}`,
+        `${record.kind} ${record.name}${record.description === undefined && record.title === undefined ? "" : `: ${record.description ?? record.title}`}${state}`,
       ),
       clean(record.filePath),
     );
@@ -736,6 +744,7 @@ export function renderDocumentListHuman(
       readonly kind: string;
       readonly name: string;
       readonly title?: string | undefined;
+      readonly description?: string | undefined;
       readonly filePath: string;
       readonly status?:
         | { readonly value: string; readonly date: string }
@@ -755,9 +764,10 @@ export function renderDocumentListHuman(
   budget: RowBudget = everyRow,
 ): string {
   const rows = [
-    ...(data.records ?? []).map(({ kind, name, title, status, filePath }) =>
+    ...(data.records ?? []).map(
+      ({ kind, name, title, description, status, filePath }) =>
       clean(
-        `@${kind}.${name}${status ? ` [${status.value} ${status.date}]` : ""}${title === undefined ? "" : ` ${title}`} (${filePath})`,
+        `@${kind}.${name}${status ? ` [${status.value} ${status.date}]` : ""}${(description ?? title) === undefined ? "" : ` ${description ?? title}`} (${filePath})`,
       ),
     ),
     ...(data.items ?? []).map((entry) =>

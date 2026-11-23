@@ -24,8 +24,9 @@ import type { CliExecutionState, WorkflowOptions } from "../context.js";
 import {
   budgetFlags,
   budgetProblem,
-  cutJson,
-  cutRows,
+  cutJsonGroups,
+  groupBy,
+  groupRows,
   type RowBudget,
 } from "../../workflow-output-budget.js";
 import { cmd } from "../program.js";
@@ -46,17 +47,30 @@ function checkHelp(
   );
 }
 
-/** The diagnostics as text lines within the budget, each once, then the line for the rows left out. */
-function cutDiagnosticLines(
+/**
+ * The diagnostics grouped by code: a `CODE (count)` line, up to `--limit` rows of the group (5 by default), and
+ * `… and N more` when the group was cut; one last line names the flags when any group was.
+ */
+function groupedDiagnosticLines(
   diagnostics: readonly Parameters<typeof formatDiagnostic>[0][],
   budget: RowBudget,
 ): string {
-  return cutRows(
-    uniqueDiagnostics(diagnostics).map(formatDiagnostic),
-    budget,
-  )
-    .map((line) => `${line}\n`)
-    .join("");
+  const cap = groupRows(budget);
+  let cut = false;
+  const lines = groupBy(uniqueDiagnostics(diagnostics), ({ code }) => code).flatMap(
+    (group) => {
+      const left = group.rows.length - cap;
+      cut ||= left > 0;
+      return [
+        `${group.key} (${group.rows.length})`,
+        ...group.rows.slice(0, cap).map(formatDiagnostic),
+        ...(left > 0 ? [`… and ${left} more (--limit N or --all)`] : []),
+      ];
+    },
+  );
+  if (cut)
+    lines.push("--limit N shows N rows per code; --all shows every row.");
+  return lines.map((line) => `${line}\n`).join("");
 }
 
 /** `wk check --commit FILE`: the area and `Refs:` links of a commit message, not the repository. */
@@ -80,7 +94,7 @@ function commitCheckHandler(
       },
       onSuccess: (diagnostics) => {
         const ok = diagnostics.length === 0;
-        const cut = cutJson(diagnostics, budget);
+        const cut = cutJsonGroups(diagnostics, ({ code }) => code, budget);
         writeWorkflowResult(
           {
             ok,
@@ -93,7 +107,7 @@ function commitCheckHandler(
             json: options.json,
             human: ok
               ? "Commit message is valid.\n"
-              : `Commit message check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${cutDiagnosticLines(diagnostics, budget)}`,
+              : `Commit message check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${groupedDiagnosticLines(diagnostics, budget)}`,
           },
         );
         state.exitCode = ok ? 0 : 1;
@@ -198,9 +212,9 @@ function checkHandler(
             );
         }
         const human = diagnostics.length
-          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${cutDiagnosticLines(diagnostics, input)}`
+          ? `Repository check found ${diagnostics.length} ${diagnostics.length === 1 ? "diagnostic" : "diagnostics"}:\n${groupedDiagnosticLines(diagnostics, input)}`
           : "Repository is valid.\n";
-        const cut = cutJson(diagnostics, input);
+        const cut = cutJsonGroups(diagnostics, ({ code }) => code, input);
         writeWorkflowResult(
           {
             ok: response.ok,

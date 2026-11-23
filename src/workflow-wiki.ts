@@ -147,6 +147,7 @@ const AgendaSchema = Schema.Struct({
     Schema.Struct({
       address: Schema.String,
       title: Schema.optionalKey(Schema.String),
+      description: Schema.optionalKey(Schema.String),
       filePath: Schema.String,
       proposed: Schema.optionalKey(
         Schema.Struct({ value: Schema.String, date: Schema.String }),
@@ -156,6 +157,7 @@ const AgendaSchema = Schema.Struct({
           address: Schema.String,
           date: Schema.String,
           text: Schema.String,
+          description: Schema.String,
           recommendation: Schema.optionalKey(Schema.String),
           filePath: Schema.String,
           line: Schema.Number,
@@ -167,6 +169,7 @@ const AgendaSchema = Schema.Struct({
           judge: Schema.String,
           date: Schema.String,
           text: Schema.String,
+          description: Schema.String,
           filePath: Schema.String,
           line: Schema.Number,
         }),

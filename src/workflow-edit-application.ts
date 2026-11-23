@@ -35,6 +35,7 @@ import {
 } from "./workflow-plan-epic-edit.js";
 import { epicFilePath } from "./workflow-artifacts.js";
 import {
+  proposeDescription,
   proposeStatus,
   proposeTag,
   type DocumentEdit,
@@ -202,6 +203,8 @@ const WorkflowEditDocumentRequestSchema = Schema.Struct({
     name: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9._-]*$/)),
     /** The item to tag; absent for a status edit. */
     slug: Schema.optionalKey(Schema.String),
+    /** A Markdown document's new `description` line. */
+    description: Schema.optionalKey(Schema.String),
     /** Today, as `YYYY-MM-DD`: the date a new status step or tag carries. */
     date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
     status: Schema.optionalKey(
@@ -1540,7 +1543,7 @@ async function editDocument(
   request: Extract<WorkflowEditRequest, { readonly op: "write.edit.document" }>,
   options: WorkflowEditOptions,
 ): Promise<WorkflowEditResult> {
-  const { kind, name, slug, date, status, tag } = request.input;
+  const { kind, name, slug, date, status, tag, description } = request.input;
   if (recordKinds.has(kind)) {
     const refused = (message: string) =>
       editResult(request, {
@@ -1605,6 +1608,7 @@ async function editDocument(
         });
   }
   const propose = (source: string): DocumentEdit => {
+    if (description !== undefined) return proposeDescription(source, description);
     if (status !== undefined)
       return proposeStatus(source, {
         value: status.value,

@@ -495,8 +495,23 @@ function handleDocumentEdit(
   const recommend = Option.getOrUndefined(input.recommend);
   const answer = Option.getOrUndefined(input.answer);
   const isRecord = recordKinds.has(document.kind);
-  const problem =
-    input.set.length +
+  // `--set description=TEXT` is a document's whole edit: its frontmatter `description` line.
+  const described = input.set.length === 1 ? /^description=([^]*)$/.exec(input.set[0]!)?.[1] : undefined;
+  const describing =
+    !isRecord &&
+    described !== undefined &&
+    input.file.length + input.text.length + input.clear.length === 0 &&
+    !input.now;
+  if (describing && (status !== undefined || tag !== undefined || document.slug !== undefined || documentFlagsGiven(input)))
+    return Effect.sync(() => {
+      state.exitCode = usageError(
+        "--set description=TEXT is an edit by itself: drop the status and tag flags and the #slug.",
+        writeEditUsage,
+      );
+    });
+  const problem = describing
+    ? undefined
+    : input.set.length +
       input.file.length +
       input.text.length +
       input.clear.length >
@@ -557,7 +572,9 @@ function handleDocumentEdit(
       name: document.name,
       ...optional("slug", document.slug),
       date: localDate(now()),
-      ...(status === undefined
+      ...(describing
+        ? { description: described }
+        : status === undefined
         ? {
             tag: {
               verb: tag,
@@ -882,6 +899,7 @@ export function makeWriteEditCommand(
         "  from --text or --file.\n" +
         "  A Markdown document: --status VALUE [--by JUDGE] [--into LINK]... writes\n" +
         "  the new current status and moves the old one into history;\n" +
+        "  --set description=TEXT (alone) writes or replaces its one-line description;\n" +
         "  @kind.name#slug --tag VERB [--by JUDGE] [--why T] [--reverse T]\n" +
         "  [--reopen-if T] [--recommend T] [--answer T] writes or replaces that item's tag.\n" +
         "  A Plan, Task or Spec: --status superseded --into @REPLACEMENT writes the status and\n" +

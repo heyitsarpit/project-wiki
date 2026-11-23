@@ -108,7 +108,7 @@ wk refs @spec.CliGuide        # every link to the Spec
 wk refs --dangling            # links to nothing; exits 1 if any
 wk refs --orphans             # objects nothing links to
 wk status                     # Epics, agent decisions, ready work, dangling links and orphans
-wk agenda                     # what needs a judge: open items, proposed records, recent agent decisions
+wk agenda                     # what needs a judge, one line per record; @ID or --full for the items
 wk brief @task.V3.T16         # what a lead needs for one Task
 ```
 

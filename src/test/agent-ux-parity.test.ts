@@ -109,7 +109,7 @@ test("PA3 tags in a Task description, a Plan goal and a Spec are items found by 
   assert.deepEqual((await check(root)).codes, []);
 
   const agenda = json(
-    await cli(["agenda", "--since", "2026-11-01", "--json", "--root", root]),
+    await cli(["agenda", "--open", "--decisions", "--since", "2026-11-01", "--json", "--root", root]),
   );
   const records = agenda["records"] as {
     address: string;

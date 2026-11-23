@@ -245,7 +245,9 @@ test("SM2 matched seams and info findings alone leave --strict passing", async (
   });
   const { findings } = await lint(root);
   assert.deepEqual(
-    findings.map(({ code }) => code),
+    findings
+      .map(({ code }) => code)
+      .filter((code) => code !== "RECORD_DESCRIPTION_MISSING"),
     ["SEAM_UNUSED"],
   );
   const strict = await cli(["lint", "--strict", "--root", root]);

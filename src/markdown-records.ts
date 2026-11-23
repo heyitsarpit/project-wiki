@@ -46,6 +46,8 @@ export interface MarkdownFrontmatter {
   /** Earlier steps, newest first. */
   readonly history: readonly StatusStep[];
   readonly supersedes?: { readonly target: string; readonly line: number };
+  /** The optional `description` line: one line saying what the record decides or asks. */
+  readonly description?: { readonly text: string; readonly line: number };
 }
 
 /** A tagged heading or bold lead term. */
@@ -170,6 +172,7 @@ function parseFrontmatter(lines: readonly string[]): {
     });
   let status: StatusStep | undefined;
   let supersedes: MarkdownFrontmatter["supersedes"];
+  let description: MarkdownFrontmatter["description"];
   const history: StatusStep[] = [];
   let underStatus = false;
   for (const { text, line } of rest) {
@@ -196,6 +199,9 @@ function parseFrontmatter(lines: readonly string[]): {
       else if (!documentLinkPattern.test(target))
         bad(line, "`supersedes` takes one document link: @<kind>.<name>.");
       else supersedes = { target, line };
+    } else if (field?.[1] === "description") {
+      if (description !== undefined) bad(line, "`description` is written once.");
+      else description = { text: field[2]!.trim(), line };
     } else bad(line, `Unknown frontmatter line: ${text.trim()}`);
   }
   const steps = [...(status ? [status] : []), ...history];
@@ -214,6 +220,7 @@ function parseFrontmatter(lines: readonly string[]): {
       ...(status === undefined ? {} : { status }),
       history,
       ...(supersedes === undefined ? {} : { supersedes }),
+      ...(description === undefined ? {} : { description }),
     },
     bodyStart: close + 1,
     findings,

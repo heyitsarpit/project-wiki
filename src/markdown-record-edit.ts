@@ -297,3 +297,34 @@ export function proposeSupersedes(
   lines.splice(last, 0, `supersedes ${target}${eolOf(lines)}`);
   return { ok: true, content: lines.join("\n") };
 }
+
+/**
+ * Write the `description` line, or replace the one written.
+ *
+ * Details: a new line goes after the last status history line, else after the `status` line, else after
+ * the `<kind> <name>` line. The text is one non-empty line.
+ */
+export function proposeDescription(source: string, text: string): DocumentEdit {
+  const description = text.trim();
+  if (description === "" || /[\r\n]/.test(description))
+    return refuse("EDIT_FIELD_VALUE", "A description is one non-empty line of text.");
+  const { model } = parseMarkdownRecord(source);
+  const frontmatter = model.frontmatter;
+  if (!frontmatter)
+    return refuse(
+      "EDIT_TARGET_NOT_FOUND",
+      "The document has no readable frontmatter.",
+    );
+  const lines = source.split("\n");
+  const line = `description ${description}${eolOf(lines)}`;
+  if (frontmatter.description)
+    lines.splice(frontmatter.description.line - 1, 1, line);
+  else {
+    const last = [
+      ...(frontmatter.status ? [frontmatter.status] : []),
+      ...frontmatter.history,
+    ].reduce((at, step) => Math.max(at, step.line), frontmatter.line);
+    lines.splice(last, 0, line);
+  }
+  return { ok: true, content: lines.join("\n") };
+}

@@ -259,6 +259,32 @@ function seams(
   ];
 }
 
+/**
+ * `RECORD_DESCRIPTION_MISSING`: a `proposed` record with no `description` line in its frontmatter.
+ *
+ * Details: an `info` finding, so `--strict` still passes. The agenda, `wk list` and `wk show` print the description in place of the title, so a record
+ * waiting on a verdict says what it decides. The finding sits on the `<kind> <name>` line.
+ */
+function missingDescriptions(
+  discovery: RepositoryDiscovery,
+): WorkflowLintFinding[] {
+  return documentsOf(discovery).flatMap((artifact) => {
+    const frontmatter = artifact.model.frontmatter;
+    return frontmatter?.status?.value === "proposed" &&
+      frontmatter.description === undefined
+      ? [
+          {
+            code: "RECORD_DESCRIPTION_MISSING" as const,
+            severity: "info" as const,
+            file: artifact.path,
+            line: frontmatter.line,
+            message: `${documentAddress(artifact)} is proposed but has no description; add one with wk edit ${documentAddress(artifact)} --set description=TEXT.`,
+          },
+        ]
+      : [];
+  });
+}
+
 /** Every cross-record advisory finding of one discovery. */
 export function linkedLintFindings(
   discovery: RepositoryDiscovery,
@@ -266,6 +292,7 @@ export function linkedLintFindings(
 ): WorkflowLintFinding[] {
   return [
     ...statusDrift(discovery, contents),
+    ...missingDescriptions(discovery),
     ...questionsMaybeAnswered(discovery, contents),
     ...seams(discovery, contents),
     ...proseFieldItems(discovery).unaddressed.map(

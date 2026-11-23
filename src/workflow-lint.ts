@@ -30,6 +30,7 @@ export interface WorkflowLintFinding {
     | "STATUS_IN_BODY"
     | "USER_DECISION_REWORDED"
     | "STATUS_DRIFT"
+    | "RECORD_DESCRIPTION_MISSING"
     | "QUESTION_MAYBE_ANSWERED"
     | "SEAM_UNMATCHED"
     | "SEAM_UNUSED"

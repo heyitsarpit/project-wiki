@@ -29,6 +29,7 @@ const home = proposal(
     "",
     "- **Still open** [open: 2026-11-21]: unsettled.",
   ].join("\n"),
+  ["description Rules for retrying and what stays open."],
 );
 
 const log = (...note: string[]) =>

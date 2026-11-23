@@ -592,16 +592,64 @@ const taggedFiles = (verb: string, tail: string) => ({
   ),
 });
 
-test("T22 check prints at most 50 diagnostics, then the count left; the exit code counts all", async (t) => {
+test("T22 check groups findings by code with a count and prints 5 rows per code; --limit and --all change that", async (t) => {
   const root = await repo(t, danglingFiles);
-  await assertBudget(root, ["check"], /UNRESOLVED_PROSE_REFERENCE/, MANY, 1);
+  const rows = (stdout: string) => rowCount(stdout, /^wiki\/.*UNRESOLVED_PROSE_REFERENCE:/);
+  const run = (...extra: string[]) => cli(["check", ...extra, "--root", root]);
+
+  const standard = await run();
+  assert.equal(standard.status, 1, allOutput(standard));
+  assert.equal(rows(standard.stdout), 5, standard.stdout);
+  assert.match(standard.stdout, /^UNRESOLVED_PROSE_REFERENCE \(60\)$/m);
+  assert.match(standard.stdout, moreLine(55));
+  assert.match(standard.stdout, /^--limit N shows N rows per code; --all shows every row\.$/m);
+
+  const limited = await run("--limit", "8");
+  assert.equal(limited.status, 1, allOutput(limited));
+  assert.equal(rows(limited.stdout), 8);
+  assert.match(limited.stdout, moreLine(52));
+
+  const everything = await run("--all");
+  assert.equal(everything.status, 1, allOutput(everything));
+  assert.equal(rows(everything.stdout), MANY);
+  assert.doesNotMatch(everything.stdout, /more \(--limit N or --all\)|rows per code/);
+
+  for (const bad of [["--limit", "0"], ["--limit", "3", "--all"]]) {
+    const refused = await run(...bad);
+    assert.equal(refused.status, 2, allOutput(refused));
+  }
+});
+
+test("T22 check keeps each code's own count and cut when there are several codes; JSON cuts per code too", async (t) => {
+  const root = await repo(t, {
+    "wiki/proposals/2026-11-19-rules.md": proposal(
+      "rules",
+      "proposed 2026-11-19",
+      lines(7, (n) => `Line ${n} links @task.Road.T9${n + 10}.\n`),
+    ),
+    "wiki/proposals/2026-11-19-odd.md": proposal("odd", "bogus 2026-11-19", "Fine."),
+  });
+  const text = await cli(["check", "--limit", "3", "--root", root]);
+  assert.equal(text.status, 1, allOutput(text));
+  const headers = text.stdout.split("\n").filter((line) => /^[A-Z_]+ \(\d+\)$/.test(line));
+  assert.deepEqual(headers.sort(), ["MARKDOWN_STATUS_VALUE (1)", "UNRESOLVED_PROSE_REFERENCE (7)"]);
+  assert.equal(rowCount(text.stdout, /UNRESOLVED_PROSE_REFERENCE:/), 3);
+  assert.equal(rowCount(text.stdout, /MARKDOWN_STATUS_VALUE:/), 1);
+  assert.match(text.stdout, moreLine(4));
+
+  const cut = json(await cli(["check", "--limit", "3", "--json", "--root", root]));
+  assert.equal((cut["diagnostics"] as Json[]).length, 4);
+  assert.equal(cut["total"], 8);
+  const whole = json(await cli(["check", "--json", "--root", root]));
+  assert.equal((whole["diagnostics"] as Json[]).length, 8);
+  assert.equal("total" in whole, false);
 });
 
 test("T22 lint prints at most 50 findings, then the count left", async (t) => {
   const root = await repo(t, taggedFiles("decided user 2026-11-20", ""));
   const total = (await lint(root)).findings.length;
   assert.ok(total >= MANY, `${total} findings`);
-  await assertBudget(root, ["lint"], /^wiki\/.*:\d+: [A-Z_]+: /, total, 0);
+  await assertBudget(root, ["lint"], /^wiki\/.*:\d+: [A-Z_]+(?: \(info\))?: /, total, 0);
 });
 
 test("T22 refs --dangling prints at most 50 links, exit 1; --orphans at most 50 objects", async (t) => {

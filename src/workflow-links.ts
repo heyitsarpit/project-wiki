@@ -72,6 +72,8 @@ interface ProseText {
   readonly structuralLinesSkipped: boolean;
   /** A note or comment: the text is one item, with its timestamp. */
   readonly entry?: { readonly timestamp: string };
+  /** The record a note or comment belongs to, as `wk show` names it: `@epic.E`, `@phase.E.P1` or `@task.E.T1`. */
+  readonly owner?: string;
   /** An Epic note, in `epic.task` or `log.task`: its dangling links are warnings. */
   readonly note?: true;
   /** The file's physical lines, when known; links are then placed on the line they are written on. */
@@ -454,6 +456,7 @@ function textCollector(filePath: string, source: SourceIndex | undefined) {
     text: string | undefined,
     note = false,
     entry?: { readonly timestamp: string },
+    owner?: string,
   ) => {
     if (text)
       texts.push({
@@ -464,6 +467,7 @@ function textCollector(filePath: string, source: SourceIndex | undefined) {
         structuralLinesSkipped: false,
         ...(note ? { note: true as const } : {}),
         ...(entry === undefined ? {} : { entry }),
+        ...(owner === undefined ? {} : { owner }),
         ...(source === undefined ? {} : { source }),
       });
   };
@@ -501,7 +505,7 @@ function epicProseTexts(
   add(model.line, context, model.description);
   for (const name of epicLoopTextFields) add(model.line, context, model[name]);
   for (const note of model.notes ?? [])
-    add(note.line, context, note.text, true, note);
+    add(note.line, context, note.text, true, note, `@epic.${model.id}`);
   return texts;
 }
 
@@ -517,7 +521,7 @@ function logProseTexts(
   // A `.log` note's links must resolve (errors); a `log.task` note records what was true then (warnings).
   const isNote = !path.endsWith(".log");
   for (const note of model.notes)
-    add(note.line, context, note.text, isNote, note);
+    add(note.line, context, note.text, isNote, note, `@epic.${model.epicId}`);
   return texts;
 }
 
@@ -533,14 +537,28 @@ function phaseProseTexts(
   add(model.line, context, model.title);
   add(model.line, context, model.description);
   for (const comment of model.comments ?? [])
-    add(comment.line, context, comment.text, false, comment);
+    add(
+      comment.line,
+      context,
+      comment.text,
+      false,
+      comment,
+      `@phase.${model.epicId}.${model.id}`,
+    );
   for (const task of model.tasks) {
     add(task.line, context, task.title);
     add(task.line, context, task.description);
     add(task.line, context, task.acceptance);
     add(task.line, context, task.deletionReason);
     for (const comment of task.comments)
-      add(comment.line, context, comment.text, false, comment);
+      add(
+        comment.line,
+        context,
+        comment.text,
+        false,
+        comment,
+        `@task.${model.epicId}.${task.id}`,
+      );
   }
   return texts;
 }
@@ -888,6 +906,7 @@ export function proseEntries(discovery: RepositoryDiscovery): {
   readonly text: string;
   readonly line: number;
   readonly lines: readonly number[];
+  readonly owner?: string;
 }[] {
   return proseIndex(discovery).texts.flatMap((text) =>
     text.entry === undefined
@@ -899,6 +918,7 @@ export function proseEntries(discovery: RepositoryDiscovery): {
             text: text.text,
             line: text.line,
             lines: physicalLines(text),
+            ...(text.owner === undefined ? {} : { owner: text.owner }),
           },
         ],
   );
