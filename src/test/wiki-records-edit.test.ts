@@ -530,3 +530,37 @@ test("T20 --answer or --recommend holding [, ] or a line break is TAG_DETAIL_INV
     await refused(root, "TAG_DETAIL_INVALID", before, "@proposal.rules#names", "--tag", "open", "--recommend", bad);
   }
 });
+
+test("editing a deferred item replaces or removes a wrapped Reopen if: label cleanly", async (t) => {
+  const before = itemFile(
+    [
+      "- **Bulk starts** [deferred: user 2026-11-20]: later. Why: saved time. Reopen",
+      "  if: old wrapped condition",
+      "  across lines.",
+    ].join("\n"),
+  );
+  const root = await repo(t, { [path]: before });
+
+  const updated = await edit(
+    root,
+    "@proposal.rules#bulk-starts",
+    "--tag",
+    "deferred",
+    "--by",
+    "user",
+    "--reopen-if",
+    "a real app needs it",
+  );
+  assert.equal(updated.status, 0, allOutput(updated));
+  assert.equal(
+    await read(root, path),
+    itemFile(`- **Bulk starts** [deferred: user ${TODAY}]: later. Why: saved time. Reopen if: a real app needs it.`),
+  );
+
+  const cleared = await edit(root, "@proposal.rules#bulk-starts", "--tag", "decided", "--by", "user");
+  assert.equal(cleared.status, 0, allOutput(cleared));
+  assert.equal(
+    await read(root, path),
+    itemFile("- **Bulk starts** [decided: user 2026-11-22]: later. Why: saved time."),
+  );
+});

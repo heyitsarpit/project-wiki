@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   allOutput,
+  check,
   cli,
   json,
   lint,
@@ -186,5 +187,114 @@ test("T9 lint reports STATUS_IN_BODY for a Status (date) line left in a record b
       .filter(({ code }) => code === "STATUS_IN_BODY")
       .map(({ file, line }) => ({ file, line })),
     [{ file: path, line: 7 }],
+  );
+});
+
+test("format keeps bracketed tags and Reopen if: unbroken across .task, .plan, .spec and .md and passes check and lint", async (t) => {
+  const padding = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november";
+  const decidedTag = "[decided: user 2026-11-26]";
+  const deferredTag = "[deferred: user 2026-11-26]";
+  const reopen = "Reopen if:";
+  const specPath = "wiki/specs/Tags.spec";
+  const taskPath = "wiki/tasks/Road/P1.task";
+  const planPath = "wiki/plans/Road.plan";
+  const mdPath = "wiki/proposals/2026-11-26-tags.md";
+  const root = await repo(t, {
+    [specPath]: [
+      "spec Tags",
+      "status    proposed",
+      "basis     tag wrapping",
+      "location  wiki/specs/Tags.spec",
+      "",
+      "requirements",
+      "    R1  Keep decided tag unbroken",
+      "        source  prose tags",
+      `        must    - **Spec rule** ${decidedTag}: ${padding} kept on one line.`,
+      "",
+      "    R2  Keep deferred tag and reopen label unbroken",
+      "        source  prose tags",
+      `        must    - **Spec defer** ${deferredTag}: later. ${padding} ${reopen} a real app selects many rows at once.`,
+      "",
+      "open",
+      "    Q1  verify tag wrapping",
+      "",
+      "owner TagFormatter",
+      "    lifetime  one format pass",
+      "    state     current lines",
+      "",
+      "    invariants",
+      "        I1  tags stay on one line [@R1]",
+      "",
+      "coverage",
+      "    @R1   enforced_by [@I1]   open_by [@Q1]",
+      "    @R2   enforced_by [@I1]   open_by [@Q1]",
+      "",
+      "attacks",
+      "    A1  broken tag",
+      "        blocked_by  formatter wrap",
+      "",
+    ].join("\n"),
+    [taskPath]: [
+      "phase P1",
+      "title One",
+      "tasks",
+      "    T1",
+      "        title    Build it",
+      "        status   open",
+      "        priority high",
+      "        description",
+      `            - **Task decision** ${padding} ${decidedTag}: kept together on one line.`,
+      `            - **Task deferral** ${padding} ${deferredTag}: later. ${padding} ${reopen} a real app selects many rows.`,
+      "",
+    ].join("\n"),
+    [planPath]: [
+      "plan Road",
+      "title   Road",
+      "goal",
+      `    - **Plan goal** ${padding} ${decidedTag}: kept together on one line.`,
+      "",
+      "outcomes",
+      "    O1  The road is open.",
+      `        - **Plan deferral** ${padding} ${deferredTag}: later. ${padding} ${reopen} a real app selects many rows.`,
+      "",
+    ].join("\n"),
+    [mdPath]: proposal(
+      "tags",
+      "proposed 2026-11-26",
+      [
+        `- **Markdown decision** ${padding} [ decided:  user  2026-11-26 ]: kept intact and canonicalised.`,
+        `- **Markdown deferral** ${padding} [ deferred: user  2026-11-26 ]: later. ${reopen} a real app selects many rows.`,
+        "- **Nested bracket** [outer [decided: user 2026-11-26]]: keep outer text.",
+      ].join("\n"),
+      ["description Keep tags intact."],
+    ),
+  });
+
+  const written = await cli(["format", "--write", "--root", root]);
+  assert.equal(written.status, 0, allOutput(written));
+
+  for (const filePath of [specPath, taskPath, planPath]) {
+    const content = await read(root, filePath);
+    const lines = content.split("\n");
+    assert.ok(lines.every((line) => line.length <= 120), `${filePath}:\n${content}`);
+    assert.ok(content.includes(decidedTag), `${filePath} missing ${decidedTag}:\n${content}`);
+    assert.ok(content.includes(deferredTag), `${filePath} missing ${deferredTag}:\n${content}`);
+    assert.ok(content.includes(reopen), `${filePath} missing ${reopen}:\n${content}`);
+  }
+
+  const mdContent = await read(root, mdPath);
+  assert.ok(mdContent.includes(decidedTag), mdContent);
+  assert.ok(mdContent.includes(deferredTag), mdContent);
+  assert.ok(mdContent.includes("[outer [decided: user 2026-11-26]]"), mdContent);
+
+  assert.equal((await cli(["format", "--check", "--root", root])).status, 0);
+  const checked = await check(root);
+  assert.deepEqual(checked.codes, [], JSON.stringify(checked.diagnostics));
+  const linted = await lint(root);
+  assert.deepEqual(
+    linted.findings.filter(({ code }) =>
+      ["LINE_TOO_LONG", "TAG_NEAR_MISS", "TAG_NO_ITEM"].includes(code),
+    ),
+    [],
   );
 });

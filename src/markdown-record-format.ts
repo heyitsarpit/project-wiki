@@ -50,7 +50,7 @@ function frontmatterLine(text: string): string {
   return text;
 }
 
-const looseTag = new RegExp(`\\[\\s*(${tagVerbs.join("|")})\\s*:([^\\]\\n]*)\\]`, "g");
+const looseTag = new RegExp(`\\[\\s*(${tagVerbs.join("|")})\\s*:([^\\[\\]\\n]*)\\]`, "g");
 
 /** The tags of one line spelled canonically; columns outside code spans only. */
 function canonicalTags(line: string, masked = withoutCodeSpans(line)): string {

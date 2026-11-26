@@ -1,6 +1,7 @@
 import { basename, dirname } from "node:path";
 
 import { RECORDS_DIR } from "./records-dir.js";
+import { atomicTagRanges, splitsAtomicRange } from "./record-tags.js";
 import {
   analyzeEpicLogArtifact,
   type WorkflowArtifactDiagnostic,
@@ -213,12 +214,28 @@ export function formatLogFile(source: string, path: string): string {
   return renderLog(header[1]!, entries);
 }
 
+function tokenizeLogText(text: string): string[] {
+  const normalized = text.trim().replace(/\s+/gu, " ");
+  if (!normalized) return [];
+  const ranges = atomicTagRanges(normalized);
+  const tokens: string[] = [];
+  let start = 0;
+  for (let index = 0; index < normalized.length; index += 1) {
+    if (normalized[index] !== " " || splitsAtomicRange(ranges, index))
+      continue;
+    tokens.push(normalized.slice(start, index));
+    start = index + 1;
+  }
+  tokens.push(normalized.slice(start));
+  return tokens;
+}
+
 /**
  * Words of `text` set in lines of at most 116 characters (120 less the
  * indentation); undefined when they need more than 3 lines.
  */
 export function wrapLogText(text: string): string[] | undefined {
-  const words = text.split(/\s+/u).filter(Boolean);
+  const words = tokenizeLogText(text);
   const lines: string[] = [];
   let current = "";
   for (const word of words) {

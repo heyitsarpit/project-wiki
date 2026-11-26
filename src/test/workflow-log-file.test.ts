@@ -250,6 +250,14 @@ test("wrapLogText fits 3 lines of 116 characters or reports that it cannot", () 
   const lines = wrapLogText("word ".repeat(40).trim());
   assert.ok(lines && lines.length === 2 && lines.every((l) => l.length <= 116));
   assert.equal(wrapLogText("word ".repeat(100).trim()), undefined);
+
+  const tagLines = wrapLogText(
+    `${"word ".repeat(20)}[deferred: user 2026-11-26] deferred for now. ${"word ".repeat(16)}Reopen if: a real app needs it.`,
+  );
+  assert.ok(tagLines && tagLines.every((line) => line.length <= 116));
+  const joined = tagLines.join("\n");
+  assert.ok(joined.includes("[deferred: user 2026-11-26]"), joined);
+  assert.ok(joined.includes("Reopen if:"), joined);
 });
 
 test("an Epic's log.task converts to <EPIC>.log, reporting notes that do not fit", () => {

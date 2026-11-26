@@ -161,3 +161,31 @@ test("record prose does not join a nested list item after a trailing space", () 
     trimmed.join("\n"),
   );
 });
+
+test("record prose keeps bracketed tags and Reopen if: unbroken across wraps and widow pull-down", () => {
+  // Position the tag right at column 120 (prefix 12 + 81 + 26 = 119) so only one word follows it onto line 2.
+  const lead = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike nov";
+  const widowTag = `- **Choice** ${lead.slice(0, 68)} [decided: user 2026-11-26] done.`;
+  const widowReopen = `- **Defer** [deferred: user 2026-11-26]: ${lead.slice(0, 56)} Reopen if: later.`;
+  const midSplitTag = `- **Mid** ${lead} [decided: user 2026-11-26]: settled.`;
+  const midSplitReopen = `- **Later** [deferred: user 2026-11-26]: ${lead.slice(0, 48)} Reopen if: a real app needs it.`;
+
+  for (const line of [widowTag, widowReopen, midSplitTag, midSplitReopen]) {
+    const formatted = formatPhaseTasks(phase([line], [line]), phasePath);
+    assert.ok(formatted.split("\n").every((row) => row.length <= 120), formatted);
+    assert.equal(formatPhaseTasks(formatted, phasePath), formatted);
+    assert.equal(parsePhaseTasks(formatted, phasePath).model.description, line);
+    if (line.includes("[decided: user 2026-11-26]"))
+      assert.ok(formatted.includes("[decided: user 2026-11-26]"), formatted);
+    if (line.includes("[deferred: user 2026-11-26]"))
+      assert.ok(formatted.includes("[deferred: user 2026-11-26]"), formatted);
+    if (line.includes("Reopen if:"))
+      assert.ok(formatted.includes("Reopen if:"), formatted);
+  }
+
+  const planFormatted = formatPlan(plan([midSplitTag], [midSplitReopen]), planPath);
+  assert.ok(planFormatted.split("\n").every((row) => row.length <= 120), planFormatted);
+  assert.equal(formatPlan(planFormatted, planPath), planFormatted);
+  assert.ok(planFormatted.includes("[decided: user 2026-11-26]"), planFormatted);
+  assert.ok(planFormatted.includes("Reopen if:"), planFormatted);
+});

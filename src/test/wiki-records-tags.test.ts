@@ -8,6 +8,7 @@ import {
   item,
   json,
   lint,
+  listItems,
   proposal,
   record,
   repo,
@@ -640,4 +641,86 @@ test("T19 a tag inside an HTML comment, on one line or several, is not read", as
 
   assert.deepEqual((await check(root)).codes, []);
   assert.deepEqual((await items(root)).map(({ slug }) => slug), ["real"]);
+});
+
+test("wrapped Reopen if: label and value parse cleanly without TAG_LABEL_MISSING and preserve full text", async (t) => {
+  const root = await repo(t, {
+    [file]: withBody(
+      [
+        "- **Split label** [deferred: user 2026-11-26]: later. Reopen",
+        "  if: first line of the reopen condition",
+        "  and second line of the reopen condition.",
+        "- **Wrapped value** [deferred: user 2026-11-26]: later.",
+        "  Reopen if: first part of the condition",
+        "  followed by the wrapped part.",
+      ].join("\n"),
+    ),
+    "wiki/tasks/Road/Road.log": [
+      "log Road",
+      "",
+      "note 2026-11-26T09:00:00Z",
+      "    [deferred: user 2026-11-26] Deferred in log. Reopen",
+      "    if: first line of the log condition",
+      "    and second line of the log condition.",
+      "",
+    ].join("\n"),
+    "wiki/specs/Defer.spec": [
+      "spec Defer",
+      "status    proposed",
+      "basis     wrapped labels",
+      "location  wiki/specs/Defer.spec",
+      "",
+      "requirements",
+      "    R1  Deferral in Spec",
+      "        source  prose tags",
+      "        must    - **Spec deferral** [deferred: user 2026-11-26]: later. Reopen",
+      "                if: first line in spec",
+      "                and second line in spec.",
+      "",
+      "open",
+      "    Q1  verify wrapped reopen label",
+      "",
+      "owner DeferParser",
+      "    lifetime  one parse pass",
+      "    state     current items",
+      "",
+      "    invariants",
+      "        I1  wrapped labels parse cleanly [@R1]",
+      "",
+      "coverage",
+      "    @R1   enforced_by [@I1]   open_by [@Q1]",
+      "",
+      "attacks",
+      "    A1  broken label",
+      "        blocked_by  label parser",
+      "",
+    ].join("\n"),
+  });
+
+  const checked = await check(root);
+  assert.deepEqual(checked.codes, [], JSON.stringify(checked.diagnostics));
+  const linted = await lint(root);
+  assert.deepEqual(
+    linted.findings.filter(({ code }) => code === "TAG_NEAR_MISS" || code === "TAG_NO_ITEM"),
+    [],
+  );
+
+  const deferred = await listItems(root, "defer");
+  const byAddress = new Map(deferred.map((entry) => [entry["address"], entry["text"]]));
+  assert.equal(
+    byAddress.get("@proposal.rules#split-label"),
+    "later. Reopen\nif: first line of the reopen condition\nand second line of the reopen condition.",
+  );
+  assert.equal(
+    byAddress.get("@proposal.rules#wrapped-value"),
+    "later.\nReopen if: first part of the condition\nfollowed by the wrapped part.",
+  );
+  assert.ok(
+    String(byAddress.get("wiki/tasks/Road/Road.log@2026-11-26T09:00:00Z")).includes(
+      "and second line of the log condition.",
+    ),
+  );
+  assert.ok(
+    String(byAddress.get("@spec.Defer#spec-deferral")).includes("and second line in spec."),
+  );
 });

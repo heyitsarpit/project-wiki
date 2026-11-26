@@ -8,6 +8,7 @@ import {
 import { fencedLines } from "./markdown-scan.js";
 import {
   judgePattern,
+  labelPattern,
   recordLabels,
   renderTag,
   type RecordLabel,
@@ -85,8 +86,19 @@ const sentence = (text: string): string => {
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
 };
 
-const labelStart = new RegExp(`(?:^|[^A-Za-z])(?:${recordLabels.join("|")}):`);
-const labelLine = new RegExp(`^\\s*(?:${recordLabels.join("|")}):`);
+const anyLabelPattern = recordLabels.map(labelPattern).join("|");
+const labelStart = new RegExp(`(?:^|[^A-Za-z])(?:${anyLabelPattern}):`);
+const labelLine = new RegExp(`^\\s*(?:${anyLabelPattern}):`);
+const wrappedLabelParts = recordLabels
+  .filter((label) => /\s/.test(label))
+  .map((label) => {
+    const [first = "", ...rest] = label.trim().split(/\s+/);
+    return {
+      label: label as RecordLabel,
+      end: new RegExp(`(?:^|[^A-Za-z])(${labelPattern(first)})\\s*$`),
+      cont: new RegExp(`^\\s*${rest.map(labelPattern).join("\\s+")}:`),
+    };
+  });
 const itemLine = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
 const markerOnly = /^\s*(?:[-*+]|\d{1,9}[.)])?\s*$/;
 
@@ -106,6 +118,25 @@ function nextLabelColumn(text: string, from: number): number | undefined {
     : from + match.index + match[0].search(/[A-Za-z]/);
 }
 
+/** The column where any label (including a wrapped multi-word label) starts in `lines[line]` after `from`. */
+function nextLabelBoundary(
+  lines: readonly string[],
+  line: number,
+  to: number,
+  from: number,
+): number | undefined {
+  let found = nextLabelColumn(lines[line]!, from);
+  if (line + 1 > to) return found;
+  const slice = lines[line]!.slice(from);
+  for (const part of wrappedLabelParts) {
+    const endMatch = part.end.exec(slice);
+    if (endMatch === null || !part.cont.test(lines[line + 1]!)) continue;
+    const column = from + endMatch.index + endMatch[0].indexOf(endMatch[1]!);
+    if (found === undefined || column < found) found = column;
+  }
+  return found;
+}
+
 /**
  * The text of a label in the lines `from..to`: from `Label:` to the next label, or to the end of its
  * line and the continuation lines that follow it.
@@ -116,28 +147,54 @@ function labelSpan(
   to: number,
   label: RecordLabel,
 ): LabelSpan | undefined {
-  const own = new RegExp(`(?:^|[^A-Za-z])${label}:`);
+  const own = new RegExp(`(?:^|[^A-Za-z])${labelPattern(label)}:`);
+  const wrapped = wrappedLabelParts.find((part) => part.label === label);
   for (let line = from; line <= to; line += 1) {
+    let startLine = line;
+    let start: number;
+    let scanLine: number;
+    let afterColon: number;
     const match = own.exec(lines[line]!);
-    if (match === null) continue;
-    const start = match.index + match[0].length - label.length - 1;
-    const cut = nextLabelColumn(lines[line]!, start + label.length + 1);
+    if (match !== null) {
+      start = match.index + match[0].search(/[A-Za-z]/);
+      scanLine = line;
+      afterColon = match.index + match[0].length;
+    } else if (wrapped && line + 1 <= to) {
+      const endMatch = wrapped.end.exec(lines[line]!);
+      const contMatch =
+        endMatch === null ? null : wrapped.cont.exec(lines[line + 1]!);
+      if (endMatch === null || contMatch === null) continue;
+      startLine = line;
+      start = endMatch.index + endMatch[0].search(/[A-Za-z]/);
+      scanLine = line + 1;
+      afterColon = contMatch[0].length;
+    } else continue;
+
+    const cut = nextLabelBoundary(lines, scanLine, to, afterColon);
     if (cut !== undefined)
-      return { line, start, lastLine: line, lastEnd: lines[line]!.slice(0, cut).trimEnd().length };
-    let lastLine = line;
-    let lastEnd = lines[line]!.trimEnd().length;
-    for (let next = line + 1; next <= to; next += 1) {
+      return {
+        line: startLine,
+        start,
+        lastLine: scanLine,
+        lastEnd: lines[scanLine]!.slice(0, cut).trimEnd().length,
+      };
+    let lastLine = scanLine;
+    let lastEnd = lines[scanLine]!.trimEnd().length;
+    for (let next = scanLine + 1; next <= to; next += 1) {
       const text = lines[next]!;
-      if (text.trim() === "" || itemLine.test(text) || labelLine.test(text)) break;
-      lastLine = next;
-      const other = nextLabelColumn(text, 0);
+      if (text.trim() === "" || itemLine.test(text) || labelLine.test(text))
+        break;
+      const other = nextLabelBoundary(lines, next, to, 0);
       if (other !== undefined) {
+        if (text.slice(0, other).trim() === "") break;
+        lastLine = next;
         lastEnd = text.slice(0, other).trimEnd().length;
         break;
       }
+      lastLine = next;
       lastEnd = text.trimEnd().length;
     }
-    return { line, start, lastLine, lastEnd };
+    return { line: startLine, start, lastLine, lastEnd };
   }
   return undefined;
 }

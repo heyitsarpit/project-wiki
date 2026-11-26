@@ -1397,3 +1397,20 @@ test("formatter refuses syntax errors, semantic errors, and unknown top-level st
       error.diagnostics.some((item) => item.code === "COVERAGE_EVIDENCE"),
   );
 });
+
+test("long Spec prose keeps bracketed tags and Reopen if: unbroken across line wraps", async () => {
+  const canonical = await readFile(fixture("lowercase-fields", "expected"), "utf8");
+  const prose =
+    "- **Choice** alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima [decided: user 2026-11-26] and [deferred: user 2026-11-26]: later alpha bravo charlie delta echo foxtrot Reopen if: a real app selects many rows.";
+  const source = canonical.replace(
+    "Serialized keys use lowercase snake_case; realized-by remains ordinary prose.",
+    prose,
+  );
+
+  const formatted = formatSpec(source);
+  assert.ok(formatted.split("\n").every((line) => line.length <= 120), formatted);
+  assert.ok(formatted.includes("[decided: user 2026-11-26]"), formatted);
+  assert.ok(formatted.includes("[deferred: user 2026-11-26]"), formatted);
+  assert.ok(formatted.includes("Reopen if:"), formatted);
+  assert.equal(formatSpec(formatted), formatted);
+});

@@ -12,6 +12,7 @@ import {
   type IndentationWidth,
 } from "./formatting-options.js";
 import { expandReferenceArraySyntax } from "./spec-references.js";
+import { atomicTagRanges, splitsAtomicRange } from "./record-tags.js";
 import { decodeWorkflowModelProjection } from "./workflow-schema.js";
 import { RECORDS_DIR, escapeRegExp } from "./records-dir.js";
 import type {
@@ -1726,7 +1727,11 @@ function wrapValueWithSeparators(
         ? firstWidth
         : artifactPrintWidth - continuationColumn;
       const linePrefix = first ? prefix : " ".repeat(continuationColumn);
+      const atomicRanges = atomicTagRanges(remaining);
       let selectedBoundary:
+        | { readonly end: number; readonly chunk: string }
+        | undefined;
+      let fallbackBoundary:
         | { readonly end: number; readonly chunk: string }
         | undefined;
       const whitespace = /\s+/gu;
@@ -1736,8 +1741,13 @@ function wrapValueWithSeparators(
         if (start === 0 || end >= remaining.length) continue;
 
         const chunk = remaining.slice(0, end);
-        if (chunk.length <= available) selectedBoundary = { end, chunk };
+        if (chunk.length <= available) {
+          fallbackBoundary = { end, chunk };
+          if (!splitsAtomicRange(atomicRanges, start))
+            selectedBoundary = { end, chunk };
+        }
       }
+      selectedBoundary ??= fallbackBoundary;
 
       if (selectedBoundary) {
         output.push(`${linePrefix}${selectedBoundary.chunk}`);
@@ -1866,15 +1876,26 @@ function wrapSoftMarkedInlineLine(
     let linePrefix = first ? prefix : " ".repeat(lineIndentation);
     while (remaining.join("").length > artifactPrintWidth - lineIndentation) {
       const available = artifactPrintWidth - lineIndentation;
+      const atomicRanges = atomicTagRanges(remaining.join(""));
+      const offsets =
+        atomicRanges.length === 0 ? undefined : codePointOffsets(remaining);
       let selectedEnd = 0;
+      let fallbackEnd = 0;
       let prefixWidth = 0;
       for (let index = 0; index < remaining.length; index += 1) {
         prefixWidth += remaining[index]!.length;
         if (!/\s/u.test(remaining[index]!)) continue;
         const end = index + 1;
-        if (end < remaining.length && prefixWidth <= available)
-          selectedEnd = end;
+        if (end < remaining.length && prefixWidth <= available) {
+          fallbackEnd = end;
+          if (
+            offsets === undefined ||
+            !splitsAtomicRange(atomicRanges, offsets[index]!)
+          )
+            selectedEnd = end;
+        }
       }
+      selectedEnd ||= fallbackEnd;
 
       let cut = selectedEnd;
       const tokenSplit = cut === 0;
@@ -1937,6 +1958,16 @@ function wrapSoftMarkedTokenLine(line: string): string[] {
   return output;
 }
 
+function codePointOffsets(characters: readonly string[]): number[] {
+  const offsets = [0];
+  let position = 0;
+  for (const character of characters) {
+    position += character.length;
+    offsets.push(position);
+  }
+  return offsets;
+}
+
 function isProseWordCut(characters: readonly string[], cut: number): boolean {
   return (
     /\s/u.test(characters[cut - 1]!) &&
@@ -1959,9 +1990,14 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
 
   while (lineIndentation + remaining.join("").length > artifactPrintWidth) {
     const available = artifactPrintWidth - lineIndentation;
+    const atomicRanges = atomicTagRanges(remaining.join(""));
+    const offsets =
+      atomicRanges.length === 0 ? undefined : codePointOffsets(remaining);
     let bestCut = 0;
     let wordCut = 0;
     let looseWordCut = 0;
+    let fallbackWordCut = 0;
+    let fallbackLooseWordCut = 0;
     // A word wrap leaves no trailing whitespace, so the space at the cut needs no column.
     const maxCut = Math.min(remaining.length - 1, available + 1);
     for (let cut = 1; cut <= maxCut; cut += 1) {
@@ -1969,14 +2005,22 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
       if (lineIndentation + chunk.trimEnd().length > artifactPrintWidth)
         continue;
       bestCut = cut;
+      const atomic =
+        offsets !== undefined &&
+        splitsAtomicRange(atomicRanges, offsets[cut]!);
       if (
         /\s/u.test(remaining[cut - 1]!) &&
         !proseBlockStart.test(remaining.slice(cut, cut + 12).join(""))
-      )
-        looseWordCut = cut;
-      if (isProseWordCut(remaining, cut)) wordCut = cut;
+      ) {
+        fallbackLooseWordCut = cut;
+        if (!atomic) looseWordCut = cut;
+      }
+      if (isProseWordCut(remaining, cut)) {
+        fallbackWordCut = cut;
+        if (!atomic) wordCut = cut;
+      }
     }
-    wordCut ||= looseWordCut;
+    wordCut ||= looseWordCut || fallbackWordCut || fallbackLooseWordCut;
     const cut = wordCut || bestCut;
     if (cut === 0) {
       // A single Unicode code point can exceed the remaining physical width.
@@ -1999,10 +2043,14 @@ function wrapBlockTextLine(line: string, continuation: number): string[] {
   const widow = remaining.join("");
   const previous = output.at(-1);
   if (previous !== undefined && lastCutAtWord && !/\s/u.test(widow)) {
-    const boundary = previous.lastIndexOf(" ");
+    const prevRanges = atomicTagRanges(previous);
+    const minBoundary = /^ */.exec(previous)![0].length;
+    let boundary = previous.lastIndexOf(" ");
+    while (boundary > minBoundary && splitsAtomicRange(prevRanges, boundary))
+      boundary = previous.lastIndexOf(" ", boundary - 1);
     const moved = previous.slice(boundary + 1);
     if (
-      boundary > /^ */.exec(previous)![0].length &&
+      boundary > minBoundary &&
       !proseBlockStart.test(moved) &&
       lineIndentation + moved.length + 1 + widow.length <= artifactPrintWidth
     ) {

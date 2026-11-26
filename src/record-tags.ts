@@ -134,9 +134,59 @@ export function renderTag(tag: Omit<RecordTag, "start" | "end">): string {
 export const recordLabels = ["Why", "Reverse", "Reopen if"] as const;
 export type RecordLabel = (typeof recordLabels)[number];
 
+/** Regex fragment matching `label` with any internal whitespace, including line wraps. */
+export function labelPattern(label: string): string {
+  return label
+    .trim()
+    .split(/\s+/)
+    .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("\\s+");
+}
+
+/** A half-open UTF-16 range `[start, end)` in one line that line wrapping should keep together. */
+export interface AtomicRange {
+  readonly start: number;
+  readonly end: number;
+}
+
+const multiWordLabelPattern = new RegExp(
+  `(?:^|[^A-Za-z])(${recordLabels
+    .filter((label) => /\s/.test(label))
+    .map(labelPattern)
+    .join("|")}):`,
+  "g",
+);
+
+/**
+ * Character ranges `[start, end)` in `line` that must stay on one line when wrapping:
+ * bracketed tags recognized by {@link scanTags} and multi-word record labels such as `Reopen if:`.
+ */
+export function atomicTagRanges(line: string): readonly AtomicRange[] {
+  const ranges: AtomicRange[] = [];
+  for (const entry of scanTags(line)) {
+    const found = entry.tag ?? entry.problem;
+    ranges.push({ start: found.start, end: found.end });
+  }
+  if (line.includes(":")) {
+    for (const match of line.matchAll(multiWordLabelPattern)) {
+      const start = match.index + match[0].indexOf(match[1]!);
+      ranges.push({ start, end: match.index + match[0].length });
+    }
+  }
+  return ranges;
+}
+
+/** Whether splitting at UTF-16 offset `offset` would break inside an atomic range. */
+export function splitsAtomicRange(
+  ranges: readonly AtomicRange[],
+  offset: number,
+): boolean {
+  return ranges.some((range) => offset > range.start && offset < range.end);
+}
+
 /** Whether a paragraph carries a label such as `Why:` or `Reopen if:`. */
 export function hasLabel(paragraph: string, label: string): boolean {
-  return new RegExp(`(?:^|[^A-Za-z])${label}:`).test(paragraph);
+  return new RegExp(`(?:^|[^A-Za-z])${labelPattern(label)}:`).test(paragraph);
 }
 
 /** The labels a tag requires in its paragraph that the paragraph lacks. */

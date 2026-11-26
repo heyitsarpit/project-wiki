@@ -14,6 +14,7 @@ import {
   resolveIndentationWidth,
   type FormattingOptions,
 } from "./formatting-options.js";
+import { atomicTagRanges, splitsAtomicRange } from "./record-tags.js";
 
 export class SpecSyntaxError extends Error {
   constructor(readonly issues: ParsedLayout["syntaxIssues"]) {
@@ -206,6 +207,7 @@ function wrapReferenceArray(
 function breakBeforeNonField(
   characters: readonly string[],
   lastWhitespace: number,
+  insideAtomic: (index: number) => boolean,
 ): number {
   const isSpace = (index: number) => /\s/u.test(characters[index] ?? "");
   const startsField = (at: number) => {
@@ -217,7 +219,12 @@ function breakBeforeNonField(
   let runStart = lastWhitespace;
   while (runStart > 0 && isSpace(runStart - 1)) runStart -= 1;
   for (let index = runStart - 1; index > 0; index -= 1)
-    if (isSpace(index) && !isSpace(index + 1) && !startsField(index))
+    if (
+      isSpace(index) &&
+      !isSpace(index + 1) &&
+      !insideAtomic(index) &&
+      !startsField(index)
+    )
       return index;
   return lastWhitespace;
 }
@@ -249,10 +256,32 @@ function wrapWords(
     if (!fittingCharacters)
       throw new Error("Cannot wrap a Spec line within the 120-column limit.");
 
+    const atomicRanges = atomicTagRanges(remaining.join(""));
+    let insideAtomic = (_index: number) => false;
+    if (atomicRanges.length > 0) {
+      const offsets: number[] = [];
+      let pos = 0;
+      for (const character of remaining) {
+        offsets.push(pos);
+        pos += character.length;
+      }
+      insideAtomic = (index: number) =>
+        splitsAtomicRange(atomicRanges, offsets[index]!);
+    }
+
     let lastWhitespace = -1;
-    for (let index = 0; index < fittingCharacters; index += 1)
-      if (/\s/u.test(remaining[index]!)) lastWhitespace = index;
-    lastWhitespace = breakBeforeNonField(remaining, lastWhitespace);
+    let lastAnyWhitespace = -1;
+    for (let index = 0; index < fittingCharacters; index += 1) {
+      if (!/\s/u.test(remaining[index]!)) continue;
+      lastAnyWhitespace = index;
+      if (!insideAtomic(index)) lastWhitespace = index;
+    }
+    if (lastWhitespace < 0) lastWhitespace = lastAnyWhitespace;
+    lastWhitespace = breakBeforeNonField(
+      remaining,
+      lastWhitespace,
+      insideAtomic,
+    );
     let whitespaceRunEnd = lastWhitespace + 1;
     while (
       whitespaceRunEnd < remaining.length &&
