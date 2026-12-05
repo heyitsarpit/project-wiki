@@ -1,13 +1,25 @@
-# spec-lang
+# project-wiki
 
-The `wk` CLI and VS Code extension for Plan, Task and Spec files: check, query, create and format them in a
-repository.
+The `wk` CLI and VS Code extension for a project's wiki of Plans, Tasks and Specs: check, query, create and format
+them in a repository.
 
 `wk` validates `.plan`, `.task` and `.spec` artifacts, their references.
 Mutating commands validate the proposed repository before writing. The [glossary](CONTEXT.md) defines the records.
 
+## Use it with skill-suites
+
+project-wiki is meant to run with the Workflow suite in
+[skill-suites](https://github.com/heyitsarpit/skill-suites), mainly its `collaboration` and `build-a-loop` skills:
+they tell agents how to write Plans, run Epics as loops, and record decisions, and `wk` checks the result.
+[mesa-harness](https://github.com/heyitsarpit/mesa-harness) installs both and shows how to use them.
+
+It also works alone, with some changes on your side. `wk init`, `wk check` and the query and edit commands need no
+skills. Without the suite, leave `skills` out of `wiki/config.json`, don't write `skill:` links or Epic `skill`
+pins, and write your own agent instructions for how records are kept.
+
 ## Contents
 
+- [Use it with skill-suites](#use-it-with-skill-suites)
 - [Install from this checkout](#install-from-this-checkout)
 - [Choose a repository](#choose-a-repository)
 - [Quick start](#quick-start)
@@ -20,18 +32,22 @@ Mutating commands validate the proposed repository before writing. The [glossary
 
 ## Install from this checkout
 
-The CLI package is not published yet. Use Node.js 22.18.0 or newer. The `fs-ext` dependency builds a native addon
+The CLI package is not published yet; build it from a clone. Use Node.js 22.18.0 or newer and the
+[nub](https://nubjs.com/docs) toolchain at the pinned version 0.7.5. The `fs-ext` dependency builds a native addon
 during installation, so build tools may be required.
 
 ```sh
-nub install
+curl -fsSL https://nubjs.com/install.sh | bash -s 0.7.5   # if nub is not installed
+git clone https://github.com/heyitsarpit/project-wiki.git
+cd project-wiki
+nub install --frozen-lockfile
 nub run prepack            # bundles the CLI into dist/workflow-cli/
-node dist/workflow-cli/workflow-cli-bootstrap.mjs --help
-node dist/workflow-cli/workflow-cli-bootstrap.mjs --version
+npm install -g .           # links `wk` onto your PATH, pointing at this checkout
+wk --version
 ```
 
-The package's `bin` is `wk`, pointing at that bootstrap file. Examples below use `wk`; from a checkout, run
-the bootstrap file with `node` instead, or link it onto your `PATH`.
+The package's `bin` is `wk`, pointing at `dist/workflow-cli/workflow-cli-bootstrap.mjs`. To update, `git pull` and
+run `nub run prepack` again. To skip the global link, run the bootstrap file with `node` instead.
 
 ## Choose a repository
 
@@ -177,5 +193,4 @@ verified, then validate the repository before resuming writes.
 
 ## License
 
-The package manifest is marked `UNLICENSED`. No license grant is currently provided; choose and add a license before
-announcing a usable public release.
+MIT; see [LICENSE](LICENSE).

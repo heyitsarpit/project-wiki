@@ -13,7 +13,7 @@ import {
  * command reads the model it returns. The parser never reads a file and never knows the project's
  * kinds: whether a kind or a status value is declared is a repository-level check.
  *
- * Details: the frontmatter is spec-lang syntax, not YAML: the first line is `<kind> <name>`, then
+ * Details: the frontmatter is project-wiki syntax, not YAML: the first line is `<kind> <name>`, then
  * `status <value> [<judge>] <date> [<links>]` with earlier steps indented under it, newest first,
  * then `supersedes <link>`. The title is the first H1. An item is a heading or a bold lead term
  * carrying a tag; its slug is {@link headingSlug} of that text, the same function that anchors
