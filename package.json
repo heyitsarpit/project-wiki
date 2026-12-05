@@ -1,5 +1,5 @@
 {
-  "name": "workflow-spec-cli",
+  "name": "project-wiki",
   "version": "0.1.0",
   "description": "CLI for planning, validating, querying, and formatting workflow Plan, Task, and Spec artifacts",
   "keywords": [
@@ -9,14 +9,14 @@
     "task-management",
     "workflow"
   ],
-  "homepage": "https://github.com/heyitsarpit/spec-lang#readme",
+  "homepage": "https://github.com/heyitsarpit/project-wiki#readme",
   "bugs": {
-    "url": "https://github.com/heyitsarpit/spec-lang/issues"
+    "url": "https://github.com/heyitsarpit/project-wiki/issues"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/heyitsarpit/spec-lang.git"
+    "url": "git+https://github.com/heyitsarpit/project-wiki.git"
   },
   "bin": {
     "wk": "dist/workflow-cli/workflow-cli-bootstrap.mjs"
